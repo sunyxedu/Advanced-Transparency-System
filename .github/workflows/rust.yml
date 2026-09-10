@@ -12,9 +12,22 @@ jobs:
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - run: cargo test --locked --all-features
       - run: cargo test --locked --no-default-features
+      - run: >-
+          rustfmt --edition 2021 --check
+          benchmarks/recursive-compiler/examples/detached_geometric_prefix.rs
+          benchmarks/recursive-compiler/examples/detached_geometric_model.rs
+      - run: >-
+          cargo test --locked --release --manifest-path benchmarks/recursive-compiler/Cargo.toml
+          --example detached_geometric_prefix --example detached_geometric_model
+      - run: >-
+          cargo clippy --locked --manifest-path benchmarks/recursive-compiler/Cargo.toml
+          --example detached_geometric_prefix --example detached_geometric_model -- -D warnings
   msrv:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.85.0
       - run: cargo test --locked --all-features
+      - run: >-
+          cargo check --locked --manifest-path benchmarks/recursive-compiler/Cargo.toml
+          --example detached_geometric_prefix --example detached_geometric_model

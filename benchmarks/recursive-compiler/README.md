@@ -97,3 +97,15 @@ cargo run --locked --release --manifest-path benchmarks/recursive-compiler/Cargo
 ```
 
 The Rust experiment retains complete local ordinary histories, a monomial-prefix comparison cache and raw values for an independent coefficient calculation. It checks interpolation directly on group responses and measures both pairing forms. Its historical prover still does O(m) work for a prefix of length m, and the monomial comparison has a different security-model restriction. Public-seed setup is insecure. The [evidence artifact](../geometric-prefix-2026-09-10.json) records the three sequential processes and complete cost boundaries. No dependency or root-library backend is added.
+
+## Detached geometric prefix checks
+
+The [detached follow-up](../../docs/DETACHED_GEOMETRIC_PREFIX.md) specifies complete parameter and statement encodings, a single SHA-512 challenge and a classical raw-oracle reduction without AGM. It treats unqueried transcripts, biased field reduction and repeated challenges explicitly. This remains a local field-valued relation with an O(m) historical prover, not a new log backend.
+
+```sh
+cargo test --locked --release --manifest-path benchmarks/recursive-compiler/Cargo.toml --example detached_geometric_prefix --example detached_geometric_model
+cargo run --locked --release --manifest-path benchmarks/recursive-compiler/Cargo.toml --example detached_geometric_prefix -- 2800
+cargo run --locked --release --manifest-path benchmarks/recursive-compiler/Cargo.toml --example detached_geometric_model
+```
+
+The [evidence artifact](../detached-geometric-prefix-2026-09-10.json) retains all three measured processes and complete key/statement/proof encodings. The [collector](collect_detached_geometric.py) independently replays all 72 hashes and field reductions; the research note gives complete reproduction commands and timing boundaries. Public-seed setup is insecure. No root-library code or dependency changes.

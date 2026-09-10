@@ -47,6 +47,7 @@ Read:
 39. [Deferred witness maintenance: one-delta historical queries, service deadlines, and the measured tradeoff](docs/DEFERRED_WITNESS_RESEARCH.md)
 40. [Complete deferred forest: deadline scheduling, arbitrary historical conformance, and matched log measurements](docs/DEFERRED_FOREST_RESEARCH.md)
 41. [Geometric prefix checks: interpolation extraction without AGM, interactive scope, and measured prover costs](docs/GEOMETRIC_PREFIX_RESEARCH.md)
+42. [Detached geometric prefixes: exact raw-query reduction without AGM, canonical transcripts, and Rust measurements](docs/DETACHED_GEOMETRIC_PREFIX.md)
 
 ## Implemented
 
