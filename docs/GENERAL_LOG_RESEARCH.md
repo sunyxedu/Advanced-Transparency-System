@@ -2,6 +2,8 @@
 
 The objective is a demonstrable improvement over current state-of-the-art methods for general transparency logs, including certificate transparency. Arbitrary query frequency, arbitrary queried positions, historical checkpoints, and offline auditors are part of the objective. An advantage restricted to rare queries, recent entries, a selected key distribution, or infrequent checkpoint publication does not satisfy it.
 
+The user has additionally requested separate optimization of logs with and without key non-membership/latest queries. [SCENARIOS.md](SCENARIOS.md) specifies both interfaces, the current implementations and their distinct completion gates. The positional objective is preserved; it does not substitute for the stronger key-transparency objective.
+
 The current candidate is an increasing-arity hierarchy of polynomial commitments with historical proof caches. The Rust prototype implements positional inclusion and prefix consistency, including historical endpoints. Its provisional operation analysis is promising for proof depth, but preprocessing, storage, finite capacity, concrete performance, and novelty remain significant issues. **A qualifying SOTA result has not been established.**
 
 A subsequent [completed-child forest](FOREST_RESEARCH.md) changes the append algorithm and frontier proof while reusing these polynomial primitives. Under the summable schedule it avoids the per-append active-path traversal, and it stores triangular historical opening rows. This document preserves the original hierarchy's algorithms and bounds for comparison; the forest has its own analysis and implementation.

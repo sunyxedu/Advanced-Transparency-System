@@ -37,6 +37,14 @@ Thus storage is O(U) nodes, while verification still performs 256 binary levels.
 
 Proofs carry only non-default sibling hashes and their depths. Depths must strictly increase within 0..255; explicitly carrying a default sibling is noncanonical and rejected. Inclusion and absence share the same fixed tree shape.
 
+## Latest values and suffix absence
+
+`LatestProof` authenticates the same map head as a complete-history lookup, but returns only the final record and the preceding chain hash. Verification checks the exact key, the global index below the checkpoint size and the final history-step hash. For a first version, the preceding hash must be the defined empty history chain. An absent map leaf requires an absent record payload. The server retains one additional 32-byte predecessor hash per current key head; authenticated encodings and roots are unchanged.
+
+This proves latest-by-key relative to an audited checkpoint: substituting a different last record under the same correct head would yield a collision in the framed final hash link. It does not independently prove that the map matches the log. [SCENARIOS.md](SCENARIOS.md) gives the exact conditional argument and distinguishes the stronger key interface from the positional forest.
+
+A latest witness also proves absence of that key from `[start,size)` when it is absent globally or its latest index is less than `start`. `verify_suffix_absence` validates `start<=size`, verifies the latest witness and checks this inequality. The bound and checkpoint must be pinned by the caller. Historical dictionary queries still reconstruct their endpoint map; this change does not add a persistent map archive.
+
 ## Binding the two roots
 
 Ordered-log consistency alone does not prove that `map_root` contains the histories represented by the log. An `AuditProof` therefore includes every new record and its key's pre-update authentication path.
@@ -58,12 +66,13 @@ Let n be the number of records, U the number of distinct keys, k the returned hi
 | Positional inclusion | O(log n) | O(log n) hashes | O(log n) hashes |
 | Log prefix consistency | O(log n) | O(log n) hashes | O(log n) hashes |
 | Dictionary append | O(λ + log U), plus worst-case O(log n) log work | None | Not applicable |
+| Current latest / key absence / suffix absence | O(λ + log U) | At most one record, leaf metadata, s siblings and one predecessor hash | O(λ) |
 | Current complete-key lookup | O(λ + log U + k) | k records, leaf metadata, s siblings | O(λ + k) |
 | Dictionary interval audit | O(n(λ + log U)) upper bound, rebuilding on demand | d records and map paths, O(log n) old peaks | O(dλ + d + log n) amortized |
 | Historical dictionary reconstruction | O(n(λ + log U)) upper bound | Not applicable | Subsequent queries as above |
 
 Log sizes use u64, so implementation recursion never exceeds 64 levels. For randomly distributed keys, s is typically around log U; the adversarial worst-case bound is λ. No implemented VRF is assumed to justify an expected bound.
 
-The server stores records, per-key index lists, completed log subtrees, and the current map: O(n + U) fixed-size elements plus input bytes. It does not retain every historical update path. This saves storage but requires reconstruction for historical maps and audit-proof generation. Benchmark reports distinguish JSON bytes from logical hash bytes.
+The server stores records, per-key index lists, current heads and their predecessor hashes, completed log subtrees, and the current map: O(n + U) fixed-size elements plus input bytes. It does not retain every historical update path. This saves storage but requires reconstruction for historical maps and audit-proof generation. Benchmark reports distinguish JSON bytes from logical hash bytes.
 
 **This baseline deliberately pays for explicit incremental auditing. It does not match AAD or IRONDICT's succinct-auditing functionality.**

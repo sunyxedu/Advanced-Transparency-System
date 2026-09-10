@@ -16,12 +16,36 @@ type AnyResult<T> = Result<T, Box<dyn std::error::Error>>;
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
-    Append { key: String, value: String },
+    Append {
+        key: String,
+        value: String,
+    },
     Checkpoint,
-    Lookup { key: String, size: Option<u64> },
-    Inclusion { index: u64, size: Option<u64> },
-    Consistency { old: u64, new: Option<u64> },
-    Audit { old: u64, new: Option<u64> },
+    Lookup {
+        key: String,
+        size: Option<u64>,
+    },
+    Latest {
+        key: String,
+        size: Option<u64>,
+    },
+    SuffixAbsence {
+        key: String,
+        start: u64,
+        size: Option<u64>,
+    },
+    Inclusion {
+        index: u64,
+        size: Option<u64>,
+    },
+    Consistency {
+        old: u64,
+        new: Option<u64>,
+    },
+    Audit {
+        old: u64,
+        new: Option<u64>,
+    },
 }
 
 fn process(state: &mut Dictionary, request: Request) -> AnyResult<Value> {
@@ -36,6 +60,22 @@ fn process(state: &mut Dictionary, request: Request) -> AnyResult<Value> {
                 json!({ "checkpoint": prefix.checkpoint(), "proof": prefix.lookup(key.as_bytes()) })
             } else {
                 json!({ "checkpoint": state.checkpoint(), "proof": state.lookup(key.as_bytes()) })
+            }
+        }
+        Request::Latest { key, size } => {
+            if size.is_some_and(|s| s != state.len()) {
+                let prefix = state.prefix(size.expect("size present"))?;
+                json!({ "checkpoint": prefix.checkpoint(), "proof": prefix.latest(key.as_bytes()) })
+            } else {
+                json!({ "checkpoint": state.checkpoint(), "proof": state.latest(key.as_bytes()) })
+            }
+        }
+        Request::SuffixAbsence { key, start, size } => {
+            if size.is_some_and(|s| s != state.len()) {
+                let prefix = state.prefix(size.expect("size present"))?;
+                json!({ "checkpoint": prefix.checkpoint(), "start": start, "proof": prefix.prove_suffix_absence(key.as_bytes(), start)? })
+            } else {
+                json!({ "checkpoint": state.checkpoint(), "start": start, "proof": state.prove_suffix_absence(key.as_bytes(), start)? })
             }
         }
         Request::Inclusion { index, size } => {
@@ -125,6 +165,25 @@ fn run() -> AnyResult<()> {
             println!("{{\"verified\":true}}");
             Ok(())
         }
+        ["verify-latest", checkpoint, key, proof] => {
+            dictionary::verify_latest(
+                &read_json::<Checkpoint>(checkpoint)?,
+                key.as_bytes(),
+                &read_json(proof)?,
+            )?;
+            println!("{{\"verified\":true}}");
+            Ok(())
+        }
+        ["verify-suffix-absence", checkpoint, key, start, proof] => {
+            dictionary::verify_suffix_absence(
+                &read_json::<Checkpoint>(checkpoint)?,
+                key.as_bytes(),
+                start.parse()?,
+                &read_json(proof)?,
+            )?;
+            println!("{{\"verified\":true}}");
+            Ok(())
+        }
         ["verify-inclusion", checkpoint, index, record, proof] => {
             let record: Record = read_json(record)?;
             let index: u64 = index.parse()?;
@@ -152,7 +211,7 @@ fn run() -> AnyResult<()> {
         }
         [] | ["help"] | ["--help"] => {
             println!(
-                "ats replay [commands.jsonl]\nats verify-lookup CHECKPOINT KEY PROOF\nats verify-inclusion LOG_CHECKPOINT INDEX RECORD PROOF\nats verify-consistency OLD_LOG_CHECKPOINT NEW_LOG_CHECKPOINT PROOF\nats verify-audit OLD_CHECKPOINT NEW_CHECKPOINT PROOF\n\nCheckpoint files must be authenticated independently. Replay is an in-memory\nresearch runner; retain the input journal to reconstruct its state."
+                "ats replay [commands.jsonl]\nats verify-lookup CHECKPOINT KEY PROOF\nats verify-latest CHECKPOINT KEY PROOF\nats verify-suffix-absence CHECKPOINT KEY START PROOF\nats verify-inclusion LOG_CHECKPOINT INDEX RECORD PROOF\nats verify-consistency OLD_LOG_CHECKPOINT NEW_LOG_CHECKPOINT PROOF\nats verify-audit OLD_CHECKPOINT NEW_CHECKPOINT PROOF\n\nCheckpoint files must be authenticated independently. Replay is an in-memory\nresearch runner; retain the input journal to reconstruct its state."
             );
             Ok(())
         }

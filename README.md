@@ -4,6 +4,8 @@ A Rust research project targeting general transparency logs, including certifica
 
 **This rewrite does not establish a new state of the art and has not received an independent security audit or machine-checked security proof.** The default implementation is a baseline built from standard hash commitments. Its security argument assumes collision-resistant hashing, correct implementation, and authenticated, audited checkpoints. It does not promise unconditional security.
 
+Start with [the two research scenarios and current key-query guarantees](docs/SCENARIOS.md): positional logs and key transparency have separate completion requirements.
+
 Read:
 
 1. [General-log objective and current candidate analysis](docs/GENERAL_LOG_RESEARCH.md)
@@ -52,7 +54,7 @@ Read:
 ## Implemented
 
 - Ordered log: positional inclusion, historical checkpoints, and compact-range prefix consistency.
-- Dictionary: complete ordered histories per key and authenticated absence. Compressed internal storage uses one sparse Merkle leaf per distinct key.
+- Dictionary: complete ordered histories, authenticated absence, latest-by-key and suffix absence at audited checkpoints. Latest queries verify only the final history link. Compressed internal storage uses one sparse Merkle leaf per distinct key.
 - Auditing: verifies each history-chain update against the same record appended to the ordered log. `Auditor` advances its state only after successful verification.
 - Detached verifiers, a JSONL command-line runner, regression tests, Rust CI, and reproducible experiments.
 - Optional KZG laboratory: single evaluation openings for a fixed-capacity vector, with a 48-byte witness. **It does not prove append-only evolution and is not a dictionary backend.**
@@ -73,6 +75,7 @@ Read:
 cargo test --locked --all-features
 cargo run --locked -- replay examples/demo.jsonl
 cargo run --locked --release --example scaling
+cargo run --locked --release --example latest_queries -- 2900
 cargo run --locked --release --features algebraic --example algebraic
 cargo run --locked --release --features algebraic --example algebraic_scaling
 cargo run --locked --release --features algebraic --example general_log_scaling
@@ -105,6 +108,8 @@ Detached verification:
 
 ```text
 ats verify-lookup CHECKPOINT.json KEY PROOF.json
+ats verify-latest CHECKPOINT.json KEY PROOF.json
+ats verify-suffix-absence CHECKPOINT.json KEY START PROOF.json
 ats verify-inclusion LOG_CHECKPOINT.json INDEX RECORD.json PROOF.json
 ats verify-consistency OLD_LOG_CHECKPOINT.json NEW_LOG_CHECKPOINT.json PROOF.json
 ats verify-audit OLD_CHECKPOINT.json NEW_CHECKPOINT.json PROOF.json

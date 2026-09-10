@@ -29,12 +29,16 @@ impl Record {
     }
 }
 
+fn empty_chain() -> Hash {
+    hash::tagged(b"history-empty", &[])
+}
+
 fn extend(previous: Option<Head>, record: &Record) -> Result<Head> {
     let count = previous
         .map_or(0, |h| h.count)
         .checked_add(1)
         .ok_or(Error("history count overflow"))?;
-    let chain = previous.map_or_else(|| hash::tagged(b"history-empty", &[]), |h| h.chain);
+    let chain = previous.map_or_else(empty_chain, |h| h.chain);
     Ok(Head {
         key: hash::key(&record.key),
         count,
@@ -72,6 +76,26 @@ pub struct LookupProof {
     pub records: Vec<Record>,
 }
 
+/// The final link of a key's history, relative to an authenticated map head.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LatestWitness {
+    pub record: Record,
+    pub previous_chain: Hash,
+}
+
+/// A latest record or an authenticated absence, at an audited checkpoint.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LatestProof {
+    pub map: MapProof,
+    pub latest: Option<LatestWitness>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct CachedHead {
+    head: Head,
+    previous_chain: Hash,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditStep {
     pub record: Record,
@@ -88,7 +112,7 @@ pub struct AuditProof {
 pub struct Dictionary {
     records: Vec<Record>,
     histories: BTreeMap<Vec<u8>, Vec<u64>>,
-    heads: BTreeMap<Hash, Head>,
+    heads: BTreeMap<Hash, CachedHead>,
     map: Map,
     log: Log,
 }
@@ -123,10 +147,18 @@ impl Dictionary {
             value: value.to_vec(),
         };
         let k = hash::key(key);
-        let head = extend(self.heads.get(&k).copied(), &record)?;
+        let previous = self.heads.get(&k).map(|cached| cached.head);
+        let head = extend(previous, &record)?;
+        let previous_chain = previous.map_or_else(empty_chain, |h| h.chain);
         self.log.append(&record.encode())?;
         self.map.insert(head);
-        self.heads.insert(k, head);
+        self.heads.insert(
+            k,
+            CachedHead {
+                head,
+                previous_chain,
+            },
+        );
         self.histories
             .entry(key.to_vec())
             .or_default()
@@ -148,6 +180,36 @@ impl Dictionary {
             map: self.map.prove(&hash::key(key)),
             records,
         }
+    }
+
+    /// Current latest record, without returning the earlier per-key history.
+    /// Historical snapshots use `prefix`, whose reconstruction cost is separate.
+    pub fn latest(&self, key: &[u8]) -> LatestProof {
+        let address = hash::key(key);
+        let latest = self
+            .histories
+            .get(key)
+            .and_then(|indices| indices.last())
+            .map(|&i| LatestWitness {
+                record: self.records[i as usize].clone(),
+                previous_chain: self.heads[&address].previous_chain,
+            });
+        LatestProof {
+            map: self.map.prove(&address),
+            latest,
+        }
+    }
+
+    /// Proves that the key has no records in [start, self.len()).
+    /// The latest witness may reveal the key's last record before that interval.
+    pub fn prove_suffix_absence(&self, key: &[u8], start: u64) -> Result<LatestProof> {
+        ensure(start <= self.len(), "suffix starts after checkpoint")?;
+        let proof = self.latest(key);
+        ensure(
+            proof.latest.as_ref().is_none_or(|w| w.record.index < start),
+            "key occurs in suffix",
+        )?;
+        Ok(proof)
     }
 
     /// Historical maps are reconstructed on demand to retain O(n + U) storage.
@@ -210,6 +272,56 @@ pub fn verify_lookup(checkpoint: &Checkpoint, key: &[u8], proof: &LookupProof) -
         previous = Some(record.index);
     }
     ensure(head == Some(expected), "history commitment mismatch")
+}
+
+/// Verifies latest-by-key or absence relative to a pinned, audited checkpoint.
+/// This does not establish map/log correspondence or checkpoint freshness itself.
+pub fn verify_latest(checkpoint: &Checkpoint, key: &[u8], proof: &LatestProof) -> Result<()> {
+    trie::verify(&checkpoint.map_root, &hash::key(key), &proof.map)?;
+    let Some(head) = proof.map.head else {
+        return ensure(proof.latest.is_none(), "record in latest absence proof");
+    };
+    let latest = proof
+        .latest
+        .as_ref()
+        .ok_or(Error("missing latest record"))?;
+    ensure(latest.record.key == key, "wrong latest key")?;
+    ensure(
+        latest.record.index < checkpoint.log.size,
+        "latest record outside checkpoint",
+    )?;
+    if head.count == 1 {
+        ensure(
+            latest.previous_chain == empty_chain(),
+            "invalid first history link",
+        )?;
+    }
+    ensure(
+        hash::tagged(
+            b"history-step",
+            &[&latest.previous_chain, &latest.record.encode()],
+        ) == head.chain,
+        "latest history link mismatch",
+    )
+}
+
+/// Verifies absence from [start, checkpoint.log.size), relative to an audited checkpoint.
+/// `start` and the checkpoint are fixed by the caller, not selected by the proof.
+pub fn verify_suffix_absence(
+    checkpoint: &Checkpoint,
+    key: &[u8],
+    start: u64,
+    proof: &LatestProof,
+) -> Result<()> {
+    ensure(
+        start <= checkpoint.log.size,
+        "suffix starts after checkpoint",
+    )?;
+    verify_latest(checkpoint, key, proof)?;
+    ensure(
+        proof.latest.as_ref().is_none_or(|w| w.record.index < start),
+        "key occurs in suffix",
+    )
 }
 
 /// Verifies every map transition and every new log entry, starting at `old`.
@@ -282,5 +394,11 @@ impl Auditor {
     }
     pub fn verify_lookup(&self, key: &[u8], proof: &LookupProof) -> Result<()> {
         verify_lookup(&self.checkpoint, key, proof)
+    }
+    pub fn verify_latest(&self, key: &[u8], proof: &LatestProof) -> Result<()> {
+        verify_latest(&self.checkpoint, key, proof)
+    }
+    pub fn verify_suffix_absence(&self, key: &[u8], start: u64, proof: &LatestProof) -> Result<()> {
+        verify_suffix_absence(&self.checkpoint, key, start, proof)
     }
 }

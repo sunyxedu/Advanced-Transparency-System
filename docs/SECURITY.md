@@ -17,7 +17,7 @@ The adversary controls the server, supplies arbitrary proofs, withholds response
 Consider these computational failure events:
 
 1. Accepting an incorrect record at a specified position under S(L).
-2. Accepting a lookup unequal to the key's complete history in L, including omitted records or false absence.
+2. Accepting a lookup unequal to the key's complete history in L, including omitted records or false absence; or accepting a latest/suffix-absence answer inconsistent with that history.
 3. Starting at correct S(L), accepting a full audit whose final checkpoint differs from S(L || R), where R is the audit's sequence of consecutively indexed new records.
 4. Accepting a log consistency proof between commitments to actual sequences L and L', although L is not a prefix of L'.
 
@@ -32,6 +32,8 @@ The fourth statement is conditional on endpoints committing to actual sequences.
 **Sparse-map binding.** A fixed 256-bit position determines all left/right choices and empty-node definitions. If an incorrect leaf or an incorrect empty leaf verifies under the actual root, compare the two paths at their first point of convergence to obtain a collision. A key-address alias also violates the key-hash collision-resistance assumption. Internal path compression does not change the authenticated tree.
 
 **History binding and completeness.** A leaf contains a positive count and a chain value; the response must contain exactly that many records. For two different equal-length histories producing one chain, compare the history steps backwards to find differing inputs with the same hash. Different counts are rejected directly. Additional checks enforce key equality, increasing indices, and the checkpoint bound. Combined with map binding, this gives conditional soundness for complete histories and absence.
+
+**Latest and suffix binding.** For a correctly audited checkpoint, map binding fixes the actual history head. A different accepted last record under its chain hash supplies two distinct framed inputs to the final history-step hash with equal output, contradicting collision resistance. The verifier checks the exact key, index bound and canonical first-version predecessor. An absent response uses map binding. Suffix absence follows by checking that the sound latest index is below the caller's start bound, or that the key is absent. This does not establish map/log correspondence or checkpoint freshness; the existing audit premise remains necessary. See [SCENARIOS.md](SCENARIOS.md) for the interface and implementation costs.
 
 **Single-step preservation.** Audit first authenticates the old map leaf. The old count, old chain, and new record uniquely determine the new leaf. Replacing one sparse-tree leaf leaves its authenticated siblings unchanged. Consequently, the accepted update matches the actual single-leaf transition unless map binding fails. The identical encoded record is appended to the log frontier, binding the two state updates.
 
