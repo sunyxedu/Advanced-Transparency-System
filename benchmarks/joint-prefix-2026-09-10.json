@@ -1,0 +1,1682 @@
+{
+  "schema": "ats-joint-prefix-experiment-v1",
+  "research_date": "2026-09-10",
+  "started_utc": "2026-09-10T01:15:19.590619+00:00",
+  "completed_utc": "2026-09-10T01:16:11.606334+00:00",
+  "sources_and_build": [
+    {
+      "path": "benchmarks/integer-append/Cargo.toml",
+      "bytes": 266,
+      "sha256": "c468948b4a58ef448f6eddf716961318f4fbd2f087b951db4f760dc084833136"
+    },
+    {
+      "path": "benchmarks/integer-append/Cargo.lock",
+      "bytes": 5781,
+      "sha256": "0a1f25830260ed39a9c267527da4200f04b8c0c35b278934b7d3b56f6950203f"
+    },
+    {
+      "path": "benchmarks/integer-append/examples/joint_prefix.rs",
+      "bytes": 6019,
+      "sha256": "ed8082a68e30bf8e4e660bf06abf77442d0f028dc88a5a55a82afb833cffb5af"
+    },
+    {
+      "path": "benchmarks/integer-append/examples/support/joint_prefix.rs",
+      "bytes": 9130,
+      "sha256": "5a06f7a0b6e857c7e862b15e7bdad99c0d8e9ac4caaec120db207410cc03d866"
+    },
+    {
+      "path": "benchmarks/integer-append/examples/support/dual_history.rs",
+      "bytes": 9272,
+      "sha256": "0768c271d2bc72cd52cdb518697c6ab1908a63821dd0107dd0bc374239dbe217"
+    },
+    {
+      "path": "benchmarks/integer-append/target/release/examples/joint_prefix",
+      "bytes": 502592,
+      "sha256": "a1e654ac73c54dca31b983ae1c034fc1a1ee835b659b6f92cd4f073b6d9d3173"
+    }
+  ],
+  "papers": [
+    {
+      "path": "tmp/papers/bbf-batching.pdf",
+      "bytes": 634314,
+      "sha256": "65d24897e3985ac51ff50f745a8b64d6f15adef3e847b04c670d2cf8a2e37cfa",
+      "url": "https://cnews24.ru/uploads/316/31644c18a340147328830a8a2af33da7ecbcf4d6.pdf"
+    },
+    {
+      "path": "tmp/papers/kvac.pdf",
+      "bytes": 432828,
+      "sha256": "534977aa78f2a15045a57bd9986bb3a0c0e011cb48d11434f5abe92e89dbb6c8",
+      "url": "https://iacr.org/archive/asiacrypt2020/12491306/12491306.pdf"
+    }
+  ],
+  "environment": {
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "sw_vers": "ProductName:\t\tmacOS\nProductVersion:\t\t26.6.2\nBuildVersion:\t\t25G83\n",
+    "hardware": "hw.model: Mac16,11\nhw.memsize: 51539607552\nmachdep.cpu.brand_string: Apple M4 Pro\n",
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: aarch64-apple-darwin\nrelease: 1.98.1\nLLVM version: 22.1.8\n",
+    "RUSTFLAGS": null,
+    "CARGO_ENCODED_RUSTFLAGS": null
+  },
+  "build_command": [
+    "cargo",
+    "build",
+    "--locked",
+    "--release",
+    "--manifest-path",
+    "benchmarks/integer-append/Cargo.toml",
+    "--example",
+    "joint_prefix"
+  ],
+  "method": "Three fresh processes per capacity, seeds 1500..1502; middle repetition reverses capacities. Each has three historical intervals and three alternating method pairs per interval. Medians of three process medians. Host load uncontrolled; all observations retained; no confidence interval.",
+  "excluded_pilot": {
+    "capacity": 8,
+    "seed": 1499,
+    "reason": "Predeclared separate smoke run."
+  },
+  "counts": {
+    "processes": 9,
+    "paired_transcripts": 81,
+    "equation_checks": 81,
+    "small_conformance_prefix_cases": 55068
+  },
+  "scope": "Arithmetic screen only; fixed bases/challenge and uncertified modulus/factors. No secure protocol, authenticated universe, source audit, point-query improvement, or SOTA claim. Peak RSS includes both methods, fixtures, archived roots and validation.",
+  "summary": [
+    {
+      "capacity": 8,
+      "old_size": 0,
+      "new_size": 8,
+      "streamed_ms": 86.539542,
+      "materialized_ms": 33.830417,
+      "equation_check_ms": 5.323958,
+      "witness_bits_range": [
+        4107,
+        4108
+      ],
+      "rss_bytes_range": [
+        2228224,
+        2277376
+      ]
+    },
+    {
+      "capacity": 8,
+      "old_size": 2,
+      "new_size": 8,
+      "streamed_ms": 65.052666,
+      "materialized_ms": 24.835125,
+      "equation_check_ms": 5.370333,
+      "witness_bits_range": [
+        3080,
+        3082
+      ],
+      "rss_bytes_range": [
+        2228224,
+        2277376
+      ]
+    },
+    {
+      "capacity": 8,
+      "old_size": 2,
+      "new_size": 5,
+      "streamed_ms": 29.991333,
+      "materialized_ms": 11.415583,
+      "equation_check_ms": 5.285792,
+      "witness_bits_range": [
+        1540,
+        1541
+      ],
+      "rss_bytes_range": [
+        2228224,
+        2277376
+      ]
+    },
+    {
+      "capacity": 32,
+      "old_size": 0,
+      "new_size": 32,
+      "streamed_ms": 355.7735,
+      "materialized_ms": 139.684,
+      "equation_check_ms": 5.221542,
+      "witness_bits_range": [
+        16423,
+        16429
+      ],
+      "rss_bytes_range": [
+        2277376,
+        2293760
+      ]
+    },
+    {
+      "capacity": 32,
+      "old_size": 8,
+      "new_size": 32,
+      "streamed_ms": 272.789291,
+      "materialized_ms": 105.156417,
+      "equation_check_ms": 5.384542,
+      "witness_bits_range": [
+        12317,
+        12323
+      ],
+      "rss_bytes_range": [
+        2277376,
+        2293760
+      ]
+    },
+    {
+      "capacity": 32,
+      "old_size": 10,
+      "new_size": 21,
+      "streamed_ms": 120.017084,
+      "materialized_ms": 47.346292,
+      "equation_check_ms": 5.331667,
+      "witness_bits_range": [
+        5646,
+        5652
+      ],
+      "rss_bytes_range": [
+        2277376,
+        2293760
+      ]
+    },
+    {
+      "capacity": 128,
+      "old_size": 0,
+      "new_size": 128,
+      "streamed_ms": 1487.994041,
+      "materialized_ms": 572.486125,
+      "equation_check_ms": 5.660542,
+      "witness_bits_range": [
+        65686,
+        65695
+      ],
+      "rss_bytes_range": [
+        2637824,
+        2834432
+      ]
+    },
+    {
+      "capacity": 128,
+      "old_size": 32,
+      "new_size": 128,
+      "streamed_ms": 1108.909458,
+      "materialized_ms": 440.117625,
+      "equation_check_ms": 5.518209,
+      "witness_bits_range": [
+        49261,
+        49275
+      ],
+      "rss_bytes_range": [
+        2637824,
+        2834432
+      ]
+    },
+    {
+      "capacity": 128,
+      "old_size": 42,
+      "new_size": 85,
+      "streamed_ms": 494.697291,
+      "materialized_ms": 193.61475,
+      "equation_check_ms": 5.50875,
+      "witness_bits_range": [
+        22064,
+        22072
+      ],
+      "rss_bytes_range": [
+        2637824,
+        2834432
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "repetition": 0,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/joint_prefix",
+        "8",
+        "1500"
+      ],
+      "exit_code": 0,
+      "result": {
+        "capacity": 8,
+        "cases": [
+          {
+            "new_size": 8,
+            "old_size": 0,
+            "samples": [
+              {
+                "equation_check_ns": 5235708,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 33897541,
+                "materialized_witness_bits": 4107,
+                "sample": 0,
+                "stream_first": true,
+                "streamed_ns": 86832250
+              },
+              {
+                "equation_check_ns": 5364375,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 33564667,
+                "materialized_witness_bits": 4107,
+                "sample": 1,
+                "stream_first": false,
+                "streamed_ns": 86798875
+              },
+              {
+                "equation_check_ns": 5323958,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 33832875,
+                "materialized_witness_bits": 4107,
+                "sample": 2,
+                "stream_first": true,
+                "streamed_ns": 86417208
+              }
+            ],
+            "suffix_records": 8
+          },
+          {
+            "new_size": 8,
+            "old_size": 2,
+            "samples": [
+              {
+                "equation_check_ns": 5354000,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 24923709,
+                "materialized_witness_bits": 3080,
+                "sample": 0,
+                "stream_first": false,
+                "streamed_ns": 63894958
+              },
+              {
+                "equation_check_ns": 5410917,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 24755417,
+                "materialized_witness_bits": 3080,
+                "sample": 1,
+                "stream_first": true,
+                "streamed_ns": 64015292
+              },
+              {
+                "equation_check_ns": 5271167,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 24835125,
+                "materialized_witness_bits": 3080,
+                "sample": 2,
+                "stream_first": false,
+                "streamed_ns": 64151042
+              }
+            ],
+            "suffix_records": 6
+          },
+          {
+            "new_size": 5,
+            "old_size": 2,
+            "samples": [
+              {
+                "equation_check_ns": 5440500,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 11480917,
+                "materialized_witness_bits": 1540,
+                "sample": 0,
+                "stream_first": true,
+                "streamed_ns": 30605500
+              },
+              {
+                "equation_check_ns": 5285792,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 11306791,
+                "materialized_witness_bits": 1540,
+                "sample": 1,
+                "stream_first": false,
+                "streamed_ns": 30723834
+              },
+              {
+                "equation_check_ns": 5283333,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 11415583,
+                "materialized_witness_bits": 1540,
+                "sample": 2,
+                "stream_first": true,
+                "streamed_ns": 30629125
+              }
+            ],
+            "suffix_records": 3
+          }
+        ],
+        "challenge_bits": 255,
+        "fixture_ns": 34500,
+        "input_pair_payload_bits": 4084,
+        "modulus_bits": 3072,
+        "root_archive_encoding_bytes": 6912,
+        "root_archive_generation_ns": 18731459,
+        "rss_scope": "Whole process retains input vector and all roots, and runs both methods and validation. It is not isolated streaming-prover memory.",
+        "schema": "ats-joint-prefix-arithmetic-v1",
+        "security_scope": "Uncertified odd modulus and factors, fixed bases and fixed public challenge. Honest arithmetic only: no independent-random-base setup, unpredictable challenge, Fiat--Shamir, authenticated universe, extraction or secure wire verifier.",
+        "seed": 1500,
+        "stream_persistent_state_bound_bits": 15870,
+        "stream_persistent_state_scope": "Five group elements including first message z, plus two residues; excludes input records, roots, parameters, temporaries, allocation overhead and modular-power workspace.",
+        "timed_region": "First message and response arithmetic, including materialized integer construction or both stream passes. Fixed challenge supplied externally. Fixtures, root archive, warm-up, equality and equation checks excluded; equation checking timed separately.",
+        "transcript_encoding_bytes": 1600
+      },
+      "resource_report": "        0.85 real         0.84 user         0.00 sys\n             2228224  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 307  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 276  involuntary context switches\n         24565000214  instructions retired\n          3351365297  cycles elapsed\n             1638712  peak memory footprint\n",
+      "peak_rss_bytes": 2228224,
+      "raw_files": [
+        {
+          "path": "tmp/joint-prefix-runs/r0-n8.json",
+          "bytes": 3172,
+          "sha256": "9580bbd574e79a45d8d40e3973323a647e77c28ae411f8aeea1fedbb11c5bb45"
+        },
+        {
+          "path": "tmp/joint-prefix-runs/r0-n8.time",
+          "bytes": 777,
+          "sha256": "02a9cb7c56f25472159a0b43a38a8d0889b9ca2a8b9a74dc328792f7fa6f8949"
+        }
+      ]
+    },
+    {
+      "repetition": 0,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/joint_prefix",
+        "32",
+        "1500"
+      ],
+      "exit_code": 0,
+      "result": {
+        "capacity": 32,
+        "cases": [
+          {
+            "new_size": 32,
+            "old_size": 0,
+            "samples": [
+              {
+                "equation_check_ns": 5360125,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 140703083,
+                "materialized_witness_bits": 16424,
+                "sample": 0,
+                "stream_first": true,
+                "streamed_ns": 359257125
+              },
+              {
+                "equation_check_ns": 5254250,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 139619625,
+                "materialized_witness_bits": 16424,
+                "sample": 1,
+                "stream_first": false,
+                "streamed_ns": 359705250
+              },
+              {
+                "equation_check_ns": 5351917,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 139684000,
+                "materialized_witness_bits": 16424,
+                "sample": 2,
+                "stream_first": true,
+                "streamed_ns": 359018458
+              }
+            ],
+            "suffix_records": 32
+          },
+          {
+            "new_size": 32,
+            "old_size": 8,
+            "samples": [
+              {
+                "equation_check_ns": 5454375,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 105179833,
+                "materialized_witness_bits": 12319,
+                "sample": 0,
+                "stream_first": false,
+                "streamed_ns": 267662167
+              },
+              {
+                "equation_check_ns": 5452167,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 105156417,
+                "materialized_witness_bits": 12319,
+                "sample": 1,
+                "stream_first": true,
+                "streamed_ns": 268837875
+              },
+              {
+                "equation_check_ns": 5325375,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 103986625,
+                "materialized_witness_bits": 12319,
+                "sample": 2,
+                "stream_first": false,
+                "streamed_ns": 269492625
+              }
+            ],
+            "suffix_records": 24
+          },
+          {
+            "new_size": 21,
+            "old_size": 10,
+            "samples": [
+              {
+                "equation_check_ns": 5278959,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 46927667,
+                "materialized_witness_bits": 5649,
+                "sample": 0,
+                "stream_first": true,
+                "streamed_ns": 119206542
+              },
+              {
+                "equation_check_ns": 5282333,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 46794916,
+                "materialized_witness_bits": 5649,
+                "sample": 1,
+                "stream_first": false,
+                "streamed_ns": 118889208
+              },
+              {
+                "equation_check_ns": 5974375,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 47425458,
+                "materialized_witness_bits": 5649,
+                "sample": 2,
+                "stream_first": true,
+                "streamed_ns": 120041417
+              }
+            ],
+            "suffix_records": 11
+          }
+        ],
+        "challenge_bits": 255,
+        "fixture_ns": 19000,
+        "input_pair_payload_bits": 16368,
+        "modulus_bits": 3072,
+        "root_archive_encoding_bytes": 25344,
+        "root_archive_generation_ns": 73877459,
+        "rss_scope": "Whole process retains input vector and all roots, and runs both methods and validation. It is not isolated streaming-prover memory.",
+        "schema": "ats-joint-prefix-arithmetic-v1",
+        "security_scope": "Uncertified odd modulus and factors, fixed bases and fixed public challenge. Honest arithmetic only: no independent-random-base setup, unpredictable challenge, Fiat--Shamir, authenticated universe, extraction or secure wire verifier.",
+        "seed": 1500,
+        "stream_persistent_state_bound_bits": 15870,
+        "stream_persistent_state_scope": "Five group elements including first message z, plus two residues; excludes input records, roots, parameters, temporaries, allocation overhead and modular-power workspace.",
+        "timed_region": "First message and response arithmetic, including materialized integer construction or both stream passes. Fixed challenge supplied externally. Fixtures, root archive, warm-up, equality and equation checks excluded; equation checking timed separately.",
+        "transcript_encoding_bytes": 1600
+      },
+      "resource_report": "        3.26 real         3.24 user         0.01 sys\n             2293760  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 311  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                1140  involuntary context switches\n         94813067984  instructions retired\n         12927042852  cycles elapsed\n             1704248  peak memory footprint\n",
+      "peak_rss_bytes": 2293760,
+      "raw_files": [
+        {
+          "path": "tmp/joint-prefix-runs/r0-n32.json",
+          "bytes": 3203,
+          "sha256": "2df4cbfca86a3d0d7f13c64870ff0439fbd280cc5a23ddc477967efbe54deb93"
+        },
+        {
+          "path": "tmp/joint-prefix-runs/r0-n32.time",
+          "bytes": 777,
+          "sha256": "18c3fbcfaf73f8fbd7cfa24a170e0ed39a06db334c87b7868a78582736714cd5"
+        }
+      ]
+    },
+    {
+      "repetition": 0,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/joint_prefix",
+        "128",
+        "1500"
+      ],
+      "exit_code": 0,
+      "result": {
+        "capacity": 128,
+        "cases": [
+          {
+            "new_size": 128,
+            "old_size": 0,
+            "samples": [
+              {
+                "equation_check_ns": 5678875,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 572486125,
+                "materialized_witness_bits": 65686,
+                "sample": 0,
+                "stream_first": true,
+                "streamed_ns": 1487994041
+              },
+              {
+                "equation_check_ns": 5660542,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 573102167,
+                "materialized_witness_bits": 65686,
+                "sample": 1,
+                "stream_first": false,
+                "streamed_ns": 1485859083
+              },
+              {
+                "equation_check_ns": 5591917,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 571498584,
+                "materialized_witness_bits": 65686,
+                "sample": 2,
+                "stream_first": true,
+                "streamed_ns": 1490770959
+              }
+            ],
+            "suffix_records": 128
+          },
+          {
+            "new_size": 128,
+            "old_size": 32,
+            "samples": [
+              {
+                "equation_check_ns": 5518209,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 439972709,
+                "materialized_witness_bits": 49265,
+                "sample": 0,
+                "stream_first": false,
+                "streamed_ns": 1102296458
+              },
+              {
+                "equation_check_ns": 5426292,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 440117625,
+                "materialized_witness_bits": 49265,
+                "sample": 1,
+                "stream_first": true,
+                "streamed_ns": 1108909458
+              },
+              {
+                "equation_check_ns": 5575875,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 440339958,
+                "materialized_witness_bits": 49265,
+                "sample": 2,
+                "stream_first": false,
+                "streamed_ns": 1115545750
+              }
+            ],
+            "suffix_records": 96
+          },
+          {
+            "new_size": 85,
+            "old_size": 42,
+            "samples": [
+              {
+                "equation_check_ns": 5600667,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 192657000,
+                "materialized_witness_bits": 22072,
+                "sample": 0,
+                "stream_first": true,
+                "streamed_ns": 503983292
+              },
+              {
+                "equation_check_ns": 6016500,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 195303708,
+                "materialized_witness_bits": 22072,
+                "sample": 1,
+                "stream_first": false,
+                "streamed_ns": 507724667
+              },
+              {
+                "equation_check_ns": 5602542,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 193614750,
+                "materialized_witness_bits": 22072,
+                "sample": 2,
+                "stream_first": true,
+                "streamed_ns": 506564042
+              }
+            ],
+            "suffix_records": 43
+          }
+        ],
+        "challenge_bits": 255,
+        "fixture_ns": 61500,
+        "input_pair_payload_bits": 65498,
+        "modulus_bits": 3072,
+        "root_archive_encoding_bytes": 99072,
+        "root_archive_generation_ns": 303082041,
+        "rss_scope": "Whole process retains input vector and all roots, and runs both methods and validation. It is not isolated streaming-prover memory.",
+        "schema": "ats-joint-prefix-arithmetic-v1",
+        "security_scope": "Uncertified odd modulus and factors, fixed bases and fixed public challenge. Honest arithmetic only: no independent-random-base setup, unpredictable challenge, Fiat--Shamir, authenticated universe, extraction or secure wire verifier.",
+        "seed": 1500,
+        "stream_persistent_state_bound_bits": 15870,
+        "stream_persistent_state_scope": "Five group elements including first message z, plus two residues; excludes input records, roots, parameters, temporaries, allocation overhead and modular-power workspace.",
+        "timed_region": "First message and response arithmetic, including materialized integer construction or both stream passes. Fixed challenge supplied externally. Fixtures, root archive, warm-up, equality and equation checks excluded; equation checking timed separately.",
+        "transcript_encoding_bytes": 1600
+      },
+      "resource_report": "       13.31 real        13.23 user         0.04 sys\n             2637824  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 332  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n                4108  involuntary context switches\n        375682195577  instructions retired\n         52605836022  cycles elapsed\n             2048312  peak memory footprint\n",
+      "peak_rss_bytes": 2637824,
+      "raw_files": [
+        {
+          "path": "tmp/joint-prefix-runs/r0-n128.json",
+          "bytes": 3221,
+          "sha256": "7814f98913837ed4d3f8e1764be2a969f6c2f203cc2a51ec535076abab77eb79"
+        },
+        {
+          "path": "tmp/joint-prefix-runs/r0-n128.time",
+          "bytes": 777,
+          "sha256": "0e5db9dbc6c216c7ad190f8a2f55a701eeb228ee3e48e2affb6abfbddaf8da15"
+        }
+      ]
+    },
+    {
+      "repetition": 1,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/joint_prefix",
+        "128",
+        "1501"
+      ],
+      "exit_code": 0,
+      "result": {
+        "capacity": 128,
+        "cases": [
+          {
+            "new_size": 128,
+            "old_size": 0,
+            "samples": [
+              {
+                "equation_check_ns": 5253667,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 567797792,
+                "materialized_witness_bits": 65687,
+                "sample": 0,
+                "stream_first": false,
+                "streamed_ns": 1435553917
+              },
+              {
+                "equation_check_ns": 5242709,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 565898875,
+                "materialized_witness_bits": 65687,
+                "sample": 1,
+                "stream_first": true,
+                "streamed_ns": 1456897083
+              },
+              {
+                "equation_check_ns": 5273333,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 555340792,
+                "materialized_witness_bits": 65687,
+                "sample": 2,
+                "stream_first": false,
+                "streamed_ns": 1445169416
+              }
+            ],
+            "suffix_records": 128
+          },
+          {
+            "new_size": 128,
+            "old_size": 32,
+            "samples": [
+              {
+                "equation_check_ns": 5265083,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 418739542,
+                "materialized_witness_bits": 49261,
+                "sample": 0,
+                "stream_first": true,
+                "streamed_ns": 1075575458
+              },
+              {
+                "equation_check_ns": 5364917,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 418509709,
+                "materialized_witness_bits": 49261,
+                "sample": 1,
+                "stream_first": false,
+                "streamed_ns": 1072459750
+              },
+              {
+                "equation_check_ns": 5195292,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 424067500,
+                "materialized_witness_bits": 49261,
+                "sample": 2,
+                "stream_first": true,
+                "streamed_ns": 1072950958
+              }
+            ],
+            "suffix_records": 96
+          },
+          {
+            "new_size": 85,
+            "old_size": 42,
+            "samples": [
+              {
+                "equation_check_ns": 5330542,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 187450834,
+                "materialized_witness_bits": 22064,
+                "sample": 0,
+                "stream_first": false,
+                "streamed_ns": 481039167
+              },
+              {
+                "equation_check_ns": 5351750,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 189102541,
+                "materialized_witness_bits": 22064,
+                "sample": 1,
+                "stream_first": true,
+                "streamed_ns": 485014834
+              },
+              {
+                "equation_check_ns": 5414000,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 188986416,
+                "materialized_witness_bits": 22064,
+                "sample": 2,
+                "stream_first": false,
+                "streamed_ns": 484339583
+              }
+            ],
+            "suffix_records": 43
+          }
+        ],
+        "challenge_bits": 255,
+        "fixture_ns": 62458,
+        "input_pair_payload_bits": 65530,
+        "modulus_bits": 3072,
+        "root_archive_encoding_bytes": 99072,
+        "root_archive_generation_ns": 298625417,
+        "rss_scope": "Whole process retains input vector and all roots, and runs both methods and validation. It is not isolated streaming-prover memory.",
+        "schema": "ats-joint-prefix-arithmetic-v1",
+        "security_scope": "Uncertified odd modulus and factors, fixed bases and fixed public challenge. Honest arithmetic only: no independent-random-base setup, unpredictable challenge, Fiat--Shamir, authenticated universe, extraction or secure wire verifier.",
+        "seed": 1501,
+        "stream_persistent_state_bound_bits": 15870,
+        "stream_persistent_state_scope": "Five group elements including first message z, plus two residues; excludes input records, roots, parameters, temporaries, allocation overhead and modular-power workspace.",
+        "timed_region": "First message and response arithmetic, including materialized integer construction or both stream passes. Fixed challenge supplied externally. Fixtures, root archive, warm-up, equality and equation checks excluded; equation checking timed separately.",
+        "transcript_encoding_bytes": 1600
+      },
+      "resource_report": "       12.89 real        12.83 user         0.04 sys\n             2818048  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 336  page reclaims\n                   7  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   2  voluntary context switches\n                2926  involuntary context switches\n        375145150784  instructions retired\n         51026491076  cycles elapsed\n             2228536  peak memory footprint\n",
+      "peak_rss_bytes": 2818048,
+      "raw_files": [
+        {
+          "path": "tmp/joint-prefix-runs/r1-n128.json",
+          "bytes": 3222,
+          "sha256": "4b26200138075683b9a9707c930bea0d15de294eb69ae9d590dd932f77a5f4f5"
+        },
+        {
+          "path": "tmp/joint-prefix-runs/r1-n128.time",
+          "bytes": 777,
+          "sha256": "8ae18a47b034eb15f8527d5539061ccb494a000af4fde2420b64a57474b03928"
+        }
+      ]
+    },
+    {
+      "repetition": 1,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/joint_prefix",
+        "32",
+        "1501"
+      ],
+      "exit_code": 0,
+      "result": {
+        "capacity": 32,
+        "cases": [
+          {
+            "new_size": 32,
+            "old_size": 0,
+            "samples": [
+              {
+                "equation_check_ns": 5215459,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 141083042,
+                "materialized_witness_bits": 16429,
+                "sample": 0,
+                "stream_first": false,
+                "streamed_ns": 354897292
+              },
+              {
+                "equation_check_ns": 5221542,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 140105458,
+                "materialized_witness_bits": 16429,
+                "sample": 1,
+                "stream_first": true,
+                "streamed_ns": 354331875
+              },
+              {
+                "equation_check_ns": 5342042,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 140315750,
+                "materialized_witness_bits": 16429,
+                "sample": 2,
+                "stream_first": false,
+                "streamed_ns": 362410459
+              }
+            ],
+            "suffix_records": 32
+          },
+          {
+            "new_size": 32,
+            "old_size": 8,
+            "samples": [
+              {
+                "equation_check_ns": 5298500,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 104694333,
+                "materialized_witness_bits": 12323,
+                "sample": 0,
+                "stream_first": true,
+                "streamed_ns": 273690916
+              },
+              {
+                "equation_check_ns": 5367333,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 104316292,
+                "materialized_witness_bits": 12323,
+                "sample": 1,
+                "stream_first": false,
+                "streamed_ns": 274095459
+              },
+              {
+                "equation_check_ns": 5325750,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 104567166,
+                "materialized_witness_bits": 12323,
+                "sample": 2,
+                "stream_first": true,
+                "streamed_ns": 273014833
+              }
+            ],
+            "suffix_records": 24
+          },
+          {
+            "new_size": 21,
+            "old_size": 10,
+            "samples": [
+              {
+                "equation_check_ns": 5331667,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 46868792,
+                "materialized_witness_bits": 5652,
+                "sample": 0,
+                "stream_first": false,
+                "streamed_ns": 119532000
+              },
+              {
+                "equation_check_ns": 5454500,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 47832084,
+                "materialized_witness_bits": 5652,
+                "sample": 1,
+                "stream_first": true,
+                "streamed_ns": 121040417
+              },
+              {
+                "equation_check_ns": 5330833,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 47823541,
+                "materialized_witness_bits": 5652,
+                "sample": 2,
+                "stream_first": false,
+                "streamed_ns": 120017084
+              }
+            ],
+            "suffix_records": 11
+          }
+        ],
+        "challenge_bits": 255,
+        "fixture_ns": 20000,
+        "input_pair_payload_bits": 16387,
+        "modulus_bits": 3072,
+        "root_archive_encoding_bytes": 25344,
+        "root_archive_generation_ns": 75366042,
+        "rss_scope": "Whole process retains input vector and all roots, and runs both methods and validation. It is not isolated streaming-prover memory.",
+        "schema": "ats-joint-prefix-arithmetic-v1",
+        "security_scope": "Uncertified odd modulus and factors, fixed bases and fixed public challenge. Honest arithmetic only: no independent-random-base setup, unpredictable challenge, Fiat--Shamir, authenticated universe, extraction or secure wire verifier.",
+        "seed": 1501,
+        "stream_persistent_state_bound_bits": 15870,
+        "stream_persistent_state_scope": "Five group elements including first message z, plus two residues; excludes input records, roots, parameters, temporaries, allocation overhead and modular-power workspace.",
+        "timed_region": "First message and response arithmetic, including materialized integer construction or both stream passes. Fixed challenge supplied externally. Fixtures, root archive, warm-up, equality and equation checks excluded; equation checking timed separately.",
+        "transcript_encoding_bytes": 1600
+      },
+      "resource_report": "        3.28 real         3.27 user         0.00 sys\n             2277376  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 310  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n                 739  involuntary context switches\n         95138300484  instructions retired\n         12930628253  cycles elapsed\n             1687864  peak memory footprint\n",
+      "peak_rss_bytes": 2277376,
+      "raw_files": [
+        {
+          "path": "tmp/joint-prefix-runs/r1-n32.json",
+          "bytes": 3204,
+          "sha256": "06600dd7081a165213074dfef49875fb06428a84298e86f235c75fdad703da01"
+        },
+        {
+          "path": "tmp/joint-prefix-runs/r1-n32.time",
+          "bytes": 777,
+          "sha256": "04e58e61bc408722482321952e86ad41929385e2fa81952f1c2d36e3778aa5ac"
+        }
+      ]
+    },
+    {
+      "repetition": 1,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/joint_prefix",
+        "8",
+        "1501"
+      ],
+      "exit_code": 0,
+      "result": {
+        "capacity": 8,
+        "cases": [
+          {
+            "new_size": 8,
+            "old_size": 0,
+            "samples": [
+              {
+                "equation_check_ns": 5353958,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 33830417,
+                "materialized_witness_bits": 4108,
+                "sample": 0,
+                "stream_first": false,
+                "streamed_ns": 86201834
+              },
+              {
+                "equation_check_ns": 5371833,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 33906000,
+                "materialized_witness_bits": 4108,
+                "sample": 1,
+                "stream_first": true,
+                "streamed_ns": 86539542
+              },
+              {
+                "equation_check_ns": 5314375,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 33724125,
+                "materialized_witness_bits": 4108,
+                "sample": 2,
+                "stream_first": false,
+                "streamed_ns": 86582709
+              }
+            ],
+            "suffix_records": 8
+          },
+          {
+            "new_size": 8,
+            "old_size": 2,
+            "samples": [
+              {
+                "equation_check_ns": 5370333,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 24753250,
+                "materialized_witness_bits": 3082,
+                "sample": 0,
+                "stream_first": true,
+                "streamed_ns": 65123834
+              },
+              {
+                "equation_check_ns": 5436292,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 24799500,
+                "materialized_witness_bits": 3082,
+                "sample": 1,
+                "stream_first": false,
+                "streamed_ns": 65052666
+              },
+              {
+                "equation_check_ns": 5221500,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 24287916,
+                "materialized_witness_bits": 3082,
+                "sample": 2,
+                "stream_first": true,
+                "streamed_ns": 64155667
+              }
+            ],
+            "suffix_records": 6
+          },
+          {
+            "new_size": 5,
+            "old_size": 2,
+            "samples": [
+              {
+                "equation_check_ns": 5204958,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 11227875,
+                "materialized_witness_bits": 1541,
+                "sample": 0,
+                "stream_first": false,
+                "streamed_ns": 29991333
+              },
+              {
+                "equation_check_ns": 5255209,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 11208625,
+                "materialized_witness_bits": 1541,
+                "sample": 1,
+                "stream_first": true,
+                "streamed_ns": 30005167
+              },
+              {
+                "equation_check_ns": 5205000,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 11201500,
+                "materialized_witness_bits": 1541,
+                "sample": 2,
+                "stream_first": false,
+                "streamed_ns": 29946042
+              }
+            ],
+            "suffix_records": 3
+          }
+        ],
+        "challenge_bits": 255,
+        "fixture_ns": 11791,
+        "input_pair_payload_bits": 4087,
+        "modulus_bits": 3072,
+        "root_archive_encoding_bytes": 6912,
+        "root_archive_generation_ns": 18825750,
+        "rss_scope": "Whole process retains input vector and all roots, and runs both methods and validation. It is not isolated streaming-prover memory.",
+        "schema": "ats-joint-prefix-arithmetic-v1",
+        "security_scope": "Uncertified odd modulus and factors, fixed bases and fixed public challenge. Honest arithmetic only: no independent-random-base setup, unpredictable challenge, Fiat--Shamir, authenticated universe, extraction or secure wire verifier.",
+        "seed": 1501,
+        "stream_persistent_state_bound_bits": 15870,
+        "stream_persistent_state_scope": "Five group elements including first message z, plus two residues; excludes input records, roots, parameters, temporaries, allocation overhead and modular-power workspace.",
+        "timed_region": "First message and response arithmetic, including materialized integer construction or both stream passes. Fixed challenge supplied externally. Fixtures, root archive, warm-up, equality and equation checks excluded; equation checking timed separately.",
+        "transcript_encoding_bytes": 1600
+      },
+      "resource_report": "        0.84 real         0.84 user         0.00 sys\n             2260992  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 309  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 173  involuntary context switches\n         24584070270  instructions retired\n          3344602229  cycles elapsed\n             1671480  peak memory footprint\n",
+      "peak_rss_bytes": 2260992,
+      "raw_files": [
+        {
+          "path": "tmp/joint-prefix-runs/r1-n8.json",
+          "bytes": 3173,
+          "sha256": "5de5dd4dab175b3eb1209a60b11f2dd64ff5f522258eaa818b8edbbfc6c45c5b"
+        },
+        {
+          "path": "tmp/joint-prefix-runs/r1-n8.time",
+          "bytes": 777,
+          "sha256": "7de19992b03d7de405a486d9c90618b9dbc7170f6efdbc50cb216fe827f649b2"
+        }
+      ]
+    },
+    {
+      "repetition": 2,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/joint_prefix",
+        "8",
+        "1502"
+      ],
+      "exit_code": 0,
+      "result": {
+        "capacity": 8,
+        "cases": [
+          {
+            "new_size": 8,
+            "old_size": 0,
+            "samples": [
+              {
+                "equation_check_ns": 5207416,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 33028500,
+                "materialized_witness_bits": 4107,
+                "sample": 0,
+                "stream_first": true,
+                "streamed_ns": 85219875
+              },
+              {
+                "equation_check_ns": 5218834,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 32970500,
+                "materialized_witness_bits": 4107,
+                "sample": 1,
+                "stream_first": false,
+                "streamed_ns": 85025583
+              },
+              {
+                "equation_check_ns": 5237333,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 33026000,
+                "materialized_witness_bits": 4107,
+                "sample": 2,
+                "stream_first": true,
+                "streamed_ns": 85072833
+              }
+            ],
+            "suffix_records": 8
+          },
+          {
+            "new_size": 8,
+            "old_size": 2,
+            "samples": [
+              {
+                "equation_check_ns": 5436542,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 25134250,
+                "materialized_witness_bits": 3081,
+                "sample": 0,
+                "stream_first": false,
+                "streamed_ns": 65794583
+              },
+              {
+                "equation_check_ns": 5419333,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 27037708,
+                "materialized_witness_bits": 3081,
+                "sample": 1,
+                "stream_first": true,
+                "streamed_ns": 79507041
+              },
+              {
+                "equation_check_ns": 5556875,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 24696500,
+                "materialized_witness_bits": 3081,
+                "sample": 2,
+                "stream_first": false,
+                "streamed_ns": 67942709
+              }
+            ],
+            "suffix_records": 6
+          },
+          {
+            "new_size": 5,
+            "old_size": 2,
+            "samples": [
+              {
+                "equation_check_ns": 5382875,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 11938042,
+                "materialized_witness_bits": 1541,
+                "sample": 0,
+                "stream_first": true,
+                "streamed_ns": 30485750
+              },
+              {
+                "equation_check_ns": 5296500,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 11538000,
+                "materialized_witness_bits": 1541,
+                "sample": 1,
+                "stream_first": false,
+                "streamed_ns": 29669375
+              },
+              {
+                "equation_check_ns": 5335083,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 11456500,
+                "materialized_witness_bits": 1541,
+                "sample": 2,
+                "stream_first": true,
+                "streamed_ns": 29730709
+              }
+            ],
+            "suffix_records": 3
+          }
+        ],
+        "challenge_bits": 255,
+        "fixture_ns": 9667,
+        "input_pair_payload_bits": 4087,
+        "modulus_bits": 3072,
+        "root_archive_encoding_bytes": 6912,
+        "root_archive_generation_ns": 18542125,
+        "rss_scope": "Whole process retains input vector and all roots, and runs both methods and validation. It is not isolated streaming-prover memory.",
+        "schema": "ats-joint-prefix-arithmetic-v1",
+        "security_scope": "Uncertified odd modulus and factors, fixed bases and fixed public challenge. Honest arithmetic only: no independent-random-base setup, unpredictable challenge, Fiat--Shamir, authenticated universe, extraction or secure wire verifier.",
+        "seed": 1502,
+        "stream_persistent_state_bound_bits": 15870,
+        "stream_persistent_state_scope": "Five group elements including first message z, plus two residues; excludes input records, roots, parameters, temporaries, allocation overhead and modular-power workspace.",
+        "timed_region": "First message and response arithmetic, including materialized integer construction or both stream passes. Fixed challenge supplied externally. Fixtures, root archive, warm-up, equality and equation checks excluded; equation checking timed separately.",
+        "transcript_encoding_bytes": 1600
+      },
+      "resource_report": "        0.86 real         0.85 user         0.00 sys\n             2277376  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 310  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 688  involuntary context switches\n         24593875324  instructions retired\n          3384328408  cycles elapsed\n             1687864  peak memory footprint\n",
+      "peak_rss_bytes": 2277376,
+      "raw_files": [
+        {
+          "path": "tmp/joint-prefix-runs/r2-n8.json",
+          "bytes": 3171,
+          "sha256": "f3ab8499e6d3480a5cbd48a6f3fb1a937cf0a66ca0da75aa26c76ddea04b67aa"
+        },
+        {
+          "path": "tmp/joint-prefix-runs/r2-n8.time",
+          "bytes": 777,
+          "sha256": "46c87f5403d95e1f2218014c8c911877e65eed6a69925093bc66fbe193849680"
+        }
+      ]
+    },
+    {
+      "repetition": 2,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/joint_prefix",
+        "32",
+        "1502"
+      ],
+      "exit_code": 0,
+      "result": {
+        "capacity": 32,
+        "cases": [
+          {
+            "new_size": 32,
+            "old_size": 0,
+            "samples": [
+              {
+                "equation_check_ns": 5217458,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 143334709,
+                "materialized_witness_bits": 16423,
+                "sample": 0,
+                "stream_first": true,
+                "streamed_ns": 351985458
+              },
+              {
+                "equation_check_ns": 5223042,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 138524709,
+                "materialized_witness_bits": 16423,
+                "sample": 1,
+                "stream_first": false,
+                "streamed_ns": 355773500
+              },
+              {
+                "equation_check_ns": 5217875,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 138194833,
+                "materialized_witness_bits": 16423,
+                "sample": 2,
+                "stream_first": true,
+                "streamed_ns": 356020125
+              }
+            ],
+            "suffix_records": 32
+          },
+          {
+            "new_size": 32,
+            "old_size": 8,
+            "samples": [
+              {
+                "equation_check_ns": 5632292,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 102484166,
+                "materialized_witness_bits": 12317,
+                "sample": 0,
+                "stream_first": false,
+                "streamed_ns": 269392375
+              },
+              {
+                "equation_check_ns": 5367750,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 105412708,
+                "materialized_witness_bits": 12317,
+                "sample": 1,
+                "stream_first": true,
+                "streamed_ns": 272789291
+              },
+              {
+                "equation_check_ns": 5384542,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 105388625,
+                "materialized_witness_bits": 12317,
+                "sample": 2,
+                "stream_first": false,
+                "streamed_ns": 272976875
+              }
+            ],
+            "suffix_records": 24
+          },
+          {
+            "new_size": 21,
+            "old_size": 10,
+            "samples": [
+              {
+                "equation_check_ns": 5362917,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 47311000,
+                "materialized_witness_bits": 5646,
+                "sample": 0,
+                "stream_first": true,
+                "streamed_ns": 122873125
+              },
+              {
+                "equation_check_ns": 5420333,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 47468708,
+                "materialized_witness_bits": 5646,
+                "sample": 1,
+                "stream_first": false,
+                "streamed_ns": 120818750
+              },
+              {
+                "equation_check_ns": 5364209,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 47346292,
+                "materialized_witness_bits": 5646,
+                "sample": 2,
+                "stream_first": true,
+                "streamed_ns": 122515542
+              }
+            ],
+            "suffix_records": 11
+          }
+        ],
+        "challenge_bits": 255,
+        "fixture_ns": 21125,
+        "input_pair_payload_bits": 16373,
+        "modulus_bits": 3072,
+        "root_archive_encoding_bytes": 25344,
+        "root_archive_generation_ns": 75518167,
+        "rss_scope": "Whole process retains input vector and all roots, and runs both methods and validation. It is not isolated streaming-prover memory.",
+        "schema": "ats-joint-prefix-arithmetic-v1",
+        "security_scope": "Uncertified odd modulus and factors, fixed bases and fixed public challenge. Honest arithmetic only: no independent-random-base setup, unpredictable challenge, Fiat--Shamir, authenticated universe, extraction or secure wire verifier.",
+        "seed": 1502,
+        "stream_persistent_state_bound_bits": 15870,
+        "stream_persistent_state_scope": "Five group elements including first message z, plus two residues; excludes input records, roots, parameters, temporaries, allocation overhead and modular-power workspace.",
+        "timed_region": "First message and response arithmetic, including materialized integer construction or both stream passes. Fixed challenge supplied externally. Fixtures, root archive, warm-up, equality and equation checks excluded; equation checking timed separately.",
+        "transcript_encoding_bytes": 1600
+      },
+      "resource_report": "        3.27 real         3.25 user         0.01 sys\n             2277376  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 312  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 662  involuntary context switches\n         94745191893  instructions retired\n         12913023002  cycles elapsed\n             1687864  peak memory footprint\n",
+      "peak_rss_bytes": 2277376,
+      "raw_files": [
+        {
+          "path": "tmp/joint-prefix-runs/r2-n32.json",
+          "bytes": 3203,
+          "sha256": "f0dd91bceea3a1eb839d2e3c7165fec40a870180008b0f10418922a815ca3288"
+        },
+        {
+          "path": "tmp/joint-prefix-runs/r2-n32.time",
+          "bytes": 777,
+          "sha256": "02c17cdc56b792badfc76406fee916350d8fa4757c62539fdf9075eda740bf36"
+        }
+      ]
+    },
+    {
+      "repetition": 2,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/joint_prefix",
+        "128",
+        "1502"
+      ],
+      "exit_code": 0,
+      "result": {
+        "capacity": 128,
+        "cases": [
+          {
+            "new_size": 128,
+            "old_size": 0,
+            "samples": [
+              {
+                "equation_check_ns": 5592958,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 577417459,
+                "materialized_witness_bits": 65695,
+                "sample": 0,
+                "stream_first": true,
+                "streamed_ns": 1460142417
+              },
+              {
+                "equation_check_ns": 6485959,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 593442375,
+                "materialized_witness_bits": 65695,
+                "sample": 1,
+                "stream_first": false,
+                "streamed_ns": 1490684750
+              },
+              {
+                "equation_check_ns": 5687083,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 599953667,
+                "materialized_witness_bits": 65695,
+                "sample": 2,
+                "stream_first": true,
+                "streamed_ns": 1512405125
+              }
+            ],
+            "suffix_records": 128
+          },
+          {
+            "new_size": 128,
+            "old_size": 32,
+            "samples": [
+              {
+                "equation_check_ns": 5532875,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 445219333,
+                "materialized_witness_bits": 49275,
+                "sample": 0,
+                "stream_first": false,
+                "streamed_ns": 1120492917
+              },
+              {
+                "equation_check_ns": 5602208,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 440007833,
+                "materialized_witness_bits": 49275,
+                "sample": 1,
+                "stream_first": true,
+                "streamed_ns": 1125967250
+              },
+              {
+                "equation_check_ns": 5472792,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 441006500,
+                "materialized_witness_bits": 49275,
+                "sample": 2,
+                "stream_first": false,
+                "streamed_ns": 1125216750
+              }
+            ],
+            "suffix_records": 96
+          },
+          {
+            "new_size": 85,
+            "old_size": 42,
+            "samples": [
+              {
+                "equation_check_ns": 5614125,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 192196542,
+                "materialized_witness_bits": 22072,
+                "sample": 0,
+                "stream_first": true,
+                "streamed_ns": 492864000
+              },
+              {
+                "equation_check_ns": 5269375,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 196981959,
+                "materialized_witness_bits": 22072,
+                "sample": 1,
+                "stream_first": false,
+                "streamed_ns": 494697291
+              },
+              {
+                "equation_check_ns": 5508750,
+                "equations_accepted": true,
+                "exact_transcript_match": true,
+                "materialized_ns": 196244375,
+                "materialized_witness_bits": 22072,
+                "sample": 2,
+                "stream_first": true,
+                "streamed_ns": 495216125
+              }
+            ],
+            "suffix_records": 43
+          }
+        ],
+        "challenge_bits": 255,
+        "fixture_ns": 60833,
+        "input_pair_payload_bits": 65512,
+        "modulus_bits": 3072,
+        "root_archive_encoding_bytes": 99072,
+        "root_archive_generation_ns": 301559000,
+        "rss_scope": "Whole process retains input vector and all roots, and runs both methods and validation. It is not isolated streaming-prover memory.",
+        "schema": "ats-joint-prefix-arithmetic-v1",
+        "security_scope": "Uncertified odd modulus and factors, fixed bases and fixed public challenge. Honest arithmetic only: no independent-random-base setup, unpredictable challenge, Fiat--Shamir, authenticated universe, extraction or secure wire verifier.",
+        "seed": 1502,
+        "stream_persistent_state_bound_bits": 15870,
+        "stream_persistent_state_scope": "Five group elements including first message z, plus two residues; excludes input records, roots, parameters, temporaries, allocation overhead and modular-power workspace.",
+        "timed_region": "First message and response arithmetic, including materialized integer construction or both stream passes. Fixed challenge supplied externally. Fixtures, root archive, warm-up, equality and equation checks excluded; equation checking timed separately.",
+        "transcript_encoding_bytes": 1600
+      },
+      "resource_report": "       13.38 real        13.32 user         0.02 sys\n             2834432  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 344  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n                4882  involuntary context switches\n        376423116129  instructions retired\n         51217818849  cycles elapsed\n             2244920  peak memory footprint\n",
+      "peak_rss_bytes": 2834432,
+      "raw_files": [
+        {
+          "path": "tmp/joint-prefix-runs/r2-n128.json",
+          "bytes": 3221,
+          "sha256": "83798c9629a09e52bea77f62ed0973ede9708ac8edc9ec3513c39dbc23ee0554"
+        },
+        {
+          "path": "tmp/joint-prefix-runs/r2-n128.time",
+          "bytes": 777,
+          "sha256": "b0150e330dc202bf3022f448dce2e25388528b58bc4196bf109743100b6241b7"
+        }
+      ]
+    }
+  ],
+  "validation": {
+    "release_tests": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--release",
+        "--manifest-path",
+        "benchmarks/integer-append/Cargo.toml",
+        "--example",
+        "joint_prefix"
+      ],
+      "exit_code": 0,
+      "tests_passed": 2,
+      "test_execution_seconds": 4.74
+    },
+    "clippy": {
+      "command": [
+        "cargo",
+        "clippy",
+        "--locked",
+        "--manifest-path",
+        "benchmarks/integer-append/Cargo.toml",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0
+    },
+    "msrv": {
+      "command": [
+        "cargo",
+        "+1.85.0",
+        "check",
+        "--locked",
+        "--manifest-path",
+        "benchmarks/integer-append/Cargo.toml",
+        "--example",
+        "joint_prefix"
+      ],
+      "exit_code": 0
+    },
+    "format": {
+      "command": [
+        "cargo",
+        "fmt",
+        "--manifest-path",
+        "benchmarks/integer-append/Cargo.toml",
+        "--",
+        "--check"
+      ],
+      "exit_code": 0
+    },
+    "artifact_check": "Six source/build hashes, two PDF hashes, all nine raw records, all 81 matching transcripts and equation checks, and every timing summary cell independently recomputed. Earlier benchmark fingerprints unchanged."
+  }
+}

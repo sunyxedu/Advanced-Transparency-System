@@ -1,0 +1,12 @@
+/target/
+/benchmarks/rokoko-incremental/target/
+/benchmarks/integer-append/target/
+/benchmarks/range-witness/target/
+/benchmarks/cauchy-history/target/
+/benchmarks/projector-prefix/target/
+/benchmarks/recursive-compiler/target/
+/benchmarks/verkle-opening/target/
+/tmp/
+*.jsonl
+!examples/*.jsonl
+.DS_Store

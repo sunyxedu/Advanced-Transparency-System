@@ -1,0 +1,12 @@
+{"op":"append","key":"alice","value":"key-v1"}
+{"op":"checkpoint"}
+{"op":"append","key":"bob","value":"key-b1"}
+{"op":"append","key":"alice","value":"key-v2"}
+{"op":"checkpoint"}
+{"op":"lookup","key":"alice"}
+{"op":"lookup","key":"nobody"}
+{"op":"lookup","key":"alice","size":1}
+{"op":"inclusion","index":0}
+{"op":"consistency","old":1}
+{"op":"audit","old":0}
+{"op":"audit","old":1}

@@ -1,0 +1,5045 @@
+{
+  "schema": "ats-cauchy-history-experiment-v1",
+  "recorded_at_utc": "2026-09-09T23:49:31.765347+00:00",
+  "research_date_europe_london": "2026-09-10",
+  "scope": "Prior-art offline scheduling over supplied historical KZG queries. No online historical log, prefix-consistency protocol, secure setup ceremony, wire-verifier audit, or end-to-end SOTA claim.",
+  "methodology": {
+    "process_count": 18,
+    "paired_samples_per_process": 3,
+    "paired_samples_total": 54,
+    "capacities": [
+      64,
+      256,
+      1024
+    ],
+    "query_counts": [
+      1,
+      64
+    ],
+    "public_fixture_seeds": [
+      1000,
+      1001,
+      1002
+    ],
+    "process_order": "Capacity then query count ascending in repetitions 0 and 2; reverse in repetition 1. See ordered process records for exact commands.",
+    "within_process_order": "Three paired samples, alternating the method measured first. Initial order alternates across repetitions and cells as recorded.",
+    "summary": "For each method and cell: median of the three within-process medians. The ratio divides these two summaries. Ranges include all three process medians; every raw pair is retained.",
+    "query_distribution": "One query: first position at halfway history. 64 queries: versions span 1 through capacity, cycling first/middle/last/seed-derived positions. No random-query workload claim.",
+    "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+    "warm_up": "Both methods run on a separate one-update, one-query prefix before measurements.",
+    "threads": 1,
+    "build_command": "cargo build --locked --offline --release --manifest-path benchmarks/cauchy-history/Cargo.toml",
+    "variation": "All observations retained, including the 104.864-second batch sample. Host load was not controlled; no confidence interval, stable idle-host assumption, or large-N extrapolation is claimed.",
+    "pilot": "The separate n=64, q=64, seed=903 pilot is excluded from every count and summary.",
+    "comparison_scope": "The same upstream group arithmetic and supplied event lists are used by both methods. This history-query experiment differs from the paper bulk-update benchmarks."
+  },
+  "environment": {
+    "machine": "Apple M4 Pro",
+    "model": "Mac16,11",
+    "memory_bytes": 51539607552,
+    "os": "26.6.2",
+    "os_build": "25G83",
+    "architecture": "arm64",
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: aarch64-apple-darwin\nrelease: 1.98.1\nLLVM version: 22.1.8"
+  },
+  "upstream": {
+    "url": "https://github.com/zhtluo/buvc-rs",
+    "revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca",
+    "working_tree_clean_at_recording": true,
+    "license": "GNU AGPL version 3 as recorded in the upstream LICENSE; separate checkout."
+  },
+  "accounting": {
+    "payload": "Compressed serialization sizes are not physical resident memory. Parameter and derived context tables are both retained and charged; together they contain 304N+104 serialized bytes.",
+    "fixtures": "N historical root points and N unused full-rebuild proof points each represent 48N compressed bytes. Neither query method reads the rebuild proof vector. Each result vector represents 48Q bytes, and input deltas represent 32N bytes.",
+    "rss": "Darwin /usr/bin/time -l maximum resident set size is in bytes and covers the whole process: setup, both methods, all fixtures, polynomial temporaries and validation. It does not isolate either algorithm peak memory.",
+    "excluded_from_payload": "Projective-coordinate expansion, metadata, vectors/allocator capacity, event/query indices, simultaneous copies and polynomial temporaries. These may contribute to whole-process RSS.",
+    "missing_service_state": "Record payload storage, persistent historical tables, checkpoint authentication and an online service are not implemented or measured."
+  },
+  "validation": {
+    "release_tests": "passed: 1 test, 99 independent historical polynomial-division comparisons and pairing acceptances",
+    "release_test_command": "cargo test --locked --offline --release --manifest-path benchmarks/cauchy-history/Cargo.toml",
+    "msrv": "passed",
+    "msrv_command": "cargo +1.85 check --locked --manifest-path benchmarks/cauchy-history/Cargo.toml",
+    "clippy": "passed",
+    "clippy_command": "cargo clippy --locked --offline --all-targets --manifest-path benchmarks/cauchy-history/Cargo.toml -- -D warnings",
+    "successful_processes": 18,
+    "paired_samples": 54,
+    "equal_historical_proof_pairs": 1755,
+    "historical_pairing_acceptances": 1755,
+    "final_root_rebuild_comparisons": 18,
+    "warm_up_comparisons": 18,
+    "all_measured_pairs_batch_slower": true
+  },
+  "sha256": {
+    "benchmarks/cauchy-history/Cargo.toml": "0a14b0d4340ea90d6acc3959af45b90d98d28c077d5fbb2f2ba4d903ddd83e39",
+    "benchmarks/cauchy-history/Cargo.lock": "ef21f1a2f3eb7808af2a6510676464dc63a13ef4be4b417bb031df94ba2c04c0",
+    "benchmarks/cauchy-history/src/lib.rs": "9958a9c194edb5de63bee646f2adfb12d6c5bb2ad6f1065575d887dca3ace5d6",
+    "benchmarks/cauchy-history/src/main.rs": "01f8ec520ac7e9f305fd5b11b8ec8a9a672107a81d896c6f4e203ce4537ad9bd",
+    "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen": "0ac7f077dab8a0cf45c87170746d8bf8029253beb9277516fe395c042cc32483",
+    "tmp/third-party/buvc-rs/Cargo.toml": "14eba94fd27449c279af372cdc8519261b1ab9fd3efeb641579ea11971330b08",
+    "tmp/third-party/buvc-rs/LICENSE": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+    "tmp/third-party/buvc-rs/src/lib.rs": "766043fd9593bdd5b91aa52e4a184c49bf66e881db71bae3cf53a2e5f76dbe1c",
+    "tmp/third-party/buvc-rs/src/poly.rs": "1a3e6d1f0eabb78dc9eddd573a39775a45d5393d0bf33f71b926626197efa4bf",
+    "tmp/third-party/buvc-rs/src/vc_context.rs": "b3f078cef0ee55d3624d816913e0e65b22ddba140feca3a3244b1df274b18548",
+    "tmp/third-party/buvc-rs/src/vc_parameter.rs": "2c9bf7e3ac40d3f9fc1444d8b5204350c9f5c59f7723859573985c91efcffa0e"
+  },
+  "reviewed_sources": [
+    {
+      "url": "https://www.cs.purdue.edu/homes/luo401/paper/Cauchyproofs__Batch_Updatable_Vector_Commitment_with_Easy_Aggregation_and_Application_to_Stateless_Blockchains.pdf",
+      "local_path": "tmp/papers/cauchyproofs.pdf",
+      "sha256": "5485b969546e05e11b49cf9fb3006a2040575365ca485ff774cc45b4edaf0866",
+      "pdf_bytes": 223765,
+      "review_scope": "Construction, Cauchy identities, batch and all-proof algorithms, historical schedule, evaluation; no full security audit."
+    },
+    {
+      "url": "https://users.cms.caltech.edu/~umans/papers/KU08-final.pdf",
+      "local_path": "tmp/papers/kedlaya-umans.pdf",
+      "sha256": "93bd1f77b762f49bcae017d5c12ceccef38c67a956810873105cbce083634377",
+      "pdf_bytes": 242281,
+      "review_scope": "Section 5 static preprocessing and Section 7.2 linearization/transposition scope; no implementation or full proof audit."
+    },
+    {
+      "url": "https://arxiv.org/pdf/2601.03031",
+      "local_path": "tmp/papers/flexproofs.pdf",
+      "sha256": "a4e8ef52cc595871c3da2b1187a99d02a3e3d66e607011ba19e28f09f22b16e8",
+      "pdf_bytes": 944953,
+      "review_scope": "Sections 3-4 construction and complexity, evaluation; no full security audit, port, or benchmark."
+    }
+  ],
+  "summary": [
+    {
+      "capacity": 64,
+      "updates": 64,
+      "queries": 1,
+      "process_count": 3,
+      "paired_samples": 9,
+      "batch_median_of_process_medians_ns": 153949666,
+      "replay_median_of_process_medians_ns": 3593041,
+      "batch_process_median_range_ns": [
+        142448042,
+        154350625
+      ],
+      "replay_process_median_range_ns": [
+        3552542,
+        3928041
+      ],
+      "batch_over_replay_ratio_of_medians": 42.84662100989107,
+      "all_pair_batch_over_replay_ratio_range": [
+        38.16920648231523,
+        43.51377451357661
+      ],
+      "whole_process_peak_rss_range_bytes": [
+        3194880,
+        3276800
+      ],
+      "parameter_compressed_bytes": 9248,
+      "context_compressed_bytes": 10312,
+      "checkpoint_fixture_compressed_bytes": 3072,
+      "unused_full_rebuild_proof_fixture_compressed_bytes": 3072,
+      "one_result_vector_compressed_bytes": 48,
+      "input_delta_field_bytes": 2048,
+      "batch_work_per_sample": [
+        {
+          "applied_query_deltas": 1,
+          "batch_calls": 1,
+          "batch_output_positions": 1,
+          "batch_update_positions": 32,
+          "scalar_update_calls": 0
+        },
+        {
+          "applied_query_deltas": 1,
+          "batch_calls": 1,
+          "batch_output_positions": 1,
+          "batch_update_positions": 32,
+          "scalar_update_calls": 0
+        },
+        {
+          "applied_query_deltas": 1,
+          "batch_calls": 1,
+          "batch_output_positions": 1,
+          "batch_update_positions": 32,
+          "scalar_update_calls": 0
+        }
+      ],
+      "replay_work_per_sample": [
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 32
+        },
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 32
+        },
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 32
+        }
+      ]
+    },
+    {
+      "capacity": 64,
+      "updates": 64,
+      "queries": 64,
+      "process_count": 3,
+      "paired_samples": 9,
+      "batch_median_of_process_medians_ns": 1872750958,
+      "replay_median_of_process_medians_ns": 234141916,
+      "batch_process_median_range_ns": [
+        1705083209,
+        1933175292
+      ],
+      "replay_process_median_range_ns": [
+        228922083,
+        234376333
+      ],
+      "batch_over_replay_ratio_of_medians": 7.99835838876453,
+      "all_pair_batch_over_replay_ratio_range": [
+        7.376231691175513,
+        8.35217206247711
+      ],
+      "whole_process_peak_rss_range_bytes": [
+        3997696,
+        4046848
+      ],
+      "parameter_compressed_bytes": 9248,
+      "context_compressed_bytes": 10312,
+      "checkpoint_fixture_compressed_bytes": 3072,
+      "unused_full_rebuild_proof_fixture_compressed_bytes": 3072,
+      "one_result_vector_compressed_bytes": 3072,
+      "input_delta_field_bytes": 2048,
+      "batch_work_per_sample": [
+        {
+          "applied_query_deltas": 256,
+          "batch_calls": 127,
+          "batch_output_positions": 207,
+          "batch_update_positions": 256,
+          "scalar_update_calls": 0
+        },
+        {
+          "applied_query_deltas": 256,
+          "batch_calls": 127,
+          "batch_output_positions": 207,
+          "batch_update_positions": 256,
+          "scalar_update_calls": 0
+        },
+        {
+          "applied_query_deltas": 256,
+          "batch_calls": 127,
+          "batch_output_positions": 207,
+          "batch_update_positions": 256,
+          "scalar_update_calls": 0
+        }
+      ],
+      "replay_work_per_sample": [
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 2080
+        },
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 2080
+        },
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 2080
+        }
+      ]
+    },
+    {
+      "capacity": 256,
+      "updates": 256,
+      "queries": 1,
+      "process_count": 3,
+      "paired_samples": 9,
+      "batch_median_of_process_medians_ns": 1039747291,
+      "replay_median_of_process_medians_ns": 14418542,
+      "batch_process_median_range_ns": [
+        988405750,
+        1114465125
+      ],
+      "replay_process_median_range_ns": [
+        14007167,
+        14523459
+      ],
+      "batch_over_replay_ratio_of_medians": 72.11181900361355,
+      "all_pair_batch_over_replay_ratio_range": [
+        69.51247417050794,
+        79.16350052987904
+      ],
+      "whole_process_peak_rss_range_bytes": [
+        4112384,
+        4145152
+      ],
+      "parameter_compressed_bytes": 36896,
+      "context_compressed_bytes": 41032,
+      "checkpoint_fixture_compressed_bytes": 12288,
+      "unused_full_rebuild_proof_fixture_compressed_bytes": 12288,
+      "one_result_vector_compressed_bytes": 48,
+      "input_delta_field_bytes": 8192,
+      "batch_work_per_sample": [
+        {
+          "applied_query_deltas": 1,
+          "batch_calls": 1,
+          "batch_output_positions": 1,
+          "batch_update_positions": 128,
+          "scalar_update_calls": 0
+        },
+        {
+          "applied_query_deltas": 1,
+          "batch_calls": 1,
+          "batch_output_positions": 1,
+          "batch_update_positions": 128,
+          "scalar_update_calls": 0
+        },
+        {
+          "applied_query_deltas": 1,
+          "batch_calls": 1,
+          "batch_output_positions": 1,
+          "batch_update_positions": 128,
+          "scalar_update_calls": 0
+        }
+      ],
+      "replay_work_per_sample": [
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 128
+        },
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 128
+        },
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 128
+        }
+      ]
+    },
+    {
+      "capacity": 256,
+      "updates": 256,
+      "queries": 64,
+      "process_count": 3,
+      "paired_samples": 9,
+      "batch_median_of_process_medians_ns": 11437064834,
+      "replay_median_of_process_medians_ns": 926062500,
+      "batch_process_median_range_ns": [
+        10240472291,
+        15063092333
+      ],
+      "replay_process_median_range_ns": [
+        913109125,
+        926477750
+      ],
+      "batch_over_replay_ratio_of_medians": 12.350208364986164,
+      "all_pair_batch_over_replay_ratio_range": [
+        11.00667384187046,
+        16.73733789081065
+      ],
+      "whole_process_peak_rss_range_bytes": [
+        5390336,
+        5505024
+      ],
+      "parameter_compressed_bytes": 36896,
+      "context_compressed_bytes": 41032,
+      "checkpoint_fixture_compressed_bytes": 12288,
+      "unused_full_rebuild_proof_fixture_compressed_bytes": 12288,
+      "one_result_vector_compressed_bytes": 3072,
+      "input_delta_field_bytes": 8192,
+      "batch_work_per_sample": [
+        {
+          "applied_query_deltas": 279,
+          "batch_calls": 150,
+          "batch_output_positions": 256,
+          "batch_update_positions": 898,
+          "scalar_update_calls": 0
+        },
+        {
+          "applied_query_deltas": 279,
+          "batch_calls": 150,
+          "batch_output_positions": 259,
+          "batch_update_positions": 898,
+          "scalar_update_calls": 0
+        },
+        {
+          "applied_query_deltas": 279,
+          "batch_calls": 150,
+          "batch_output_positions": 262,
+          "batch_update_positions": 898,
+          "scalar_update_calls": 0
+        }
+      ],
+      "replay_work_per_sample": [
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 8194
+        },
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 8194
+        },
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 8194
+        }
+      ]
+    },
+    {
+      "capacity": 1024,
+      "updates": 1024,
+      "queries": 1,
+      "process_count": 3,
+      "paired_samples": 9,
+      "batch_median_of_process_medians_ns": 6147108084,
+      "replay_median_of_process_medians_ns": 56624208,
+      "batch_process_median_range_ns": [
+        6104486500,
+        11063733750
+      ],
+      "replay_process_median_range_ns": [
+        55899000,
+        69169792
+      ],
+      "batch_over_replay_ratio_of_medians": 108.55971855712313,
+      "all_pair_batch_over_replay_ratio_range": [
+        107.6163225366601,
+        198.796975853234
+      ],
+      "whole_process_peak_rss_range_bytes": [
+        8126464,
+        8257536
+      ],
+      "parameter_compressed_bytes": 147488,
+      "context_compressed_bytes": 163912,
+      "checkpoint_fixture_compressed_bytes": 49152,
+      "unused_full_rebuild_proof_fixture_compressed_bytes": 49152,
+      "one_result_vector_compressed_bytes": 48,
+      "input_delta_field_bytes": 32768,
+      "batch_work_per_sample": [
+        {
+          "applied_query_deltas": 1,
+          "batch_calls": 1,
+          "batch_output_positions": 1,
+          "batch_update_positions": 512,
+          "scalar_update_calls": 0
+        },
+        {
+          "applied_query_deltas": 1,
+          "batch_calls": 1,
+          "batch_output_positions": 1,
+          "batch_update_positions": 512,
+          "scalar_update_calls": 0
+        },
+        {
+          "applied_query_deltas": 1,
+          "batch_calls": 1,
+          "batch_output_positions": 1,
+          "batch_update_positions": 512,
+          "scalar_update_calls": 0
+        }
+      ],
+      "replay_work_per_sample": [
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 512
+        },
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 512
+        },
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 512
+        }
+      ]
+    },
+    {
+      "capacity": 1024,
+      "updates": 1024,
+      "queries": 64,
+      "process_count": 3,
+      "paired_samples": 9,
+      "batch_median_of_process_medians_ns": 65460940291,
+      "replay_median_of_process_medians_ns": 3620327959,
+      "batch_process_median_range_ns": [
+        64192957375,
+        67922673875
+      ],
+      "replay_process_median_range_ns": [
+        3592646041,
+        3626083292
+      ],
+      "batch_over_replay_ratio_of_medians": 18.081494558598358,
+      "all_pair_batch_over_replay_ratio_range": [
+        17.6874076914636,
+        22.53762714620711
+      ],
+      "whole_process_peak_rss_range_bytes": [
+        9699328,
+        10059776
+      ],
+      "parameter_compressed_bytes": 147488,
+      "context_compressed_bytes": 163912,
+      "checkpoint_fixture_compressed_bytes": 49152,
+      "unused_full_rebuild_proof_fixture_compressed_bytes": 49152,
+      "one_result_vector_compressed_bytes": 3072,
+      "input_delta_field_bytes": 32768,
+      "batch_work_per_sample": [
+        {
+          "applied_query_deltas": 331,
+          "batch_calls": 202,
+          "batch_output_positions": 314,
+          "batch_update_positions": 3586,
+          "scalar_update_calls": 0
+        },
+        {
+          "applied_query_deltas": 331,
+          "batch_calls": 202,
+          "batch_output_positions": 314,
+          "batch_update_positions": 3586,
+          "scalar_update_calls": 0
+        },
+        {
+          "applied_query_deltas": 331,
+          "batch_calls": 202,
+          "batch_output_positions": 314,
+          "batch_update_positions": 3586,
+          "scalar_update_calls": 0
+        }
+      ],
+      "replay_work_per_sample": [
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 32770
+        },
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 32770
+        },
+        {
+          "applied_query_deltas": 0,
+          "batch_calls": 0,
+          "batch_output_positions": 0,
+          "batch_update_positions": 0,
+          "scalar_update_calls": 32770
+        }
+      ]
+    }
+  ],
+  "processes": [
+    {
+      "label": "r0-n64-q1",
+      "repetition": 0,
+      "ordinal": 0,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "6",
+        "1",
+        "1000",
+        "batch-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "7c565250f53f3ce746654e96371657c63cab2a0c4f93cc3d6fc6300f90cf2aa5",
+      "raw_time_sha256": "d3f848c9cd94d240b28474fa060ac0081d9453df45330615a77acb4da7cd6c29",
+      "raw_output_modified_at_utc": "2026-09-09T23:21:11.007790+00:00",
+      "resource_usage": {
+        "real_seconds": 0.57,
+        "user_seconds": 0.56,
+        "system_seconds": 0.02,
+        "maximum_resident_set_bytes": 3211264,
+        "raw_time_output": "        0.57 real         0.56 user         0.02 sys\n             3211264  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 333  page reclaims\n                  35  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   2  voluntary context switches\n                8273  involuntary context switches\n          9804679073  instructions retired\n          2277840512  cycles elapsed\n             2294096  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 64,
+        "checkpoint_fixture_compressed_bytes": 3072,
+        "context_compressed_bytes": 10312,
+        "context_derivation_ns": 25378000,
+        "full_vector_rebuild_ns": 69395125,
+        "initial_order": "batch-first",
+        "input_delta_field_bytes": 2048,
+        "one_result_vector_compressed_bytes": 48,
+        "pairing_acceptances": 3,
+        "parameter_compressed_bytes": 9248,
+        "parameter_generation_ns": 26178625,
+        "queries": 1,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            32,
+            0
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": true,
+            "batch_ns": 143639250,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 32,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 3593042,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 142195958,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 32,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 3517875,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 142448042,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 32,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 3593041,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1000,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 64,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r0-n64-q64",
+      "repetition": 0,
+      "ordinal": 1,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "6",
+        "64",
+        "1000",
+        "replay-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "0f940377e95fb9c23b1c21e13268524aaa094c3853ab0910ad97941a46275eeb",
+      "raw_time_sha256": "a87b818370091b5e1784769b62322b54dace0d4108519349ef004fe5fd129785",
+      "raw_output_modified_at_utc": "2026-09-09T23:21:17.254089+00:00",
+      "resource_usage": {
+        "real_seconds": 6.24,
+        "user_seconds": 6.08,
+        "system_seconds": 0.23,
+        "maximum_resident_set_bytes": 3997696,
+        "raw_time_output": "        6.24 real         6.08 user         0.23 sys\n             3997696  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 419  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               61785  involuntary context switches\n        107729150013  instructions retired\n         24760853249  cycles elapsed\n             3080528  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 64,
+        "checkpoint_fixture_compressed_bytes": 3072,
+        "context_compressed_bytes": 10312,
+        "context_derivation_ns": 26012667,
+        "full_vector_rebuild_ns": 69566667,
+        "initial_order": "replay-first",
+        "input_delta_field_bytes": 2048,
+        "one_result_vector_compressed_bytes": 3072,
+        "pairing_acceptances": 192,
+        "parameter_compressed_bytes": 9248,
+        "parameter_generation_ns": 26261083,
+        "queries": 64,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            1,
+            0
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            4,
+            0
+          ],
+          [
+            5,
+            0
+          ],
+          [
+            6,
+            3
+          ],
+          [
+            7,
+            6
+          ],
+          [
+            8,
+            0
+          ],
+          [
+            9,
+            0
+          ],
+          [
+            10,
+            5
+          ],
+          [
+            11,
+            10
+          ],
+          [
+            12,
+            0
+          ],
+          [
+            13,
+            0
+          ],
+          [
+            14,
+            7
+          ],
+          [
+            15,
+            14
+          ],
+          [
+            16,
+            0
+          ],
+          [
+            17,
+            0
+          ],
+          [
+            18,
+            9
+          ],
+          [
+            19,
+            18
+          ],
+          [
+            20,
+            0
+          ],
+          [
+            21,
+            0
+          ],
+          [
+            22,
+            11
+          ],
+          [
+            23,
+            22
+          ],
+          [
+            24,
+            0
+          ],
+          [
+            25,
+            0
+          ],
+          [
+            26,
+            13
+          ],
+          [
+            27,
+            26
+          ],
+          [
+            28,
+            0
+          ],
+          [
+            29,
+            0
+          ],
+          [
+            30,
+            15
+          ],
+          [
+            31,
+            30
+          ],
+          [
+            32,
+            0
+          ],
+          [
+            33,
+            0
+          ],
+          [
+            34,
+            17
+          ],
+          [
+            35,
+            34
+          ],
+          [
+            36,
+            0
+          ],
+          [
+            37,
+            0
+          ],
+          [
+            38,
+            19
+          ],
+          [
+            39,
+            38
+          ],
+          [
+            40,
+            0
+          ],
+          [
+            41,
+            0
+          ],
+          [
+            42,
+            21
+          ],
+          [
+            43,
+            42
+          ],
+          [
+            44,
+            0
+          ],
+          [
+            45,
+            0
+          ],
+          [
+            46,
+            23
+          ],
+          [
+            47,
+            46
+          ],
+          [
+            48,
+            0
+          ],
+          [
+            49,
+            0
+          ],
+          [
+            50,
+            25
+          ],
+          [
+            51,
+            50
+          ],
+          [
+            52,
+            0
+          ],
+          [
+            53,
+            0
+          ],
+          [
+            54,
+            27
+          ],
+          [
+            55,
+            54
+          ],
+          [
+            56,
+            0
+          ],
+          [
+            57,
+            0
+          ],
+          [
+            58,
+            29
+          ],
+          [
+            59,
+            58
+          ],
+          [
+            60,
+            0
+          ],
+          [
+            61,
+            0
+          ],
+          [
+            62,
+            31
+          ],
+          [
+            63,
+            62
+          ],
+          [
+            64,
+            0
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": false,
+            "batch_ns": 1726534459,
+            "batch_work": {
+              "applied_query_deltas": 256,
+              "batch_calls": 127,
+              "batch_output_positions": 207,
+              "batch_update_positions": 256,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 228922083,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 2080
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 1700827541,
+            "batch_work": {
+              "applied_query_deltas": 256,
+              "batch_calls": 127,
+              "batch_output_positions": 207,
+              "batch_update_positions": 256,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 228046209,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 2080
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 1705083209,
+            "batch_work": {
+              "applied_query_deltas": 256,
+              "batch_calls": 127,
+              "batch_output_positions": 207,
+              "batch_update_positions": 256,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 229284667,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 2080
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1000,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 64,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r0-n256-q1",
+      "repetition": 0,
+      "ordinal": 2,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "8",
+        "1",
+        "1000",
+        "replay-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "7031568837902616a4c70d47f52ac28a25e61507b4927b03783bbbbd2362aed9",
+      "raw_time_sha256": "cd2a455c8a2fe22ba272895bb9aa28deeb960be07625b30ba006d7aa8c6b57eb",
+      "raw_output_modified_at_utc": "2026-09-09T23:21:20.886112+00:00",
+      "resource_usage": {
+        "real_seconds": 3.62,
+        "user_seconds": 3.55,
+        "system_seconds": 0.1,
+        "maximum_resident_set_bytes": 4145152,
+        "raw_time_output": "        3.62 real         3.55 user         0.10 sys\n             4145152  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 425  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               32214  involuntary context switches\n         62135351119  instructions retired\n         14391618737  cycles elapsed\n             3227984  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 256,
+        "checkpoint_fixture_compressed_bytes": 12288,
+        "context_compressed_bytes": 41032,
+        "context_derivation_ns": 153919333,
+        "full_vector_rebuild_ns": 329321625,
+        "initial_order": "replay-first",
+        "input_delta_field_bytes": 8192,
+        "one_result_vector_compressed_bytes": 48,
+        "pairing_acceptances": 3,
+        "parameter_compressed_bytes": 36896,
+        "parameter_generation_ns": 102510875,
+        "queries": 1,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            128,
+            0
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": false,
+            "batch_ns": 992010500,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 128,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 14007167,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 128
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 982594750,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 128,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 14099916,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 128
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 988405750,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 128,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 13880667,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 128
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1000,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 256,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r0-n256-q64",
+      "repetition": 0,
+      "ordinal": 3,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "8",
+        "64",
+        "1000",
+        "batch-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "9e74ab89b32f4186c59e3a3c6ee23bb28427429e5deadb9a75a1c59bc94b9f5e",
+      "raw_time_sha256": "d5119321e57163b4dc49aac0b62d33d71ecee11fd9e337157fc7dd46cbc81a39",
+      "raw_output_modified_at_utc": "2026-09-09T23:21:55.294332+00:00",
+      "resource_usage": {
+        "real_seconds": 34.4,
+        "user_seconds": 33.66,
+        "system_seconds": 0.93,
+        "maximum_resident_set_bytes": 5390336,
+        "raw_time_output": "       34.40 real        33.66 user         0.93 sys\n             5390336  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 501  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   2  voluntary context switches\n              269912  involuntary context switches\n        588275290483  instructions retired\n        135768873062  cycles elapsed\n             4424016  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 256,
+        "checkpoint_fixture_compressed_bytes": 12288,
+        "context_compressed_bytes": 41032,
+        "context_derivation_ns": 153426416,
+        "full_vector_rebuild_ns": 328917333,
+        "initial_order": "batch-first",
+        "input_delta_field_bytes": 8192,
+        "one_result_vector_compressed_bytes": 3072,
+        "pairing_acceptances": 192,
+        "parameter_compressed_bytes": 36896,
+        "parameter_generation_ns": 103887167,
+        "queries": 64,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            1,
+            0
+          ],
+          [
+            5,
+            2
+          ],
+          [
+            9,
+            8
+          ],
+          [
+            13,
+            9
+          ],
+          [
+            17,
+            0
+          ],
+          [
+            21,
+            10
+          ],
+          [
+            25,
+            24
+          ],
+          [
+            29,
+            25
+          ],
+          [
+            33,
+            0
+          ],
+          [
+            37,
+            18
+          ],
+          [
+            41,
+            40
+          ],
+          [
+            45,
+            30
+          ],
+          [
+            49,
+            0
+          ],
+          [
+            53,
+            26
+          ],
+          [
+            57,
+            56
+          ],
+          [
+            61,
+            18
+          ],
+          [
+            65,
+            0
+          ],
+          [
+            69,
+            34
+          ],
+          [
+            73,
+            72
+          ],
+          [
+            77,
+            57
+          ],
+          [
+            81,
+            0
+          ],
+          [
+            86,
+            43
+          ],
+          [
+            90,
+            89
+          ],
+          [
+            94,
+            30
+          ],
+          [
+            98,
+            0
+          ],
+          [
+            102,
+            51
+          ],
+          [
+            106,
+            105
+          ],
+          [
+            110,
+            60
+          ],
+          [
+            114,
+            0
+          ],
+          [
+            118,
+            59
+          ],
+          [
+            122,
+            121
+          ],
+          [
+            126,
+            122
+          ],
+          [
+            130,
+            0
+          ],
+          [
+            134,
+            67
+          ],
+          [
+            138,
+            137
+          ],
+          [
+            142,
+            74
+          ],
+          [
+            146,
+            0
+          ],
+          [
+            150,
+            75
+          ],
+          [
+            154,
+            153
+          ],
+          [
+            158,
+            26
+          ],
+          [
+            162,
+            0
+          ],
+          [
+            166,
+            83
+          ],
+          [
+            171,
+            170
+          ],
+          [
+            175,
+            75
+          ],
+          [
+            179,
+            0
+          ],
+          [
+            183,
+            91
+          ],
+          [
+            187,
+            186
+          ],
+          [
+            191,
+            59
+          ],
+          [
+            195,
+            0
+          ],
+          [
+            199,
+            99
+          ],
+          [
+            203,
+            202
+          ],
+          [
+            207,
+            43
+          ],
+          [
+            211,
+            0
+          ],
+          [
+            215,
+            107
+          ],
+          [
+            219,
+            218
+          ],
+          [
+            223,
+            27
+          ],
+          [
+            227,
+            0
+          ],
+          [
+            231,
+            115
+          ],
+          [
+            235,
+            234
+          ],
+          [
+            239,
+            11
+          ],
+          [
+            243,
+            0
+          ],
+          [
+            247,
+            123
+          ],
+          [
+            251,
+            250
+          ],
+          [
+            256,
+            0
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": true,
+            "batch_ns": 10197438416,
+            "batch_work": {
+              "applied_query_deltas": 279,
+              "batch_calls": 150,
+              "batch_output_positions": 256,
+              "batch_update_positions": 898,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 926477750,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 8194
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 10280247250,
+            "batch_work": {
+              "applied_query_deltas": 279,
+              "batch_calls": 150,
+              "batch_output_positions": 256,
+              "batch_update_positions": 898,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 928274250,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 8194
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 10240472291,
+            "batch_work": {
+              "applied_query_deltas": 279,
+              "batch_calls": 150,
+              "batch_output_positions": 256,
+              "batch_update_positions": 898,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 910540333,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 8194
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1000,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 256,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r0-n1024-q1",
+      "repetition": 0,
+      "ordinal": 4,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "10",
+        "1",
+        "1000",
+        "batch-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "4c7ffb953f803a887dea82dcee4a5fc6ba6585c4b44180cb678bc4819c148b8e",
+      "raw_time_sha256": "1f6850910d10d3032994c7362c4e9099438f72025f863d315bdf383a62a3576c",
+      "raw_output_modified_at_utc": "2026-09-09T23:22:16.812706+00:00",
+      "resource_usage": {
+        "real_seconds": 21.51,
+        "user_seconds": 21.2,
+        "system_seconds": 0.45,
+        "maximum_resident_set_bytes": 8142848,
+        "raw_time_output": "       21.51 real        21.20 user         0.45 sys\n             8142848  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 670  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n              139861  involuntary context switches\n        366369126296  instructions retired\n         84979217030  cycles elapsed\n             7225680  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 1024,
+        "checkpoint_fixture_compressed_bytes": 49152,
+        "context_compressed_bytes": 163912,
+        "context_derivation_ns": 838962750,
+        "full_vector_rebuild_ns": 1544316334,
+        "initial_order": "batch-first",
+        "input_delta_field_bytes": 32768,
+        "one_result_vector_compressed_bytes": 48,
+        "pairing_acceptances": 3,
+        "parameter_compressed_bytes": 147488,
+        "parameter_generation_ns": 412341458,
+        "queries": 1,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            512,
+            0
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": true,
+            "batch_ns": 6147108084,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 512,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 55428291,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 512
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 6091126541,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 512,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 55899000,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 512
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 6188507291,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 512,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 57135333,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 512
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1000,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 1024,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r0-n1024-q64",
+      "repetition": 0,
+      "ordinal": 5,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "10",
+        "64",
+        "1000",
+        "replay-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "35296bf832615b4d1d5d677ad4fa03263b4b4478f9f4a0d65b5e0c86d442816e",
+      "raw_time_sha256": "2a83d35cc504980e7f3de9621b2d520150e129d97fe055bb60452775b97507aa",
+      "raw_output_modified_at_utc": "2026-09-09T23:25:47.260925+00:00",
+      "resource_usage": {
+        "real_seconds": 210.44,
+        "user_seconds": 206.65,
+        "system_seconds": 5.06,
+        "maximum_resident_set_bytes": 10059776,
+        "raw_time_output": "      210.44 real       206.65 user         5.06 sys\n            10059776  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 787  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   3  voluntary context switches\n             1379310  involuntary context switches\n       3600655919395  instructions retired\n        835596371588  cycles elapsed\n             8749392  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 1024,
+        "checkpoint_fixture_compressed_bytes": 49152,
+        "context_compressed_bytes": 163912,
+        "context_derivation_ns": 839110916,
+        "full_vector_rebuild_ns": 1539303916,
+        "initial_order": "replay-first",
+        "input_delta_field_bytes": 32768,
+        "one_result_vector_compressed_bytes": 3072,
+        "pairing_acceptances": 192,
+        "parameter_compressed_bytes": 147488,
+        "parameter_generation_ns": 411396833,
+        "queries": 64,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            1,
+            0
+          ],
+          [
+            17,
+            8
+          ],
+          [
+            33,
+            32
+          ],
+          [
+            49,
+            31
+          ],
+          [
+            65,
+            0
+          ],
+          [
+            82,
+            41
+          ],
+          [
+            98,
+            97
+          ],
+          [
+            114,
+            20
+          ],
+          [
+            130,
+            0
+          ],
+          [
+            147,
+            73
+          ],
+          [
+            163,
+            162
+          ],
+          [
+            179,
+            7
+          ],
+          [
+            195,
+            0
+          ],
+          [
+            212,
+            106
+          ],
+          [
+            228,
+            227
+          ],
+          [
+            244,
+            140
+          ],
+          [
+            260,
+            0
+          ],
+          [
+            277,
+            138
+          ],
+          [
+            293,
+            292
+          ],
+          [
+            309,
+            224
+          ],
+          [
+            325,
+            0
+          ],
+          [
+            342,
+            171
+          ],
+          [
+            358,
+            357
+          ],
+          [
+            374,
+            64
+          ],
+          [
+            390,
+            0
+          ],
+          [
+            406,
+            203
+          ],
+          [
+            423,
+            422
+          ],
+          [
+            439,
+            343
+          ],
+          [
+            455,
+            0
+          ],
+          [
+            471,
+            235
+          ],
+          [
+            488,
+            487
+          ],
+          [
+            504,
+            248
+          ],
+          [
+            520,
+            0
+          ],
+          [
+            536,
+            268
+          ],
+          [
+            553,
+            552
+          ],
+          [
+            569,
+            153
+          ],
+          [
+            585,
+            0
+          ],
+          [
+            601,
+            300
+          ],
+          [
+            618,
+            617
+          ],
+          [
+            634,
+            58
+          ],
+          [
+            650,
+            0
+          ],
+          [
+            666,
+            333
+          ],
+          [
+            683,
+            682
+          ],
+          [
+            699,
+            662
+          ],
+          [
+            715,
+            0
+          ],
+          [
+            731,
+            365
+          ],
+          [
+            747,
+            746
+          ],
+          [
+            764,
+            632
+          ],
+          [
+            780,
+            0
+          ],
+          [
+            796,
+            398
+          ],
+          [
+            812,
+            811
+          ],
+          [
+            829,
+            602
+          ],
+          [
+            845,
+            0
+          ],
+          [
+            861,
+            430
+          ],
+          [
+            877,
+            876
+          ],
+          [
+            894,
+            572
+          ],
+          [
+            910,
+            0
+          ],
+          [
+            926,
+            463
+          ],
+          [
+            942,
+            941
+          ],
+          [
+            959,
+            542
+          ],
+          [
+            975,
+            0
+          ],
+          [
+            991,
+            495
+          ],
+          [
+            1007,
+            1006
+          ],
+          [
+            1024,
+            512
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": false,
+            "batch_ns": 65460940291,
+            "batch_work": {
+              "applied_query_deltas": 331,
+              "batch_calls": 202,
+              "batch_output_positions": 314,
+              "batch_update_positions": 3586,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 3619259083,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32770
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 64547907000,
+            "batch_work": {
+              "applied_query_deltas": 331,
+              "batch_calls": 202,
+              "batch_output_positions": 314,
+              "batch_update_positions": 3586,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 3592646041,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32770
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 66425895083,
+            "batch_work": {
+              "applied_query_deltas": 331,
+              "batch_calls": 202,
+              "batch_output_positions": 314,
+              "batch_update_positions": 3586,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 3586174583,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32770
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1000,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 1024,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r1-n1024-q64",
+      "repetition": 1,
+      "ordinal": 6,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "10",
+        "64",
+        "1001",
+        "batch-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "9806c4e968eaf9604d7f0292c4259b44e5b37bda8d470d337949c4fb731686d8",
+      "raw_time_sha256": "74dc35110f464c964e832e645a301263f4e5e2f66c7d7d919fef8266fdf9b2ce",
+      "raw_output_modified_at_utc": "2026-09-09T23:30:02.512102+00:00",
+      "resource_usage": {
+        "real_seconds": 255.24,
+        "user_seconds": 224.18,
+        "system_seconds": 6.5,
+        "maximum_resident_set_bytes": 9699328,
+        "raw_time_output": "      255.24 real       224.18 user         6.50 sys\n             9699328  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 822  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n             1601815  involuntary context switches\n       3619228286969  instructions retired\n        870447199293  cycles elapsed\n             8831336  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 1024,
+        "checkpoint_fixture_compressed_bytes": 49152,
+        "context_compressed_bytes": 163912,
+        "context_derivation_ns": 850760292,
+        "full_vector_rebuild_ns": 1576659958,
+        "initial_order": "batch-first",
+        "input_delta_field_bytes": 32768,
+        "one_result_vector_compressed_bytes": 3072,
+        "pairing_acceptances": 192,
+        "parameter_compressed_bytes": 147488,
+        "parameter_generation_ns": 432493833,
+        "queries": 64,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            1,
+            0
+          ],
+          [
+            17,
+            8
+          ],
+          [
+            33,
+            32
+          ],
+          [
+            49,
+            35
+          ],
+          [
+            65,
+            0
+          ],
+          [
+            82,
+            41
+          ],
+          [
+            98,
+            97
+          ],
+          [
+            114,
+            28
+          ],
+          [
+            130,
+            0
+          ],
+          [
+            147,
+            73
+          ],
+          [
+            163,
+            162
+          ],
+          [
+            179,
+            19
+          ],
+          [
+            195,
+            0
+          ],
+          [
+            212,
+            106
+          ],
+          [
+            228,
+            227
+          ],
+          [
+            244,
+            156
+          ],
+          [
+            260,
+            0
+          ],
+          [
+            277,
+            138
+          ],
+          [
+            293,
+            292
+          ],
+          [
+            309,
+            244
+          ],
+          [
+            325,
+            0
+          ],
+          [
+            342,
+            171
+          ],
+          [
+            358,
+            357
+          ],
+          [
+            374,
+            88
+          ],
+          [
+            390,
+            0
+          ],
+          [
+            406,
+            203
+          ],
+          [
+            423,
+            422
+          ],
+          [
+            439,
+            371
+          ],
+          [
+            455,
+            0
+          ],
+          [
+            471,
+            235
+          ],
+          [
+            488,
+            487
+          ],
+          [
+            504,
+            280
+          ],
+          [
+            520,
+            0
+          ],
+          [
+            536,
+            268
+          ],
+          [
+            553,
+            552
+          ],
+          [
+            569,
+            189
+          ],
+          [
+            585,
+            0
+          ],
+          [
+            601,
+            300
+          ],
+          [
+            618,
+            617
+          ],
+          [
+            634,
+            98
+          ],
+          [
+            650,
+            0
+          ],
+          [
+            666,
+            333
+          ],
+          [
+            683,
+            682
+          ],
+          [
+            699,
+            7
+          ],
+          [
+            715,
+            0
+          ],
+          [
+            731,
+            365
+          ],
+          [
+            747,
+            746
+          ],
+          [
+            764,
+            680
+          ],
+          [
+            780,
+            0
+          ],
+          [
+            796,
+            398
+          ],
+          [
+            812,
+            811
+          ],
+          [
+            829,
+            654
+          ],
+          [
+            845,
+            0
+          ],
+          [
+            861,
+            430
+          ],
+          [
+            877,
+            876
+          ],
+          [
+            894,
+            628
+          ],
+          [
+            910,
+            0
+          ],
+          [
+            926,
+            463
+          ],
+          [
+            942,
+            941
+          ],
+          [
+            959,
+            602
+          ],
+          [
+            975,
+            0
+          ],
+          [
+            991,
+            495
+          ],
+          [
+            1007,
+            1006
+          ],
+          [
+            1024,
+            576
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": true,
+            "batch_ns": 67227336792,
+            "batch_work": {
+              "applied_query_deltas": 331,
+              "batch_calls": 202,
+              "batch_output_positions": 314,
+              "batch_update_positions": 3586,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 3626083292,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32770
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 67922673875,
+            "batch_work": {
+              "applied_query_deltas": 331,
+              "batch_calls": 202,
+              "batch_output_positions": 314,
+              "batch_update_positions": 3586,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 3623261167,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32770
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 104863710167,
+            "batch_work": {
+              "applied_query_deltas": 331,
+              "batch_calls": 202,
+              "batch_output_positions": 314,
+              "batch_update_positions": 3586,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 4652828334,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32770
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1001,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 1024,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r1-n1024-q1",
+      "repetition": 1,
+      "ordinal": 7,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "10",
+        "1",
+        "1001",
+        "replay-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "c8f982c688af85d6e86648bedb44d522f16279427b07fc519b42d02880c5bdf4",
+      "raw_time_sha256": "5fb3c3f819d0c13ff75b7601ec6fe29a3548a2c9b1cff8afb339ed3dcfb0f62b",
+      "raw_output_modified_at_utc": "2026-09-09T23:30:40.487434+00:00",
+      "resource_usage": {
+        "real_seconds": 37.96,
+        "user_seconds": 26.29,
+        "system_seconds": 0.73,
+        "maximum_resident_set_bytes": 8126464,
+        "raw_time_output": "       37.96 real        26.29 user         0.73 sys\n             8126464  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 665  page reclaims\n                   3  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n              194013  involuntary context switches\n        365636305989  instructions retired\n         94911962665  cycles elapsed\n             7225704  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 1024,
+        "checkpoint_fixture_compressed_bytes": 49152,
+        "context_compressed_bytes": 163912,
+        "context_derivation_ns": 1135150708,
+        "full_vector_rebuild_ns": 2031124291,
+        "initial_order": "replay-first",
+        "input_delta_field_bytes": 32768,
+        "one_result_vector_compressed_bytes": 48,
+        "pairing_acceptances": 3,
+        "parameter_compressed_bytes": 147488,
+        "parameter_generation_ns": 567413708,
+        "queries": 1,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            512,
+            0
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": false,
+            "batch_ns": 12747342584,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 512,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 64122417,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 512
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 11063733750,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 512,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 73413875,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 512
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 10066553584,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 512,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 69169792,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 512
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1001,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 1024,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r1-n256-q64",
+      "repetition": 1,
+      "ordinal": 8,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "8",
+        "64",
+        "1001",
+        "replay-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "376fe3833054c90a56d070f9dea0a35fdb54c10fe27da8c42d44975f783134be",
+      "raw_time_sha256": "d003f206d4282163ed58d1ad1557775f673e5c192ce69726889c09d130fec959",
+      "raw_output_modified_at_utc": "2026-09-09T23:31:26.226874+00:00",
+      "resource_usage": {
+        "real_seconds": 45.73,
+        "user_seconds": 40.02,
+        "system_seconds": 1.9,
+        "maximum_resident_set_bytes": 5406720,
+        "raw_time_output": "       45.73 real        40.02 user         1.90 sys\n             5406720  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 502  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n              376687  involuntary context switches\n        597110402043  instructions retired\n        151030459178  cycles elapsed\n             4505960  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 256,
+        "checkpoint_fixture_compressed_bytes": 12288,
+        "context_compressed_bytes": 41032,
+        "context_derivation_ns": 188879208,
+        "full_vector_rebuild_ns": 407600167,
+        "initial_order": "replay-first",
+        "input_delta_field_bytes": 8192,
+        "one_result_vector_compressed_bytes": 3072,
+        "pairing_acceptances": 192,
+        "parameter_compressed_bytes": 36896,
+        "parameter_generation_ns": 146904667,
+        "queries": 64,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            1,
+            0
+          ],
+          [
+            5,
+            2
+          ],
+          [
+            9,
+            8
+          ],
+          [
+            13,
+            0
+          ],
+          [
+            17,
+            0
+          ],
+          [
+            21,
+            10
+          ],
+          [
+            25,
+            24
+          ],
+          [
+            29,
+            4
+          ],
+          [
+            33,
+            0
+          ],
+          [
+            37,
+            18
+          ],
+          [
+            41,
+            40
+          ],
+          [
+            45,
+            42
+          ],
+          [
+            49,
+            0
+          ],
+          [
+            53,
+            26
+          ],
+          [
+            57,
+            56
+          ],
+          [
+            61,
+            34
+          ],
+          [
+            65,
+            0
+          ],
+          [
+            69,
+            34
+          ],
+          [
+            73,
+            72
+          ],
+          [
+            77,
+            0
+          ],
+          [
+            81,
+            0
+          ],
+          [
+            86,
+            43
+          ],
+          [
+            90,
+            89
+          ],
+          [
+            94,
+            54
+          ],
+          [
+            98,
+            0
+          ],
+          [
+            102,
+            51
+          ],
+          [
+            106,
+            105
+          ],
+          [
+            110,
+            88
+          ],
+          [
+            114,
+            0
+          ],
+          [
+            118,
+            59
+          ],
+          [
+            122,
+            121
+          ],
+          [
+            126,
+            28
+          ],
+          [
+            130,
+            0
+          ],
+          [
+            134,
+            67
+          ],
+          [
+            138,
+            137
+          ],
+          [
+            142,
+            110
+          ],
+          [
+            146,
+            0
+          ],
+          [
+            150,
+            75
+          ],
+          [
+            154,
+            153
+          ],
+          [
+            158,
+            66
+          ],
+          [
+            162,
+            0
+          ],
+          [
+            166,
+            83
+          ],
+          [
+            171,
+            170
+          ],
+          [
+            175,
+            119
+          ],
+          [
+            179,
+            0
+          ],
+          [
+            183,
+            91
+          ],
+          [
+            187,
+            186
+          ],
+          [
+            191,
+            107
+          ],
+          [
+            195,
+            0
+          ],
+          [
+            199,
+            99
+          ],
+          [
+            203,
+            202
+          ],
+          [
+            207,
+            95
+          ],
+          [
+            211,
+            0
+          ],
+          [
+            215,
+            107
+          ],
+          [
+            219,
+            218
+          ],
+          [
+            223,
+            83
+          ],
+          [
+            227,
+            0
+          ],
+          [
+            231,
+            115
+          ],
+          [
+            235,
+            234
+          ],
+          [
+            239,
+            71
+          ],
+          [
+            243,
+            0
+          ],
+          [
+            247,
+            123
+          ],
+          [
+            251,
+            250
+          ],
+          [
+            256,
+            64
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": false,
+            "batch_ns": 15063092333,
+            "batch_work": {
+              "applied_query_deltas": 279,
+              "batch_calls": 150,
+              "batch_output_positions": 259,
+              "batch_update_positions": 898,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 1081044458,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 8194
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 15407363916,
+            "batch_work": {
+              "applied_query_deltas": 279,
+              "batch_calls": 150,
+              "batch_output_positions": 259,
+              "batch_update_positions": 898,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 920538500,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 8194
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 11196942833,
+            "batch_work": {
+              "applied_query_deltas": 279,
+              "batch_calls": 150,
+              "batch_output_positions": 259,
+              "batch_update_positions": 898,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 926062500,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 8194
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1001,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 256,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r1-n256-q1",
+      "repetition": 1,
+      "ordinal": 9,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "8",
+        "1",
+        "1001",
+        "batch-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "5733275a208589fbcd7af4c2d2f41acc12d1f4c11228348632cd6450c6e2e1b2",
+      "raw_time_sha256": "46608af1b087bd5082dd4793d7f267e84ac6f1476880380c2d5520947684b97a",
+      "raw_output_modified_at_utc": "2026-09-09T23:31:30.090065+00:00",
+      "resource_usage": {
+        "real_seconds": 3.85,
+        "user_seconds": 3.63,
+        "system_seconds": 0.16,
+        "maximum_resident_set_bytes": 4112384,
+        "raw_time_output": "        3.85 real         3.63 user         0.16 sys\n             4112384  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 425  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               37855  involuntary context switches\n         62339690577  instructions retired\n         14755221043  cycles elapsed\n             3211624  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 256,
+        "checkpoint_fixture_compressed_bytes": 12288,
+        "context_compressed_bytes": 41032,
+        "context_derivation_ns": 155852500,
+        "full_vector_rebuild_ns": 335838000,
+        "initial_order": "batch-first",
+        "input_delta_field_bytes": 8192,
+        "one_result_vector_compressed_bytes": 48,
+        "pairing_acceptances": 3,
+        "parameter_compressed_bytes": 36896,
+        "parameter_generation_ns": 105255625,
+        "queries": 1,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            128,
+            0
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": true,
+            "batch_ns": 1129831375,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 128,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 14272125,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 128
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 1039747291,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 128,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 14957708,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 128
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 1013036833,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 128,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 14523459,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 128
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1001,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 256,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r1-n64-q64",
+      "repetition": 1,
+      "ordinal": 10,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "6",
+        "64",
+        "1001",
+        "batch-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "4bd3e20aee85476d7c50dc03da9a68934019c7a15552b59f78f8ce0c7d26d9a4",
+      "raw_time_sha256": "0ed22556ef1a13868a8643fd98e4f39b8f343cc87cee50d8f7a48a02b5994ce4",
+      "raw_output_modified_at_utc": "2026-09-09T23:31:36.991479+00:00",
+      "resource_usage": {
+        "real_seconds": 6.89,
+        "user_seconds": 6.33,
+        "system_seconds": 0.36,
+        "maximum_resident_set_bytes": 3997696,
+        "raw_time_output": "        6.89 real         6.33 user         0.36 sys\n             3997696  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 416  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               78317  involuntary context switches\n        108290212137  instructions retired\n         25751831271  cycles elapsed\n             3096936  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 64,
+        "checkpoint_fixture_compressed_bytes": 3072,
+        "context_compressed_bytes": 10312,
+        "context_derivation_ns": 25130125,
+        "full_vector_rebuild_ns": 69646750,
+        "initial_order": "batch-first",
+        "input_delta_field_bytes": 2048,
+        "one_result_vector_compressed_bytes": 3072,
+        "pairing_acceptances": 192,
+        "parameter_compressed_bytes": 9248,
+        "parameter_generation_ns": 25819000,
+        "queries": 64,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            1,
+            0
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            4,
+            0
+          ],
+          [
+            5,
+            0
+          ],
+          [
+            6,
+            3
+          ],
+          [
+            7,
+            6
+          ],
+          [
+            8,
+            0
+          ],
+          [
+            9,
+            0
+          ],
+          [
+            10,
+            5
+          ],
+          [
+            11,
+            10
+          ],
+          [
+            12,
+            0
+          ],
+          [
+            13,
+            0
+          ],
+          [
+            14,
+            7
+          ],
+          [
+            15,
+            14
+          ],
+          [
+            16,
+            0
+          ],
+          [
+            17,
+            0
+          ],
+          [
+            18,
+            9
+          ],
+          [
+            19,
+            18
+          ],
+          [
+            20,
+            0
+          ],
+          [
+            21,
+            0
+          ],
+          [
+            22,
+            11
+          ],
+          [
+            23,
+            22
+          ],
+          [
+            24,
+            0
+          ],
+          [
+            25,
+            0
+          ],
+          [
+            26,
+            13
+          ],
+          [
+            27,
+            26
+          ],
+          [
+            28,
+            0
+          ],
+          [
+            29,
+            0
+          ],
+          [
+            30,
+            15
+          ],
+          [
+            31,
+            30
+          ],
+          [
+            32,
+            0
+          ],
+          [
+            33,
+            0
+          ],
+          [
+            34,
+            17
+          ],
+          [
+            35,
+            34
+          ],
+          [
+            36,
+            0
+          ],
+          [
+            37,
+            0
+          ],
+          [
+            38,
+            19
+          ],
+          [
+            39,
+            38
+          ],
+          [
+            40,
+            0
+          ],
+          [
+            41,
+            0
+          ],
+          [
+            42,
+            21
+          ],
+          [
+            43,
+            42
+          ],
+          [
+            44,
+            0
+          ],
+          [
+            45,
+            0
+          ],
+          [
+            46,
+            23
+          ],
+          [
+            47,
+            46
+          ],
+          [
+            48,
+            0
+          ],
+          [
+            49,
+            0
+          ],
+          [
+            50,
+            25
+          ],
+          [
+            51,
+            50
+          ],
+          [
+            52,
+            0
+          ],
+          [
+            53,
+            0
+          ],
+          [
+            54,
+            27
+          ],
+          [
+            55,
+            54
+          ],
+          [
+            56,
+            0
+          ],
+          [
+            57,
+            0
+          ],
+          [
+            58,
+            29
+          ],
+          [
+            59,
+            58
+          ],
+          [
+            60,
+            0
+          ],
+          [
+            61,
+            0
+          ],
+          [
+            62,
+            31
+          ],
+          [
+            63,
+            62
+          ],
+          [
+            64,
+            0
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": true,
+            "batch_ns": 1864064417,
+            "batch_work": {
+              "applied_query_deltas": 256,
+              "batch_calls": 127,
+              "batch_output_positions": 207,
+              "batch_update_positions": 256,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 252712292,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 2080
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 1933175292,
+            "batch_work": {
+              "applied_query_deltas": 256,
+              "batch_calls": 127,
+              "batch_output_positions": 207,
+              "batch_update_positions": 256,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 234376333,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 2080
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 1946902792,
+            "batch_work": {
+              "applied_query_deltas": 256,
+              "batch_calls": 127,
+              "batch_output_positions": 207,
+              "batch_update_positions": 256,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 233101375,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 2080
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1001,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 64,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r1-n64-q1",
+      "repetition": 1,
+      "ordinal": 11,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "6",
+        "1",
+        "1001",
+        "replay-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "30681031b9d9a29d1dcee23cbee049c3d42ae56b085270c254ed551e3e6f6955",
+      "raw_time_sha256": "a7c7ed8b2e96bb409758a7db06da65ca4dbbd0a27ae0be7debfbe1bd04bdb33b",
+      "raw_output_modified_at_utc": "2026-09-09T23:31:37.620686+00:00",
+      "resource_usage": {
+        "real_seconds": 0.61,
+        "user_seconds": 0.57,
+        "system_seconds": 0.04,
+        "maximum_resident_set_bytes": 3276800,
+        "raw_time_output": "        0.61 real         0.57 user         0.04 sys\n             3276800  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 374  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                9329  involuntary context switches\n          9863929384  instructions retired\n          2372591180  cycles elapsed\n             2376040  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 64,
+        "checkpoint_fixture_compressed_bytes": 3072,
+        "context_compressed_bytes": 10312,
+        "context_derivation_ns": 26461333,
+        "full_vector_rebuild_ns": 72098958,
+        "initial_order": "replay-first",
+        "input_delta_field_bytes": 2048,
+        "one_result_vector_compressed_bytes": 48,
+        "pairing_acceptances": 3,
+        "parameter_compressed_bytes": 9248,
+        "parameter_generation_ns": 29080500,
+        "queries": 1,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            32,
+            0
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": false,
+            "batch_ns": 152303334,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 32,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 3552542,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 157603792,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 32,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 3738041,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 154350625,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 32,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 3547167,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1001,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 64,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r2-n64-q1",
+      "repetition": 2,
+      "ordinal": 12,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "6",
+        "1",
+        "1002",
+        "batch-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "a6545a7ee4f003a56860cdba2ee70aa206da3cc589a0119b44a44642acfcc582",
+      "raw_time_sha256": "5ff4ff9422e94a1a4259f61c77a88b5ca33d5a684f896b09a69dc5a2ae6d651e",
+      "raw_output_modified_at_utc": "2026-09-09T23:31:38.252373+00:00",
+      "resource_usage": {
+        "real_seconds": 0.62,
+        "user_seconds": 0.57,
+        "system_seconds": 0.04,
+        "maximum_resident_set_bytes": 3194880,
+        "raw_time_output": "        0.62 real         0.57 user         0.04 sys\n             3194880  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 368  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               10082  involuntary context switches\n          9870959502  instructions retired\n          2382709882  cycles elapsed\n             2277712  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 64,
+        "checkpoint_fixture_compressed_bytes": 3072,
+        "context_compressed_bytes": 10312,
+        "context_derivation_ns": 25433250,
+        "full_vector_rebuild_ns": 70483209,
+        "initial_order": "batch-first",
+        "input_delta_field_bytes": 2048,
+        "one_result_vector_compressed_bytes": 48,
+        "pairing_acceptances": 3,
+        "parameter_compressed_bytes": 9248,
+        "parameter_generation_ns": 25684416,
+        "queries": 1,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            32,
+            0
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": true,
+            "batch_ns": 175050542,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 32,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 4107000,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 149930208,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 32,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 3928041,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 153949666,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 32,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 3539625,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1002,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 64,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r2-n64-q64",
+      "repetition": 2,
+      "ordinal": 13,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "6",
+        "64",
+        "1002",
+        "replay-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "be13f965ea89240be542c133a222fc26967c0f2c7f71690af4298b0a263e3ed1",
+      "raw_time_sha256": "021f232e1cc5db871778db549c4623528beac6c242621bb9838b4a4f7bad42d5",
+      "raw_output_modified_at_utc": "2026-09-09T23:31:45.032590+00:00",
+      "resource_usage": {
+        "real_seconds": 6.77,
+        "user_seconds": 6.29,
+        "system_seconds": 0.37,
+        "maximum_resident_set_bytes": 4046848,
+        "raw_time_output": "        6.77 real         6.29 user         0.37 sys\n             4046848  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 419  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n               84149  involuntary context switches\n        108352299687  instructions retired\n         25689361381  cycles elapsed\n             3146088  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 64,
+        "checkpoint_fixture_compressed_bytes": 3072,
+        "context_compressed_bytes": 10312,
+        "context_derivation_ns": 25120292,
+        "full_vector_rebuild_ns": 71291250,
+        "initial_order": "replay-first",
+        "input_delta_field_bytes": 2048,
+        "one_result_vector_compressed_bytes": 3072,
+        "pairing_acceptances": 192,
+        "parameter_compressed_bytes": 9248,
+        "parameter_generation_ns": 26304125,
+        "queries": 64,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            1,
+            0
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            4,
+            0
+          ],
+          [
+            5,
+            0
+          ],
+          [
+            6,
+            3
+          ],
+          [
+            7,
+            6
+          ],
+          [
+            8,
+            0
+          ],
+          [
+            9,
+            0
+          ],
+          [
+            10,
+            5
+          ],
+          [
+            11,
+            10
+          ],
+          [
+            12,
+            0
+          ],
+          [
+            13,
+            0
+          ],
+          [
+            14,
+            7
+          ],
+          [
+            15,
+            14
+          ],
+          [
+            16,
+            0
+          ],
+          [
+            17,
+            0
+          ],
+          [
+            18,
+            9
+          ],
+          [
+            19,
+            18
+          ],
+          [
+            20,
+            0
+          ],
+          [
+            21,
+            0
+          ],
+          [
+            22,
+            11
+          ],
+          [
+            23,
+            22
+          ],
+          [
+            24,
+            0
+          ],
+          [
+            25,
+            0
+          ],
+          [
+            26,
+            13
+          ],
+          [
+            27,
+            26
+          ],
+          [
+            28,
+            0
+          ],
+          [
+            29,
+            0
+          ],
+          [
+            30,
+            15
+          ],
+          [
+            31,
+            30
+          ],
+          [
+            32,
+            0
+          ],
+          [
+            33,
+            0
+          ],
+          [
+            34,
+            17
+          ],
+          [
+            35,
+            34
+          ],
+          [
+            36,
+            0
+          ],
+          [
+            37,
+            0
+          ],
+          [
+            38,
+            19
+          ],
+          [
+            39,
+            38
+          ],
+          [
+            40,
+            0
+          ],
+          [
+            41,
+            0
+          ],
+          [
+            42,
+            21
+          ],
+          [
+            43,
+            42
+          ],
+          [
+            44,
+            0
+          ],
+          [
+            45,
+            0
+          ],
+          [
+            46,
+            23
+          ],
+          [
+            47,
+            46
+          ],
+          [
+            48,
+            0
+          ],
+          [
+            49,
+            0
+          ],
+          [
+            50,
+            25
+          ],
+          [
+            51,
+            50
+          ],
+          [
+            52,
+            0
+          ],
+          [
+            53,
+            0
+          ],
+          [
+            54,
+            27
+          ],
+          [
+            55,
+            54
+          ],
+          [
+            56,
+            0
+          ],
+          [
+            57,
+            0
+          ],
+          [
+            58,
+            29
+          ],
+          [
+            59,
+            58
+          ],
+          [
+            60,
+            0
+          ],
+          [
+            61,
+            0
+          ],
+          [
+            62,
+            31
+          ],
+          [
+            63,
+            62
+          ],
+          [
+            64,
+            0
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": false,
+            "batch_ns": 1872750958,
+            "batch_work": {
+              "applied_query_deltas": 256,
+              "batch_calls": 127,
+              "batch_output_positions": 207,
+              "batch_update_positions": 256,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 232130458,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 2080
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 1934205334,
+            "batch_work": {
+              "applied_query_deltas": 256,
+              "batch_calls": 127,
+              "batch_output_positions": 207,
+              "batch_update_positions": 256,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 237010167,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 2080
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 1817366000,
+            "batch_work": {
+              "applied_query_deltas": 256,
+              "batch_calls": 127,
+              "batch_output_positions": 207,
+              "batch_update_positions": 256,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 234141916,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 2080
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1002,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 64,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r2-n256-q1",
+      "repetition": 2,
+      "ordinal": 14,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "8",
+        "1",
+        "1002",
+        "replay-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "82704d633070d3026d1ea8e1a05ee65b6f51a7cb87e97c5f7227c65912ee5cd2",
+      "raw_time_sha256": "f4e5bab96dcdb793eb9b64d6c53f7997731715b31891e532376e68a4d868e2e3",
+      "raw_output_modified_at_utc": "2026-09-09T23:31:49.086786+00:00",
+      "resource_usage": {
+        "real_seconds": 4.04,
+        "user_seconds": 3.68,
+        "system_seconds": 0.19,
+        "maximum_resident_set_bytes": 4128768,
+        "raw_time_output": "        4.04 real         3.68 user         0.19 sys\n             4128768  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 424  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               44419  involuntary context switches\n         62454972061  instructions retired\n         14927772488  cycles elapsed\n             3228008  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 256,
+        "checkpoint_fixture_compressed_bytes": 12288,
+        "context_compressed_bytes": 41032,
+        "context_derivation_ns": 168582875,
+        "full_vector_rebuild_ns": 355279208,
+        "initial_order": "replay-first",
+        "input_delta_field_bytes": 8192,
+        "one_result_vector_compressed_bytes": 48,
+        "pairing_acceptances": 3,
+        "parameter_compressed_bytes": 36896,
+        "parameter_generation_ns": 125813125,
+        "queries": 1,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            128,
+            0
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": false,
+            "batch_ns": 1114465125,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 128,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 14292167,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 128
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 1137203167,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 128,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 14418542,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 128
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 1064700666,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 128,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 14567250,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 128
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1002,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 256,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r2-n256-q64",
+      "repetition": 2,
+      "ordinal": 15,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "8",
+        "64",
+        "1002",
+        "batch-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "956aff1795ea17a1d9a7b55b87d4c2235f0f1165be5a9df5bedbbd954bb0e490",
+      "raw_time_sha256": "3f477de252ccfacb2977f4fbd59c387989b17973bef04b24c0e5ebd8155d7e5a",
+      "raw_output_modified_at_utc": "2026-09-09T23:32:27.056745+00:00",
+      "resource_usage": {
+        "real_seconds": 37.96,
+        "user_seconds": 36.62,
+        "system_seconds": 1.25,
+        "maximum_resident_set_bytes": 5505024,
+        "raw_time_output": "       37.96 real        36.62 user         1.25 sys\n             5505024  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 508  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n              309360  involuntary context switches\n        633538082659  instructions retired\n        148335106948  cycles elapsed\n             4604264  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 256,
+        "checkpoint_fixture_compressed_bytes": 12288,
+        "context_compressed_bytes": 41032,
+        "context_derivation_ns": 156286875,
+        "full_vector_rebuild_ns": 338916250,
+        "initial_order": "batch-first",
+        "input_delta_field_bytes": 8192,
+        "one_result_vector_compressed_bytes": 3072,
+        "pairing_acceptances": 192,
+        "parameter_compressed_bytes": 36896,
+        "parameter_generation_ns": 106470541,
+        "queries": 64,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            1,
+            0
+          ],
+          [
+            5,
+            2
+          ],
+          [
+            9,
+            8
+          ],
+          [
+            13,
+            4
+          ],
+          [
+            17,
+            0
+          ],
+          [
+            21,
+            10
+          ],
+          [
+            25,
+            24
+          ],
+          [
+            29,
+            12
+          ],
+          [
+            33,
+            0
+          ],
+          [
+            37,
+            18
+          ],
+          [
+            41,
+            40
+          ],
+          [
+            45,
+            9
+          ],
+          [
+            49,
+            0
+          ],
+          [
+            53,
+            26
+          ],
+          [
+            57,
+            56
+          ],
+          [
+            61,
+            50
+          ],
+          [
+            65,
+            0
+          ],
+          [
+            69,
+            34
+          ],
+          [
+            73,
+            72
+          ],
+          [
+            77,
+            20
+          ],
+          [
+            81,
+            0
+          ],
+          [
+            86,
+            43
+          ],
+          [
+            90,
+            89
+          ],
+          [
+            94,
+            78
+          ],
+          [
+            98,
+            0
+          ],
+          [
+            102,
+            51
+          ],
+          [
+            106,
+            105
+          ],
+          [
+            110,
+            6
+          ],
+          [
+            114,
+            0
+          ],
+          [
+            118,
+            59
+          ],
+          [
+            122,
+            121
+          ],
+          [
+            126,
+            60
+          ],
+          [
+            130,
+            0
+          ],
+          [
+            134,
+            67
+          ],
+          [
+            138,
+            137
+          ],
+          [
+            142,
+            4
+          ],
+          [
+            146,
+            0
+          ],
+          [
+            150,
+            75
+          ],
+          [
+            154,
+            153
+          ],
+          [
+            158,
+            106
+          ],
+          [
+            162,
+            0
+          ],
+          [
+            166,
+            83
+          ],
+          [
+            171,
+            170
+          ],
+          [
+            175,
+            163
+          ],
+          [
+            179,
+            0
+          ],
+          [
+            183,
+            91
+          ],
+          [
+            187,
+            186
+          ],
+          [
+            191,
+            155
+          ],
+          [
+            195,
+            0
+          ],
+          [
+            199,
+            99
+          ],
+          [
+            203,
+            202
+          ],
+          [
+            207,
+            147
+          ],
+          [
+            211,
+            0
+          ],
+          [
+            215,
+            107
+          ],
+          [
+            219,
+            218
+          ],
+          [
+            223,
+            139
+          ],
+          [
+            227,
+            0
+          ],
+          [
+            231,
+            115
+          ],
+          [
+            235,
+            234
+          ],
+          [
+            239,
+            131
+          ],
+          [
+            243,
+            0
+          ],
+          [
+            247,
+            123
+          ],
+          [
+            251,
+            250
+          ],
+          [
+            256,
+            128
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": true,
+            "batch_ns": 11499281666,
+            "batch_work": {
+              "applied_query_deltas": 279,
+              "batch_calls": 150,
+              "batch_output_positions": 262,
+              "batch_update_positions": 898,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 940770458,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 8194
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 11437064834,
+            "batch_work": {
+              "applied_query_deltas": 279,
+              "batch_calls": 150,
+              "batch_output_positions": 262,
+              "batch_update_positions": 898,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 913109125,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 8194
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 11324972709,
+            "batch_work": {
+              "applied_query_deltas": 279,
+              "batch_calls": 150,
+              "batch_output_positions": 262,
+              "batch_update_positions": 898,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 909686875,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 8194
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1002,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 256,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r2-n1024-q1",
+      "repetition": 2,
+      "ordinal": 16,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "10",
+        "1",
+        "1002",
+        "batch-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "bce26084a2f24a90e052ddaf8cd6cf53740ae93f600f93065325b7f66b2b8b48",
+      "raw_time_sha256": "0fb8f65716995baab10117fc517a6b321a85d5bdcea4fbd5ce329013d75f3eb8",
+      "raw_output_modified_at_utc": "2026-09-09T23:32:48.482069+00:00",
+      "resource_usage": {
+        "real_seconds": 21.42,
+        "user_seconds": 21.16,
+        "system_seconds": 0.45,
+        "maximum_resident_set_bytes": 8257536,
+        "raw_time_output": "       21.42 real        21.16 user         0.45 sys\n             8257536  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 676  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n              143057  involuntary context switches\n        366368208276  instructions retired\n         85194550554  cycles elapsed\n             7291216  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 1024,
+        "checkpoint_fixture_compressed_bytes": 49152,
+        "context_compressed_bytes": 163912,
+        "context_derivation_ns": 839105583,
+        "full_vector_rebuild_ns": 1549376792,
+        "initial_order": "batch-first",
+        "input_delta_field_bytes": 32768,
+        "one_result_vector_compressed_bytes": 48,
+        "pairing_acceptances": 3,
+        "parameter_compressed_bytes": 147488,
+        "parameter_generation_ns": 414461250,
+        "queries": 1,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            512,
+            0
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": true,
+            "batch_ns": 6138343667,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 512,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 56624208,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 512
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 6086626458,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 512,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 56436833,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 512
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 6104486500,
+            "batch_work": {
+              "applied_query_deltas": 1,
+              "batch_calls": 1,
+              "batch_output_positions": 1,
+              "batch_update_positions": 512,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 1,
+            "pairing_acceptances": 1,
+            "replay_ns": 56724541,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 512
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1002,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 1024,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    },
+    {
+      "label": "r2-n1024-q64",
+      "repetition": 2,
+      "ordinal": 17,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/cauchy-history/target/release/ats-cauchy-history-screen",
+        "10",
+        "64",
+        "1002",
+        "replay-first"
+      ],
+      "exit_code": 0,
+      "raw_output_sha256": "b1c2f1470fe3daff1b7daaa193fe4c549d1a8c699782e2159fe70e69857eb907",
+      "raw_time_sha256": "afbafe6c209c1758e96c037453fdf4f67130047cb6bc9814373434c515250118",
+      "raw_output_modified_at_utc": "2026-09-09T23:36:15.043267+00:00",
+      "resource_usage": {
+        "real_seconds": 206.55,
+        "user_seconds": 203.96,
+        "system_seconds": 4.13,
+        "maximum_resident_set_bytes": 9863168,
+        "raw_time_output": "      206.55 real       203.96 user         4.13 sys\n             9863168  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 775  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   5  voluntary context switches\n             1353961  involuntary context switches\n       3547725271777  instructions retired\n        821715616504  cycles elapsed\n             8896872  peak memory footprint\n"
+      },
+      "result": {
+        "capacity": 1024,
+        "checkpoint_fixture_compressed_bytes": 49152,
+        "context_compressed_bytes": 163912,
+        "context_derivation_ns": 830430542,
+        "full_vector_rebuild_ns": 1543894667,
+        "initial_order": "replay-first",
+        "input_delta_field_bytes": 32768,
+        "one_result_vector_compressed_bytes": 3072,
+        "pairing_acceptances": 192,
+        "parameter_compressed_bytes": 147488,
+        "parameter_generation_ns": 411788250,
+        "queries": 64,
+        "rayon_threads": 1,
+        "requests": [
+          [
+            1,
+            0
+          ],
+          [
+            17,
+            8
+          ],
+          [
+            33,
+            32
+          ],
+          [
+            49,
+            39
+          ],
+          [
+            65,
+            0
+          ],
+          [
+            82,
+            41
+          ],
+          [
+            98,
+            97
+          ],
+          [
+            114,
+            36
+          ],
+          [
+            130,
+            0
+          ],
+          [
+            147,
+            73
+          ],
+          [
+            163,
+            162
+          ],
+          [
+            179,
+            31
+          ],
+          [
+            195,
+            0
+          ],
+          [
+            212,
+            106
+          ],
+          [
+            228,
+            227
+          ],
+          [
+            244,
+            172
+          ],
+          [
+            260,
+            0
+          ],
+          [
+            277,
+            138
+          ],
+          [
+            293,
+            292
+          ],
+          [
+            309,
+            264
+          ],
+          [
+            325,
+            0
+          ],
+          [
+            342,
+            171
+          ],
+          [
+            358,
+            357
+          ],
+          [
+            374,
+            112
+          ],
+          [
+            390,
+            0
+          ],
+          [
+            406,
+            203
+          ],
+          [
+            423,
+            422
+          ],
+          [
+            439,
+            399
+          ],
+          [
+            455,
+            0
+          ],
+          [
+            471,
+            235
+          ],
+          [
+            488,
+            487
+          ],
+          [
+            504,
+            312
+          ],
+          [
+            520,
+            0
+          ],
+          [
+            536,
+            268
+          ],
+          [
+            553,
+            552
+          ],
+          [
+            569,
+            225
+          ],
+          [
+            585,
+            0
+          ],
+          [
+            601,
+            300
+          ],
+          [
+            618,
+            617
+          ],
+          [
+            634,
+            138
+          ],
+          [
+            650,
+            0
+          ],
+          [
+            666,
+            333
+          ],
+          [
+            683,
+            682
+          ],
+          [
+            699,
+            51
+          ],
+          [
+            715,
+            0
+          ],
+          [
+            731,
+            365
+          ],
+          [
+            747,
+            746
+          ],
+          [
+            764,
+            728
+          ],
+          [
+            780,
+            0
+          ],
+          [
+            796,
+            398
+          ],
+          [
+            812,
+            811
+          ],
+          [
+            829,
+            706
+          ],
+          [
+            845,
+            0
+          ],
+          [
+            861,
+            430
+          ],
+          [
+            877,
+            876
+          ],
+          [
+            894,
+            684
+          ],
+          [
+            910,
+            0
+          ],
+          [
+            926,
+            463
+          ],
+          [
+            942,
+            941
+          ],
+          [
+            959,
+            662
+          ],
+          [
+            975,
+            0
+          ],
+          [
+            991,
+            495
+          ],
+          [
+            1007,
+            1006
+          ],
+          [
+            1024,
+            640
+          ]
+        ],
+        "samples": [
+          {
+            "batch_first": false,
+            "batch_ns": 64192957375,
+            "batch_work": {
+              "applied_query_deltas": 331,
+              "batch_calls": 202,
+              "batch_output_positions": 314,
+              "batch_update_positions": 3586,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 3629302750,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32770
+            },
+            "sample": 0
+          },
+          {
+            "batch_first": true,
+            "batch_ns": 64269493583,
+            "batch_work": {
+              "applied_query_deltas": 331,
+              "batch_calls": 202,
+              "batch_output_positions": 314,
+              "batch_update_positions": 3586,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 3620327959,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32770
+            },
+            "sample": 1
+          },
+          {
+            "batch_first": false,
+            "batch_ns": 64028433500,
+            "batch_work": {
+              "applied_query_deltas": 331,
+              "batch_calls": 202,
+              "batch_output_positions": 314,
+              "batch_update_positions": 3586,
+              "scalar_update_calls": 0
+            },
+            "equal_proofs": 64,
+            "pairing_acceptances": 64,
+            "replay_ns": 3612260792,
+            "replay_work": {
+              "applied_query_deltas": 0,
+              "batch_calls": 0,
+              "batch_output_positions": 0,
+              "batch_update_positions": 0,
+              "scalar_update_calls": 32770
+            },
+            "sample": 2
+          }
+        ],
+        "schema": "ats-cauchy-history-screen-v1",
+        "scope": "Prior-art offline historical query scheduling using pinned upstream KZG arithmetic; no online log, prefix consistency, or secure setup ceremony.",
+        "security_scope": "Deterministic public setup seed is an arithmetic fixture. In-memory honest proof checks are not a detached wire-verifier audit or a new security reduction.",
+        "seed": 1002,
+        "storage_scope": "Reported compressed payloads exclude metadata, allocator capacity, projective-coordinate expansion, simultaneous modes and polynomial temporaries. Whole-process RSS is separate. Record storage and an online historical archive are not supplied.",
+        "timed_region": "Input validation, offline scheduling, witness arithmetic, output allocation. Setup, event construction, root fixtures, warm-up, equality checks and pairing checks excluded.",
+        "updates": 1024,
+        "upstream_revision": "a1d73baaccc3c8cdc9898317bde29fd421ed61ca"
+      }
+    }
+  ]
+}

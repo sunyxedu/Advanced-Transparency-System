@@ -1,0 +1,1949 @@
+{
+  "schema": "ats-mask-complements-experiment-v1",
+  "recorded_utc": "2026-09-10T00:26:48.097450+00:00",
+  "research_date_london": "2026-09-10",
+  "environment": {
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "hardware_model": "Mac16,11",
+    "memory_bytes": 51539607552,
+    "cpu": "Apple M4 Pro",
+    "macos": "ProductName:\t\tmacOS\nProductVersion:\t\t26.6.2\nBuildVersion:\t\t25G83",
+    "rust": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: aarch64-apple-darwin\nrelease: 1.98.1\nLLVM version: 22.1.8",
+    "RUSTFLAGS": null,
+    "CARGO_ENCODED_RUSTFLAGS": null
+  },
+  "methodology": {
+    "processes": 18,
+    "samples_per_process": 3,
+    "matched_seeds": [
+      1300,
+      1301,
+      1302
+    ],
+    "mode_order": "Alternates by repetition plus bit length of block count; middle repetition reverses cell order.",
+    "isolation": "Every process executes only one requested method, including warm-up. Full-result hashes match across method processes.",
+    "timing": "Full digest and all complement digests, including product construction and release. Fixture generation, checks and hashing excluded.",
+    "payload": "Instrumented sum of minimal bit lengths in live Product wrappers; inputs, group elements, headers, limb capacity and arithmetic internals excluded.",
+    "memory": "Whole-process /usr/bin/time -l RSS includes fixtures, validation and all three samples; physical peaks need not occur in the timed region.",
+    "pilot": "tmp/mask-complements-pilot.json, blocks=32, seed=1299, recomputed; excluded.",
+    "statistics": "Median of three process medians, descriptive only; host load uncontrolled, all observations retained, no confidence interval."
+  },
+  "validation": {
+    "exhaustive_small_cases": 8190,
+    "processes_returned_zero": 18,
+    "full_digest_checks": 54,
+    "complement_equation_checks": 3024,
+    "direct_complement_checks": 162,
+    "release_test": true,
+    "msrv_1_85_check": true,
+    "clippy_all_targets_warnings_denied": true,
+    "matching_canonical_table_hash_sample_pairs": 27,
+    "format_check": true
+  },
+  "source_fingerprints": [
+    {
+      "path": "benchmarks/integer-append/Cargo.toml",
+      "bytes": 266,
+      "sha256": "c468948b4a58ef448f6eddf716961318f4fbd2f087b951db4f760dc084833136"
+    },
+    {
+      "path": "benchmarks/integer-append/Cargo.lock",
+      "bytes": 5781,
+      "sha256": "0a1f25830260ed39a9c267527da4200f04b8c0c35b278934b7d3b56f6950203f"
+    },
+    {
+      "path": "benchmarks/integer-append/examples/mask_complements.rs",
+      "bytes": 6609,
+      "sha256": "ca4a60d014c0d9202a18c72e872a724cb64f58237a22e379d8d949428ef0df29"
+    },
+    {
+      "path": "benchmarks/integer-append/examples/support/complements.rs",
+      "bytes": 7663,
+      "sha256": "18e44609bad93b34784a126f3c9f02be1fb144907d6e3217e6b3296f5742c865"
+    },
+    {
+      "path": "benchmarks/integer-append/target/release/examples/mask_complements",
+      "bytes": 503760,
+      "sha256": "d182c61ad064fcb854386a1630cd830635a78bb1daabe7ef6f26f9557171071f"
+    }
+  ],
+  "primary_sources": [
+    {
+      "path": "tmp/papers/dpp.pdf",
+      "bytes": 1210205,
+      "sha256": "1e480bfb4ec633729dbed769f0a77eae42b3d6aa0c5a95e5d907bfd588b04e88",
+      "url": "https://www.cs.utexas.edu/~dwu4/papers/DPP.pdf",
+      "pages": 83,
+      "review_scope": "Construction 7.6, Theorem 7.7, revision notes and concrete-parameter discussion; not a full audit."
+    },
+    {
+      "path": "tmp/papers/statistical-poe.pdf",
+      "bytes": 703079,
+      "sha256": "6a8a0db2b7c2ad30b3b28f1b05659276f579cf0d96cb812643fa03342abab837",
+      "url": "https://iacr.org/archive/crypto2022/135070211/135070211.pdf",
+      "pages": 30,
+      "review_scope": "Introduction, basic protocol, Theorem 1 statement and Section 3 batching construction; not a full audit."
+    },
+    {
+      "path": "tmp/papers/repeated-squaring-cost.pdf",
+      "bytes": 856981,
+      "sha256": "858d78a52c0d311dc9a77cc96a99349e7b05d93596bf9c0609f6031d5f38688c",
+      "url": "https://drops.dagstuhl.de/storage/00lipics/lipics-vol267-itc2023/LIPIcs.ITC.2023.4/LIPIcs.ITC.2023.4.pdf",
+      "pages": 23,
+      "review_scope": "Model discussion, Section 2.2, Definition 3 and Theorem 4 statement. The conference version refers elsewhere for its full proof."
+    }
+  ],
+  "build_command": [
+    "cargo",
+    "build",
+    "--locked",
+    "--offline",
+    "--release",
+    "--manifest-path",
+    "benchmarks/integer-append/Cargo.toml",
+    "--example",
+    "mask_complements"
+  ],
+  "summary": [
+    {
+      "blocks": 8,
+      "bits_per_block": 1,
+      "paired": [
+        {
+          "repetition": 0,
+          "recomputed_over_retained_time": 1.0058683643504633,
+          "retained_over_recomputed_product_bits": 2.0001018143313853
+        },
+        {
+          "repetition": 1,
+          "recomputed_over_retained_time": 1.0022539136520416,
+          "retained_over_recomputed_product_bits": 2.00014250234111
+        },
+        {
+          "repetition": 2,
+          "recomputed_over_retained_time": 0.9896370145325125,
+          "retained_over_recomputed_product_bits": 2.0001017687407137
+        }
+      ],
+      "retained": {
+        "median_of_process_medians_ns": 245750417,
+        "process_medians_ns": [
+          246846125,
+          243298584,
+          245750417
+        ],
+        "peak_rss_bytes_range": [
+          2015232,
+          2031616
+        ],
+        "peak_product_bits_range": [
+          98223,
+          98267
+        ],
+        "constructed_products": 15,
+        "group_exponentiations": 15
+      },
+      "recomputed": {
+        "median_of_process_medians_ns": 243846958,
+        "process_medians_ns": [
+          248294708,
+          243846958,
+          243203709
+        ],
+        "peak_rss_bytes_range": [
+          1982464,
+          2048000
+        ],
+        "peak_product_bits_range": [
+          49109,
+          49131
+        ],
+        "constructed_products": 49,
+        "group_exponentiations": 15
+      },
+      "recomputed_over_retained_median_time": 0.9922545034786249
+    },
+    {
+      "blocks": 32,
+      "bits_per_block": 1,
+      "paired": [
+        {
+          "repetition": 0,
+          "recomputed_over_retained_time": 1.0107356967407484,
+          "retained_over_recomputed_product_bits": 3.000152686519307
+        },
+        {
+          "repetition": 1,
+          "recomputed_over_retained_time": 0.9986176078173231,
+          "retained_over_recomputed_product_bits": 3.0001425139460074
+        },
+        {
+          "repetition": 2,
+          "recomputed_over_retained_time": 1.0119736621494073,
+          "retained_over_recomputed_product_bits": 3.000132312828238
+        }
+      ],
+      "retained": {
+        "median_of_process_medians_ns": 1463766958,
+        "process_medians_ns": [
+          1466893708,
+          1463766958,
+          1459724584
+        ],
+        "peak_rss_bytes_range": [
+          2588672,
+          2621440
+        ],
+        "peak_product_bits_range": [
+          589444,
+          589538
+        ],
+        "constructed_products": 63,
+        "group_exponentiations": 63
+      },
+      "recomputed": {
+        "median_of_process_medians_ns": 1477202833,
+        "process_medians_ns": [
+          1482641834,
+          1461743458,
+          1477202833
+        ],
+        "peak_rss_bytes_range": [
+          2572288,
+          2785280
+        ],
+        "peak_product_bits_range": [
+          196472,
+          196504
+        ],
+        "constructed_products": 321,
+        "group_exponentiations": 63
+      },
+      "recomputed_over_retained_median_time": 1.0091789713701134
+    },
+    {
+      "blocks": 128,
+      "bits_per_block": 1,
+      "paired": [
+        {
+          "repetition": 0,
+          "recomputed_over_retained_time": 1.0000369059562229,
+          "retained_over_recomputed_product_bits": 4.00015141085654
+        },
+        {
+          "repetition": 1,
+          "recomputed_over_retained_time": 0.9896657042783531,
+          "retained_over_recomputed_product_bits": 4.000171784355917
+        },
+        {
+          "repetition": 2,
+          "recomputed_over_retained_time": 0.9978081265341852,
+          "retained_over_recomputed_product_bits": 4.00015012187861
+        }
+      ],
+      "retained": {
+        "median_of_process_medians_ns": 7863446167,
+        "process_medians_ns": [
+          7863446167,
+          7938002667,
+          7843366083
+        ],
+        "peak_rss_bytes_range": [
+          4112384,
+          4259840
+        ],
+        "peak_product_bits_range": [
+          3143611,
+          3144230
+        ],
+        "constructed_products": 255,
+        "group_exponentiations": 255
+      },
+      "recomputed": {
+        "median_of_process_medians_ns": 7855969000,
+        "process_medians_ns": [
+          7863736375,
+          7855969000,
+          7826174417
+        ],
+        "peak_rss_bytes_range": [
+          3833856,
+          4014080
+        ],
+        "peak_product_bits_range": [
+          785869,
+          786028
+        ],
+        "constructed_products": 1793,
+        "group_exponentiations": 255
+      },
+      "recomputed_over_retained_median_time": 0.9990491233943485
+    }
+  ],
+  "records": [
+    {
+      "repetition": 0,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "8",
+        "1",
+        "1300",
+        "retained"
+      ],
+      "started_utc": "2026-09-10T00:21:59.098586+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 8,
+        "bits_per_block": 1,
+        "blocks": 8,
+        "fixture_generation_ns": 695459,
+        "input_factor_bits": 24558,
+        "mode": "retained",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 3456,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 15,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 246846125,
+            "full_digest_checked": true,
+            "full_product_bits": 24554,
+            "group_exponentiations": 15,
+            "output_sha256": "5424ed4a6f757cc2b4c769cf0bdff0faa510d520bc47993549fe080dc46613ef",
+            "peak_live_product_bits": 98223,
+            "sample": 0,
+            "sum_exponent_bits": 98223
+          },
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 15,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 246500791,
+            "full_digest_checked": true,
+            "full_product_bits": 24554,
+            "group_exponentiations": 15,
+            "output_sha256": "5424ed4a6f757cc2b4c769cf0bdff0faa510d520bc47993549fe080dc46613ef",
+            "peak_live_product_bits": 98223,
+            "sample": 1,
+            "sum_exponent_bits": 98223
+          },
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 15,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 249028291,
+            "full_digest_checked": true,
+            "full_product_bits": 24554,
+            "group_exponentiations": 15,
+            "output_sha256": "5424ed4a6f757cc2b4c769cf0bdff0faa510d520bc47993549fe080dc46613ef",
+            "peak_live_product_bits": 98223,
+            "sample": 2,
+            "sum_exponent_bits": 98223
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1300,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "        1.63 real         1.62 user         0.00 sys\n             2031616  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 281  page reclaims\n                  14  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 461  involuntary context switches\n         47009396773  instructions retired\n          6390141609  cycles elapsed\n             1442104  peak memory footprint\n",
+      "peak_rss_bytes": 2031616,
+      "output_path": "tmp/mask-complement-runs/r0-n8-retained.json",
+      "output_sha256": "07bcefd4f10b19be304822d623a138cf4f339687dc8d86605c6624e967feccfa",
+      "time_path": "tmp/mask-complement-runs/r0-n8-retained.time",
+      "time_sha256": "f8a2155f2f14685d335117041ceb3d7efa12d0641eaa2842957220d3bf8bfb43",
+      "process_median_ns": 246846125
+    },
+    {
+      "repetition": 0,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "8",
+        "1",
+        "1300",
+        "recomputed"
+      ],
+      "started_utc": "2026-09-10T00:22:00.741212+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 8,
+        "bits_per_block": 1,
+        "blocks": 8,
+        "fixture_generation_ns": 720541,
+        "input_factor_bits": 24558,
+        "mode": "recomputed",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 3456,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 49,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 248623084,
+            "full_digest_checked": true,
+            "full_product_bits": 24554,
+            "group_exponentiations": 15,
+            "output_sha256": "5424ed4a6f757cc2b4c769cf0bdff0faa510d520bc47993549fe080dc46613ef",
+            "peak_live_product_bits": 49109,
+            "sample": 0,
+            "sum_exponent_bits": 98223
+          },
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 49,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 242277542,
+            "full_digest_checked": true,
+            "full_product_bits": 24554,
+            "group_exponentiations": 15,
+            "output_sha256": "5424ed4a6f757cc2b4c769cf0bdff0faa510d520bc47993549fe080dc46613ef",
+            "peak_live_product_bits": 49109,
+            "sample": 1,
+            "sum_exponent_bits": 98223
+          },
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 49,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 248294708,
+            "full_digest_checked": true,
+            "full_product_bits": 24554,
+            "group_exponentiations": 15,
+            "output_sha256": "5424ed4a6f757cc2b4c769cf0bdff0faa510d520bc47993549fe080dc46613ef",
+            "peak_live_product_bits": 49109,
+            "sample": 2,
+            "sum_exponent_bits": 98223
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1300,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "        1.62 real         1.62 user         0.00 sys\n             1982464  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 284  page reclaims\n                   8  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 351  involuntary context switches\n         47007497672  instructions retired\n          6395776603  cycles elapsed\n             1392952  peak memory footprint\n",
+      "peak_rss_bytes": 1982464,
+      "output_path": "tmp/mask-complement-runs/r0-n8-recomputed.json",
+      "output_sha256": "2b8cf5ed95ae002bb57787bb7c854079b375b1cfa82403cfd75615a361c37e97",
+      "time_path": "tmp/mask-complement-runs/r0-n8-recomputed.time",
+      "time_sha256": "fa1e64ec6e9f99dc75b9ad988536bc898d100523ca64c79d9b531ca6732dfddb",
+      "process_median_ns": 248294708
+    },
+    {
+      "repetition": 0,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "32",
+        "1",
+        "1300",
+        "retained"
+      ],
+      "started_utc": "2026-09-10T00:22:02.374971+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 32,
+        "bits_per_block": 1,
+        "blocks": 32,
+        "fixture_generation_ns": 964458,
+        "input_factor_bits": 98259,
+        "mode": "retained",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 12672,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 63,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1480469875,
+            "full_digest_checked": true,
+            "full_product_bits": 98240,
+            "group_exponentiations": 63,
+            "output_sha256": "2736aa5a83cad6b592a768acaacb9f219dc21b676986f72fcfd5d3bba71f28e2",
+            "peak_live_product_bits": 589473,
+            "sample": 0,
+            "sum_exponent_bits": 589473
+          },
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 63,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1466017625,
+            "full_digest_checked": true,
+            "full_product_bits": 98240,
+            "group_exponentiations": 63,
+            "output_sha256": "2736aa5a83cad6b592a768acaacb9f219dc21b676986f72fcfd5d3bba71f28e2",
+            "peak_live_product_bits": 589473,
+            "sample": 1,
+            "sum_exponent_bits": 589473
+          },
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 63,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1466893708,
+            "full_digest_checked": true,
+            "full_product_bits": 98240,
+            "group_exponentiations": 63,
+            "output_sha256": "2736aa5a83cad6b592a768acaacb9f219dc21b676986f72fcfd5d3bba71f28e2",
+            "peak_live_product_bits": 589473,
+            "sample": 2,
+            "sum_exponent_bits": 589473
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1300,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "        8.03 real         7.99 user         0.01 sys\n             2621440  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 331  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n                2035  involuntary context switches\n        233730844934  instructions retired\n         31646223712  cycles elapsed\n             2031928  peak memory footprint\n",
+      "peak_rss_bytes": 2621440,
+      "output_path": "tmp/mask-complement-runs/r0-n32-retained.json",
+      "output_sha256": "30f430de413765608ad34f0922028c4c405fd7185b0b8ecdea58206bd101944f",
+      "time_path": "tmp/mask-complement-runs/r0-n32-retained.time",
+      "time_sha256": "d194fe8280734cc7a7143af9231bc11d98c76e3b01fbda008b3daed409232918",
+      "process_median_ns": 1466893708
+    },
+    {
+      "repetition": 0,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "32",
+        "1",
+        "1300",
+        "recomputed"
+      ],
+      "started_utc": "2026-09-10T00:22:10.412936+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 32,
+        "bits_per_block": 1,
+        "blocks": 32,
+        "fixture_generation_ns": 833708,
+        "input_factor_bits": 98259,
+        "mode": "recomputed",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 12672,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 321,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1482641834,
+            "full_digest_checked": true,
+            "full_product_bits": 98240,
+            "group_exponentiations": 63,
+            "output_sha256": "2736aa5a83cad6b592a768acaacb9f219dc21b676986f72fcfd5d3bba71f28e2",
+            "peak_live_product_bits": 196481,
+            "sample": 0,
+            "sum_exponent_bits": 589473
+          },
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 321,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1481621333,
+            "full_digest_checked": true,
+            "full_product_bits": 98240,
+            "group_exponentiations": 63,
+            "output_sha256": "2736aa5a83cad6b592a768acaacb9f219dc21b676986f72fcfd5d3bba71f28e2",
+            "peak_live_product_bits": 196481,
+            "sample": 1,
+            "sum_exponent_bits": 589473
+          },
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 321,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1495940458,
+            "full_digest_checked": true,
+            "full_product_bits": 98240,
+            "group_exponentiations": 63,
+            "output_sha256": "2736aa5a83cad6b592a768acaacb9f219dc21b676986f72fcfd5d3bba71f28e2",
+            "peak_live_product_bits": 196481,
+            "sample": 2,
+            "sum_exponent_bits": 589473
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1300,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "        8.14 real         8.07 user         0.06 sys\n             2785280  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 341  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n                2134  involuntary context switches\n        234097704818  instructions retired\n         31998498224  cycles elapsed\n             2195768  peak memory footprint\n",
+      "peak_rss_bytes": 2785280,
+      "output_path": "tmp/mask-complement-runs/r0-n32-recomputed.json",
+      "output_sha256": "eb96d09199c5ff448003b2f5bbc8e1eeef1c43834098e98b3907bdbf5767ea9d",
+      "time_path": "tmp/mask-complement-runs/r0-n32-recomputed.time",
+      "time_sha256": "a0e242d3e046f270f3aa8cf5a3c5afd6ca084a9335c45eec6cb58e3f2803421b",
+      "process_median_ns": 1482641834
+    },
+    {
+      "repetition": 0,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "128",
+        "1",
+        "1300",
+        "retained"
+      ],
+      "started_utc": "2026-09-10T00:22:18.565490+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 128,
+        "bits_per_block": 1,
+        "blocks": 128,
+        "fixture_generation_ns": 1288042,
+        "input_factor_bits": 393034,
+        "mode": "retained",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 49536,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 255,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7832870083,
+            "full_digest_checked": true,
+            "full_product_bits": 392970,
+            "group_exponentiations": 255,
+            "output_sha256": "41def53e55ea0995d107861050c9244dfe20d9da6bfd7c31da27c14af039826f",
+            "peak_live_product_bits": 3143883,
+            "sample": 0,
+            "sum_exponent_bits": 3143883
+          },
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 255,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 8071969542,
+            "full_digest_checked": true,
+            "full_product_bits": 392970,
+            "group_exponentiations": 255,
+            "output_sha256": "41def53e55ea0995d107861050c9244dfe20d9da6bfd7c31da27c14af039826f",
+            "peak_live_product_bits": 3143883,
+            "sample": 1,
+            "sum_exponent_bits": 3143883
+          },
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 255,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7863446167,
+            "full_digest_checked": true,
+            "full_product_bits": 392970,
+            "group_exponentiations": 255,
+            "output_sha256": "41def53e55ea0995d107861050c9244dfe20d9da6bfd7c31da27c14af039826f",
+            "peak_live_product_bits": 3143883,
+            "sample": 2,
+            "sum_exponent_bits": 3143883
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1300,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "       38.59 real        38.41 user         0.12 sys\n             4259840  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 431  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                8812  involuntary context switches\n       1112028621949  instructions retired\n        152024726382  cycles elapsed\n             3686736  peak memory footprint\n",
+      "peak_rss_bytes": 4259840,
+      "output_path": "tmp/mask-complement-runs/r0-n128-retained.json",
+      "output_sha256": "8f0e29e96b36dea47928a02a8d951747ce16fcaf57fffcbb4bd9c9cd81fe31db",
+      "time_path": "tmp/mask-complement-runs/r0-n128-retained.time",
+      "time_sha256": "01ded80e89d3c5b6fbe7450353c605abfe22a0e67ca3bb663f6fa6c804ee31d7",
+      "process_median_ns": 7863446167
+    },
+    {
+      "repetition": 0,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "128",
+        "1",
+        "1300",
+        "recomputed"
+      ],
+      "started_utc": "2026-09-10T00:22:57.169219+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 128,
+        "bits_per_block": 1,
+        "blocks": 128,
+        "fixture_generation_ns": 1287208,
+        "input_factor_bits": 393034,
+        "mode": "recomputed",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 49536,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 1793,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7863736375,
+            "full_digest_checked": true,
+            "full_product_bits": 392970,
+            "group_exponentiations": 255,
+            "output_sha256": "41def53e55ea0995d107861050c9244dfe20d9da6bfd7c31da27c14af039826f",
+            "peak_live_product_bits": 785941,
+            "sample": 0,
+            "sum_exponent_bits": 3143883
+          },
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 1793,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7969901083,
+            "full_digest_checked": true,
+            "full_product_bits": 392970,
+            "group_exponentiations": 255,
+            "output_sha256": "41def53e55ea0995d107861050c9244dfe20d9da6bfd7c31da27c14af039826f",
+            "peak_live_product_bits": 785941,
+            "sample": 1,
+            "sum_exponent_bits": 3143883
+          },
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 1793,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7848764875,
+            "full_digest_checked": true,
+            "full_product_bits": 392970,
+            "group_exponentiations": 255,
+            "output_sha256": "41def53e55ea0995d107861050c9244dfe20d9da6bfd7c31da27c14af039826f",
+            "peak_live_product_bits": 785941,
+            "sample": 2,
+            "sum_exponent_bits": 3143883
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1300,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "       38.61 real        38.30 user         0.25 sys\n             4014080  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 416  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   3  voluntary context switches\n                9092  involuntary context switches\n       1112405605025  instructions retired\n        152117892122  cycles elapsed\n             3440976  peak memory footprint\n",
+      "peak_rss_bytes": 4014080,
+      "output_path": "tmp/mask-complement-runs/r0-n128-recomputed.json",
+      "output_sha256": "63e62ff47c4d7e18c965e0c1a23430ad9044aad1e59d730a1860251f89e68c24",
+      "time_path": "tmp/mask-complement-runs/r0-n128-recomputed.time",
+      "time_sha256": "dfe4ae465ffc62d35c0e24580713eb0b16d199d3576f57d8a3e7a1d81d87d8dc",
+      "process_median_ns": 7863736375
+    },
+    {
+      "repetition": 1,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "128",
+        "1",
+        "1301",
+        "recomputed"
+      ],
+      "started_utc": "2026-09-10T00:23:35.791013+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 128,
+        "bits_per_block": 1,
+        "blocks": 128,
+        "fixture_generation_ns": 1377292,
+        "input_factor_bits": 393008,
+        "mode": "recomputed",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 49536,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 1793,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7884264958,
+            "full_digest_checked": true,
+            "full_product_bits": 392934,
+            "group_exponentiations": 255,
+            "output_sha256": "075d0527464d378a6fb51452cf9c9c84fd17dba5ea9fb0efae0b1c065c521632",
+            "peak_live_product_bits": 785869,
+            "sample": 0,
+            "sum_exponent_bits": 3143611
+          },
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 1793,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7855969000,
+            "full_digest_checked": true,
+            "full_product_bits": 392934,
+            "group_exponentiations": 255,
+            "output_sha256": "075d0527464d378a6fb51452cf9c9c84fd17dba5ea9fb0efae0b1c065c521632",
+            "peak_live_product_bits": 785869,
+            "sample": 1,
+            "sum_exponent_bits": 3143611
+          },
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 1793,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7845268083,
+            "full_digest_checked": true,
+            "full_product_bits": 392934,
+            "group_exponentiations": 255,
+            "output_sha256": "075d0527464d378a6fb51452cf9c9c84fd17dba5ea9fb0efae0b1c065c521632",
+            "peak_live_product_bits": 785869,
+            "sample": 2,
+            "sum_exponent_bits": 3143611
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1301,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "       38.38 real        38.18 user         0.14 sys\n             3833856  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 405  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n                8956  involuntary context switches\n       1112169766317  instructions retired\n        151398612949  cycles elapsed\n             3260752  peak memory footprint\n",
+      "peak_rss_bytes": 3833856,
+      "output_path": "tmp/mask-complement-runs/r1-n128-recomputed.json",
+      "output_sha256": "24316838b2e96b79932d93c9d5fb6d456792457c08599b27befdd4e872552c8b",
+      "time_path": "tmp/mask-complement-runs/r1-n128-recomputed.time",
+      "time_sha256": "74187c9878fb2737d1a2c1896a941a710afae48982762e5f512d64299157d202",
+      "process_median_ns": 7855969000
+    },
+    {
+      "repetition": 1,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "128",
+        "1",
+        "1301",
+        "retained"
+      ],
+      "started_utc": "2026-09-10T00:24:14.184123+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 128,
+        "bits_per_block": 1,
+        "blocks": 128,
+        "fixture_generation_ns": 1313625,
+        "input_factor_bits": 393008,
+        "mode": "retained",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 49536,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 255,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7813020417,
+            "full_digest_checked": true,
+            "full_product_bits": 392934,
+            "group_exponentiations": 255,
+            "output_sha256": "075d0527464d378a6fb51452cf9c9c84fd17dba5ea9fb0efae0b1c065c521632",
+            "peak_live_product_bits": 3143611,
+            "sample": 0,
+            "sum_exponent_bits": 3143611
+          },
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 255,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7938504792,
+            "full_digest_checked": true,
+            "full_product_bits": 392934,
+            "group_exponentiations": 255,
+            "output_sha256": "075d0527464d378a6fb51452cf9c9c84fd17dba5ea9fb0efae0b1c065c521632",
+            "peak_live_product_bits": 3143611,
+            "sample": 1,
+            "sum_exponent_bits": 3143611
+          },
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 255,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7938002667,
+            "full_digest_checked": true,
+            "full_product_bits": 392934,
+            "group_exponentiations": 255,
+            "output_sha256": "075d0527464d378a6fb51452cf9c9c84fd17dba5ea9fb0efae0b1c065c521632",
+            "peak_live_product_bits": 3143611,
+            "sample": 2,
+            "sum_exponent_bits": 3143611
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1301,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "       38.52 real        38.05 user         0.41 sys\n             4112384  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 422  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                9530  involuntary context switches\n       1110683903655  instructions retired\n        151893870893  cycles elapsed\n             3539280  peak memory footprint\n",
+      "peak_rss_bytes": 4112384,
+      "output_path": "tmp/mask-complement-runs/r1-n128-retained.json",
+      "output_sha256": "77374064e78a7bf73559b353536f0795238ff8211c1250c2f1329b5bc0dde3db",
+      "time_path": "tmp/mask-complement-runs/r1-n128-retained.time",
+      "time_sha256": "cb23a168037d5d7d38ebcd8ce69d751880f8c51a3215b476a40f1cae69af19cb",
+      "process_median_ns": 7938002667
+    },
+    {
+      "repetition": 1,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "32",
+        "1",
+        "1301",
+        "recomputed"
+      ],
+      "started_utc": "2026-09-10T00:24:52.716859+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 32,
+        "bits_per_block": 1,
+        "blocks": 32,
+        "fixture_generation_ns": 832834,
+        "input_factor_bits": 98253,
+        "mode": "recomputed",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 12672,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 321,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1461743458,
+            "full_digest_checked": true,
+            "full_product_bits": 98236,
+            "group_exponentiations": 63,
+            "output_sha256": "809fa0ce37706054a5edf427a61e9553d7440443248141f3c36836fd774cf959",
+            "peak_live_product_bits": 196472,
+            "sample": 0,
+            "sum_exponent_bits": 589444
+          },
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 321,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1457768750,
+            "full_digest_checked": true,
+            "full_product_bits": 98236,
+            "group_exponentiations": 63,
+            "output_sha256": "809fa0ce37706054a5edf427a61e9553d7440443248141f3c36836fd774cf959",
+            "peak_live_product_bits": 196472,
+            "sample": 1,
+            "sum_exponent_bits": 589444
+          },
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 321,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1476307459,
+            "full_digest_checked": true,
+            "full_product_bits": 98236,
+            "group_exponentiations": 63,
+            "output_sha256": "809fa0ce37706054a5edf427a61e9553d7440443248141f3c36836fd774cf959",
+            "peak_live_product_bits": 196472,
+            "sample": 2,
+            "sum_exponent_bits": 589444
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1301,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "        8.05 real         8.02 user         0.01 sys\n             2572288  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 320  page reclaims\n                   8  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                1967  involuntary context switches\n        233995637672  instructions retired\n         31777493348  cycles elapsed\n             1982776  peak memory footprint\n",
+      "peak_rss_bytes": 2572288,
+      "output_path": "tmp/mask-complement-runs/r1-n32-recomputed.json",
+      "output_sha256": "cfde33f96742133eb35a43d062e881a2ba2760b46d1be72f8937e5a474f6ab3d",
+      "time_path": "tmp/mask-complement-runs/r1-n32-recomputed.time",
+      "time_sha256": "cdf52c7c186666b8f47b83cf61af795a6e0fc17d5c1660e549373fad8eda5452",
+      "process_median_ns": 1461743458
+    },
+    {
+      "repetition": 1,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "32",
+        "1",
+        "1301",
+        "retained"
+      ],
+      "started_utc": "2026-09-10T00:25:00.781501+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 32,
+        "bits_per_block": 1,
+        "blocks": 32,
+        "fixture_generation_ns": 852292,
+        "input_factor_bits": 98253,
+        "mode": "retained",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 12672,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 63,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1476815708,
+            "full_digest_checked": true,
+            "full_product_bits": 98236,
+            "group_exponentiations": 63,
+            "output_sha256": "809fa0ce37706054a5edf427a61e9553d7440443248141f3c36836fd774cf959",
+            "peak_live_product_bits": 589444,
+            "sample": 0,
+            "sum_exponent_bits": 589444
+          },
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 63,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1461869583,
+            "full_digest_checked": true,
+            "full_product_bits": 98236,
+            "group_exponentiations": 63,
+            "output_sha256": "809fa0ce37706054a5edf427a61e9553d7440443248141f3c36836fd774cf959",
+            "peak_live_product_bits": 589444,
+            "sample": 1,
+            "sum_exponent_bits": 589444
+          },
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 63,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1463766958,
+            "full_digest_checked": true,
+            "full_product_bits": 98236,
+            "group_exponentiations": 63,
+            "output_sha256": "809fa0ce37706054a5edf427a61e9553d7440443248141f3c36836fd774cf959",
+            "peak_live_product_bits": 589444,
+            "sample": 2,
+            "sum_exponent_bits": 589444
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1301,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "        8.04 real         8.02 user         0.01 sys\n             2588672  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 329  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n                2107  involuntary context switches\n        233677588229  instructions retired\n         31674963192  cycles elapsed\n             1999160  peak memory footprint\n",
+      "peak_rss_bytes": 2588672,
+      "output_path": "tmp/mask-complement-runs/r1-n32-retained.json",
+      "output_sha256": "f10eb7798ba00fc7de897e1493c7ac3925345f93f72c52b0005eb407ce6cbba6",
+      "time_path": "tmp/mask-complement-runs/r1-n32-retained.time",
+      "time_sha256": "523b2c6e142264e543b31b6f0c3a275e319e2acbdd1fd33e146ae0b334caa392",
+      "process_median_ns": 1463766958
+    },
+    {
+      "repetition": 1,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "8",
+        "1",
+        "1301",
+        "recomputed"
+      ],
+      "started_utc": "2026-09-10T00:25:08.833912+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 8,
+        "bits_per_block": 1,
+        "blocks": 8,
+        "fixture_generation_ns": 719584,
+        "input_factor_bits": 24566,
+        "mode": "recomputed",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 3456,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 49,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 243483458,
+            "full_digest_checked": true,
+            "full_product_bits": 24561,
+            "group_exponentiations": 15,
+            "output_sha256": "9c11900c31d151a6543ccbf84047e2e631953b1eed54fc43807b2c4e46b1240a",
+            "peak_live_product_bits": 49122,
+            "sample": 0,
+            "sum_exponent_bits": 98251
+          },
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 49,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 243846958,
+            "full_digest_checked": true,
+            "full_product_bits": 24561,
+            "group_exponentiations": 15,
+            "output_sha256": "9c11900c31d151a6543ccbf84047e2e631953b1eed54fc43807b2c4e46b1240a",
+            "peak_live_product_bits": 49122,
+            "sample": 1,
+            "sum_exponent_bits": 98251
+          },
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 49,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 244192416,
+            "full_digest_checked": true,
+            "full_product_bits": 24561,
+            "group_exponentiations": 15,
+            "output_sha256": "9c11900c31d151a6543ccbf84047e2e631953b1eed54fc43807b2c4e46b1240a",
+            "peak_live_product_bits": 49122,
+            "sample": 2,
+            "sum_exponent_bits": 98251
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1301,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "        1.60 real         1.60 user         0.00 sys\n             1998848  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 293  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 356  involuntary context switches\n         47006991253  instructions retired\n          6368541210  cycles elapsed\n             1409336  peak memory footprint\n",
+      "peak_rss_bytes": 1998848,
+      "output_path": "tmp/mask-complement-runs/r1-n8-recomputed.json",
+      "output_sha256": "a4c8b198e27d39bde17dcdce6b37fc94b275b1c687fd62ab9fd5777d0c3a3245",
+      "time_path": "tmp/mask-complement-runs/r1-n8-recomputed.time",
+      "time_sha256": "c5911eecfb759ca48bc7ec8d5c6c16588902458415405dbd468b37120bfbf452",
+      "process_median_ns": 243846958
+    },
+    {
+      "repetition": 1,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "8",
+        "1",
+        "1301",
+        "retained"
+      ],
+      "started_utc": "2026-09-10T00:25:10.447262+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 8,
+        "bits_per_block": 1,
+        "blocks": 8,
+        "fixture_generation_ns": 718958,
+        "input_factor_bits": 24566,
+        "mode": "retained",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 3456,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 15,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 243298584,
+            "full_digest_checked": true,
+            "full_product_bits": 24561,
+            "group_exponentiations": 15,
+            "output_sha256": "9c11900c31d151a6543ccbf84047e2e631953b1eed54fc43807b2c4e46b1240a",
+            "peak_live_product_bits": 98251,
+            "sample": 0,
+            "sum_exponent_bits": 98251
+          },
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 15,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 242773959,
+            "full_digest_checked": true,
+            "full_product_bits": 24561,
+            "group_exponentiations": 15,
+            "output_sha256": "9c11900c31d151a6543ccbf84047e2e631953b1eed54fc43807b2c4e46b1240a",
+            "peak_live_product_bits": 98251,
+            "sample": 1,
+            "sum_exponent_bits": 98251
+          },
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 15,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 244605417,
+            "full_digest_checked": true,
+            "full_product_bits": 24561,
+            "group_exponentiations": 15,
+            "output_sha256": "9c11900c31d151a6543ccbf84047e2e631953b1eed54fc43807b2c4e46b1240a",
+            "peak_live_product_bits": 98251,
+            "sample": 2,
+            "sum_exponent_bits": 98251
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1301,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "        1.61 real         1.60 user         0.00 sys\n             2031616  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 295  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 289  involuntary context switches\n         47004723482  instructions retired\n          6370421329  cycles elapsed\n             1442104  peak memory footprint\n",
+      "peak_rss_bytes": 2031616,
+      "output_path": "tmp/mask-complement-runs/r1-n8-retained.json",
+      "output_sha256": "da4c2342b47ef473920cc7fb00458d042826aaf7dd6578640a358251cf644b7d",
+      "time_path": "tmp/mask-complement-runs/r1-n8-retained.time",
+      "time_sha256": "9e5debd05e6246395c48c1a904cf195c0ef37fa99cae42979a7971ca694018f3",
+      "process_median_ns": 243298584
+    },
+    {
+      "repetition": 2,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "8",
+        "1",
+        "1302",
+        "retained"
+      ],
+      "started_utc": "2026-09-10T00:25:12.063304+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 8,
+        "bits_per_block": 1,
+        "blocks": 8,
+        "fixture_generation_ns": 723291,
+        "input_factor_bits": 24569,
+        "mode": "retained",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 3456,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 15,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 244852250,
+            "full_digest_checked": true,
+            "full_product_bits": 24565,
+            "group_exponentiations": 15,
+            "output_sha256": "92b6139c73997bbdaa824db0d1f139584d7de03c91abf7b3c75788b770bd8777",
+            "peak_live_product_bits": 98267,
+            "sample": 0,
+            "sum_exponent_bits": 98267
+          },
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 15,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 251555541,
+            "full_digest_checked": true,
+            "full_product_bits": 24565,
+            "group_exponentiations": 15,
+            "output_sha256": "92b6139c73997bbdaa824db0d1f139584d7de03c91abf7b3c75788b770bd8777",
+            "peak_live_product_bits": 98267,
+            "sample": 1,
+            "sum_exponent_bits": 98267
+          },
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 15,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 245750417,
+            "full_digest_checked": true,
+            "full_product_bits": 24565,
+            "group_exponentiations": 15,
+            "output_sha256": "92b6139c73997bbdaa824db0d1f139584d7de03c91abf7b3c75788b770bd8777",
+            "peak_live_product_bits": 98267,
+            "sample": 2,
+            "sum_exponent_bits": 98267
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1302,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "        1.62 real         1.61 user         0.00 sys\n             2015232  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 294  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 514  involuntary context switches\n         46993865016  instructions retired\n          6384927099  cycles elapsed\n             1425720  peak memory footprint\n",
+      "peak_rss_bytes": 2015232,
+      "output_path": "tmp/mask-complement-runs/r2-n8-retained.json",
+      "output_sha256": "7c99c801ad5e5b538959eb34d59f318b7fab4b687495d88fd2e85cad23e29bb1",
+      "time_path": "tmp/mask-complement-runs/r2-n8-retained.time",
+      "time_sha256": "b55395cef60f7b57327db95188cda880834e57d6b7dea8399997fb0d81fa3a6f",
+      "process_median_ns": 245750417
+    },
+    {
+      "repetition": 2,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "8",
+        "1",
+        "1302",
+        "recomputed"
+      ],
+      "started_utc": "2026-09-10T00:25:13.692092+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 8,
+        "bits_per_block": 1,
+        "blocks": 8,
+        "fixture_generation_ns": 723791,
+        "input_factor_bits": 24569,
+        "mode": "recomputed",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 3456,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 49,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 247195125,
+            "full_digest_checked": true,
+            "full_product_bits": 24565,
+            "group_exponentiations": 15,
+            "output_sha256": "92b6139c73997bbdaa824db0d1f139584d7de03c91abf7b3c75788b770bd8777",
+            "peak_live_product_bits": 49131,
+            "sample": 0,
+            "sum_exponent_bits": 98267
+          },
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 49,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 243133333,
+            "full_digest_checked": true,
+            "full_product_bits": 24565,
+            "group_exponentiations": 15,
+            "output_sha256": "92b6139c73997bbdaa824db0d1f139584d7de03c91abf7b3c75788b770bd8777",
+            "peak_live_product_bits": 49131,
+            "sample": 1,
+            "sum_exponent_bits": 98267
+          },
+          {
+            "all_complement_equations_checked": 8,
+            "constructed_products": 49,
+            "direct_complement_positions": [
+              0,
+              4,
+              7
+            ],
+            "elapsed_ns": 243203709,
+            "full_digest_checked": true,
+            "full_product_bits": 24565,
+            "group_exponentiations": 15,
+            "output_sha256": "92b6139c73997bbdaa824db0d1f139584d7de03c91abf7b3c75788b770bd8777",
+            "peak_live_product_bits": 49131,
+            "sample": 2,
+            "sum_exponent_bits": 98267
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1302,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "        1.61 real         1.60 user         0.00 sys\n             2048000  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 296  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 312  involuntary context switches\n         46992977843  instructions retired\n          6375318681  cycles elapsed\n             1458488  peak memory footprint\n",
+      "peak_rss_bytes": 2048000,
+      "output_path": "tmp/mask-complement-runs/r2-n8-recomputed.json",
+      "output_sha256": "e7bece5f151d3f67bc23b3c171bbef752598c46d8c2a815671abc90d91715435",
+      "time_path": "tmp/mask-complement-runs/r2-n8-recomputed.time",
+      "time_sha256": "5d4f5190b7001d0a4b71cad5e761af623dc7a073a63d76ddc778b94e5b891acc",
+      "process_median_ns": 243203709
+    },
+    {
+      "repetition": 2,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "32",
+        "1",
+        "1302",
+        "retained"
+      ],
+      "started_utc": "2026-09-10T00:25:15.307361+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 32,
+        "bits_per_block": 1,
+        "blocks": 32,
+        "fixture_generation_ns": 843042,
+        "input_factor_bits": 98267,
+        "mode": "retained",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 12672,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 63,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1459724584,
+            "full_digest_checked": true,
+            "full_product_bits": 98252,
+            "group_exponentiations": 63,
+            "output_sha256": "0b1d55c5ecafe37e684657b989b27fecaafd14eb936a0c4215214c5cb0a1aa6d",
+            "peak_live_product_bits": 589538,
+            "sample": 0,
+            "sum_exponent_bits": 589538
+          },
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 63,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1461216500,
+            "full_digest_checked": true,
+            "full_product_bits": 98252,
+            "group_exponentiations": 63,
+            "output_sha256": "0b1d55c5ecafe37e684657b989b27fecaafd14eb936a0c4215214c5cb0a1aa6d",
+            "peak_live_product_bits": 589538,
+            "sample": 1,
+            "sum_exponent_bits": 589538
+          },
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 63,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1457768584,
+            "full_digest_checked": true,
+            "full_product_bits": 98252,
+            "group_exponentiations": 63,
+            "output_sha256": "0b1d55c5ecafe37e684657b989b27fecaafd14eb936a0c4215214c5cb0a1aa6d",
+            "peak_live_product_bits": 589538,
+            "sample": 2,
+            "sum_exponent_bits": 589538
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1302,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "        7.99 real         7.96 user         0.01 sys\n             2621440  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 331  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                1654  involuntary context switches\n        233685417192  instructions retired\n         31646869584  cycles elapsed\n             2031928  peak memory footprint\n",
+      "peak_rss_bytes": 2621440,
+      "output_path": "tmp/mask-complement-runs/r2-n32-retained.json",
+      "output_sha256": "cf25aef610a1b23d737a4a697daf8cc0aa2c58203d988469fbe12fcb4f8457f2",
+      "time_path": "tmp/mask-complement-runs/r2-n32-retained.time",
+      "time_sha256": "6fb8bf268f4d4dbce50874617c084e76b5df5bdc05529830f6c5179d398f20e7",
+      "process_median_ns": 1459724584
+    },
+    {
+      "repetition": 2,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "32",
+        "1",
+        "1302",
+        "recomputed"
+      ],
+      "started_utc": "2026-09-10T00:25:23.305534+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 32,
+        "bits_per_block": 1,
+        "blocks": 32,
+        "fixture_generation_ns": 848750,
+        "input_factor_bits": 98267,
+        "mode": "recomputed",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 12672,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 321,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1468895125,
+            "full_digest_checked": true,
+            "full_product_bits": 98252,
+            "group_exponentiations": 63,
+            "output_sha256": "0b1d55c5ecafe37e684657b989b27fecaafd14eb936a0c4215214c5cb0a1aa6d",
+            "peak_live_product_bits": 196504,
+            "sample": 0,
+            "sum_exponent_bits": 589538
+          },
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 321,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1477202833,
+            "full_digest_checked": true,
+            "full_product_bits": 98252,
+            "group_exponentiations": 63,
+            "output_sha256": "0b1d55c5ecafe37e684657b989b27fecaafd14eb936a0c4215214c5cb0a1aa6d",
+            "peak_live_product_bits": 196504,
+            "sample": 1,
+            "sum_exponent_bits": 589538
+          },
+          {
+            "all_complement_equations_checked": 32,
+            "constructed_products": 321,
+            "direct_complement_positions": [
+              0,
+              16,
+              31
+            ],
+            "elapsed_ns": 1544649500,
+            "full_digest_checked": true,
+            "full_product_bits": 98252,
+            "group_exponentiations": 63,
+            "output_sha256": "0b1d55c5ecafe37e684657b989b27fecaafd14eb936a0c4215214c5cb0a1aa6d",
+            "peak_live_product_bits": 196504,
+            "sample": 2,
+            "sum_exponent_bits": 589538
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1302,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "        8.18 real         8.03 user         0.12 sys\n             2654208  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 333  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n                2081  involuntary context switches\n        234071721128  instructions retired\n         32201540368  cycles elapsed\n             2064696  peak memory footprint\n",
+      "peak_rss_bytes": 2654208,
+      "output_path": "tmp/mask-complement-runs/r2-n32-recomputed.json",
+      "output_sha256": "8d5d70edccad461a822099219d9047fbdab3ca84bac1723e622347cb5c3d92b3",
+      "time_path": "tmp/mask-complement-runs/r2-n32-recomputed.time",
+      "time_sha256": "54f352a642853c24579295832d0b83b4737a43219661f990aa57db2373719b86",
+      "process_median_ns": 1477202833
+    },
+    {
+      "repetition": 2,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "128",
+        "1",
+        "1302",
+        "retained"
+      ],
+      "started_utc": "2026-09-10T00:25:31.491097+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 128,
+        "bits_per_block": 1,
+        "blocks": 128,
+        "fixture_generation_ns": 1279000,
+        "input_factor_bits": 393077,
+        "mode": "retained",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 49536,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 255,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7843366083,
+            "full_digest_checked": true,
+            "full_product_bits": 393014,
+            "group_exponentiations": 255,
+            "output_sha256": "d11fff8acf68dc1468e53eb14fdf9c1942231eaca4c04772f774c76618d39d67",
+            "peak_live_product_bits": 3144230,
+            "sample": 0,
+            "sum_exponent_bits": 3144230
+          },
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 255,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7807804167,
+            "full_digest_checked": true,
+            "full_product_bits": 393014,
+            "group_exponentiations": 255,
+            "output_sha256": "d11fff8acf68dc1468e53eb14fdf9c1942231eaca4c04772f774c76618d39d67",
+            "peak_live_product_bits": 3144230,
+            "sample": 1,
+            "sum_exponent_bits": 3144230
+          },
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 255,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7854049458,
+            "full_digest_checked": true,
+            "full_product_bits": 393014,
+            "group_exponentiations": 255,
+            "output_sha256": "d11fff8acf68dc1468e53eb14fdf9c1942231eaca4c04772f774c76618d39d67",
+            "peak_live_product_bits": 3144230,
+            "sample": 2,
+            "sum_exponent_bits": 3144230
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1302,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "       38.28 real        38.14 user         0.08 sys\n             4194304  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 427  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n                8826  involuntary context switches\n       1111720811400  instructions retired\n        151420425008  cycles elapsed\n             3621200  peak memory footprint\n",
+      "peak_rss_bytes": 4194304,
+      "output_path": "tmp/mask-complement-runs/r2-n128-retained.json",
+      "output_sha256": "97f462872c26b919c49c09743340e690d9bd4c89065e73319854dc2e352d3cba",
+      "time_path": "tmp/mask-complement-runs/r2-n128-retained.time",
+      "time_sha256": "5105363a129ca51a1df70279a11497fb7ccd67b2d84f0ad3568913e424c3b9eb",
+      "process_median_ns": 7843366083
+    },
+    {
+      "repetition": 2,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/mask_complements",
+        "128",
+        "1",
+        "1302",
+        "recomputed"
+      ],
+      "started_utc": "2026-09-10T00:26:09.778195+00:00",
+      "returncode": 0,
+      "raw": {
+        "bit_positions": 128,
+        "bits_per_block": 1,
+        "blocks": 128,
+        "fixture_generation_ns": 1305709,
+        "input_factor_bits": 393077,
+        "mode": "recomputed",
+        "modulus_bits": 3072,
+        "output_fixed_encoding_bytes": 49536,
+        "payload_scope": "Sum of minimal integer bit lengths of live Product wrappers, including leaf copies and explicit multiplication results. Excludes input vector, group elements, integer headers, limb rounding, allocator capacity, multiplication and modpow internals. Not a heap measurement.",
+        "rss_scope": "Whole process for one method, including fixture generation, three samples and independent validation. The other method never executes in this process.",
+        "samples": [
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 1793,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7826174417,
+            "full_digest_checked": true,
+            "full_product_bits": 393014,
+            "group_exponentiations": 255,
+            "output_sha256": "d11fff8acf68dc1468e53eb14fdf9c1942231eaca4c04772f774c76618d39d67",
+            "peak_live_product_bits": 786028,
+            "sample": 0,
+            "sum_exponent_bits": 3144230
+          },
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 1793,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7807540250,
+            "full_digest_checked": true,
+            "full_product_bits": 393014,
+            "group_exponentiations": 255,
+            "output_sha256": "d11fff8acf68dc1468e53eb14fdf9c1942231eaca4c04772f774c76618d39d67",
+            "peak_live_product_bits": 786028,
+            "sample": 1,
+            "sum_exponent_bits": 3144230
+          },
+          {
+            "all_complement_equations_checked": 128,
+            "constructed_products": 1793,
+            "direct_complement_positions": [
+              0,
+              64,
+              127
+            ],
+            "elapsed_ns": 7837091125,
+            "full_digest_checked": true,
+            "full_product_bits": 393014,
+            "group_exponentiations": 255,
+            "output_sha256": "d11fff8acf68dc1468e53eb14fdf9c1942231eaca4c04772f774c76618d39d67",
+            "peak_live_product_bits": 786028,
+            "sample": 2,
+            "sum_exponent_bits": 3144230
+          }
+        ],
+        "schema": "ats-mask-complements-screen-v1",
+        "scope": "Setup arithmetic for all-but-one blocks; not record processing, query proving or general-log performance.",
+        "security_scope": "Deterministic odd 3072-bit fixtures and a seeded power of two as the value base. No certified unknown-order setup, mask authentication, subset extractor or proof verifier.",
+        "seed": 1302,
+        "timed_region": "Full product construction, full digest, all complement digests, explicit payload instrumentation and release of product workspace. Excludes fixtures, warm-up, checks and output hashing.",
+        "value_modulus_bits": 3072
+      },
+      "resource_report": "       38.31 real        38.17 user         0.07 sys\n             3866624  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 407  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   3  voluntary context switches\n                9194  involuntary context switches\n       1112019105748  instructions retired\n        151085641865  cycles elapsed\n             3293520  peak memory footprint\n",
+      "peak_rss_bytes": 3866624,
+      "output_path": "tmp/mask-complement-runs/r2-n128-recomputed.json",
+      "output_sha256": "a857d62f0f81f5b31d7516abc85c14388f943ab533bb584959e0bc29cc345ecd",
+      "time_path": "tmp/mask-complement-runs/r2-n128-recomputed.time",
+      "time_sha256": "6cd11cbcbd2e3e5df4b0bb84a7147b4fdeb7f733efbaa7048b0413bfcef0b252",
+      "process_median_ns": 7826174417
+    }
+  ],
+  "limitations": [
+    "Setup arithmetic only; not a secure mask primitive or general-log benchmark.",
+    "One bit per block in measured cells is not a deployed record hash width.",
+    "Public odd moduli are uncertified fixtures; no parameter-authentication or extraction protocol.",
+    "Less explicit integer payload is not a demonstrated RSS improvement or a cryptographic complexity improvement.",
+    "Both algorithms retain the same input block products and output group table."
+  ]
+}

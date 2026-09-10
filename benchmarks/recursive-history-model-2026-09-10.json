@@ -1,0 +1,211 @@
+{
+  "schema": "ats-recursive-history-evidence-v1",
+  "recorded_utc": "2026-09-10T03:07:33.444378+00:00",
+  "scope": "Executable hash-chain interval relation and archive model. No PCD prover, succinct verifier, cryptographic benchmark or SOTA claim.",
+  "invocation": {
+    "command": "/usr/bin/time -l target/release/examples/recursive_history_model > tmp/recursive-history-model.json 2> tmp/recursive-history-model.time",
+    "exit_code": 0
+  },
+  "environment": {
+    "system": "macOS-26.6.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+    "msrv": "rustc 1.85.0 (4d91de4e4 2025-02-17)",
+    "hardware": "Mac16,11",
+    "physical_memory_bytes": 51539607552
+  },
+  "files": [
+    {
+      "path": "Cargo.toml",
+      "bytes": 1531,
+      "sha256": "26535398bde8a7777fda7de9ad6e3240249efedcfdbb80abaf6a0d62c9419364"
+    },
+    {
+      "path": "Cargo.lock",
+      "bytes": 13796,
+      "sha256": "acd33e8f34072db5b97cefebf6573b12129ff628370c2cec1d5fe683cd2c7258"
+    },
+    {
+      "path": "src/lib.rs",
+      "bytes": 827,
+      "sha256": "092779a747066651f42b3d01493368ae18c7d689066fef33f1f34d359d2c83de"
+    },
+    {
+      "path": "src/hash.rs",
+      "bytes": 1069,
+      "sha256": "52086fa58ec9c6f483cd0e06022154db70ae98a33eae7daaee5bc56fcf8b93d9"
+    },
+    {
+      "path": "examples/recursive_history_model.rs",
+      "bytes": 14114,
+      "sha256": "bbe298f3be7f9ce568c2f6c14ceb7d8ce3b357e597b94ae8bbf7d0e6d2ef5668"
+    },
+    {
+      "path": "target/release/examples/recursive_history_model",
+      "bytes": 511600,
+      "sha256": "282dd4f71d264d53ae6d8537caec179393b27ddb4be2db710dda75eddaffd947"
+    }
+  ],
+  "raw_files": [
+    {
+      "path": "tmp/recursive-history-model.json",
+      "bytes": 585,
+      "sha256": "178f6fe8529614c6c06877cae48a58564be0e0f43b2dbd7c44f7c8a8a9521fcb"
+    },
+    {
+      "path": "tmp/recursive-history-model.time",
+      "bytes": 777,
+      "sha256": "f0775a21416a77577c5fb7a54a4c97e5e9bf2dc26347fe794c28f9aa78168c20"
+    }
+  ],
+  "diagnostic": {
+    "counts": {
+      "appends": 384,
+      "cached_nodes": 748,
+      "direct_replay_cases": 17728,
+      "extracted_leaf_checks": 727808,
+      "historical_prefix_cases": 18132,
+      "historical_selection_cases": 17728,
+      "history_fixtures": 20,
+      "max_append_nodes": 8,
+      "max_complete_query_depth": 10,
+      "max_cover_parts": 12,
+      "max_query_join_calls": 11
+    },
+    "cryptographic_prover_implemented": false,
+    "performance_comparison": false,
+    "schema": "ats-recursive-history-model-v1",
+    "scope": "relation and archive conformance; explicit traces; no PCD or succinct verifier"
+  },
+  "process_resource_report": "        1.19 real         0.95 user         0.01 sys\n             2113536  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 300  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 283  involuntary context switches\n         17377370473  instructions retired\n          3849423160  cycles elapsed\n             1507640  peak memory footprint\n",
+  "validation": [
+    {
+      "command": "cargo test --locked --release --example recursive_history_model",
+      "exit_code": 0,
+      "tests_passed": 2
+    },
+    {
+      "command": "cargo clippy --locked --release --example recursive_history_model -- -D warnings",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo +1.85.0 check --locked --example recursive_history_model",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo build --locked --release --example recursive_history_model",
+      "exit_code": 0
+    },
+    {
+      "check": "Closed-form fixture, append, archive, interval, selection and extracted-leaf counts",
+      "passed": true
+    }
+  ],
+  "sources": [
+    {
+      "title": "Recursive Proof Composition from Accumulation Schemes",
+      "url": "https://iacr.org/archive/tcc2020/12550115/12550115.pdf",
+      "version": "TCC 2020 conference overview, 17 pages",
+      "read_scope": "Browser-extracted Sections 1.1 and 2.1\u20132.4; no full-version proof audit",
+      "local_pdf_available": false,
+      "retrieval_note": "Direct file retrieval returned 403. Browser PDF screenshots failed."
+    },
+    {
+      "title": "Holography Accumulation",
+      "url": "https://raw.githubusercontent.com/zkpstandard/docs/master/pages/presentations/2025-03-w7/20250324-zkproof7--Carla-R%C3%A0fols--Holography-Accumulation.pdf",
+      "version": "ZKProof7 2025, 37 slides",
+      "read_scope": "All extracted text; rendered slides 17,18,19,20,32,33,34,35,36",
+      "files": [
+        {
+          "path": "tmp/papers/holography-zkproof7.pdf",
+          "bytes": 2696110,
+          "sha256": "631d40de20aeeedc7849615fcb504ad2c86e42f8ea5a77910c8a7bb126a23b38"
+        },
+        {
+          "path": "tmp/papers/holography-zkproof7.txt",
+          "bytes": 3886,
+          "sha256": "dc95ba503fcd8beeefd22815fede7b2ab09c4b256ecf5d5115aab50c7f62b0ab"
+        },
+        {
+          "path": "tmp/papers/holography-pages/p17.png",
+          "bytes": 115900,
+          "sha256": "24698effc5884922dad29134c0a943fca6fd3391b7941070a66177aa9154d102"
+        },
+        {
+          "path": "tmp/papers/holography-pages/p18.png",
+          "bytes": 169162,
+          "sha256": "a81883fcb1c835fcfd6e1b3b77c8cc3e3e3bb2ba9c25f634e0c7fe3a3dc3f55d"
+        },
+        {
+          "path": "tmp/papers/holography-pages/p19.png",
+          "bytes": 152948,
+          "sha256": "9670c23720ec035ad1d2f4fc8384e31cab567b4fdd9f4e76d2dc66acc9b6b1ce"
+        },
+        {
+          "path": "tmp/papers/holography-pages/p20.png",
+          "bytes": 91013,
+          "sha256": "1d1ca17fd0220a6a81e73ae23c895814922d155a8fb51dac511cf5cedaf84f7b"
+        },
+        {
+          "path": "tmp/papers/holography-pages/p32.png",
+          "bytes": 149958,
+          "sha256": "b43dd177c98faf92ade5342c9c7cd96d58fd29c4400cc2e4217ec99e47ac2dbd"
+        },
+        {
+          "path": "tmp/papers/holography-pages/p33.png",
+          "bytes": 227385,
+          "sha256": "a6bf1da7a22598e3acfdfc98814bf3f73b6ffca027fe3951984813248a647f1f"
+        },
+        {
+          "path": "tmp/papers/holography-pages/p34.png",
+          "bytes": 66480,
+          "sha256": "b3e8545ec541394d6cf9af8c98701e9fd5f03368a95a9f18cd96661f30f80cf4"
+        },
+        {
+          "path": "tmp/papers/holography-pages/p35.png",
+          "bytes": 84617,
+          "sha256": "04676ca3e1c08f0d98f633855af6266ec71e3f6ff06289dc29bd0a770426eb28"
+        },
+        {
+          "path": "tmp/papers/holography-pages/p36.png",
+          "bytes": 220152,
+          "sha256": "80af22d38a9c66362c10ff9beed3b9dc39d1349d88cdf9295549be1de8bed0fd"
+        }
+      ]
+    },
+    {
+      "title": "arkworks PCD source",
+      "url": "https://github.com/arkworks-rs/pcd",
+      "commit": "b676c2745d1d229b2d3e290db7c5a1e27164a85a",
+      "read_scope": "Manifest, README, interfaces, selected EC-cycle implementation and MNT4 Groth16 example; neither built nor adopted",
+      "files": [
+        {
+          "path": "tmp/upstream/ark-pcd/Cargo.toml",
+          "bytes": 3726,
+          "sha256": "e291e7d811a4f62b53237f223a94c7c5e7d8e3c1674a90310205a1c9430d22f8"
+        },
+        {
+          "path": "tmp/upstream/ark-pcd/README.md",
+          "bytes": 2986,
+          "sha256": "681e6a8785ed0a550804cae5c2389128238c4171fc73ed4eb4add961b107af93"
+        },
+        {
+          "path": "tmp/upstream/ark-pcd/src/lib.rs",
+          "bytes": 2494,
+          "sha256": "ec0ff7e89ffea2ef924f01b98065ab63f810951c1a6afa7e64f1824c1257748e"
+        },
+        {
+          "path": "tmp/upstream/ark-pcd/src/ec_cycle_pcd/mod.rs",
+          "bytes": 21323,
+          "sha256": "cba907e4e7d9b8dc2009541edabe474ff7c2e344617e2e6f51897fd9f52f01cb"
+        },
+        {
+          "path": "tmp/upstream/ark-pcd/tests/mnt4_groth16.rs",
+          "bytes": 3650,
+          "sha256": "aa8168b228787a9a6adbca425645fcef715df218d5661019dc54bb50369472c5"
+        }
+      ]
+    }
+  ]
+}

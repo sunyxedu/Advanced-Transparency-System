@@ -1,0 +1,2355 @@
+{
+  "schema": "ats-dual-number-history-experiment-v1",
+  "recorded_utc": "2026-09-10T00:47:42.314304+00:00",
+  "research_date_london": "2026-09-10",
+  "environment": {
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "cpu": "Apple M4 Pro",
+    "hardware_model": "Mac16,11",
+    "memory_bytes": 51539607552,
+    "macos": "ProductName:\t\tmacOS\nProductVersion:\t\t26.6.2\nBuildVersion:\t\t25G83",
+    "rust": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: aarch64-apple-darwin\nrelease: 1.98.1\nLLVM version: 22.1.8",
+    "RUSTFLAGS": null,
+    "CARGO_ENCODED_RUSTFLAGS": null
+  },
+  "methodology": {
+    "processes": 9,
+    "samples_per_point_query": 3,
+    "point_queries_per_process": 3,
+    "seeds": [
+      1400,
+      1401,
+      1402
+    ],
+    "order": "Middle repetition reverses sizes; query method order alternates by seed plus case plus sample.",
+    "statistics": "Median of three process medians for query times, median across process append means. Host load uncontrolled; all observations retained, no confidence interval.",
+    "pilot": "tmp/dual-history-pilot.json, n=16, seed=1399; excluded.",
+    "scope": "Arithmetic only. All root and integer-index appends charged; setup fixtures, root checks and point equations separate.",
+    "memory": "Whole-process RSS includes index, roots, input pairs, both query methods and validation. Payload counters exclude allocation overhead and temporary arithmetic internals."
+  },
+  "validation": {
+    "small_histories": 341,
+    "small_point_equations": 8988,
+    "small_prefix_pairs": 13767,
+    "small_transported_openings": 17484,
+    "paired_query_samples": 81,
+    "exact_pairs_and_openings_equal": true,
+    "benchmark_prefix_transports": 27,
+    "independent_root_checks": 54,
+    "release_test": true,
+    "msrv_1_85_check": true,
+    "clippy_all_targets_warnings_denied": true,
+    "format_check": true
+  },
+  "source_fingerprints": [
+    {
+      "path": "benchmarks/integer-append/Cargo.toml",
+      "bytes": 266,
+      "sha256": "c468948b4a58ef448f6eddf716961318f4fbd2f087b951db4f760dc084833136"
+    },
+    {
+      "path": "benchmarks/integer-append/Cargo.lock",
+      "bytes": 5781,
+      "sha256": "0a1f25830260ed39a9c267527da4200f04b8c0c35b278934b7d3b56f6950203f"
+    },
+    {
+      "path": "benchmarks/integer-append/examples/dual_number_history.rs",
+      "bytes": 7870,
+      "sha256": "f0a632debd1dd5e30928fc10f2ce5f66988965ce152e2ff81eafb6c0ab779ee3"
+    },
+    {
+      "path": "benchmarks/integer-append/examples/support/dual_history.rs",
+      "bytes": 9272,
+      "sha256": "0768c271d2bc72cd52cdb518697c6ab1908a63821dd0107dd0bc374239dbe217"
+    },
+    {
+      "path": "benchmarks/integer-append/target/release/examples/dual_number_history",
+      "bytes": 521024,
+      "sha256": "22a601d76e60ae25a04eeb7e0bf59b78b3b16b8a9752d7e4551c9d0637166e53"
+    }
+  ],
+  "reviewed_source": {
+    "path": "tmp/papers/incremental-svc.pdf",
+    "bytes": 1109327,
+    "sha256": "a70ba7619ee38b4e6c55beab5e0ff4f7b48cf4ecc295ba920a7eef3cc6030f36",
+    "url": "https://research.protocol.ai/publications/incrementally-aggregatable-vector-commitment-techniques-and-applications-to-verifiable-decentralized-storage/campanelli2020.pdf",
+    "scope": "Sections 4.2, 5.1 and 5.2 construction/efficiency, and 6.1-6.3 argument interfaces. No full security audit.",
+    "pages": 76,
+    "pdf_creation_metadata": "2020-05-22; metadata of the accessed revision, not its publication date."
+  },
+  "build_command": [
+    "cargo",
+    "build",
+    "--locked",
+    "--offline",
+    "--release",
+    "--manifest-path",
+    "benchmarks/integer-append/Cargo.toml",
+    "--example",
+    "dual_number_history"
+  ],
+  "summary": [
+    {
+      "capacity": 16,
+      "median_combined_arithmetic_append_ns": 2321604,
+      "median_root_append_ns": 2320708.25,
+      "median_index_append_ns": 895.875,
+      "index_payload_bits_range": [
+        41038,
+        41050
+      ],
+      "peak_rss_bytes_range": [
+        2162688,
+        2211840
+      ],
+      "queries": [
+        {
+          "version": 8,
+          "position": 0,
+          "cover_nodes": 3,
+          "exponent_bits_range": [
+            3594,
+            3595
+          ],
+          "median_indexed_total_ns": 9581959,
+          "median_direct_total_ns": 9189875,
+          "median_indexed_pair_ns": 5083,
+          "median_direct_pair_ns": 6333,
+          "median_point_equations_ns": 2328250,
+          "indexed_over_direct": 1.0426647805329234
+        },
+        {
+          "version": 16,
+          "position": 8,
+          "cover_nodes": 4,
+          "exponent_bits_range": [
+            7698,
+            7702
+          ],
+          "median_indexed_total_ns": 19326541,
+          "median_direct_total_ns": 19386791,
+          "median_indexed_pair_ns": 5458,
+          "median_direct_pair_ns": 9958,
+          "median_point_equations_ns": 2317167,
+          "indexed_over_direct": 0.9968922138790273
+        },
+        {
+          "version": 16,
+          "position": 15,
+          "cover_nodes": 4,
+          "exponent_bits_range": [
+            7699,
+            7702
+          ],
+          "median_indexed_total_ns": 19428541,
+          "median_direct_total_ns": 19269917,
+          "median_indexed_pair_ns": 5708,
+          "median_direct_pair_ns": 11625,
+          "median_point_equations_ns": 2324792,
+          "indexed_over_direct": 1.0082316908785856
+        }
+      ]
+    },
+    {
+      "capacity": 64,
+      "median_combined_arithmetic_append_ns": 2291034,
+      "median_root_append_ns": 2289431.65625,
+      "median_index_append_ns": 1669.25,
+      "index_payload_bits_range": [
+        229842,
+        229888
+      ],
+      "peak_rss_bytes_range": [
+        2539520,
+        2605056
+      ],
+      "queries": [
+        {
+          "version": 32,
+          "position": 0,
+          "cover_nodes": 5,
+          "exponent_bits_range": [
+            15911,
+            15912
+          ],
+          "median_indexed_total_ns": 39113750,
+          "median_direct_total_ns": 38894750,
+          "median_indexed_pair_ns": 15209,
+          "median_direct_pair_ns": 25792,
+          "median_point_equations_ns": 2273709,
+          "indexed_over_direct": 1.0056305799625913
+        },
+        {
+          "version": 64,
+          "position": 32,
+          "cover_nodes": 6,
+          "exponent_bits_range": [
+            32327,
+            32329
+          ],
+          "median_indexed_total_ns": 79516626,
+          "median_direct_total_ns": 80588709,
+          "median_indexed_pair_ns": 43667,
+          "median_direct_pair_ns": 75709,
+          "median_point_equations_ns": 2325625,
+          "indexed_over_direct": 0.9866968584891961
+        },
+        {
+          "version": 64,
+          "position": 63,
+          "cover_nodes": 6,
+          "exponent_bits_range": [
+            32327,
+            32329
+          ],
+          "median_indexed_total_ns": 80153375,
+          "median_direct_total_ns": 80207250,
+          "median_indexed_pair_ns": 41542,
+          "median_direct_pair_ns": 76917,
+          "median_point_equations_ns": 2337584,
+          "indexed_over_direct": 0.9993283026160353
+        }
+      ]
+    },
+    {
+      "capacity": 256,
+      "median_combined_arithmetic_append_ns": 2311319,
+      "median_root_append_ns": 2308163.2265625,
+      "median_index_append_ns": 3156.703125,
+      "index_payload_bits_range": [
+        1182108,
+        1182340
+      ],
+      "peak_rss_bytes_range": [
+        3473408,
+        3506176
+      ],
+      "queries": [
+        {
+          "version": 128,
+          "position": 0,
+          "cover_nodes": 7,
+          "exponent_bits_range": [
+            65159,
+            65170
+          ],
+          "median_indexed_total_ns": 160919625,
+          "median_direct_total_ns": 160007874,
+          "median_indexed_pair_ns": 118958,
+          "median_direct_pair_ns": 223500,
+          "median_point_equations_ns": 2290041,
+          "indexed_over_direct": 1.005698163329137
+        },
+        {
+          "version": 256,
+          "position": 128,
+          "cover_nodes": 8,
+          "exponent_bits_range": [
+            130834,
+            130858
+          ],
+          "median_indexed_total_ns": 325274792,
+          "median_direct_total_ns": 324889500,
+          "median_indexed_pair_ns": 352291,
+          "median_direct_pair_ns": 695292,
+          "median_point_equations_ns": 2325583,
+          "indexed_over_direct": 1.0011859170579536
+        },
+        {
+          "version": 256,
+          "position": 255,
+          "cover_nodes": 8,
+          "exponent_bits_range": [
+            130835,
+            130857
+          ],
+          "median_indexed_total_ns": 328669500,
+          "median_direct_total_ns": 329424042,
+          "median_indexed_pair_ns": 347791,
+          "median_direct_pair_ns": 668250,
+          "median_point_equations_ns": 2337375,
+          "indexed_over_direct": 0.9977095114387553
+        }
+      ]
+    }
+  ],
+  "records": [
+    {
+      "repetition": 0,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/dual_number_history",
+        "16",
+        "1400"
+      ],
+      "started_utc": "2026-09-10T00:47:12.704664+00:00",
+      "returncode": 0,
+      "raw": {
+        "archived_roots_fixed_encoding_bytes": 13056,
+        "capacity": 16,
+        "combined_arithmetic_append_mean_ns": 2386203,
+        "factor_bits": 257,
+        "fixture_generation_ns": 34417,
+        "independently_checked_root_versions": [
+          0,
+          1,
+          5,
+          8,
+          10,
+          16
+        ],
+        "index_append_total_ns": 15836,
+        "index_integer_payload_bits": 41043,
+        "input_pair_payload_bits": 8192,
+        "maximum_value_bits": 256,
+        "modulus_bits": 3072,
+        "point_opening_fixed_encoding_bytes": 768,
+        "prefixes": [
+          {
+            "accepted": true,
+            "cover_nodes": 1,
+            "integer_witness_bits": 8212,
+            "integer_witness_ns": 4375,
+            "new": 16,
+            "old": 0,
+            "transport_equations_ns": 32179208
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 4,
+            "integer_witness_bits": 7700,
+            "integer_witness_ns": 5708,
+            "new": 16,
+            "old": 1,
+            "transport_equations_ns": 29545666
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 3,
+            "integer_witness_bits": 2568,
+            "integer_witness_ns": 3334,
+            "new": 10,
+            "old": 5,
+            "transport_equations_ns": 10095542
+          }
+        ],
+        "queries": [
+          {
+            "position": 0,
+            "samples": [
+              {
+                "cover_nodes": 3,
+                "direct_pair_ns": 6333,
+                "direct_power_ns": 9711042,
+                "direct_total_ns": 9717375,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 3595,
+                "indexed_first": true,
+                "indexed_pair_ns": 3542,
+                "indexed_power_ns": 9578417,
+                "indexed_total_ns": 9581959,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2452959,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 3,
+                "direct_pair_ns": 7083,
+                "direct_power_ns": 9182792,
+                "direct_total_ns": 9189875,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 3595,
+                "indexed_first": false,
+                "indexed_pair_ns": 7209,
+                "indexed_power_ns": 9917542,
+                "indexed_total_ns": 9924751,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2234625,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 3,
+                "direct_pair_ns": 4500,
+                "direct_power_ns": 9144875,
+                "direct_total_ns": 9149375,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 3595,
+                "indexed_first": true,
+                "indexed_pair_ns": 5125,
+                "indexed_power_ns": 9107083,
+                "indexed_total_ns": 9112208,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2527208,
+                "sample": 2
+              }
+            ],
+            "version": 8
+          },
+          {
+            "position": 8,
+            "samples": [
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 9958,
+                "direct_power_ns": 19747042,
+                "direct_total_ns": 19757000,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7698,
+                "indexed_first": false,
+                "indexed_pair_ns": 6500,
+                "indexed_power_ns": 20121583,
+                "indexed_total_ns": 20128083,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2457708,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 11417,
+                "direct_power_ns": 20527041,
+                "direct_total_ns": 20538458,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7698,
+                "indexed_first": true,
+                "indexed_pair_ns": 9375,
+                "indexed_power_ns": 19715750,
+                "indexed_total_ns": 19725125,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2452833,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 7917,
+                "direct_power_ns": 20396500,
+                "direct_total_ns": 20404417,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7698,
+                "indexed_first": false,
+                "indexed_pair_ns": 5917,
+                "indexed_power_ns": 20369666,
+                "indexed_total_ns": 20375583,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2455666,
+                "sample": 2
+              }
+            ],
+            "version": 16
+          },
+          {
+            "position": 15,
+            "samples": [
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 13583,
+                "direct_power_ns": 19568792,
+                "direct_total_ns": 19582375,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7699,
+                "indexed_first": true,
+                "indexed_pair_ns": 5209,
+                "indexed_power_ns": 19762708,
+                "indexed_total_ns": 19767917,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2369542,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 12834,
+                "direct_power_ns": 19869459,
+                "direct_total_ns": 19882293,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7699,
+                "indexed_first": false,
+                "indexed_pair_ns": 8916,
+                "indexed_power_ns": 19338959,
+                "indexed_total_ns": 19347875,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2428625,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 10833,
+                "direct_power_ns": 20411500,
+                "direct_total_ns": 20422333,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7699,
+                "indexed_first": true,
+                "indexed_pair_ns": 6459,
+                "indexed_power_ns": 20461959,
+                "indexed_total_ns": 20468418,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2388708,
+                "sample": 2
+              }
+            ],
+            "version": 16
+          }
+        ],
+        "root_append_total_ns": 38163415,
+        "schema": "ats-dual-number-history-screen-v1",
+        "scope": "Prior-art commitment arithmetic with an integer range index. No SOTA, novelty, unconditional security, or end-to-end transparency-log performance claim.",
+        "security_scope": "Uncertified odd modulus and distinct odd 257-bit factors, not certified primes. Point equations are arithmetic checks only. No hash-to-prime protocol, authenticated universe, wire verifier, extraction or succinct prefix argument.",
+        "seed": 1400,
+        "storage_scope": "Index payload sums minimal integer bit lengths. Input pairs and archived roots are separate; group/integer allocation capacity, headers and temporary arithmetic buffers are excluded. Whole-process RSS includes both query methods and checks.",
+        "timing_scope": "Arithmetic append includes root construction/archive and dyadic-index append. Query totals include integer pair construction and two modular exponentiations. Fixtures, root checks, comparisons and point-equation checks are separate."
+      },
+      "resource_report": "        0.49 real         0.48 user         0.00 sys\n             2162688  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 288  page reclaims\n                  15  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 189  involuntary context switches\n         13721597741  instructions retired\n          1864893633  cycles elapsed\n             1556792  peak memory footprint\n",
+      "peak_rss_bytes": 2162688,
+      "output_path": "tmp/dual-history-runs/r0-n16.json",
+      "output_sha256": "3e15a7560976d449111b3b205e0b4235138bb1cbd0a84d7c1899b0b9817909ee",
+      "time_path": "tmp/dual-history-runs/r0-n16.time",
+      "time_sha256": "6ee82673c15e4dbbebb7743c5bce91594526eaa4c4bcbef106899af04459d1e2"
+    },
+    {
+      "repetition": 0,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/dual_number_history",
+        "64",
+        "1400"
+      ],
+      "started_utc": "2026-09-10T00:47:13.201017+00:00",
+      "returncode": 0,
+      "raw": {
+        "archived_roots_fixed_encoding_bytes": 49920,
+        "capacity": 64,
+        "combined_arithmetic_append_mean_ns": 2305092,
+        "factor_bits": 257,
+        "fixture_generation_ns": 39041,
+        "independently_checked_root_versions": [
+          0,
+          1,
+          21,
+          32,
+          42,
+          64
+        ],
+        "index_append_total_ns": 106832,
+        "index_integer_payload_bits": 229850,
+        "input_pair_payload_bits": 32756,
+        "maximum_value_bits": 256,
+        "modulus_bits": 3072,
+        "point_opening_fixed_encoding_bytes": 768,
+        "prefixes": [
+          {
+            "accepted": true,
+            "cover_nodes": 1,
+            "integer_witness_bits": 32842,
+            "integer_witness_ns": 10458,
+            "new": 64,
+            "old": 0,
+            "transport_equations_ns": 122543625
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 6,
+            "integer_witness_bits": 32330,
+            "integer_witness_ns": 39625,
+            "new": 64,
+            "old": 1,
+            "transport_equations_ns": 119274667
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 5,
+            "integer_witness_bits": 10781,
+            "integer_witness_ns": 12500,
+            "new": 42,
+            "old": 21,
+            "transport_equations_ns": 39963084
+          }
+        ],
+        "queries": [
+          {
+            "position": 0,
+            "samples": [
+              {
+                "cover_nodes": 5,
+                "direct_pair_ns": 28250,
+                "direct_power_ns": 38813000,
+                "direct_total_ns": 38841250,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 15911,
+                "indexed_first": true,
+                "indexed_pair_ns": 21166,
+                "indexed_power_ns": 38950667,
+                "indexed_total_ns": 38971833,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2250334,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 5,
+                "direct_pair_ns": 27625,
+                "direct_power_ns": 38855500,
+                "direct_total_ns": 38883125,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 15911,
+                "indexed_first": false,
+                "indexed_pair_ns": 14334,
+                "indexed_power_ns": 38983875,
+                "indexed_total_ns": 38998209,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2260750,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 5,
+                "direct_pair_ns": 26458,
+                "direct_power_ns": 39300000,
+                "direct_total_ns": 39326458,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 15911,
+                "indexed_first": true,
+                "indexed_pair_ns": 15209,
+                "indexed_power_ns": 39036667,
+                "indexed_total_ns": 39051876,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2234708,
+                "sample": 2
+              }
+            ],
+            "version": 32
+          },
+          {
+            "position": 32,
+            "samples": [
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 73875,
+                "direct_power_ns": 80530000,
+                "direct_total_ns": 80603875,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32328,
+                "indexed_first": false,
+                "indexed_pair_ns": 43667,
+                "indexed_power_ns": 79472959,
+                "indexed_total_ns": 79516626,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2253583,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 76500,
+                "direct_power_ns": 81343292,
+                "direct_total_ns": 81419792,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32328,
+                "indexed_first": true,
+                "indexed_pair_ns": 43959,
+                "indexed_power_ns": 79604458,
+                "indexed_total_ns": 79648417,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2350041,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 72708,
+                "direct_power_ns": 78909791,
+                "direct_total_ns": 78982499,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32328,
+                "indexed_first": false,
+                "indexed_pair_ns": 41333,
+                "indexed_power_ns": 79101875,
+                "indexed_total_ns": 79143208,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2259458,
+                "sample": 2
+              }
+            ],
+            "version": 64
+          },
+          {
+            "position": 63,
+            "samples": [
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 77333,
+                "direct_power_ns": 80105625,
+                "direct_total_ns": 80182958,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32328,
+                "indexed_first": true,
+                "indexed_pair_ns": 41542,
+                "indexed_power_ns": 78625334,
+                "indexed_total_ns": 78666876,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2286541,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 72708,
+                "direct_power_ns": 79684500,
+                "direct_total_ns": 79757208,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32328,
+                "indexed_first": false,
+                "indexed_pair_ns": 41958,
+                "indexed_power_ns": 79644291,
+                "indexed_total_ns": 79686249,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2204958,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 76917,
+                "direct_power_ns": 80361709,
+                "direct_total_ns": 80438626,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32328,
+                "indexed_first": true,
+                "indexed_pair_ns": 38709,
+                "indexed_power_ns": 78980666,
+                "indexed_total_ns": 79019375,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2360334,
+                "sample": 2
+              }
+            ],
+            "version": 64
+          }
+        ],
+        "root_append_total_ns": 147419082,
+        "schema": "ats-dual-number-history-screen-v1",
+        "scope": "Prior-art commitment arithmetic with an integer range index. No SOTA, novelty, unconditional security, or end-to-end transparency-log performance claim.",
+        "security_scope": "Uncertified odd modulus and distinct odd 257-bit factors, not certified primes. Point equations are arithmetic checks only. No hash-to-prime protocol, authenticated universe, wire verifier, extraction or succinct prefix argument.",
+        "seed": 1400,
+        "storage_scope": "Index payload sums minimal integer bit lengths. Input pairs and archived roots are separate; group/integer allocation capacity, headers and temporary arithmetic buffers are excluded. Whole-process RSS includes both query methods and checks.",
+        "timing_scope": "Arithmetic append includes root construction/archive and dyadic-index append. Query totals include integer pair construction and two modular exponentiations. Fixtures, root checks, comparisons and point-equation checks are separate."
+      },
+      "resource_report": "        1.84 real         1.84 user         0.00 sys\n             2605056  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 330  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 410  involuntary context switches\n         54206885924  instructions retired\n          7342972756  cycles elapsed\n             1999160  peak memory footprint\n",
+      "peak_rss_bytes": 2605056,
+      "output_path": "tmp/dual-history-runs/r0-n64.json",
+      "output_sha256": "c6a2ef33dd1fdd79fbf3608d1b0280029c8dd27c077ae8669eea7ae290de0f3b",
+      "time_path": "tmp/dual-history-runs/r0-n64.time",
+      "time_sha256": "438a920bb32e2f2911c709163c9356807f65addb3600eaff2e002701773d41a8"
+    },
+    {
+      "repetition": 0,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/dual_number_history",
+        "256",
+        "1400"
+      ],
+      "started_utc": "2026-09-10T00:47:15.051534+00:00",
+      "returncode": 0,
+      "raw": {
+        "archived_roots_fixed_encoding_bytes": 197376,
+        "capacity": 256,
+        "combined_arithmetic_append_mean_ns": 2311319,
+        "factor_bits": 257,
+        "fixture_generation_ns": 122584,
+        "independently_checked_root_versions": [
+          0,
+          1,
+          85,
+          128,
+          170,
+          256
+        ],
+        "index_append_total_ns": 808116,
+        "index_integer_payload_bits": 1182222,
+        "input_pair_payload_bits": 131067,
+        "maximum_value_bits": 256,
+        "modulus_bits": 3072,
+        "point_opening_fixed_encoding_bytes": 768,
+        "prefixes": [
+          {
+            "accepted": true,
+            "cover_nodes": 1,
+            "integer_witness_bits": 131360,
+            "integer_witness_ns": 8334,
+            "new": 256,
+            "old": 0,
+            "transport_equations_ns": 515864500
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 8,
+            "integer_witness_bits": 130848,
+            "integer_witness_ns": 364541,
+            "new": 256,
+            "old": 1,
+            "transport_equations_ns": 516863875
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 7,
+            "integer_witness_bits": 43619,
+            "integer_witness_ns": 78916,
+            "new": 170,
+            "old": 85,
+            "transport_equations_ns": 168127208
+          }
+        ],
+        "queries": [
+          {
+            "position": 0,
+            "samples": [
+              {
+                "cover_nodes": 7,
+                "direct_pair_ns": 222083,
+                "direct_power_ns": 158536625,
+                "direct_total_ns": 158758708,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 65169,
+                "indexed_first": true,
+                "indexed_pair_ns": 124833,
+                "indexed_power_ns": 158496875,
+                "indexed_total_ns": 158621708,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2276500,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 7,
+                "direct_pair_ns": 222334,
+                "direct_power_ns": 158190208,
+                "direct_total_ns": 158412542,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 65169,
+                "indexed_first": false,
+                "indexed_pair_ns": 118958,
+                "indexed_power_ns": 160800667,
+                "indexed_total_ns": 160919625,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2375250,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 7,
+                "direct_pair_ns": 231500,
+                "direct_power_ns": 162023041,
+                "direct_total_ns": 162254541,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 65169,
+                "indexed_first": true,
+                "indexed_pair_ns": 118042,
+                "indexed_power_ns": 162245708,
+                "indexed_total_ns": 162363750,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2290041,
+                "sample": 2
+              }
+            ],
+            "version": 128
+          },
+          {
+            "position": 128,
+            "samples": [
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 668167,
+                "direct_power_ns": 324145000,
+                "direct_total_ns": 324813167,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130847,
+                "indexed_first": false,
+                "indexed_pair_ns": 352291,
+                "indexed_power_ns": 324782625,
+                "indexed_total_ns": 325134916,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2325583,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 695292,
+                "direct_power_ns": 324194208,
+                "direct_total_ns": 324889500,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130847,
+                "indexed_first": true,
+                "indexed_pair_ns": 344250,
+                "indexed_power_ns": 325720959,
+                "indexed_total_ns": 326065209,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2240750,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 705459,
+                "direct_power_ns": 325615334,
+                "direct_total_ns": 326320793,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130847,
+                "indexed_first": false,
+                "indexed_pair_ns": 355583,
+                "indexed_power_ns": 326393042,
+                "indexed_total_ns": 326748625,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2359792,
+                "sample": 2
+              }
+            ],
+            "version": 256
+          },
+          {
+            "position": 255,
+            "samples": [
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 670500,
+                "direct_power_ns": 325650000,
+                "direct_total_ns": 326320500,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130847,
+                "indexed_first": true,
+                "indexed_pair_ns": 347791,
+                "indexed_power_ns": 324790125,
+                "indexed_total_ns": 325137916,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2334959,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 668250,
+                "direct_power_ns": 328755792,
+                "direct_total_ns": 329424042,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130847,
+                "indexed_first": false,
+                "indexed_pair_ns": 344292,
+                "indexed_power_ns": 328325208,
+                "indexed_total_ns": 328669500,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2346417,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 647500,
+                "direct_power_ns": 335366125,
+                "direct_total_ns": 336013625,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130847,
+                "indexed_first": true,
+                "indexed_pair_ns": 351083,
+                "indexed_power_ns": 328510333,
+                "indexed_total_ns": 328861416,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2337375,
+                "sample": 2
+              }
+            ],
+            "version": 256
+          }
+        ],
+        "root_append_total_ns": 590889786,
+        "schema": "ats-dual-number-history-screen-v1",
+        "scope": "Prior-art commitment arithmetic with an integer range index. No SOTA, novelty, unconditional security, or end-to-end transparency-log performance claim.",
+        "security_scope": "Uncertified odd modulus and distinct odd 257-bit factors, not certified primes. Point equations are arithmetic checks only. No hash-to-prime protocol, authenticated universe, wire verifier, extraction or succinct prefix argument.",
+        "seed": 1400,
+        "storage_scope": "Index payload sums minimal integer bit lengths. Input pairs and archived roots are separate; group/integer allocation capacity, headers and temporary arithmetic buffers are excluded. Whole-process RSS includes both query methods and checks.",
+        "timing_scope": "Arithmetic append includes root construction/archive and dyadic-index append. Query totals include integer pair construction and two modular exponentiations. Fixtures, root checks, comparisons and point-equation checks are separate."
+      },
+      "resource_report": "        7.51 real         7.42 user         0.08 sys\n             3473408  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 383  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n                1759  involuntary context switches\n        216867708158  instructions retired\n         29596399000  cycles elapsed\n             2867512  peak memory footprint\n",
+      "peak_rss_bytes": 3473408,
+      "output_path": "tmp/dual-history-runs/r0-n256.json",
+      "output_sha256": "48cf7abfae61fe476d98d542f5818c2b0a9e640fe3f15e252543975e9756e687",
+      "time_path": "tmp/dual-history-runs/r0-n256.time",
+      "time_sha256": "d92c3223bb4b6bce2704de8c7fdae162cb985e14c3b856c11bbeba039ab35b60"
+    },
+    {
+      "repetition": 1,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/dual_number_history",
+        "256",
+        "1401"
+      ],
+      "started_utc": "2026-09-10T00:47:22.570086+00:00",
+      "returncode": 0,
+      "raw": {
+        "archived_roots_fixed_encoding_bytes": 197376,
+        "capacity": 256,
+        "combined_arithmetic_append_mean_ns": 2373845,
+        "factor_bits": 257,
+        "fixture_generation_ns": 120667,
+        "independently_checked_root_versions": [
+          0,
+          1,
+          85,
+          128,
+          170,
+          256
+        ],
+        "index_append_total_ns": 833959,
+        "index_integer_payload_bits": 1182108,
+        "input_pair_payload_bits": 131057,
+        "maximum_value_bits": 256,
+        "modulus_bits": 3072,
+        "point_opening_fixed_encoding_bytes": 768,
+        "prefixes": [
+          {
+            "accepted": true,
+            "cover_nodes": 1,
+            "integer_witness_bits": 131348,
+            "integer_witness_ns": 8375,
+            "new": 256,
+            "old": 0,
+            "transport_equations_ns": 488393958
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 8,
+            "integer_witness_bits": 130834,
+            "integer_witness_ns": 356583,
+            "new": 256,
+            "old": 1,
+            "transport_equations_ns": 480603833
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 7,
+            "integer_witness_bits": 43617,
+            "integer_witness_ns": 74000,
+            "new": 170,
+            "old": 85,
+            "transport_equations_ns": 160434750
+          }
+        ],
+        "queries": [
+          {
+            "position": 0,
+            "samples": [
+              {
+                "cover_nodes": 7,
+                "direct_pair_ns": 259042,
+                "direct_power_ns": 173575416,
+                "direct_total_ns": 173834458,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 65159,
+                "indexed_first": false,
+                "indexed_pair_ns": 135583,
+                "indexed_power_ns": 166874125,
+                "indexed_total_ns": 167009708,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2481500,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 7,
+                "direct_pair_ns": 227250,
+                "direct_power_ns": 168980875,
+                "direct_total_ns": 169208125,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 65159,
+                "indexed_first": true,
+                "indexed_pair_ns": 133708,
+                "indexed_power_ns": 166566583,
+                "indexed_total_ns": 166700291,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2441958,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 7,
+                "direct_pair_ns": 233625,
+                "direct_power_ns": 166492125,
+                "direct_total_ns": 166725750,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 65159,
+                "indexed_first": false,
+                "indexed_pair_ns": 127625,
+                "indexed_power_ns": 165118041,
+                "indexed_total_ns": 165245666,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2364083,
+                "sample": 2
+              }
+            ],
+            "version": 128
+          },
+          {
+            "position": 128,
+            "samples": [
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 699500,
+                "direct_power_ns": 334966917,
+                "direct_total_ns": 335666417,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130834,
+                "indexed_first": true,
+                "indexed_pair_ns": 359250,
+                "indexed_power_ns": 328596334,
+                "indexed_total_ns": 328955584,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2486375,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 719458,
+                "direct_power_ns": 334301000,
+                "direct_total_ns": 335020458,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130834,
+                "indexed_first": false,
+                "indexed_pair_ns": 363959,
+                "indexed_power_ns": 324910833,
+                "indexed_total_ns": 325274792,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2329417,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 650541,
+                "direct_power_ns": 318276667,
+                "direct_total_ns": 318927208,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130834,
+                "indexed_first": true,
+                "indexed_pair_ns": 338583,
+                "indexed_power_ns": 320454000,
+                "indexed_total_ns": 320792583,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2283792,
+                "sample": 2
+              }
+            ],
+            "version": 256
+          },
+          {
+            "position": 255,
+            "samples": [
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 652084,
+                "direct_power_ns": 319000000,
+                "direct_total_ns": 319652084,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130835,
+                "indexed_first": false,
+                "indexed_pair_ns": 352333,
+                "indexed_power_ns": 323587875,
+                "indexed_total_ns": 323940208,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2259750,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 653875,
+                "direct_power_ns": 318749334,
+                "direct_total_ns": 319403209,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130835,
+                "indexed_first": true,
+                "indexed_pair_ns": 333959,
+                "indexed_power_ns": 318217459,
+                "indexed_total_ns": 318551418,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2315250,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 653083,
+                "direct_power_ns": 323635625,
+                "direct_total_ns": 324288708,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130835,
+                "indexed_first": false,
+                "indexed_pair_ns": 346042,
+                "indexed_power_ns": 326151291,
+                "indexed_total_ns": 326497333,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2382416,
+                "sample": 2
+              }
+            ],
+            "version": 256
+          }
+        ],
+        "root_append_total_ns": 606870588,
+        "schema": "ats-dual-number-history-screen-v1",
+        "scope": "Prior-art commitment arithmetic with an integer range index. No SOTA, novelty, unconditional security, or end-to-end transparency-log performance claim.",
+        "security_scope": "Uncertified odd modulus and distinct odd 257-bit factors, not certified primes. Point equations are arithmetic checks only. No hash-to-prime protocol, authenticated universe, wire verifier, extraction or succinct prefix argument.",
+        "seed": 1401,
+        "storage_scope": "Index payload sums minimal integer bit lengths. Input pairs and archived roots are separate; group/integer allocation capacity, headers and temporary arithmetic buffers are excluded. Whole-process RSS includes both query methods and checks.",
+        "timing_scope": "Arithmetic append includes root construction/archive and dyadic-index append. Query totals include integer pair construction and two modular exponentiations. Fixtures, root checks, comparisons and point-equation checks are separate."
+      },
+      "resource_report": "        7.49 real         7.38 user         0.10 sys\n             3489792  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 384  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                1633  involuntary context switches\n        216830524995  instructions retired\n         29774476164  cycles elapsed\n             2883896  peak memory footprint\n",
+      "peak_rss_bytes": 3489792,
+      "output_path": "tmp/dual-history-runs/r1-n256.json",
+      "output_sha256": "eb0e704ae20bd916f5a624346b6297594c7c20d24575861f54f6f4735856e6b0",
+      "time_path": "tmp/dual-history-runs/r1-n256.time",
+      "time_sha256": "c50df84016b69a4d24ae7be061d010afa85e457d7a79d9d3ede6cdbbac7821f7"
+    },
+    {
+      "repetition": 1,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/dual_number_history",
+        "64",
+        "1401"
+      ],
+      "started_utc": "2026-09-10T00:47:30.077112+00:00",
+      "returncode": 0,
+      "raw": {
+        "archived_roots_fixed_encoding_bytes": 49920,
+        "capacity": 64,
+        "combined_arithmetic_append_mean_ns": 2276897,
+        "factor_bits": 257,
+        "fixture_generation_ns": 33750,
+        "independently_checked_root_versions": [
+          0,
+          1,
+          21,
+          32,
+          42,
+          64
+        ],
+        "index_append_total_ns": 110417,
+        "index_integer_payload_bits": 229842,
+        "input_pair_payload_bits": 32759,
+        "maximum_value_bits": 256,
+        "modulus_bits": 3072,
+        "point_opening_fixed_encoding_bytes": 768,
+        "prefixes": [
+          {
+            "accepted": true,
+            "cover_nodes": 1,
+            "integer_witness_bits": 32841,
+            "integer_witness_ns": 6333,
+            "new": 64,
+            "old": 0,
+            "transport_equations_ns": 121218333
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 6,
+            "integer_witness_bits": 32327,
+            "integer_witness_ns": 39500,
+            "new": 64,
+            "old": 1,
+            "transport_equations_ns": 119394208
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 5,
+            "integer_witness_bits": 10777,
+            "integer_witness_ns": 8750,
+            "new": 42,
+            "old": 21,
+            "transport_equations_ns": 40040458
+          }
+        ],
+        "queries": [
+          {
+            "position": 0,
+            "samples": [
+              {
+                "cover_nodes": 5,
+                "direct_pair_ns": 30042,
+                "direct_power_ns": 38831916,
+                "direct_total_ns": 38861958,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 15911,
+                "indexed_first": false,
+                "indexed_pair_ns": 16916,
+                "indexed_power_ns": 38923583,
+                "indexed_total_ns": 38940499,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2284292,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 5,
+                "direct_pair_ns": 25792,
+                "direct_power_ns": 39821875,
+                "direct_total_ns": 39847667,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 15911,
+                "indexed_first": true,
+                "indexed_pair_ns": 16375,
+                "indexed_power_ns": 39097375,
+                "indexed_total_ns": 39113750,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2395291,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 5,
+                "direct_pair_ns": 24875,
+                "direct_power_ns": 39739791,
+                "direct_total_ns": 39764666,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 15911,
+                "indexed_first": false,
+                "indexed_pair_ns": 14917,
+                "indexed_power_ns": 39759958,
+                "indexed_total_ns": 39774875,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2259250,
+                "sample": 2
+              }
+            ],
+            "version": 32
+          },
+          {
+            "position": 32,
+            "samples": [
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 83041,
+                "direct_power_ns": 79825667,
+                "direct_total_ns": 79908708,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32327,
+                "indexed_first": true,
+                "indexed_pair_ns": 39875,
+                "indexed_power_ns": 79896750,
+                "indexed_total_ns": 79936625,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2329959,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 81834,
+                "direct_power_ns": 80005917,
+                "direct_total_ns": 80087751,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32327,
+                "indexed_first": false,
+                "indexed_pair_ns": 47959,
+                "indexed_power_ns": 80010000,
+                "indexed_total_ns": 80057959,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2253416,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 81250,
+                "direct_power_ns": 81505084,
+                "direct_total_ns": 81586334,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32327,
+                "indexed_first": true,
+                "indexed_pair_ns": 38791,
+                "indexed_power_ns": 80024584,
+                "indexed_total_ns": 80063375,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2495167,
+                "sample": 2
+              }
+            ],
+            "version": 64
+          },
+          {
+            "position": 63,
+            "samples": [
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 81292,
+                "direct_power_ns": 80535375,
+                "direct_total_ns": 80616667,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32327,
+                "indexed_first": false,
+                "indexed_pair_ns": 44500,
+                "indexed_power_ns": 79679250,
+                "indexed_total_ns": 79723750,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2333000,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 79625,
+                "direct_power_ns": 79933083,
+                "direct_total_ns": 80012708,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32327,
+                "indexed_first": true,
+                "indexed_pair_ns": 41500,
+                "indexed_power_ns": 80111875,
+                "indexed_total_ns": 80153375,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2386625,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 82375,
+                "direct_power_ns": 81523875,
+                "direct_total_ns": 81606250,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32327,
+                "indexed_first": false,
+                "indexed_pair_ns": 43417,
+                "indexed_power_ns": 82266667,
+                "indexed_total_ns": 82310084,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2337584,
+                "sample": 2
+              }
+            ],
+            "version": 64
+          }
+        ],
+        "root_append_total_ns": 145611039,
+        "schema": "ats-dual-number-history-screen-v1",
+        "scope": "Prior-art commitment arithmetic with an integer range index. No SOTA, novelty, unconditional security, or end-to-end transparency-log performance claim.",
+        "security_scope": "Uncertified odd modulus and distinct odd 257-bit factors, not certified primes. Point equations are arithmetic checks only. No hash-to-prime protocol, authenticated universe, wire verifier, extraction or succinct prefix argument.",
+        "seed": 1401,
+        "storage_scope": "Index payload sums minimal integer bit lengths. Input pairs and archived roots are separate; group/integer allocation capacity, headers and temporary arithmetic buffers are excluded. Whole-process RSS includes both query methods and checks.",
+        "timing_scope": "Arithmetic append includes root construction/archive and dyadic-index append. Query totals include integer pair construction and two modular exponentiations. Fixtures, root checks, comparisons and point-equation checks are separate."
+      },
+      "resource_report": "        1.85 real         1.84 user         0.00 sys\n             2572288  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 328  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 406  involuntary context switches\n         54223927149  instructions retired\n          7351070715  cycles elapsed\n             1966392  peak memory footprint\n",
+      "peak_rss_bytes": 2572288,
+      "output_path": "tmp/dual-history-runs/r1-n64.json",
+      "output_sha256": "d5209cbba079b0302df5f6555cb2c67a63b20c31051f74487c390e65c5ed6799",
+      "time_path": "tmp/dual-history-runs/r1-n64.time",
+      "time_sha256": "80701bc0c5b3a71dcee0da40ef55db9ee5a776b09b7aaf306a936bb7176cfb68"
+    },
+    {
+      "repetition": 1,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/dual_number_history",
+        "16",
+        "1401"
+      ],
+      "started_utc": "2026-09-10T00:47:31.936074+00:00",
+      "returncode": 0,
+      "raw": {
+        "archived_roots_fixed_encoding_bytes": 13056,
+        "capacity": 16,
+        "combined_arithmetic_append_mean_ns": 2311315,
+        "factor_bits": 257,
+        "fixture_generation_ns": 10041,
+        "independently_checked_root_versions": [
+          0,
+          1,
+          5,
+          8,
+          10,
+          16
+        ],
+        "index_append_total_ns": 13125,
+        "index_integer_payload_bits": 41050,
+        "input_pair_payload_bits": 8188,
+        "maximum_value_bits": 256,
+        "modulus_bits": 3072,
+        "point_opening_fixed_encoding_bytes": 768,
+        "prefixes": [
+          {
+            "accepted": true,
+            "cover_nodes": 1,
+            "integer_witness_bits": 8216,
+            "integer_witness_ns": 875,
+            "new": 16,
+            "old": 0,
+            "transport_equations_ns": 30459333
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 4,
+            "integer_witness_bits": 7702,
+            "integer_witness_ns": 6792,
+            "new": 16,
+            "old": 1,
+            "transport_equations_ns": 28685000
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 3,
+            "integer_witness_bits": 2568,
+            "integer_witness_ns": 5000,
+            "new": 10,
+            "old": 5,
+            "transport_equations_ns": 9938708
+          }
+        ],
+        "queries": [
+          {
+            "position": 0,
+            "samples": [
+              {
+                "cover_nodes": 3,
+                "direct_pair_ns": 5500,
+                "direct_power_ns": 9281416,
+                "direct_total_ns": 9286916,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 3594,
+                "indexed_first": false,
+                "indexed_pair_ns": 2541,
+                "indexed_power_ns": 9279375,
+                "indexed_total_ns": 9281916,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2323875,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 3,
+                "direct_pair_ns": 6125,
+                "direct_power_ns": 9312833,
+                "direct_total_ns": 9318958,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 3594,
+                "indexed_first": true,
+                "indexed_pair_ns": 11084,
+                "indexed_power_ns": 9197625,
+                "indexed_total_ns": 9208709,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2330375,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 3,
+                "direct_pair_ns": 14542,
+                "direct_power_ns": 9353375,
+                "direct_total_ns": 9367917,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 3594,
+                "indexed_first": false,
+                "indexed_pair_ns": 5083,
+                "indexed_power_ns": 9300375,
+                "indexed_total_ns": 9305458,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2328250,
+                "sample": 2
+              }
+            ],
+            "version": 8
+          },
+          {
+            "position": 8,
+            "samples": [
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 12167,
+                "direct_power_ns": 19592958,
+                "direct_total_ns": 19605125,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7702,
+                "indexed_first": true,
+                "indexed_pair_ns": 5458,
+                "indexed_power_ns": 19569500,
+                "indexed_total_ns": 19574958,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2355958,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 11708,
+                "direct_power_ns": 19375083,
+                "direct_total_ns": 19386791,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7702,
+                "indexed_first": false,
+                "indexed_pair_ns": 13291,
+                "indexed_power_ns": 19240958,
+                "indexed_total_ns": 19254249,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2254542,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 12916,
+                "direct_power_ns": 19169708,
+                "direct_total_ns": 19182624,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7702,
+                "indexed_first": true,
+                "indexed_pair_ns": 4250,
+                "indexed_power_ns": 19322291,
+                "indexed_total_ns": 19326541,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2317167,
+                "sample": 2
+              }
+            ],
+            "version": 16
+          },
+          {
+            "position": 15,
+            "samples": [
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 11000,
+                "direct_power_ns": 19212459,
+                "direct_total_ns": 19223459,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7702,
+                "indexed_first": false,
+                "indexed_pair_ns": 5708,
+                "indexed_power_ns": 19303750,
+                "indexed_total_ns": 19309458,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2315584,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 11625,
+                "direct_power_ns": 19258292,
+                "direct_total_ns": 19269917,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7702,
+                "indexed_first": true,
+                "indexed_pair_ns": 5458,
+                "indexed_power_ns": 19423083,
+                "indexed_total_ns": 19428541,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2324792,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 13250,
+                "direct_power_ns": 19358250,
+                "direct_total_ns": 19371500,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7702,
+                "indexed_first": false,
+                "indexed_pair_ns": 13500,
+                "indexed_power_ns": 19472292,
+                "indexed_total_ns": 19485792,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2346625,
+                "sample": 2
+              }
+            ],
+            "version": 16
+          }
+        ],
+        "root_append_total_ns": 36967917,
+        "schema": "ats-dual-number-history-screen-v1",
+        "scope": "Prior-art commitment arithmetic with an integer range index. No SOTA, novelty, unconditional security, or end-to-end transparency-log performance claim.",
+        "security_scope": "Uncertified odd modulus and distinct odd 257-bit factors, not certified primes. Point equations are arithmetic checks only. No hash-to-prime protocol, authenticated universe, wire verifier, extraction or succinct prefix argument.",
+        "seed": 1401,
+        "storage_scope": "Index payload sums minimal integer bit lengths. Input pairs and archived roots are separate; group/integer allocation capacity, headers and temporary arithmetic buffers are excluded. Whole-process RSS includes both query methods and checks.",
+        "timing_scope": "Arithmetic append includes root construction/archive and dyadic-index append. Query totals include integer pair construction and two modular exponentiations. Fixtures, root checks, comparisons and point-equation checks are separate."
+      },
+      "resource_report": "        0.47 real         0.46 user         0.00 sys\n             2211840  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 306  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 126  involuntary context switches\n         13724289623  instructions retired\n          1864242597  cycles elapsed\n             1605944  peak memory footprint\n",
+      "peak_rss_bytes": 2211840,
+      "output_path": "tmp/dual-history-runs/r1-n16.json",
+      "output_sha256": "666051b210e1c77c5319c55f06892299038253fdb590aca415cec09122c04175",
+      "time_path": "tmp/dual-history-runs/r1-n16.time",
+      "time_sha256": "3756044612049a4835cebe4b1cd325b5e0fd1114449bb815bdabef9a9201d506"
+    },
+    {
+      "repetition": 2,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/dual_number_history",
+        "16",
+        "1402"
+      ],
+      "started_utc": "2026-09-10T00:47:32.411227+00:00",
+      "returncode": 0,
+      "raw": {
+        "archived_roots_fixed_encoding_bytes": 13056,
+        "capacity": 16,
+        "combined_arithmetic_append_mean_ns": 2321604,
+        "factor_bits": 257,
+        "fixture_generation_ns": 10958,
+        "independently_checked_root_versions": [
+          0,
+          1,
+          5,
+          8,
+          10,
+          16
+        ],
+        "index_append_total_ns": 14334,
+        "index_integer_payload_bits": 41038,
+        "input_pair_payload_bits": 8186,
+        "maximum_value_bits": 256,
+        "modulus_bits": 3072,
+        "point_opening_fixed_encoding_bytes": 768,
+        "prefixes": [
+          {
+            "accepted": true,
+            "cover_nodes": 1,
+            "integer_witness_bits": 8213,
+            "integer_witness_ns": 709,
+            "new": 16,
+            "old": 0,
+            "transport_equations_ns": 30643875
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 4,
+            "integer_witness_bits": 7700,
+            "integer_witness_ns": 4750,
+            "new": 16,
+            "old": 1,
+            "transport_equations_ns": 28690583
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 3,
+            "integer_witness_bits": 2569,
+            "integer_witness_ns": 2333,
+            "new": 10,
+            "old": 5,
+            "transport_equations_ns": 9863083
+          }
+        ],
+        "queries": [
+          {
+            "position": 0,
+            "samples": [
+              {
+                "cover_nodes": 3,
+                "direct_pair_ns": 13583,
+                "direct_power_ns": 9100083,
+                "direct_total_ns": 9113666,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 3595,
+                "indexed_first": true,
+                "indexed_pair_ns": 3125,
+                "indexed_power_ns": 9290042,
+                "indexed_total_ns": 9293167,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2377208,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 3,
+                "direct_pair_ns": 13000,
+                "direct_power_ns": 9046083,
+                "direct_total_ns": 9059083,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 3595,
+                "indexed_first": false,
+                "indexed_pair_ns": 3708,
+                "indexed_power_ns": 10264709,
+                "indexed_total_ns": 10268417,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2307333,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 3,
+                "direct_pair_ns": 6208,
+                "direct_power_ns": 9764417,
+                "direct_total_ns": 9770625,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 3595,
+                "indexed_first": true,
+                "indexed_pair_ns": 2417,
+                "indexed_power_ns": 10409958,
+                "indexed_total_ns": 10412375,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2269292,
+                "sample": 2
+              }
+            ],
+            "version": 8
+          },
+          {
+            "position": 8,
+            "samples": [
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 8458,
+                "direct_power_ns": 19232250,
+                "direct_total_ns": 19240708,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7700,
+                "indexed_first": false,
+                "indexed_pair_ns": 5292,
+                "indexed_power_ns": 18877416,
+                "indexed_total_ns": 18882708,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2275250,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 8750,
+                "direct_power_ns": 18943083,
+                "direct_total_ns": 18951833,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7700,
+                "indexed_first": true,
+                "indexed_pair_ns": 8208,
+                "indexed_power_ns": 18919583,
+                "indexed_total_ns": 18927791,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2286417,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 6833,
+                "direct_power_ns": 18934375,
+                "direct_total_ns": 18941208,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7700,
+                "indexed_first": false,
+                "indexed_pair_ns": 5417,
+                "indexed_power_ns": 18889708,
+                "indexed_total_ns": 18895125,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2296125,
+                "sample": 2
+              }
+            ],
+            "version": 16
+          },
+          {
+            "position": 15,
+            "samples": [
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 9584,
+                "direct_power_ns": 18945625,
+                "direct_total_ns": 18955209,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7699,
+                "indexed_first": true,
+                "indexed_pair_ns": 5542,
+                "indexed_power_ns": 18992125,
+                "indexed_total_ns": 18997667,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2269084,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 10167,
+                "direct_power_ns": 19024333,
+                "direct_total_ns": 19034500,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7699,
+                "indexed_first": false,
+                "indexed_pair_ns": 10458,
+                "indexed_power_ns": 19059250,
+                "indexed_total_ns": 19069708,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2266333,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 4,
+                "direct_pair_ns": 9333,
+                "direct_power_ns": 19004000,
+                "direct_total_ns": 19013333,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 7699,
+                "indexed_first": true,
+                "indexed_pair_ns": 4541,
+                "indexed_power_ns": 18944542,
+                "indexed_total_ns": 18949083,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2271750,
+                "sample": 2
+              }
+            ],
+            "version": 16
+          }
+        ],
+        "root_append_total_ns": 37131332,
+        "schema": "ats-dual-number-history-screen-v1",
+        "scope": "Prior-art commitment arithmetic with an integer range index. No SOTA, novelty, unconditional security, or end-to-end transparency-log performance claim.",
+        "security_scope": "Uncertified odd modulus and distinct odd 257-bit factors, not certified primes. Point equations are arithmetic checks only. No hash-to-prime protocol, authenticated universe, wire verifier, extraction or succinct prefix argument.",
+        "seed": 1402,
+        "storage_scope": "Index payload sums minimal integer bit lengths. Input pairs and archived roots are separate; group/integer allocation capacity, headers and temporary arithmetic buffers are excluded. Whole-process RSS includes both query methods and checks.",
+        "timing_scope": "Arithmetic append includes root construction/archive and dyadic-index append. Query totals include integer pair construction and two modular exponentiations. Fixtures, root checks, comparisons and point-equation checks are separate."
+      },
+      "resource_report": "        0.47 real         0.46 user         0.00 sys\n             2179072  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 304  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                  90  involuntary context switches\n         13721769923  instructions retired\n          1862132916  cycles elapsed\n             1573176  peak memory footprint\n",
+      "peak_rss_bytes": 2179072,
+      "output_path": "tmp/dual-history-runs/r2-n16.json",
+      "output_sha256": "2855054e0d2c6005a717fbba9da18b34f7ba1fac70f50638a9bca5a6b1de9f1f",
+      "time_path": "tmp/dual-history-runs/r2-n16.time",
+      "time_sha256": "6ece065e815c7c7f73a941ffdcc66ff9fa74afac16a3f5b7df983d2f7862d545"
+    },
+    {
+      "repetition": 2,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/dual_number_history",
+        "64",
+        "1402"
+      ],
+      "started_utc": "2026-09-10T00:47:32.890659+00:00",
+      "returncode": 0,
+      "raw": {
+        "archived_roots_fixed_encoding_bytes": 49920,
+        "capacity": 64,
+        "combined_arithmetic_append_mean_ns": 2291034,
+        "factor_bits": 257,
+        "fixture_generation_ns": 34166,
+        "independently_checked_root_versions": [
+          0,
+          1,
+          21,
+          32,
+          42,
+          64
+        ],
+        "index_append_total_ns": 102586,
+        "index_integer_payload_bits": 229888,
+        "input_pair_payload_bits": 32774,
+        "maximum_value_bits": 256,
+        "modulus_bits": 3072,
+        "point_opening_fixed_encoding_bytes": 768,
+        "prefixes": [
+          {
+            "accepted": true,
+            "cover_nodes": 1,
+            "integer_witness_bits": 32842,
+            "integer_witness_ns": 4958,
+            "new": 64,
+            "old": 0,
+            "transport_equations_ns": 121089958
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 6,
+            "integer_witness_bits": 32329,
+            "integer_witness_ns": 41709,
+            "new": 64,
+            "old": 1,
+            "transport_equations_ns": 119078667
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 5,
+            "integer_witness_bits": 10777,
+            "integer_witness_ns": 9209,
+            "new": 42,
+            "old": 21,
+            "transport_equations_ns": 40244541
+          }
+        ],
+        "queries": [
+          {
+            "position": 0,
+            "samples": [
+              {
+                "cover_nodes": 5,
+                "direct_pair_ns": 28209,
+                "direct_power_ns": 38787500,
+                "direct_total_ns": 38815709,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 15912,
+                "indexed_first": true,
+                "indexed_pair_ns": 19875,
+                "indexed_power_ns": 38846083,
+                "indexed_total_ns": 38865958,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2257334,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 5,
+                "direct_pair_ns": 25750,
+                "direct_power_ns": 38869000,
+                "direct_total_ns": 38894750,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 15912,
+                "indexed_first": false,
+                "indexed_pair_ns": 13750,
+                "indexed_power_ns": 39211041,
+                "indexed_total_ns": 39224791,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2273709,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 5,
+                "direct_pair_ns": 25166,
+                "direct_power_ns": 39596250,
+                "direct_total_ns": 39621416,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 15912,
+                "indexed_first": true,
+                "indexed_pair_ns": 12458,
+                "indexed_power_ns": 39371625,
+                "indexed_total_ns": 39384083,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2331584,
+                "sample": 2
+              }
+            ],
+            "version": 32
+          },
+          {
+            "position": 32,
+            "samples": [
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 74500,
+                "direct_power_ns": 80474166,
+                "direct_total_ns": 80548666,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32329,
+                "indexed_first": false,
+                "indexed_pair_ns": 49541,
+                "indexed_power_ns": 79197334,
+                "indexed_total_ns": 79246875,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2272542,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 76292,
+                "direct_power_ns": 80512417,
+                "direct_total_ns": 80588709,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32329,
+                "indexed_first": true,
+                "indexed_pair_ns": 45292,
+                "indexed_power_ns": 79245833,
+                "indexed_total_ns": 79291125,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2325625,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 75709,
+                "direct_power_ns": 80599250,
+                "direct_total_ns": 80674959,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32329,
+                "indexed_first": false,
+                "indexed_pair_ns": 44875,
+                "indexed_power_ns": 82029125,
+                "indexed_total_ns": 82074000,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2436792,
+                "sample": 2
+              }
+            ],
+            "version": 64
+          },
+          {
+            "position": 63,
+            "samples": [
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 74042,
+                "direct_power_ns": 80133208,
+                "direct_total_ns": 80207250,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32329,
+                "indexed_first": true,
+                "indexed_pair_ns": 45291,
+                "indexed_power_ns": 81748000,
+                "indexed_total_ns": 81793291,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2342375,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 73292,
+                "direct_power_ns": 79883000,
+                "direct_total_ns": 79956292,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32329,
+                "indexed_first": false,
+                "indexed_pair_ns": 40708,
+                "indexed_power_ns": 80532625,
+                "indexed_total_ns": 80573333,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2347083,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 6,
+                "direct_pair_ns": 74125,
+                "direct_power_ns": 81020792,
+                "direct_total_ns": 81094917,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 32329,
+                "indexed_first": true,
+                "indexed_pair_ns": 37750,
+                "indexed_power_ns": 79767083,
+                "indexed_total_ns": 79804833,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2328250,
+                "sample": 2
+              }
+            ],
+            "version": 64
+          }
+        ],
+        "root_append_total_ns": 146523626,
+        "schema": "ats-dual-number-history-screen-v1",
+        "scope": "Prior-art commitment arithmetic with an integer range index. No SOTA, novelty, unconditional security, or end-to-end transparency-log performance claim.",
+        "security_scope": "Uncertified odd modulus and distinct odd 257-bit factors, not certified primes. Point equations are arithmetic checks only. No hash-to-prime protocol, authenticated universe, wire verifier, extraction or succinct prefix argument.",
+        "seed": 1402,
+        "storage_scope": "Index payload sums minimal integer bit lengths. Input pairs and archived roots are separate; group/integer allocation capacity, headers and temporary arithmetic buffers are excluded. Whole-process RSS includes both query methods and checks.",
+        "timing_scope": "Arithmetic append includes root construction/archive and dyadic-index append. Query totals include integer pair construction and two modular exponentiations. Fixtures, root checks, comparisons and point-equation checks are separate."
+      },
+      "resource_report": "        1.85 real         1.84 user         0.00 sys\n             2539520  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 326  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 388  involuntary context switches\n         54215069214  instructions retired\n          7345275256  cycles elapsed\n             1933624  peak memory footprint\n",
+      "peak_rss_bytes": 2539520,
+      "output_path": "tmp/dual-history-runs/r2-n64.json",
+      "output_sha256": "bc283a5e54fc2ffcc2df84260c50e5d43b08bd06de36b2e9c37130a991b1b7fb",
+      "time_path": "tmp/dual-history-runs/r2-n64.time",
+      "time_sha256": "7791f30c7bb376a2248c37842a99d0f69021e1e6da71adc69496dbd7f15b2ff2"
+    },
+    {
+      "repetition": 2,
+      "command": [
+        "/usr/bin/time",
+        "-l",
+        "benchmarks/integer-append/target/release/examples/dual_number_history",
+        "256",
+        "1402"
+      ],
+      "started_utc": "2026-09-10T00:47:34.755179+00:00",
+      "returncode": 0,
+      "raw": {
+        "archived_roots_fixed_encoding_bytes": 197376,
+        "capacity": 256,
+        "combined_arithmetic_append_mean_ns": 2307383,
+        "factor_bits": 257,
+        "fixture_generation_ns": 122417,
+        "independently_checked_root_versions": [
+          0,
+          1,
+          85,
+          128,
+          170,
+          256
+        ],
+        "index_append_total_ns": 797461,
+        "index_integer_payload_bits": 1182340,
+        "input_pair_payload_bits": 131075,
+        "maximum_value_bits": 256,
+        "modulus_bits": 3072,
+        "point_opening_fixed_encoding_bytes": 768,
+        "prefixes": [
+          {
+            "accepted": true,
+            "cover_nodes": 1,
+            "integer_witness_bits": 131370,
+            "integer_witness_ns": 9375,
+            "new": 256,
+            "old": 0,
+            "transport_equations_ns": 519076084
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 8,
+            "integer_witness_bits": 130857,
+            "integer_witness_ns": 352708,
+            "new": 256,
+            "old": 1,
+            "transport_equations_ns": 513107333
+          },
+          {
+            "accepted": true,
+            "cover_nodes": 7,
+            "integer_witness_bits": 43627,
+            "integer_witness_ns": 72583,
+            "new": 170,
+            "old": 85,
+            "transport_equations_ns": 169397875
+          }
+        ],
+        "queries": [
+          {
+            "position": 0,
+            "samples": [
+              {
+                "cover_nodes": 7,
+                "direct_pair_ns": 223500,
+                "direct_power_ns": 159047125,
+                "direct_total_ns": 159270625,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 65170,
+                "indexed_first": true,
+                "indexed_pair_ns": 123833,
+                "indexed_power_ns": 160013500,
+                "indexed_total_ns": 160137333,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2266000,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 7,
+                "direct_pair_ns": 225041,
+                "direct_power_ns": 159782833,
+                "direct_total_ns": 160007874,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 65170,
+                "indexed_first": false,
+                "indexed_pair_ns": 115708,
+                "indexed_power_ns": 158302625,
+                "indexed_total_ns": 158418333,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2261541,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 7,
+                "direct_pair_ns": 221292,
+                "direct_power_ns": 161876125,
+                "direct_total_ns": 162097417,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 65170,
+                "indexed_first": true,
+                "indexed_pair_ns": 114084,
+                "indexed_power_ns": 159182500,
+                "indexed_total_ns": 159296584,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2323333,
+                "sample": 2
+              }
+            ],
+            "version": 128
+          },
+          {
+            "position": 128,
+            "samples": [
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 705709,
+                "direct_power_ns": 320684625,
+                "direct_total_ns": 321390334,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130858,
+                "indexed_first": false,
+                "indexed_pair_ns": 375000,
+                "indexed_power_ns": 320685917,
+                "indexed_total_ns": 321060917,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2325417,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 691125,
+                "direct_power_ns": 325865041,
+                "direct_total_ns": 326556166,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130858,
+                "indexed_first": true,
+                "indexed_pair_ns": 345333,
+                "indexed_power_ns": 326415083,
+                "indexed_total_ns": 326760416,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2270875,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 650583,
+                "direct_power_ns": 319883667,
+                "direct_total_ns": 320534250,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130858,
+                "indexed_first": false,
+                "indexed_pair_ns": 337167,
+                "indexed_power_ns": 321182708,
+                "indexed_total_ns": 321519875,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2408542,
+                "sample": 2
+              }
+            ],
+            "version": 256
+          },
+          {
+            "position": 255,
+            "samples": [
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 726875,
+                "direct_power_ns": 334183292,
+                "direct_total_ns": 334910167,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130857,
+                "indexed_first": true,
+                "indexed_pair_ns": 345334,
+                "indexed_power_ns": 330472750,
+                "indexed_total_ns": 330818084,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2516875,
+                "sample": 0
+              },
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 719167,
+                "direct_power_ns": 329707458,
+                "direct_total_ns": 330426625,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130857,
+                "indexed_first": false,
+                "indexed_pair_ns": 370625,
+                "indexed_power_ns": 339033833,
+                "indexed_total_ns": 339404458,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2523958,
+                "sample": 1
+              },
+              {
+                "cover_nodes": 8,
+                "direct_pair_ns": 931958,
+                "direct_power_ns": 346219666,
+                "direct_total_ns": 347151624,
+                "exact_pairs_and_openings_equal": true,
+                "exponent_bits": 130857,
+                "indexed_first": true,
+                "indexed_pair_ns": 365833,
+                "indexed_power_ns": 344463750,
+                "indexed_total_ns": 344829583,
+                "point_equations_accepted": true,
+                "point_equations_ns": 2554958,
+                "sample": 2
+              }
+            ],
+            "version": 256
+          }
+        ],
+        "root_append_total_ns": 589892746,
+        "schema": "ats-dual-number-history-screen-v1",
+        "scope": "Prior-art commitment arithmetic with an integer range index. No SOTA, novelty, unconditional security, or end-to-end transparency-log performance claim.",
+        "security_scope": "Uncertified odd modulus and distinct odd 257-bit factors, not certified primes. Point equations are arithmetic checks only. No hash-to-prime protocol, authenticated universe, wire verifier, extraction or succinct prefix argument.",
+        "seed": 1402,
+        "storage_scope": "Index payload sums minimal integer bit lengths. Input pairs and archived roots are separate; group/integer allocation capacity, headers and temporary arithmetic buffers are excluded. Whole-process RSS includes both query methods and checks.",
+        "timing_scope": "Arithmetic append includes root construction/archive and dyadic-index append. Query totals include integer pair construction and two modular exponentiations. Fixtures, root checks, comparisons and point-equation checks are separate."
+      },
+      "resource_report": "        7.55 real         7.40 user         0.14 sys\n             3506176  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 385  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                1634  involuntary context switches\n        216524593069  instructions retired\n         29793142319  cycles elapsed\n             2900280  peak memory footprint\n",
+      "peak_rss_bytes": 3506176,
+      "output_path": "tmp/dual-history-runs/r2-n256.json",
+      "output_sha256": "664887e0fa50b83b44af6b5b4aad1f79b260277a283efb11c9b94c297dcae546",
+      "time_path": "tmp/dual-history-runs/r2-n256.time",
+      "time_sha256": "e079c2244d3cbcf734d84457feed7996471ecb0c87f520a7e502f1a19208b713"
+    }
+  ],
+  "limitations": [
+    "Prior-art commitment arithmetic; no new SOTA construction.",
+    "Distinct odd 257-bit factors are not certified primes, and the odd modulus is uncertified.",
+    "Universe authentication, hash-to-prime, group-validation wire format, joint extraction and succinct prefix argument are absent.",
+    "The dyadic cache stores integers whose bit lengths grow; cover-node counts do not measure cryptographic work.",
+    "Point-equation timing is not end-to-end proof verification."
+  ]
+}

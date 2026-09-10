@@ -1,0 +1,1643 @@
+{
+  "schema": "ats-recursive-compiler-evidence-v1",
+  "recorded_utc": "2026-09-10T03:29:29.800584+00:00",
+  "scope": "Groth16 recursive-verifier constraint feasibility and real SHA-256 interval-leaf proofs. No full PCD construction, trace-extraction proof, complete log benchmark or SOTA claim.",
+  "environment": {
+    "system": "26.6.2",
+    "build": "25G83",
+    "machine": "arm64",
+    "hardware": "Mac16,11",
+    "physical_memory_bytes": 51539607552,
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+    "msrv": "rustc 1.85.0 (4d91de4e4 2025-02-17)"
+  },
+  "method": {
+    "processes": 9,
+    "seeds": [
+      1900,
+      1901,
+      1902
+    ],
+    "rounds_per_real_leaf_key": 3,
+    "external_dependencies": 78,
+    "lockfile_package_entries": 79,
+    "rayon_present": false,
+    "setup_randomness": "Public reproducible fixture seeds; not deployment parameters",
+    "native_verifier_timing": "Validated compressed proof deserialization plus verification with already prepared key",
+    "aggregation": "Pooled medians of nine proof rounds; per-process medians also retained; no confidence intervals"
+  },
+  "checks": {
+    "verifier_circuits_satisfied": 18,
+    "recursive_verifier_proof_checks": 24,
+    "leaf_shape_satisfaction_checks": 15,
+    "native_fixture_proofs": 6,
+    "native_changed_input_rejections": 6,
+    "real_leaf_proofs_verified": 18,
+    "total_groth16_proofs_generated": 24,
+    "all_reported_qap_domains_available": true,
+    "same_circuit_shapes_across_seeds": true
+  },
+  "validation": [
+    {
+      "command": "cargo test --locked --release --manifest-path benchmarks/recursive-compiler/Cargo.toml",
+      "exit_code": 0,
+      "tests_passed": 1,
+      "valid_leaf_cases": 5,
+      "rejected_leaf_cases": 7
+    },
+    {
+      "command": "cargo clippy --locked --all-targets --manifest-path benchmarks/recursive-compiler/Cargo.toml -- -D warnings",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo +1.85.0 check --locked --all-targets --manifest-path benchmarks/recursive-compiler/Cargo.toml",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo build --locked --release --manifest-path benchmarks/recursive-compiler/Cargo.toml",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo fmt --manifest-path benchmarks/recursive-compiler/Cargo.toml -- --check",
+      "exit_code": 0
+    }
+  ],
+  "files": [
+    {
+      "path": "benchmarks/recursive-compiler/Cargo.toml",
+      "bytes": 1308,
+      "sha256": "52d91c42360ac3d7e7c8866ed10b4ea9a83cf68527542229336bcaa9af1f6349"
+    },
+    {
+      "path": "benchmarks/recursive-compiler/Cargo.lock",
+      "bytes": 19427,
+      "sha256": "f2bff7c0b7e3644a7d16ef8d75679bff7256ff0cc08a25234e465bb72bc26892"
+    },
+    {
+      "path": "benchmarks/recursive-compiler/src/main.rs",
+      "bytes": 8939,
+      "sha256": "9674aab4354e22d5a4947cb2acf90e79ab7e874f901b8e5f71b6103eeb94b253"
+    },
+    {
+      "path": "benchmarks/recursive-compiler/src/leaf.rs",
+      "bytes": 4742,
+      "sha256": "6b3b3ae0b7e802189cde974ddeacdb72adec0f4f84d0d35db0d6a8d80fc2ad34"
+    },
+    {
+      "path": "src/hash.rs",
+      "bytes": 1069,
+      "sha256": "52086fa58ec9c6f483cd0e06022154db70ae98a33eae7daaee5bc56fcf8b93d9"
+    },
+    {
+      "path": "benchmarks/recursive-compiler/target/release/ats-recursive-compiler-screen",
+      "bytes": 3666384,
+      "sha256": "f4e3a1e37f78b66c7e9ee8f8374b14beead87919638cde7a6017994bdb4a3554"
+    }
+  ],
+  "upstream_sources": [
+    {
+      "crate": "ark-groth16-0.5.0",
+      "vcs": {
+        "git": {
+          "sha1": "9ba21ceab723d6b515a813e17846a0c0ec830c0d"
+        },
+        "path_in_vcs": ""
+      },
+      "crate_archive": {
+        "path": "/Users/hemlix/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/ark-groth16-0.5.0.crate",
+        "bytes": 19354,
+        "sha256": "88f1d0f3a534bb54188b8dcc104307db6c56cdae574ddc3212aec0625740fc7e"
+      },
+      "cargo_lock_checksum_verified": true,
+      "source_bytes_match_crate_archive": true,
+      "files": [
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-groth16-0.5.0/src/constraints.rs",
+          "bytes": 20130,
+          "sha256": "d0aca7ffa5a4aef004c4e0276dd29ac829c29d63a6a09a7482dbc5809e4016a5"
+        },
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-groth16-0.5.0/src/generator.rs",
+          "bytes": 7440,
+          "sha256": "c8a624d505e46082d840b4352bec57fad67dfea127d24f3ebc61b5e975003b76"
+        },
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-groth16-0.5.0/src/prover.rs",
+          "bytes": 8635,
+          "sha256": "cf0040f5d79537194a11635362b1bf0f0d6cd8a7889862a705e923067dc1050f"
+        },
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-groth16-0.5.0/src/r1cs_to_qap.rs",
+          "bytes": 7725,
+          "sha256": "973bb853b38ea1efe428a77a46778b33b67da0fc909c752f540138defb982ad0"
+        },
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-groth16-0.5.0/.cargo_vcs_info.json",
+          "bytes": 94,
+          "sha256": "82e1c9124184282872ea40ee2db72e9e3d0851a76489d96e387bf7571a5ab8ca"
+        }
+      ]
+    },
+    {
+      "crate": "ark-crypto-primitives-0.5.0",
+      "vcs": {
+        "git": {
+          "sha1": "455d599aae0aa81acf1c2faadf37def63a25a291"
+        },
+        "path_in_vcs": "crypto-primitives"
+      },
+      "crate_archive": {
+        "path": "/Users/hemlix/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/ark-crypto-primitives-0.5.0.crate",
+        "bytes": 84890,
+        "sha256": "1e0c292754729c8a190e50414fd1a37093c786c709899f29c9f7daccecfa855e"
+      },
+      "cargo_lock_checksum_verified": true,
+      "source_bytes_match_crate_archive": true,
+      "files": [
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-crypto-primitives-0.5.0/src/crh/sha256/constraints.rs",
+          "bytes": 18589,
+          "sha256": "84012d86c81f41e208b201a13d6f620c57ca222c552beaf613d718591188834d"
+        },
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-crypto-primitives-0.5.0/src/snark/constraints.rs",
+          "bytes": 22952,
+          "sha256": "25eb6bc72372185434fac2058552760739c621d4198bd9df97879b8dc697e071"
+        },
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-crypto-primitives-0.5.0/.cargo_vcs_info.json",
+          "bytes": 111,
+          "sha256": "ce50693c365fb03e40a64164d5117c2c7af3021f514cfbd164980863bf102ca4"
+        }
+      ]
+    },
+    {
+      "crate": "ark-r1cs-std-0.5.0",
+      "vcs": {
+        "git": {
+          "sha1": "dc48c66e27a9d6d0f4356c0bf27b54cbd5459853"
+        },
+        "path_in_vcs": ""
+      },
+      "crate_archive": {
+        "path": "/Users/hemlix/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/ark-r1cs-std-0.5.0.crate",
+        "bytes": 103859,
+        "sha256": "941551ef1df4c7a401de7068758db6503598e6f01850bdb2cfdb614a1f9dbea1"
+      },
+      "cargo_lock_checksum_verified": true,
+      "source_bytes_match_crate_archive": true,
+      "files": [
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-r1cs-std-0.5.0/src/pairing/mod.rs",
+          "bytes": 3050,
+          "sha256": "61171ea1c8561f8e3ec4aaee17c3b6b2ab5adb32abb3574f5b17c8b7b4502f87"
+        },
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-r1cs-std-0.5.0/src/groups/curves/short_weierstrass/mod.rs",
+          "bytes": 40054,
+          "sha256": "e7a259adc960984255e12345889392bb43afa17dea5618fd1b1405ec75544777"
+        },
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-r1cs-std-0.5.0/.cargo_vcs_info.json",
+          "bytes": 94,
+          "sha256": "9538b590a4d419e444383e4e3c206725a16fb92f4f7fb68634865dcec5c3ec35"
+        }
+      ]
+    },
+    {
+      "crate": "ark-poly-0.5.0",
+      "vcs": {
+        "git": {
+          "sha1": "7ad88c46e859a94ab8e0b19fd8a217c3dc472f1c"
+        },
+        "path_in_vcs": "poly"
+      },
+      "crate_archive": {
+        "path": "/Users/hemlix/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/ark-poly-0.5.0.crate",
+        "bytes": 50848,
+        "sha256": "579305839da207f02b89cd1679e50e67b4331e2f9294a57693e5051b7703fe27"
+      },
+      "cargo_lock_checksum_verified": true,
+      "source_bytes_match_crate_archive": true,
+      "files": [
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-poly-0.5.0/src/domain/general.rs",
+          "bytes": 9724,
+          "sha256": "8c74f6e65e2034989bc67483e91ea72b38030e426a7e1f915fd0709ffbb4895e"
+        },
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-poly-0.5.0/.cargo_vcs_info.json",
+          "bytes": 98,
+          "sha256": "a34ee76d0932e4d36ab521b80ef3aa5a7e7f14b8fbd053e3cfa8e744799222da"
+        }
+      ]
+    },
+    {
+      "crate": "ark-mnt4-753-0.5.0",
+      "vcs": {
+        "git": {
+          "sha1": "df907e8c1601a898c2903ed7ab7bbbb10607f36b"
+        },
+        "path_in_vcs": "curves/mnt4_753"
+      },
+      "crate_archive": {
+        "path": "/Users/hemlix/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/ark-mnt4-753-0.5.0.crate",
+        "bytes": 13050,
+        "sha256": "8e33982ce85d021036f94e47847f127697552b0f65431daa5d36acb57be2d5c4"
+      },
+      "cargo_lock_checksum_verified": true,
+      "source_bytes_match_crate_archive": true,
+      "files": [
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-mnt4-753-0.5.0/src/fields/fr.rs",
+          "bytes": 468,
+          "sha256": "d0bd827e82870027025c8cd28d8d6283e4c514a89f352595e85ee5b85d0e9b6d"
+        },
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-mnt4-753-0.5.0/src/fields/fq.rs",
+          "bytes": 468,
+          "sha256": "3a5b00c21fbf9c976e4276eaea0a5d179197274788554716d54e2a7c24396885"
+        },
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-mnt4-753-0.5.0/.cargo_vcs_info.json",
+          "bytes": 109,
+          "sha256": "52164e9e63eab0cd112482a6e2e19c5e6c3ebd732bcfe541b733516bcecddc88"
+        }
+      ]
+    },
+    {
+      "crate": "ark-mnt6-753-0.5.0",
+      "vcs": {
+        "git": {
+          "sha1": "df907e8c1601a898c2903ed7ab7bbbb10607f36b"
+        },
+        "path_in_vcs": "curves/mnt6_753"
+      },
+      "crate_archive": {
+        "path": "/Users/hemlix/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/ark-mnt6-753-0.5.0.crate",
+        "bytes": 14358,
+        "sha256": "5c59ccd175dae4e117d11bf282263bd1d9d2393ee1e8754b516a3c452a0320cf"
+      },
+      "cargo_lock_checksum_verified": true,
+      "source_bytes_match_crate_archive": true,
+      "files": [
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-mnt6-753-0.5.0/src/lib.rs",
+          "bytes": 1684,
+          "sha256": "9eb3240dc3486bb67f7053a39e6851fe92f2a3880a79cc76c4d687da73622627"
+        },
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-mnt6-753-0.5.0/src/fields/fr.rs",
+          "bytes": 56,
+          "sha256": "a6e6c6da86b321d8d364d76773d55d7b0965a621d81202b9287ccf33296ee70b"
+        },
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-mnt6-753-0.5.0/src/fields/fq.rs",
+          "bytes": 56,
+          "sha256": "cf2277d87f3f89066e738c487101008595997eb07036a0df2c525cfc3a155698"
+        },
+        {
+          "path": "/Users/hemlix/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ark-mnt6-753-0.5.0/.cargo_vcs_info.json",
+          "bytes": 109,
+          "sha256": "bc8737d3f97f817162e41b7204648168fdf0ce3389a9cd772780e4916e89a856"
+        }
+      ]
+    }
+  ],
+  "summaries": {
+    "leaf-bls": {
+      "setup_ns_median": 4654475208,
+      "proving_key_compressed_bytes": 33741168,
+      "verifying_key_compressed_bytes": 776,
+      "proof_bytes": 192,
+      "maximum_resident_set_bytes_range": [
+        637763584,
+        644235264
+      ],
+      "prove_ns": {
+        "pooled_round_median": 1414798291,
+        "process_medians": [
+          1407509417,
+          1415808334,
+          1407768833
+        ],
+        "median_of_process_medians": 1407768833,
+        "range": [
+          1391958042,
+          1422256250
+        ]
+      },
+      "verify_deserialize_ns": {
+        "pooled_round_median": 1399709,
+        "process_medians": [
+          1388792,
+          1401458,
+          1401416
+        ],
+        "median_of_process_medians": 1401416,
+        "range": [
+          1361917,
+          1416083
+        ]
+      }
+    },
+    "leaf-mnt4": {
+      "setup_ns_median": 43552294292,
+      "proving_key_compressed_bytes": 66779348,
+      "verifying_key_compressed_bytes": 1528,
+      "proof_bytes": 380,
+      "maximum_resident_set_bytes_range": [
+        1581285376,
+        1683374080
+      ],
+      "prove_ns": {
+        "pooled_round_median": 9913353250,
+        "process_medians": [
+          9890612375,
+          9943561042,
+          9882653541
+        ],
+        "median_of_process_medians": 9890612375,
+        "range": [
+          9856396833,
+          10130742083
+        ]
+      },
+      "verify_deserialize_ns": {
+        "pooled_round_median": 14263334,
+        "process_medians": [
+          14263334,
+          14388458,
+          14093042
+        ],
+        "median_of_process_medians": 14263334,
+        "range": [
+          13854167,
+          15137833
+        ]
+      }
+    }
+  },
+  "processes": [
+    {
+      "seed": 1900,
+      "mode": "constraints",
+      "exit_code": 0,
+      "command": "/usr/bin/time -l benchmarks/recursive-compiler/target/release/ats-recursive-compiler-screen constraints 1900",
+      "rows": [
+        {
+          "arity": 1,
+          "curve": "MNT4-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            13216584,
+            13289875,
+            13291625
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 380,
+          "r1cs": {
+            "constraints": 77622,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "mixed_radix",
+            "qap_domain_requested": 77623,
+            "qap_domain_size": 81920,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 15,
+            "witness_variables": 77628
+          },
+          "satisfaction_check_ns": 117440958,
+          "seed": 1900,
+          "synthesis_ns": 508575709,
+          "witness_key": false
+        },
+        {
+          "arity": 1,
+          "curve": "MNT4-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            13216584,
+            13289875,
+            13291625
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 380,
+          "r1cs": {
+            "constraints": 245931,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "mixed_radix",
+            "qap_domain_requested": 245932,
+            "qap_domain_size": 409600,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 15,
+            "witness_variables": 245952
+          },
+          "satisfaction_check_ns": 405649667,
+          "seed": 1900,
+          "synthesis_ns": 1612483708,
+          "witness_key": true
+        },
+        {
+          "arity": 2,
+          "curve": "MNT4-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            13216584,
+            13289875,
+            13291625
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 380,
+          "r1cs": {
+            "constraints": 329594,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "mixed_radix",
+            "qap_domain_requested": 329595,
+            "qap_domain_size": 409600,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 15,
+            "witness_variables": 329621
+          },
+          "satisfaction_check_ns": 544231750,
+          "seed": 1900,
+          "synthesis_ns": 2133417208,
+          "witness_key": true
+        },
+        {
+          "arity": 1,
+          "curve": "MNT6-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            27176000,
+            26792125,
+            26700334
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 475,
+          "r1cs": {
+            "constraints": 164817,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 164818,
+            "qap_domain_size": 262144,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 30,
+            "witness_variables": 164825
+          },
+          "satisfaction_check_ns": 396999583,
+          "seed": 1900,
+          "synthesis_ns": 1519206500,
+          "witness_key": false
+        },
+        {
+          "arity": 1,
+          "curve": "MNT6-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            27176000,
+            26792125,
+            26700334
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 475,
+          "r1cs": {
+            "constraints": 534075,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 534076,
+            "qap_domain_size": 1048576,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 30,
+            "witness_variables": 534104
+          },
+          "satisfaction_check_ns": 1388900042,
+          "seed": 1900,
+          "synthesis_ns": 4914811541,
+          "witness_key": true
+        },
+        {
+          "arity": 2,
+          "curve": "MNT6-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            27176000,
+            26792125,
+            26700334
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 475,
+          "r1cs": {
+            "constraints": 713393,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 713394,
+            "qap_domain_size": 1048576,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 30,
+            "witness_variables": 713430
+          },
+          "satisfaction_check_ns": 1815495209,
+          "seed": 1900,
+          "synthesis_ns": 6498739250,
+          "witness_key": true
+        },
+        {
+          "complete_pcd": false,
+          "curve": "BLS12-381",
+          "operation": "sha256_interval_leaf",
+          "proving_requested": false,
+          "public_inputs": 8,
+          "r1cs": {
+            "constraints": 115291,
+            "field_bits": 255,
+            "instance_variables_including_one": 9,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 115300,
+            "qap_domain_size": 131072,
+            "small_subgroup_base": 3,
+            "small_subgroup_power": 1,
+            "two_adicity": 32,
+            "witness_variables": 114363
+          },
+          "record_digest_bytes": 32,
+          "seed": 1900,
+          "synthesis_ns": 176617292
+        },
+        {
+          "complete_pcd": false,
+          "curve": "MNT4-753",
+          "operation": "sha256_interval_leaf",
+          "proving_requested": false,
+          "public_inputs": 8,
+          "r1cs": {
+            "constraints": 115291,
+            "field_bits": 753,
+            "instance_variables_including_one": 9,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 115300,
+            "qap_domain_size": 131072,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 30,
+            "witness_variables": 114363
+          },
+          "record_digest_bytes": 32,
+          "seed": 1900,
+          "synthesis_ns": 268904834
+        },
+        {
+          "complete_pcd": false,
+          "curve": "MNT6-753",
+          "operation": "sha256_interval_leaf",
+          "proving_requested": false,
+          "public_inputs": 8,
+          "r1cs": {
+            "constraints": 115291,
+            "field_bits": 753,
+            "instance_variables_including_one": 9,
+            "qap_domain_kind": "mixed_radix",
+            "qap_domain_requested": 115300,
+            "qap_domain_size": 163840,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 15,
+            "witness_variables": 114363
+          },
+          "record_digest_bytes": 32,
+          "seed": 1900,
+          "synthesis_ns": 246372584
+        }
+      ],
+      "stdout": {
+        "path": "tmp/recursive-compiler-runs/constraints-1900.jsonl",
+        "bytes": 6052,
+        "sha256": "9ac78bc0bdd79644c916c23ccd9c10bf8d1ed90fae1196449dcfc95a1ae9ceff"
+      },
+      "resource_file": {
+        "path": "tmp/recursive-compiler-runs/constraints-1900.time",
+        "bytes": 777,
+        "sha256": "6ecbf47ff297d75600fb741da2ae335ecb795b2e739d11aadfec6d727bb1df1c"
+      },
+      "resource_report": "       24.06 real        21.97 user         1.75 sys\n          5740527616  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              396452  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   3  voluntary context switches\n                7968  involuntary context switches\n        537689877678  instructions retired\n         93358040897  cycles elapsed\n          5333750320  peak memory footprint\n",
+      "wall_seconds": 24.06,
+      "maximum_resident_set_bytes": 5740527616
+    },
+    {
+      "seed": 1900,
+      "mode": "leaf-bls",
+      "exit_code": 0,
+      "command": "/usr/bin/time -l benchmarks/recursive-compiler/target/release/ats-recursive-compiler-screen leaf-bls 1900",
+      "rows": [
+        {
+          "complete_pcd": false,
+          "curve": "BLS12-381",
+          "operation": "sha256_interval_leaf",
+          "proving_key_compressed_bytes": 33741168,
+          "proving_requested": true,
+          "public_inputs": 8,
+          "r1cs": {
+            "constraints": 115291,
+            "field_bits": 255,
+            "instance_variables_including_one": 9,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 115300,
+            "qap_domain_size": 131072,
+            "small_subgroup_base": 3,
+            "small_subgroup_power": 1,
+            "two_adicity": 32,
+            "witness_variables": 114363
+          },
+          "record_digest_bytes": 32,
+          "rounds": [
+            {
+              "proof_bytes": 192,
+              "prove_ns": 1415129958,
+              "round": 0,
+              "verify_deserialize_ns": 1399709
+            },
+            {
+              "proof_bytes": 192,
+              "prove_ns": 1407509417,
+              "round": 1,
+              "verify_deserialize_ns": 1377000
+            },
+            {
+              "proof_bytes": 192,
+              "prove_ns": 1397037833,
+              "round": 2,
+              "verify_deserialize_ns": 1388792
+            }
+          ],
+          "seed": 1900,
+          "setup_ns": 4670073500,
+          "synthesis_ns": 161085250,
+          "verifying_key_compressed_bytes": 776
+        }
+      ],
+      "stdout": {
+        "path": "tmp/recursive-compiler-runs/leaf-bls-1900.jsonl",
+        "bytes": 804,
+        "sha256": "111635ede248449d2e43f44a2d9d62c1e46d2f3beb47c31846e67c31aad6ec65"
+      },
+      "resource_file": {
+        "path": "tmp/recursive-compiler-runs/leaf-bls-1900.time",
+        "bytes": 777,
+        "sha256": "ac5667da8ae29f303c19bb36bb7269c2b5a5ff406977c123a854b7fcda307221"
+      },
+      "resource_report": "        9.09 real         8.95 user         0.11 sys\n           637763584  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               54199  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n                4065  involuntary context switches\n        153916361251  instructions retired\n         35874178618  cycles elapsed\n           457425736  peak memory footprint\n",
+      "wall_seconds": 9.09,
+      "maximum_resident_set_bytes": 637763584
+    },
+    {
+      "seed": 1900,
+      "mode": "leaf-mnt4",
+      "exit_code": 0,
+      "command": "/usr/bin/time -l benchmarks/recursive-compiler/target/release/ats-recursive-compiler-screen leaf-mnt4 1900",
+      "rows": [
+        {
+          "complete_pcd": false,
+          "curve": "MNT4-753",
+          "operation": "sha256_interval_leaf",
+          "proving_key_compressed_bytes": 66779348,
+          "proving_requested": true,
+          "public_inputs": 8,
+          "r1cs": {
+            "constraints": 115291,
+            "field_bits": 753,
+            "instance_variables_including_one": 9,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 115300,
+            "qap_domain_size": 131072,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 30,
+            "witness_variables": 114363
+          },
+          "record_digest_bytes": 32,
+          "rounds": [
+            {
+              "proof_bytes": 380,
+              "prove_ns": 9913353250,
+              "round": 0,
+              "verify_deserialize_ns": 14263334
+            },
+            {
+              "proof_bytes": 380,
+              "prove_ns": 9890612375,
+              "round": 1,
+              "verify_deserialize_ns": 14104958
+            },
+            {
+              "proof_bytes": 380,
+              "prove_ns": 9856396833,
+              "round": 2,
+              "verify_deserialize_ns": 15081542
+            }
+          ],
+          "seed": 1900,
+          "setup_ns": 43552294292,
+          "synthesis_ns": 280992375,
+          "verifying_key_compressed_bytes": 1528
+        }
+      ],
+      "stdout": {
+        "path": "tmp/recursive-compiler-runs/leaf-mnt4-1900.jsonl",
+        "bytes": 808,
+        "sha256": "6a17694f142f5b6c6626376d53e5a259daa6fe6afb9340a75ecc07f270a3ada5"
+      },
+      "resource_file": {
+        "path": "tmp/recursive-compiler-runs/leaf-mnt4-1900.time",
+        "bytes": 777,
+        "sha256": "334570ef3cab0f2cc0a5388d6ee3ea10de9b3b704ae75e29eabd10264e05faf0"
+      },
+      "resource_report": "       73.70 real        73.04 user         0.46 sys\n          1581285376  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              134045  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               25676  involuntary context switches\n       1775891538500  instructions retired\n        290921794585  cycles elapsed\n          1177323152  peak memory footprint\n",
+      "wall_seconds": 73.7,
+      "maximum_resident_set_bytes": 1581285376
+    },
+    {
+      "seed": 1901,
+      "mode": "leaf-bls",
+      "exit_code": 0,
+      "command": "/usr/bin/time -l benchmarks/recursive-compiler/target/release/ats-recursive-compiler-screen leaf-bls 1901",
+      "rows": [
+        {
+          "complete_pcd": false,
+          "curve": "BLS12-381",
+          "operation": "sha256_interval_leaf",
+          "proving_key_compressed_bytes": 33741168,
+          "proving_requested": true,
+          "public_inputs": 8,
+          "r1cs": {
+            "constraints": 115291,
+            "field_bits": 255,
+            "instance_variables_including_one": 9,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 115300,
+            "qap_domain_size": 131072,
+            "small_subgroup_base": 3,
+            "small_subgroup_power": 1,
+            "two_adicity": 32,
+            "witness_variables": 114363
+          },
+          "record_digest_bytes": 32,
+          "rounds": [
+            {
+              "proof_bytes": 192,
+              "prove_ns": 1418636584,
+              "round": 0,
+              "verify_deserialize_ns": 1403125
+            },
+            {
+              "proof_bytes": 192,
+              "prove_ns": 1415808334,
+              "round": 1,
+              "verify_deserialize_ns": 1401458
+            },
+            {
+              "proof_bytes": 192,
+              "prove_ns": 1414798291,
+              "round": 2,
+              "verify_deserialize_ns": 1361917
+            }
+          ],
+          "seed": 1901,
+          "setup_ns": 4654475208,
+          "synthesis_ns": 164277875,
+          "verifying_key_compressed_bytes": 776
+        }
+      ],
+      "stdout": {
+        "path": "tmp/recursive-compiler-runs/leaf-bls-1901.jsonl",
+        "bytes": 804,
+        "sha256": "9044305b7dfdb3e9e115cb19d9af1fef9737beb66f4bac60fb097fab9aa6a68f"
+      },
+      "resource_file": {
+        "path": "tmp/recursive-compiler-runs/leaf-bls-1901.time",
+        "bytes": 777,
+        "sha256": "5aefda68c03f72a39e2bc5b687b4dbda7ae57a8904c95473b3e1bfbf4ffa35c5"
+      },
+      "resource_report": "        9.11 real         8.92 user         0.15 sys\n           644235264  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               54594  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   2  voluntary context switches\n                3383  involuntary context switches\n        154103570466  instructions retired\n         35971467593  cycles elapsed\n           464094024  peak memory footprint\n",
+      "wall_seconds": 9.11,
+      "maximum_resident_set_bytes": 644235264
+    },
+    {
+      "seed": 1901,
+      "mode": "leaf-mnt4",
+      "exit_code": 0,
+      "command": "/usr/bin/time -l benchmarks/recursive-compiler/target/release/ats-recursive-compiler-screen leaf-mnt4 1901",
+      "rows": [
+        {
+          "complete_pcd": false,
+          "curve": "MNT4-753",
+          "operation": "sha256_interval_leaf",
+          "proving_key_compressed_bytes": 66779348,
+          "proving_requested": true,
+          "public_inputs": 8,
+          "r1cs": {
+            "constraints": 115291,
+            "field_bits": 753,
+            "instance_variables_including_one": 9,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 115300,
+            "qap_domain_size": 131072,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 30,
+            "witness_variables": 114363
+          },
+          "record_digest_bytes": 32,
+          "rounds": [
+            {
+              "proof_bytes": 380,
+              "prove_ns": 9930364833,
+              "round": 0,
+              "verify_deserialize_ns": 14150125
+            },
+            {
+              "proof_bytes": 380,
+              "prove_ns": 10130742083,
+              "round": 1,
+              "verify_deserialize_ns": 15137833
+            },
+            {
+              "proof_bytes": 380,
+              "prove_ns": 9943561042,
+              "round": 2,
+              "verify_deserialize_ns": 14388458
+            }
+          ],
+          "seed": 1901,
+          "setup_ns": 43704526500,
+          "synthesis_ns": 284309417,
+          "verifying_key_compressed_bytes": 1528
+        }
+      ],
+      "stdout": {
+        "path": "tmp/recursive-compiler-runs/leaf-mnt4-1901.jsonl",
+        "bytes": 809,
+        "sha256": "385769887c8596ad4c41e2b906c4e79882a797ca8ab5cbb45b30cd886fd98b90"
+      },
+      "resource_file": {
+        "path": "tmp/recursive-compiler-runs/leaf-mnt4-1901.time",
+        "bytes": 777,
+        "sha256": "da2085cfd21743df7f3f6c360783291a0f9855c1d9d0df8f2211db4c97ca67a6"
+      },
+      "resource_report": "       74.17 real        73.07 user         0.90 sys\n          1683374080  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              137954  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n               30689  involuntary context switches\n       1776665892710  instructions retired\n        292695009365  cycles elapsed\n          1942243224  peak memory footprint\n",
+      "wall_seconds": 74.17,
+      "maximum_resident_set_bytes": 1683374080
+    },
+    {
+      "seed": 1901,
+      "mode": "constraints",
+      "exit_code": 0,
+      "command": "/usr/bin/time -l benchmarks/recursive-compiler/target/release/ats-recursive-compiler-screen constraints 1901",
+      "rows": [
+        {
+          "arity": 1,
+          "curve": "MNT4-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            13280208,
+            13250917,
+            13232041
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 380,
+          "r1cs": {
+            "constraints": 77622,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "mixed_radix",
+            "qap_domain_requested": 77623,
+            "qap_domain_size": 81920,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 15,
+            "witness_variables": 77628
+          },
+          "satisfaction_check_ns": 108704167,
+          "seed": 1901,
+          "synthesis_ns": 479769959,
+          "witness_key": false
+        },
+        {
+          "arity": 1,
+          "curve": "MNT4-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            13280208,
+            13250917,
+            13232041
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 380,
+          "r1cs": {
+            "constraints": 245931,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "mixed_radix",
+            "qap_domain_requested": 245932,
+            "qap_domain_size": 409600,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 15,
+            "witness_variables": 245952
+          },
+          "satisfaction_check_ns": 398391000,
+          "seed": 1901,
+          "synthesis_ns": 1572526042,
+          "witness_key": true
+        },
+        {
+          "arity": 2,
+          "curve": "MNT4-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            13280208,
+            13250917,
+            13232041
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 380,
+          "r1cs": {
+            "constraints": 329594,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "mixed_radix",
+            "qap_domain_requested": 329595,
+            "qap_domain_size": 409600,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 15,
+            "witness_variables": 329621
+          },
+          "satisfaction_check_ns": 550640000,
+          "seed": 1901,
+          "synthesis_ns": 2156049916,
+          "witness_key": true
+        },
+        {
+          "arity": 1,
+          "curve": "MNT6-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            27296417,
+            27276084,
+            27309709
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 475,
+          "r1cs": {
+            "constraints": 164817,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 164818,
+            "qap_domain_size": 262144,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 30,
+            "witness_variables": 164825
+          },
+          "satisfaction_check_ns": 392307333,
+          "seed": 1901,
+          "synthesis_ns": 1509618917,
+          "witness_key": false
+        },
+        {
+          "arity": 1,
+          "curve": "MNT6-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            27296417,
+            27276084,
+            27309709
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 475,
+          "r1cs": {
+            "constraints": 534075,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 534076,
+            "qap_domain_size": 1048576,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 30,
+            "witness_variables": 534104
+          },
+          "satisfaction_check_ns": 1426524584,
+          "seed": 1901,
+          "synthesis_ns": 4881991625,
+          "witness_key": true
+        },
+        {
+          "arity": 2,
+          "curve": "MNT6-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            27296417,
+            27276084,
+            27309709
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 475,
+          "r1cs": {
+            "constraints": 713393,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 713394,
+            "qap_domain_size": 1048576,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 30,
+            "witness_variables": 713430
+          },
+          "satisfaction_check_ns": 1843533166,
+          "seed": 1901,
+          "synthesis_ns": 6524926459,
+          "witness_key": true
+        },
+        {
+          "complete_pcd": false,
+          "curve": "BLS12-381",
+          "operation": "sha256_interval_leaf",
+          "proving_requested": false,
+          "public_inputs": 8,
+          "r1cs": {
+            "constraints": 115291,
+            "field_bits": 255,
+            "instance_variables_including_one": 9,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 115300,
+            "qap_domain_size": 131072,
+            "small_subgroup_base": 3,
+            "small_subgroup_power": 1,
+            "two_adicity": 32,
+            "witness_variables": 114363
+          },
+          "record_digest_bytes": 32,
+          "seed": 1901,
+          "synthesis_ns": 167864625
+        },
+        {
+          "complete_pcd": false,
+          "curve": "MNT4-753",
+          "operation": "sha256_interval_leaf",
+          "proving_requested": false,
+          "public_inputs": 8,
+          "r1cs": {
+            "constraints": 115291,
+            "field_bits": 753,
+            "instance_variables_including_one": 9,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 115300,
+            "qap_domain_size": 131072,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 30,
+            "witness_variables": 114363
+          },
+          "record_digest_bytes": 32,
+          "seed": 1901,
+          "synthesis_ns": 262510500
+        },
+        {
+          "complete_pcd": false,
+          "curve": "MNT6-753",
+          "operation": "sha256_interval_leaf",
+          "proving_requested": false,
+          "public_inputs": 8,
+          "r1cs": {
+            "constraints": 115291,
+            "field_bits": 753,
+            "instance_variables_including_one": 9,
+            "qap_domain_kind": "mixed_radix",
+            "qap_domain_requested": 115300,
+            "qap_domain_size": 163840,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 15,
+            "witness_variables": 114363
+          },
+          "record_digest_bytes": 32,
+          "seed": 1901,
+          "synthesis_ns": 240415291
+        }
+      ],
+      "stdout": {
+        "path": "tmp/recursive-compiler-runs/constraints-1901.jsonl",
+        "bytes": 6052,
+        "sha256": "19e13287325fd9dd32345db81d0ee7a0c4e37a05b7c1cdab8f82b3240bd199ff"
+      },
+      "resource_file": {
+        "path": "tmp/recursive-compiler-runs/constraints-1901.time",
+        "bytes": 777,
+        "sha256": "72a32229f1099609f725e11156c02c4726afc61a0bcb09f566036293c529f03a"
+      },
+      "resource_report": "       23.76 real        21.92 user         1.78 sys\n          5952126976  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              395208  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   5  voluntary context switches\n                8358  involuntary context switches\n        537763115817  instructions retired\n         93407976142  cycles elapsed\n          3654603336  peak memory footprint\n",
+      "wall_seconds": 23.76,
+      "maximum_resident_set_bytes": 5952126976
+    },
+    {
+      "seed": 1902,
+      "mode": "leaf-mnt4",
+      "exit_code": 0,
+      "command": "/usr/bin/time -l benchmarks/recursive-compiler/target/release/ats-recursive-compiler-screen leaf-mnt4 1902",
+      "rows": [
+        {
+          "complete_pcd": false,
+          "curve": "MNT4-753",
+          "operation": "sha256_interval_leaf",
+          "proving_key_compressed_bytes": 66779348,
+          "proving_requested": true,
+          "public_inputs": 8,
+          "r1cs": {
+            "constraints": 115291,
+            "field_bits": 753,
+            "instance_variables_including_one": 9,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 115300,
+            "qap_domain_size": 131072,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 30,
+            "witness_variables": 114363
+          },
+          "record_digest_bytes": 32,
+          "rounds": [
+            {
+              "proof_bytes": 380,
+              "prove_ns": 9930546291,
+              "round": 0,
+              "verify_deserialize_ns": 14093042
+            },
+            {
+              "proof_bytes": 380,
+              "prove_ns": 9882653541,
+              "round": 1,
+              "verify_deserialize_ns": 13854167
+            },
+            {
+              "proof_bytes": 380,
+              "prove_ns": 9859955041,
+              "round": 2,
+              "verify_deserialize_ns": 14332291
+            }
+          ],
+          "seed": 1902,
+          "setup_ns": 43520650125,
+          "synthesis_ns": 280264334,
+          "verifying_key_compressed_bytes": 1528
+        }
+      ],
+      "stdout": {
+        "path": "tmp/recursive-compiler-runs/leaf-mnt4-1902.jsonl",
+        "bytes": 808,
+        "sha256": "913b34df884899c04cc6b3471a5f3781979b5b644c22e1d0d0d7e4c605b9b70c"
+      },
+      "resource_file": {
+        "path": "tmp/recursive-compiler-runs/leaf-mnt4-1902.time",
+        "bytes": 777,
+        "sha256": "d1b6a869c50072e15cc0b0a0d75cddddea365bbf7c6498a7d5507f9c50aba850"
+      },
+      "resource_report": "       73.64 real        72.97 user         0.49 sys\n          1581727744  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              144912  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   2  voluntary context switches\n               26914  involuntary context switches\n       1776522805241  instructions retired\n        291049960230  cycles elapsed\n           862274832  peak memory footprint\n",
+      "wall_seconds": 73.64,
+      "maximum_resident_set_bytes": 1581727744
+    },
+    {
+      "seed": 1902,
+      "mode": "constraints",
+      "exit_code": 0,
+      "command": "/usr/bin/time -l benchmarks/recursive-compiler/target/release/ats-recursive-compiler-screen constraints 1902",
+      "rows": [
+        {
+          "arity": 1,
+          "curve": "MNT4-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            13174416,
+            13203875,
+            13025250
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 380,
+          "r1cs": {
+            "constraints": 77622,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "mixed_radix",
+            "qap_domain_requested": 77623,
+            "qap_domain_size": 81920,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 15,
+            "witness_variables": 77628
+          },
+          "satisfaction_check_ns": 113555584,
+          "seed": 1902,
+          "synthesis_ns": 470761750,
+          "witness_key": false
+        },
+        {
+          "arity": 1,
+          "curve": "MNT4-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            13174416,
+            13203875,
+            13025250
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 380,
+          "r1cs": {
+            "constraints": 245931,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "mixed_radix",
+            "qap_domain_requested": 245932,
+            "qap_domain_size": 409600,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 15,
+            "witness_variables": 245952
+          },
+          "satisfaction_check_ns": 384967916,
+          "seed": 1902,
+          "synthesis_ns": 1535676666,
+          "witness_key": true
+        },
+        {
+          "arity": 2,
+          "curve": "MNT4-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            13174416,
+            13203875,
+            13025250
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 380,
+          "r1cs": {
+            "constraints": 329594,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "mixed_radix",
+            "qap_domain_requested": 329595,
+            "qap_domain_size": 409600,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 15,
+            "witness_variables": 329621
+          },
+          "satisfaction_check_ns": 532758167,
+          "seed": 1902,
+          "synthesis_ns": 2078507500,
+          "witness_key": true
+        },
+        {
+          "arity": 1,
+          "curve": "MNT6-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            26892125,
+            26862375,
+            26598042
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 475,
+          "r1cs": {
+            "constraints": 164817,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 164818,
+            "qap_domain_size": 262144,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 30,
+            "witness_variables": 164825
+          },
+          "satisfaction_check_ns": 389666000,
+          "seed": 1902,
+          "synthesis_ns": 1487602459,
+          "witness_key": false
+        },
+        {
+          "arity": 1,
+          "curve": "MNT6-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            26892125,
+            26862375,
+            26598042
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 475,
+          "r1cs": {
+            "constraints": 534075,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 534076,
+            "qap_domain_size": 1048576,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 30,
+            "witness_variables": 534104
+          },
+          "satisfaction_check_ns": 1403494334,
+          "seed": 1902,
+          "synthesis_ns": 4876708959,
+          "witness_key": true
+        },
+        {
+          "arity": 2,
+          "curve": "MNT6-753",
+          "input_bits_per_proof": 256,
+          "key_prepared_once": true,
+          "native_decider_with_deserialization_ns": [
+            26892125,
+            26862375,
+            26598042
+          ],
+          "omitted": "key/message binding hashes, typed log relation, recursive proof generation and complete setup",
+          "operation": "recursive_verifier_constraints",
+          "proof_and_key_subgroup_checks": "standard checked AllocVar; trusted prepared key constant in constant-key mode",
+          "proof_bytes": 475,
+          "r1cs": {
+            "constraints": 713393,
+            "field_bits": 753,
+            "instance_variables_including_one": 1,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 713394,
+            "qap_domain_size": 1048576,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 30,
+            "witness_variables": 713430
+          },
+          "satisfaction_check_ns": 1831525333,
+          "seed": 1902,
+          "synthesis_ns": 6535208708,
+          "witness_key": true
+        },
+        {
+          "complete_pcd": false,
+          "curve": "BLS12-381",
+          "operation": "sha256_interval_leaf",
+          "proving_requested": false,
+          "public_inputs": 8,
+          "r1cs": {
+            "constraints": 115291,
+            "field_bits": 255,
+            "instance_variables_including_one": 9,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 115300,
+            "qap_domain_size": 131072,
+            "small_subgroup_base": 3,
+            "small_subgroup_power": 1,
+            "two_adicity": 32,
+            "witness_variables": 114363
+          },
+          "record_digest_bytes": 32,
+          "seed": 1902,
+          "synthesis_ns": 165924291
+        },
+        {
+          "complete_pcd": false,
+          "curve": "MNT4-753",
+          "operation": "sha256_interval_leaf",
+          "proving_requested": false,
+          "public_inputs": 8,
+          "r1cs": {
+            "constraints": 115291,
+            "field_bits": 753,
+            "instance_variables_including_one": 9,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 115300,
+            "qap_domain_size": 131072,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 30,
+            "witness_variables": 114363
+          },
+          "record_digest_bytes": 32,
+          "seed": 1902,
+          "synthesis_ns": 266404334
+        },
+        {
+          "complete_pcd": false,
+          "curve": "MNT6-753",
+          "operation": "sha256_interval_leaf",
+          "proving_requested": false,
+          "public_inputs": 8,
+          "r1cs": {
+            "constraints": 115291,
+            "field_bits": 753,
+            "instance_variables_including_one": 9,
+            "qap_domain_kind": "mixed_radix",
+            "qap_domain_requested": 115300,
+            "qap_domain_size": 163840,
+            "small_subgroup_base": 5,
+            "small_subgroup_power": 2,
+            "two_adicity": 15,
+            "witness_variables": 114363
+          },
+          "record_digest_bytes": 32,
+          "seed": 1902,
+          "synthesis_ns": 243762667
+        }
+      ],
+      "stdout": {
+        "path": "tmp/recursive-compiler-runs/constraints-1902.jsonl",
+        "bytes": 6052,
+        "sha256": "5430562aaa6abf57f1255999e2d899d7ffe8bf5a2ad03a4b0af025f56dcd2795"
+      },
+      "resource_file": {
+        "path": "tmp/recursive-compiler-runs/constraints-1902.time",
+        "bytes": 777,
+        "sha256": "31a04fa591815e00b900b9a572905190aac4f7169da6abdb05dd97662f6e0826"
+      },
+      "resource_report": "       23.51 real        21.77 user         1.69 sys\n          5946261504  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              394850  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   2  voluntary context switches\n                7622  involuntary context switches\n        537536445632  instructions retired\n         92674052302  cycles elapsed\n          3652948528  peak memory footprint\n",
+      "wall_seconds": 23.51,
+      "maximum_resident_set_bytes": 5946261504
+    },
+    {
+      "seed": 1902,
+      "mode": "leaf-bls",
+      "exit_code": 0,
+      "command": "/usr/bin/time -l benchmarks/recursive-compiler/target/release/ats-recursive-compiler-screen leaf-bls 1902",
+      "rows": [
+        {
+          "complete_pcd": false,
+          "curve": "BLS12-381",
+          "operation": "sha256_interval_leaf",
+          "proving_key_compressed_bytes": 33741168,
+          "proving_requested": true,
+          "public_inputs": 8,
+          "r1cs": {
+            "constraints": 115291,
+            "field_bits": 255,
+            "instance_variables_including_one": 9,
+            "qap_domain_kind": "radix2",
+            "qap_domain_requested": 115300,
+            "qap_domain_size": 131072,
+            "small_subgroup_base": 3,
+            "small_subgroup_power": 1,
+            "two_adicity": 32,
+            "witness_variables": 114363
+          },
+          "record_digest_bytes": 32,
+          "rounds": [
+            {
+              "proof_bytes": 192,
+              "prove_ns": 1422256250,
+              "round": 0,
+              "verify_deserialize_ns": 1401416
+            },
+            {
+              "proof_bytes": 192,
+              "prove_ns": 1407768833,
+              "round": 1,
+              "verify_deserialize_ns": 1416083
+            },
+            {
+              "proof_bytes": 192,
+              "prove_ns": 1391958042,
+              "round": 2,
+              "verify_deserialize_ns": 1385875
+            }
+          ],
+          "seed": 1902,
+          "setup_ns": 4601267833,
+          "synthesis_ns": 165130125,
+          "verifying_key_compressed_bytes": 776
+        }
+      ],
+      "stdout": {
+        "path": "tmp/recursive-compiler-runs/leaf-bls-1902.jsonl",
+        "bytes": 804,
+        "sha256": "dafaf5440002c5f4dca689013d46dc7e2193c5ad1126745f7163be81a92112ad"
+      },
+      "resource_file": {
+        "path": "tmp/recursive-compiler-runs/leaf-bls-1902.time",
+        "bytes": 777,
+        "sha256": "da387b29b1c596a359e80313062125ae4c554a781e81464eeedf5411ac84af95"
+      },
+      "resource_report": "        9.03 real         8.85 user         0.16 sys\n           638009344  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               54214  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   2  voluntary context switches\n                3010  involuntary context switches\n        154090929398  instructions retired\n         35708608281  cycles elapsed\n           460161840  peak memory footprint\n",
+      "wall_seconds": 9.03,
+      "maximum_resident_set_bytes": 638009344
+    }
+  ],
+  "additional_process_observations": [
+    {
+      "mode": "leaf-bls",
+      "seed": 1901,
+      "started_utc": "2026-09-10T03:22:01.269568+00:00",
+      "finished_utc": "2026-09-10T03:22:10.389617+00:00",
+      "exit_code": 0
+    },
+    {
+      "mode": "leaf-mnt4",
+      "seed": 1901,
+      "started_utc": "2026-09-10T03:22:10.390169+00:00",
+      "finished_utc": "2026-09-10T03:23:24.572166+00:00",
+      "exit_code": 0
+    },
+    {
+      "mode": "constraints",
+      "seed": 1901,
+      "started_utc": "2026-09-10T03:23:24.572623+00:00",
+      "finished_utc": "2026-09-10T03:23:48.338287+00:00",
+      "exit_code": 0
+    },
+    {
+      "mode": "leaf-mnt4",
+      "seed": 1902,
+      "started_utc": "2026-09-10T03:23:48.338867+00:00",
+      "finished_utc": "2026-09-10T03:25:01.984471+00:00",
+      "exit_code": 0
+    },
+    {
+      "mode": "constraints",
+      "seed": 1902,
+      "started_utc": "2026-09-10T03:25:01.985070+00:00",
+      "finished_utc": "2026-09-10T03:25:25.507993+00:00",
+      "exit_code": 0
+    },
+    {
+      "mode": "leaf-bls",
+      "seed": 1902,
+      "started_utc": "2026-09-10T03:25:25.508718+00:00",
+      "finished_utc": "2026-09-10T03:25:34.547142+00:00",
+      "exit_code": 0
+    }
+  ]
+}

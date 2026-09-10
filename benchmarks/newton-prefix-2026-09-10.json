@@ -1,0 +1,4905 @@
+{
+  "schema": "ats-newton-prefix-evidence-v1",
+  "research_date": "2026-09-10",
+  "status": "Existing coherent prefix caches avoid a proposed cubic shifted table. Query work remains linear in total old-prefix lengths; all 16 pooled local-time medians favor original separate witnesses. No general-log SOTA or complete-security result.",
+  "new_backend": false,
+  "new_dependencies": false,
+  "root_library_changed": false,
+  "identity": {
+    "cache": "Q(j,n)=[(f_n-f_j)/Z_j]_1 for 1<=j<n; Q(j,j)=0",
+    "difference": "Q(j,n)-Q(j,m)=[(f_n-f_m)/Z_j]_1 for j<=m",
+    "coefficient": "w_j(t)=1/product_{ell=j-1}^{m-1}(t-ell)",
+    "aggregate_second_message": "sum_i sum_{j=1}^{m_i} r^i w_j(t) (Q_i(j,n_i)-Q_i(j,m_i))",
+    "cost": "For mu=max m_i and s=sum m_i, O(mu+s) fields, at most s group differences, batch normalization, one s-point MSM and one k-point MSM; O(s) temporary entries; no added retained shifted-history points."
+  },
+  "security": {
+    "protocol": "Two-challenge public-coin prescribed-prefix divisibility only; OS r after claims, OS t after matching D messages. No Fiat-Shamir prefix format.",
+    "premises": "Timely degree-M G1 algebraic representations; two-source degree-M power-SRS secret recovery with tau sampled outside the integer domain. Public update bases have explicit degree-bounded representations.",
+    "bound": "Adv_two_source_power_recovery(Bred)+(k-1)/(p-1)+(M+mu)/(p-mu)",
+    "limitations": [
+      "Measured public seed reveals tau and is unsuitable for deployment",
+      "No root/path, byte-to-field, state-extent or full-log composition theorem",
+      "Stored supplied challenges do not establish their origin",
+      "Tests and identities are not cryptographic security experiments or audits"
+    ]
+  },
+  "validation": {
+    "unit_tests": 3,
+    "unit_test_failures": 0,
+    "exhaustive_binary_histories": 16,
+    "proper_pairs_per_binary_history": 6,
+    "exhaustive_prefix_pairs": 96,
+    "mixed_widths": [
+      4,
+      8
+    ],
+    "benchmarks": {
+      "processes": 3,
+      "node_histories": 48,
+      "node_insertions": 1920,
+      "stored_proper_prefix_points": 51264,
+      "query_fixtures": 48,
+      "public_coin_transcripts": 144,
+      "message_equality_checks": 288,
+      "aggregate_verifications": 144,
+      "separate_batch_verifications": 144,
+      "separate_claims_covered": 648,
+      "changed_commitment_rejections": 144
+    },
+    "format_exit_code": 0,
+    "clippy_warnings_denied_exit_code": 0,
+    "rust_1_85_check_exit_code": 0,
+    "git_diff_check_exit_code": 0,
+    "resolved_initial_findings": [
+      "Removed one unused import",
+      "Replaced the index-based witness update loop with a zipped iterator"
+    ],
+    "unchanged_core_tests_rerun": false
+  },
+  "measurement": {
+    "raw_runs": [
+      {
+        "cases": [
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                1,
+                4
+              ]
+            ],
+            "label": "early",
+            "maximum_prefix_length": 1,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1002333,
+                "aggregate_verifier_with_coins_ns": 1026166,
+                "cached_first": true,
+                "cached_first_ns": 11459,
+                "cached_second_ns": 144417,
+                "cached_total_ns": 155876,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 489250,
+                "coefficient_second_ns": 495667,
+                "coefficient_total_ns": 984917,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1013333,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 23833
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 984834,
+                "aggregate_verifier_with_coins_ns": 993460,
+                "cached_first": false,
+                "cached_first_ns": 9458,
+                "cached_second_ns": 131917,
+                "cached_total_ns": 141375,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 498041,
+                "coefficient_second_ns": 521333,
+                "coefficient_total_ns": 1019374,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1025875,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 8626
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 997042,
+                "aggregate_verifier_with_coins_ns": 1002918,
+                "cached_first": true,
+                "cached_first_ns": 9625,
+                "cached_second_ns": 126625,
+                "cached_total_ns": 136250,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 514875,
+                "coefficient_second_ns": 524209,
+                "coefficient_total_ns": 1039084,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1061042,
+                "separate_lookup_encode_ns": 125,
+                "verifier_coins_ns": 5876
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 1,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                1,
+                4
+              ],
+              [
+                1,
+                3
+              ],
+              [
+                1,
+                2
+              ],
+              [
+                1,
+                4
+              ],
+              [
+                1,
+                3
+              ],
+              [
+                1,
+                2
+              ],
+              [
+                1,
+                4
+              ],
+              [
+                1,
+                3
+              ]
+            ],
+            "label": "early",
+            "maximum_prefix_length": 1,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1994375,
+                "aggregate_verifier_with_coins_ns": 2000542,
+                "cached_first": true,
+                "cached_first_ns": 329584,
+                "cached_second_ns": 382583,
+                "cached_total_ns": 712167,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 531916,
+                "coefficient_second_ns": 527334,
+                "coefficient_total_ns": 1059250,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2539333,
+                "separate_lookup_encode_ns": 709,
+                "verifier_coins_ns": 6167
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1926500,
+                "aggregate_verifier_with_coins_ns": 1934708,
+                "cached_first": false,
+                "cached_first_ns": 305333,
+                "cached_second_ns": 354500,
+                "cached_total_ns": 659833,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 531209,
+                "coefficient_second_ns": 515541,
+                "coefficient_total_ns": 1046750,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2510375,
+                "separate_lookup_encode_ns": 708,
+                "verifier_coins_ns": 8208
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1931625,
+                "aggregate_verifier_with_coins_ns": 1937291,
+                "cached_first": true,
+                "cached_first_ns": 339167,
+                "cached_second_ns": 355084,
+                "cached_total_ns": 694251,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 530750,
+                "coefficient_second_ns": 534292,
+                "coefficient_total_ns": 1065042,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2579375,
+                "separate_lookup_encode_ns": 875,
+                "verifier_coins_ns": 5666
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 8,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                4,
+                8
+              ]
+            ],
+            "label": "middle",
+            "maximum_prefix_length": 4,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 984791,
+                "aggregate_verifier_with_coins_ns": 990582,
+                "cached_first": true,
+                "cached_first_ns": 10083,
+                "cached_second_ns": 248292,
+                "cached_total_ns": 258375,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 454375,
+                "coefficient_second_ns": 506750,
+                "coefficient_total_ns": 961125,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1032292,
+                "separate_lookup_encode_ns": 208,
+                "verifier_coins_ns": 5791
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 996417,
+                "aggregate_verifier_with_coins_ns": 1003084,
+                "cached_first": false,
+                "cached_first_ns": 10334,
+                "cached_second_ns": 252708,
+                "cached_total_ns": 263042,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 453042,
+                "coefficient_second_ns": 527916,
+                "coefficient_total_ns": 980958,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1055666,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 6667
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1000542,
+                "aggregate_verifier_with_coins_ns": 1006751,
+                "cached_first": true,
+                "cached_first_ns": 10583,
+                "cached_second_ns": 263959,
+                "cached_total_ns": 274542,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 453167,
+                "coefficient_second_ns": 538208,
+                "coefficient_total_ns": 991375,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1068584,
+                "separate_lookup_encode_ns": 125,
+                "verifier_coins_ns": 6209
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 4,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                4,
+                8
+              ],
+              [
+                4,
+                7
+              ],
+              [
+                4,
+                6
+              ],
+              [
+                4,
+                8
+              ],
+              [
+                4,
+                7
+              ],
+              [
+                4,
+                6
+              ],
+              [
+                4,
+                8
+              ],
+              [
+                4,
+                7
+              ]
+            ],
+            "label": "middle",
+            "maximum_prefix_length": 4,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1895000,
+                "aggregate_verifier_with_coins_ns": 1903375,
+                "cached_first": true,
+                "cached_first_ns": 341708,
+                "cached_second_ns": 964667,
+                "cached_total_ns": 1306375,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 468875,
+                "coefficient_second_ns": 538667,
+                "coefficient_total_ns": 1007542,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2446166,
+                "separate_lookup_encode_ns": 875,
+                "verifier_coins_ns": 8375
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1937833,
+                "aggregate_verifier_with_coins_ns": 1943666,
+                "cached_first": false,
+                "cached_first_ns": 346583,
+                "cached_second_ns": 907250,
+                "cached_total_ns": 1253833,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 463750,
+                "coefficient_second_ns": 511667,
+                "coefficient_total_ns": 975417,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2546833,
+                "separate_lookup_encode_ns": 834,
+                "verifier_coins_ns": 5833
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1911750,
+                "aggregate_verifier_with_coins_ns": 1917875,
+                "cached_first": true,
+                "cached_first_ns": 326625,
+                "cached_second_ns": 930125,
+                "cached_total_ns": 1256750,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 461292,
+                "coefficient_second_ns": 536833,
+                "coefficient_total_ns": 998125,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2439208,
+                "separate_lookup_encode_ns": 792,
+                "verifier_coins_ns": 6125
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 32,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                8,
+                15
+              ]
+            ],
+            "label": "late",
+            "maximum_prefix_length": 8,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1035958,
+                "aggregate_verifier_with_coins_ns": 1042750,
+                "cached_first": true,
+                "cached_first_ns": 10792,
+                "cached_second_ns": 368417,
+                "cached_total_ns": 379209,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 361750,
+                "coefficient_second_ns": 554500,
+                "coefficient_total_ns": 916250,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1064250,
+                "separate_lookup_encode_ns": 166,
+                "verifier_coins_ns": 6792
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 936333,
+                "aggregate_verifier_with_coins_ns": 943500,
+                "cached_first": false,
+                "cached_first_ns": 11542,
+                "cached_second_ns": 377666,
+                "cached_total_ns": 389208,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 354709,
+                "coefficient_second_ns": 531917,
+                "coefficient_total_ns": 886626,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1059250,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 7167
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 977917,
+                "aggregate_verifier_with_coins_ns": 985584,
+                "cached_first": true,
+                "cached_first_ns": 9333,
+                "cached_second_ns": 391459,
+                "cached_total_ns": 400792,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 350334,
+                "coefficient_second_ns": 488334,
+                "coefficient_total_ns": 838668,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1050583,
+                "separate_lookup_encode_ns": 208,
+                "verifier_coins_ns": 7667
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 8,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                8,
+                15
+              ],
+              [
+                8,
+                14
+              ],
+              [
+                8,
+                13
+              ],
+              [
+                8,
+                15
+              ],
+              [
+                8,
+                14
+              ],
+              [
+                8,
+                13
+              ],
+              [
+                8,
+                15
+              ],
+              [
+                8,
+                14
+              ]
+            ],
+            "label": "late",
+            "maximum_prefix_length": 8,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1930791,
+                "aggregate_verifier_with_coins_ns": 1937791,
+                "cached_first": true,
+                "cached_first_ns": 324833,
+                "cached_second_ns": 1470000,
+                "cached_total_ns": 1794833,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 413208,
+                "coefficient_second_ns": 499666,
+                "coefficient_total_ns": 912874,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2512500,
+                "separate_lookup_encode_ns": 792,
+                "verifier_coins_ns": 7000
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1941209,
+                "aggregate_verifier_with_coins_ns": 1947126,
+                "cached_first": false,
+                "cached_first_ns": 317041,
+                "cached_second_ns": 1553125,
+                "cached_total_ns": 1870166,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 377500,
+                "coefficient_second_ns": 524542,
+                "coefficient_total_ns": 902042,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2559208,
+                "separate_lookup_encode_ns": 750,
+                "verifier_coins_ns": 5917
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1938083,
+                "aggregate_verifier_with_coins_ns": 1945875,
+                "cached_first": true,
+                "cached_first_ns": 336875,
+                "cached_second_ns": 1610959,
+                "cached_total_ns": 1947834,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 387583,
+                "coefficient_second_ns": 538750,
+                "coefficient_total_ns": 926333,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2568583,
+                "separate_lookup_encode_ns": 709,
+                "verifier_coins_ns": 7792
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 64,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                15,
+                16
+              ]
+            ],
+            "label": "adjacent",
+            "maximum_prefix_length": 15,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1021500,
+                "aggregate_verifier_with_coins_ns": 1028291,
+                "cached_first": true,
+                "cached_first_ns": 10708,
+                "cached_second_ns": 555250,
+                "cached_total_ns": 565958,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 143750,
+                "coefficient_second_ns": 531625,
+                "coefficient_total_ns": 675375,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1071000,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 6791
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1011291,
+                "aggregate_verifier_with_coins_ns": 1017625,
+                "cached_first": false,
+                "cached_first_ns": 9709,
+                "cached_second_ns": 552167,
+                "cached_total_ns": 561876,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 132000,
+                "coefficient_second_ns": 541750,
+                "coefficient_total_ns": 673750,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1092000,
+                "separate_lookup_encode_ns": 166,
+                "verifier_coins_ns": 6334
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1014792,
+                "aggregate_verifier_with_coins_ns": 1021375,
+                "cached_first": true,
+                "cached_first_ns": 10542,
+                "cached_second_ns": 550833,
+                "cached_total_ns": 561375,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 140375,
+                "coefficient_second_ns": 532750,
+                "coefficient_total_ns": 673125,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1123125,
+                "separate_lookup_encode_ns": 1333,
+                "verifier_coins_ns": 6583
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 15,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                15,
+                16
+              ],
+              [
+                14,
+                15
+              ],
+              [
+                13,
+                14
+              ],
+              [
+                15,
+                16
+              ],
+              [
+                14,
+                15
+              ],
+              [
+                13,
+                14
+              ],
+              [
+                15,
+                16
+              ],
+              [
+                14,
+                15
+              ]
+            ],
+            "label": "adjacent",
+            "maximum_prefix_length": 15,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1944667,
+                "aggregate_verifier_with_coins_ns": 1955667,
+                "cached_first": true,
+                "cached_first_ns": 317125,
+                "cached_second_ns": 2090708,
+                "cached_total_ns": 2407833,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 225083,
+                "coefficient_second_ns": 501000,
+                "coefficient_total_ns": 726083,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2960041,
+                "separate_lookup_encode_ns": 833,
+                "verifier_coins_ns": 11000
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2029708,
+                "aggregate_verifier_with_coins_ns": 2036709,
+                "cached_first": false,
+                "cached_first_ns": 315000,
+                "cached_second_ns": 2188542,
+                "cached_total_ns": 2503542,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 252083,
+                "coefficient_second_ns": 536583,
+                "coefficient_total_ns": 788666,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2997583,
+                "separate_lookup_encode_ns": 833,
+                "verifier_coins_ns": 7001
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1958458,
+                "aggregate_verifier_with_coins_ns": 1971249,
+                "cached_first": true,
+                "cached_first_ns": 323667,
+                "cached_second_ns": 2233459,
+                "cached_total_ns": 2557126,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 241959,
+                "coefficient_second_ns": 545583,
+                "coefficient_total_ns": 787542,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 3015667,
+                "separate_lookup_encode_ns": 833,
+                "verifier_coins_ns": 12791
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 4,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 113,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                1,
+                16
+              ]
+            ],
+            "label": "early",
+            "maximum_prefix_length": 1,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1013083,
+                "aggregate_verifier_with_coins_ns": 1025583,
+                "cached_first": true,
+                "cached_first_ns": 12375,
+                "cached_second_ns": 137292,
+                "cached_total_ns": 149667,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1482375,
+                "coefficient_second_ns": 1436375,
+                "coefficient_total_ns": 2918750,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1034625,
+                "separate_lookup_encode_ns": 333,
+                "verifier_coins_ns": 12500
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1122167,
+                "aggregate_verifier_with_coins_ns": 1129792,
+                "cached_first": false,
+                "cached_first_ns": 10042,
+                "cached_second_ns": 134917,
+                "cached_total_ns": 144959,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1522541,
+                "coefficient_second_ns": 1474333,
+                "coefficient_total_ns": 2996874,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1076583,
+                "separate_lookup_encode_ns": 166,
+                "verifier_coins_ns": 7625
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1009459,
+                "aggregate_verifier_with_coins_ns": 1016001,
+                "cached_first": true,
+                "cached_first_ns": 9375,
+                "cached_second_ns": 136917,
+                "cached_total_ns": 146292,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1445125,
+                "coefficient_second_ns": 1469791,
+                "coefficient_total_ns": 2914916,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1062584,
+                "separate_lookup_encode_ns": 250,
+                "verifier_coins_ns": 6542
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 1,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                1,
+                16
+              ],
+              [
+                1,
+                15
+              ],
+              [
+                1,
+                14
+              ],
+              [
+                1,
+                16
+              ],
+              [
+                1,
+                15
+              ],
+              [
+                1,
+                14
+              ],
+              [
+                1,
+                16
+              ],
+              [
+                1,
+                15
+              ]
+            ],
+            "label": "early",
+            "maximum_prefix_length": 1,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2103250,
+                "aggregate_verifier_with_coins_ns": 2113000,
+                "cached_first": true,
+                "cached_first_ns": 354042,
+                "cached_second_ns": 385125,
+                "cached_total_ns": 739167,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1515708,
+                "coefficient_second_ns": 1527792,
+                "coefficient_total_ns": 3043500,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2736333,
+                "separate_lookup_encode_ns": 916,
+                "verifier_coins_ns": 9750
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2055708,
+                "aggregate_verifier_with_coins_ns": 2064875,
+                "cached_first": false,
+                "cached_first_ns": 323542,
+                "cached_second_ns": 370542,
+                "cached_total_ns": 694084,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1690167,
+                "coefficient_second_ns": 1461375,
+                "coefficient_total_ns": 3151542,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2598375,
+                "separate_lookup_encode_ns": 750,
+                "verifier_coins_ns": 9167
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2003709,
+                "aggregate_verifier_with_coins_ns": 2010626,
+                "cached_first": true,
+                "cached_first_ns": 325583,
+                "cached_second_ns": 339667,
+                "cached_total_ns": 665250,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1464375,
+                "coefficient_second_ns": 1428292,
+                "coefficient_total_ns": 2892667,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2614042,
+                "separate_lookup_encode_ns": 708,
+                "verifier_coins_ns": 6917
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 8,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                16,
+                32
+              ]
+            ],
+            "label": "middle",
+            "maximum_prefix_length": 16,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1031917,
+                "aggregate_verifier_with_coins_ns": 1039250,
+                "cached_first": true,
+                "cached_first_ns": 11042,
+                "cached_second_ns": 590500,
+                "cached_total_ns": 601542,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1382333,
+                "coefficient_second_ns": 1528208,
+                "coefficient_total_ns": 2910541,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1080208,
+                "separate_lookup_encode_ns": 292,
+                "verifier_coins_ns": 7333
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1078584,
+                "aggregate_verifier_with_coins_ns": 1087210,
+                "cached_first": false,
+                "cached_first_ns": 11334,
+                "cached_second_ns": 610125,
+                "cached_total_ns": 621459,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1362458,
+                "coefficient_second_ns": 1524166,
+                "coefficient_total_ns": 2886624,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1104166,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 8626
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1058375,
+                "aggregate_verifier_with_coins_ns": 1065583,
+                "cached_first": true,
+                "cached_first_ns": 10708,
+                "cached_second_ns": 602042,
+                "cached_total_ns": 612750,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1365916,
+                "coefficient_second_ns": 1573666,
+                "coefficient_total_ns": 2939582,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1114792,
+                "separate_lookup_encode_ns": 4583,
+                "verifier_coins_ns": 7208
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 16,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                16,
+                32
+              ],
+              [
+                16,
+                31
+              ],
+              [
+                16,
+                30
+              ],
+              [
+                16,
+                32
+              ],
+              [
+                16,
+                31
+              ],
+              [
+                16,
+                30
+              ],
+              [
+                16,
+                32
+              ],
+              [
+                16,
+                31
+              ]
+            ],
+            "label": "middle",
+            "maximum_prefix_length": 16,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2031542,
+                "aggregate_verifier_with_coins_ns": 2039208,
+                "cached_first": true,
+                "cached_first_ns": 350291,
+                "cached_second_ns": 2495125,
+                "cached_total_ns": 2845416,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1417792,
+                "coefficient_second_ns": 1546416,
+                "coefficient_total_ns": 2964208,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2721709,
+                "separate_lookup_encode_ns": 1333,
+                "verifier_coins_ns": 7666
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2069917,
+                "aggregate_verifier_with_coins_ns": 2079918,
+                "cached_first": false,
+                "cached_first_ns": 372042,
+                "cached_second_ns": 2400000,
+                "cached_total_ns": 2772042,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1476250,
+                "coefficient_second_ns": 1477375,
+                "coefficient_total_ns": 2953625,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2624333,
+                "separate_lookup_encode_ns": 750,
+                "verifier_coins_ns": 10001
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1954500,
+                "aggregate_verifier_with_coins_ns": 1965375,
+                "cached_first": true,
+                "cached_first_ns": 352333,
+                "cached_second_ns": 2344375,
+                "cached_total_ns": 2696708,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1498500,
+                "coefficient_second_ns": 1452667,
+                "coefficient_total_ns": 2951167,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2622208,
+                "separate_lookup_encode_ns": 791,
+                "verifier_coins_ns": 10875
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 128,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                32,
+                63
+              ]
+            ],
+            "label": "late",
+            "maximum_prefix_length": 32,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1042291,
+                "aggregate_verifier_with_coins_ns": 1055457,
+                "cached_first": true,
+                "cached_first_ns": 14500,
+                "cached_second_ns": 876500,
+                "cached_total_ns": 891000,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1155541,
+                "coefficient_second_ns": 1491834,
+                "coefficient_total_ns": 2647375,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1087334,
+                "separate_lookup_encode_ns": 208,
+                "verifier_coins_ns": 13166
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1056542,
+                "aggregate_verifier_with_coins_ns": 1064667,
+                "cached_first": false,
+                "cached_first_ns": 11292,
+                "cached_second_ns": 972166,
+                "cached_total_ns": 983458,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1090625,
+                "coefficient_second_ns": 1534959,
+                "coefficient_total_ns": 2625584,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1102291,
+                "separate_lookup_encode_ns": 334,
+                "verifier_coins_ns": 8125
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1061292,
+                "aggregate_verifier_with_coins_ns": 1073126,
+                "cached_first": true,
+                "cached_first_ns": 11041,
+                "cached_second_ns": 988000,
+                "cached_total_ns": 999041,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1132042,
+                "coefficient_second_ns": 1579583,
+                "coefficient_total_ns": 2711625,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1110500,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 11834
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 32,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                32,
+                63
+              ],
+              [
+                32,
+                62
+              ],
+              [
+                32,
+                61
+              ],
+              [
+                32,
+                63
+              ],
+              [
+                32,
+                62
+              ],
+              [
+                32,
+                61
+              ],
+              [
+                32,
+                63
+              ],
+              [
+                32,
+                62
+              ]
+            ],
+            "label": "late",
+            "maximum_prefix_length": 32,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2020417,
+                "aggregate_verifier_with_coins_ns": 2029750,
+                "cached_first": true,
+                "cached_first_ns": 365500,
+                "cached_second_ns": 4173917,
+                "cached_total_ns": 4539417,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1325583,
+                "coefficient_second_ns": 1473084,
+                "coefficient_total_ns": 2798667,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2655125,
+                "separate_lookup_encode_ns": 1333,
+                "verifier_coins_ns": 9333
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2067625,
+                "aggregate_verifier_with_coins_ns": 2078124,
+                "cached_first": false,
+                "cached_first_ns": 357417,
+                "cached_second_ns": 4357667,
+                "cached_total_ns": 4715084,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1335250,
+                "coefficient_second_ns": 1513000,
+                "coefficient_total_ns": 2848250,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2715084,
+                "separate_lookup_encode_ns": 958,
+                "verifier_coins_ns": 10499
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2003750,
+                "aggregate_verifier_with_coins_ns": 2016041,
+                "cached_first": true,
+                "cached_first_ns": 358334,
+                "cached_second_ns": 4349167,
+                "cached_total_ns": 4707501,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1299916,
+                "coefficient_second_ns": 1650333,
+                "coefficient_total_ns": 2950249,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2627500,
+                "separate_lookup_encode_ns": 875,
+                "verifier_coins_ns": 12291
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 256,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                63,
+                64
+              ]
+            ],
+            "label": "adjacent",
+            "maximum_prefix_length": 63,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1086666,
+                "aggregate_verifier_with_coins_ns": 1099623,
+                "cached_first": true,
+                "cached_first_ns": 11000,
+                "cached_second_ns": 1609209,
+                "cached_total_ns": 1620209,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 365750,
+                "coefficient_second_ns": 1586167,
+                "coefficient_total_ns": 1951917,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1108792,
+                "separate_lookup_encode_ns": 209,
+                "verifier_coins_ns": 12957
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1017084,
+                "aggregate_verifier_with_coins_ns": 1029751,
+                "cached_first": false,
+                "cached_first_ns": 10791,
+                "cached_second_ns": 1704875,
+                "cached_total_ns": 1715666,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 361334,
+                "coefficient_second_ns": 1597542,
+                "coefficient_total_ns": 1958876,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1050375,
+                "separate_lookup_encode_ns": 292,
+                "verifier_coins_ns": 12667
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1040333,
+                "aggregate_verifier_with_coins_ns": 1051749,
+                "cached_first": true,
+                "cached_first_ns": 9792,
+                "cached_second_ns": 1529916,
+                "cached_total_ns": 1539708,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 371708,
+                "coefficient_second_ns": 1559625,
+                "coefficient_total_ns": 1931333,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1094667,
+                "separate_lookup_encode_ns": 166,
+                "verifier_coins_ns": 11416
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 63,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                63,
+                64
+              ],
+              [
+                62,
+                63
+              ],
+              [
+                61,
+                62
+              ],
+              [
+                63,
+                64
+              ],
+              [
+                62,
+                63
+              ],
+              [
+                61,
+                62
+              ],
+              [
+                63,
+                64
+              ],
+              [
+                62,
+                63
+              ]
+            ],
+            "label": "adjacent",
+            "maximum_prefix_length": 63,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2094250,
+                "aggregate_verifier_with_coins_ns": 2102250,
+                "cached_first": true,
+                "cached_first_ns": 347042,
+                "cached_second_ns": 7422125,
+                "cached_total_ns": 7769167,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 807500,
+                "coefficient_second_ns": 1573875,
+                "coefficient_total_ns": 2381375,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 3174667,
+                "separate_lookup_encode_ns": 917,
+                "verifier_coins_ns": 8000
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2044500,
+                "aggregate_verifier_with_coins_ns": 2052667,
+                "cached_first": false,
+                "cached_first_ns": 349625,
+                "cached_second_ns": 7182500,
+                "cached_total_ns": 7532125,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 817208,
+                "coefficient_second_ns": 1584834,
+                "coefficient_total_ns": 2402042,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 3091916,
+                "separate_lookup_encode_ns": 834,
+                "verifier_coins_ns": 8167
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1983958,
+                "aggregate_verifier_with_coins_ns": 1991583,
+                "cached_first": true,
+                "cached_first_ns": 328166,
+                "cached_second_ns": 7145791,
+                "cached_total_ns": 7473957,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 771792,
+                "coefficient_second_ns": 1499750,
+                "coefficient_total_ns": 2271542,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 3067167,
+                "separate_lookup_encode_ns": 708,
+                "verifier_coins_ns": 7625
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 4,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 497,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          }
+        ],
+        "fiat_shamir": false,
+        "historical_log_protocol": false,
+        "schema": "ats-newton-prefix-screen-v1",
+        "security": "Public-seed trapdoor fixture; fresh OS verifier coins. Conditional algebraic-model argument for prescribed divisibility is separate. No deployment or unconditional security claim.",
+        "seed": 2400,
+        "setups": [
+          {
+            "additional_shifted_history_points": 0,
+            "aggregate_verifier_group_bytes": 240,
+            "all_checkpoint_bytes_per_history": 816,
+            "control_polynomial_bytes_per_history": 8704,
+            "eight_history_build_ns": 97368417,
+            "prefix_cache_bytes_per_history": 5760,
+            "prefix_cache_points_per_history": 120,
+            "public_lagrange_group_bytes": 768,
+            "public_lagrange_scalar_bytes": 8192,
+            "public_power_and_divisor_payload_bytes": 3744,
+            "public_update_table_group_bytes": 5760,
+            "separate_verifier_divisor_extra_bytes": 1440,
+            "setup_ns": 82117167,
+            "width": 16
+          },
+          {
+            "additional_shifted_history_points": 0,
+            "aggregate_verifier_group_bytes": 240,
+            "all_checkpoint_bytes_per_history": 3120,
+            "control_polynomial_bytes_per_history": 133120,
+            "eight_history_build_ns": 1513034125,
+            "prefix_cache_bytes_per_history": 96768,
+            "prefix_cache_points_per_history": 2016,
+            "public_lagrange_group_bytes": 3072,
+            "public_lagrange_scalar_bytes": 131072,
+            "public_power_and_divisor_payload_bytes": 15264,
+            "public_update_table_group_bytes": 96768,
+            "separate_verifier_divisor_extra_bytes": 6048,
+            "setup_ns": 2581547667,
+            "width": 64
+          }
+        ],
+        "timing": "Aggregate prover timers read parsed claims and include witness lookup, scalar coefficients, differences, normalization and MSMs. They exclude input/output serialization, setup and historical cache construction. Verification includes checked decoding and scalar divisor evaluation; aggregate challenge generation is separately charged and included in its verifier total. Separate verification groups identical pinned divisors and includes fresh private coins. The separate query timer includes lookup and serialization. No log-path, divisor-table authentication, network or record-byte hashing is timed."
+      },
+      {
+        "cases": [
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                1,
+                16
+              ]
+            ],
+            "label": "early",
+            "maximum_prefix_length": 1,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1107042,
+                "aggregate_verifier_with_coins_ns": 1122499,
+                "cached_first": false,
+                "cached_first_ns": 12542,
+                "cached_second_ns": 133000,
+                "cached_total_ns": 145542,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1636875,
+                "coefficient_second_ns": 1520750,
+                "coefficient_total_ns": 3157625,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1098708,
+                "separate_lookup_encode_ns": 333,
+                "verifier_coins_ns": 15457
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1228166,
+                "aggregate_verifier_with_coins_ns": 1240750,
+                "cached_first": true,
+                "cached_first_ns": 10792,
+                "cached_second_ns": 187334,
+                "cached_total_ns": 198126,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1606416,
+                "coefficient_second_ns": 1786458,
+                "coefficient_total_ns": 3392874,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1292625,
+                "separate_lookup_encode_ns": 333,
+                "verifier_coins_ns": 12584
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1076583,
+                "aggregate_verifier_with_coins_ns": 1083041,
+                "cached_first": false,
+                "cached_first_ns": 11000,
+                "cached_second_ns": 145834,
+                "cached_total_ns": 156834,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1680125,
+                "coefficient_second_ns": 1525209,
+                "coefficient_total_ns": 3205334,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1141917,
+                "separate_lookup_encode_ns": 125,
+                "verifier_coins_ns": 6458
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 1,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                1,
+                16
+              ],
+              [
+                1,
+                15
+              ],
+              [
+                1,
+                14
+              ],
+              [
+                1,
+                16
+              ],
+              [
+                1,
+                15
+              ],
+              [
+                1,
+                14
+              ],
+              [
+                1,
+                16
+              ],
+              [
+                1,
+                15
+              ]
+            ],
+            "label": "early",
+            "maximum_prefix_length": 1,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1961584,
+                "aggregate_verifier_with_coins_ns": 1968000,
+                "cached_first": false,
+                "cached_first_ns": 356958,
+                "cached_second_ns": 379792,
+                "cached_total_ns": 736750,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1614166,
+                "coefficient_second_ns": 1550250,
+                "coefficient_total_ns": 3164416,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2777333,
+                "separate_lookup_encode_ns": 1084,
+                "verifier_coins_ns": 6416
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2059917,
+                "aggregate_verifier_with_coins_ns": 2073667,
+                "cached_first": true,
+                "cached_first_ns": 335875,
+                "cached_second_ns": 378083,
+                "cached_total_ns": 713958,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1534084,
+                "coefficient_second_ns": 1548250,
+                "coefficient_total_ns": 3082334,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2707958,
+                "separate_lookup_encode_ns": 1125,
+                "verifier_coins_ns": 13750
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2033250,
+                "aggregate_verifier_with_coins_ns": 2041083,
+                "cached_first": false,
+                "cached_first_ns": 341875,
+                "cached_second_ns": 396500,
+                "cached_total_ns": 738375,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1736208,
+                "coefficient_second_ns": 1626875,
+                "coefficient_total_ns": 3363083,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2643125,
+                "separate_lookup_encode_ns": 875,
+                "verifier_coins_ns": 7833
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 8,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                16,
+                32
+              ]
+            ],
+            "label": "middle",
+            "maximum_prefix_length": 16,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1109667,
+                "aggregate_verifier_with_coins_ns": 1116167,
+                "cached_first": false,
+                "cached_first_ns": 11125,
+                "cached_second_ns": 581583,
+                "cached_total_ns": 592708,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1339792,
+                "coefficient_second_ns": 1565500,
+                "coefficient_total_ns": 2905292,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1197333,
+                "separate_lookup_encode_ns": 208,
+                "verifier_coins_ns": 6500
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1028584,
+                "aggregate_verifier_with_coins_ns": 1036917,
+                "cached_first": true,
+                "cached_first_ns": 11042,
+                "cached_second_ns": 668750,
+                "cached_total_ns": 679792,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1582708,
+                "coefficient_second_ns": 1607250,
+                "coefficient_total_ns": 3189958,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1085459,
+                "separate_lookup_encode_ns": 209,
+                "verifier_coins_ns": 8333
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1056084,
+                "aggregate_verifier_with_coins_ns": 1063334,
+                "cached_first": false,
+                "cached_first_ns": 10875,
+                "cached_second_ns": 602166,
+                "cached_total_ns": 613041,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1331750,
+                "coefficient_second_ns": 1569208,
+                "coefficient_total_ns": 2900958,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1117667,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 7250
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 16,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                16,
+                32
+              ],
+              [
+                16,
+                31
+              ],
+              [
+                16,
+                30
+              ],
+              [
+                16,
+                32
+              ],
+              [
+                16,
+                31
+              ],
+              [
+                16,
+                30
+              ],
+              [
+                16,
+                32
+              ],
+              [
+                16,
+                31
+              ]
+            ],
+            "label": "middle",
+            "maximum_prefix_length": 16,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2079833,
+                "aggregate_verifier_with_coins_ns": 2086749,
+                "cached_first": false,
+                "cached_first_ns": 351333,
+                "cached_second_ns": 2556458,
+                "cached_total_ns": 2907791,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1510709,
+                "coefficient_second_ns": 1659708,
+                "coefficient_total_ns": 3170417,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2843917,
+                "separate_lookup_encode_ns": 1291,
+                "verifier_coins_ns": 6916
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2097708,
+                "aggregate_verifier_with_coins_ns": 2104958,
+                "cached_first": true,
+                "cached_first_ns": 340959,
+                "cached_second_ns": 2552958,
+                "cached_total_ns": 2893917,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1477125,
+                "coefficient_second_ns": 1573042,
+                "coefficient_total_ns": 3050167,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2596166,
+                "separate_lookup_encode_ns": 833,
+                "verifier_coins_ns": 7250
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2054042,
+                "aggregate_verifier_with_coins_ns": 2063210,
+                "cached_first": false,
+                "cached_first_ns": 356375,
+                "cached_second_ns": 2479334,
+                "cached_total_ns": 2835709,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1434584,
+                "coefficient_second_ns": 1553500,
+                "coefficient_total_ns": 2988084,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2708166,
+                "separate_lookup_encode_ns": 959,
+                "verifier_coins_ns": 9168
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 128,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                32,
+                63
+              ]
+            ],
+            "label": "late",
+            "maximum_prefix_length": 32,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1048416,
+                "aggregate_verifier_with_coins_ns": 1059916,
+                "cached_first": false,
+                "cached_first_ns": 12334,
+                "cached_second_ns": 942083,
+                "cached_total_ns": 954417,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1045209,
+                "coefficient_second_ns": 1502584,
+                "coefficient_total_ns": 2547793,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1101167,
+                "separate_lookup_encode_ns": 208,
+                "verifier_coins_ns": 11500
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1075917,
+                "aggregate_verifier_with_coins_ns": 1083000,
+                "cached_first": true,
+                "cached_first_ns": 10708,
+                "cached_second_ns": 969750,
+                "cached_total_ns": 980458,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1125209,
+                "coefficient_second_ns": 1574333,
+                "coefficient_total_ns": 2699542,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1131750,
+                "separate_lookup_encode_ns": 2083,
+                "verifier_coins_ns": 7083
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1091625,
+                "aggregate_verifier_with_coins_ns": 1100001,
+                "cached_first": false,
+                "cached_first_ns": 14625,
+                "cached_second_ns": 970792,
+                "cached_total_ns": 985417,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1150292,
+                "coefficient_second_ns": 1537833,
+                "coefficient_total_ns": 2688125,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1105167,
+                "separate_lookup_encode_ns": 208,
+                "verifier_coins_ns": 8376
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 32,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                32,
+                63
+              ],
+              [
+                32,
+                62
+              ],
+              [
+                32,
+                61
+              ],
+              [
+                32,
+                63
+              ],
+              [
+                32,
+                62
+              ],
+              [
+                32,
+                61
+              ],
+              [
+                32,
+                63
+              ],
+              [
+                32,
+                62
+              ]
+            ],
+            "label": "late",
+            "maximum_prefix_length": 32,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2160750,
+                "aggregate_verifier_with_coins_ns": 2168375,
+                "cached_first": false,
+                "cached_first_ns": 332916,
+                "cached_second_ns": 4148667,
+                "cached_total_ns": 4481583,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1301958,
+                "coefficient_second_ns": 1558334,
+                "coefficient_total_ns": 2860292,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2626667,
+                "separate_lookup_encode_ns": 916,
+                "verifier_coins_ns": 7625
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2081666,
+                "aggregate_verifier_with_coins_ns": 2090541,
+                "cached_first": true,
+                "cached_first_ns": 355958,
+                "cached_second_ns": 4281834,
+                "cached_total_ns": 4637792,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1262000,
+                "coefficient_second_ns": 1559834,
+                "coefficient_total_ns": 2821834,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2703583,
+                "separate_lookup_encode_ns": 834,
+                "verifier_coins_ns": 8875
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2005750,
+                "aggregate_verifier_with_coins_ns": 2014000,
+                "cached_first": false,
+                "cached_first_ns": 367916,
+                "cached_second_ns": 4419625,
+                "cached_total_ns": 4787541,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1366500,
+                "coefficient_second_ns": 1595000,
+                "coefficient_total_ns": 2961500,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2643542,
+                "separate_lookup_encode_ns": 875,
+                "verifier_coins_ns": 8250
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 256,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                63,
+                64
+              ]
+            ],
+            "label": "adjacent",
+            "maximum_prefix_length": 63,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1024917,
+                "aggregate_verifier_with_coins_ns": 1032500,
+                "cached_first": false,
+                "cached_first_ns": 10333,
+                "cached_second_ns": 1474042,
+                "cached_total_ns": 1484375,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 381708,
+                "coefficient_second_ns": 1590542,
+                "coefficient_total_ns": 1972250,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1050875,
+                "separate_lookup_encode_ns": 250,
+                "verifier_coins_ns": 7583
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1048625,
+                "aggregate_verifier_with_coins_ns": 1060167,
+                "cached_first": true,
+                "cached_first_ns": 10375,
+                "cached_second_ns": 1598541,
+                "cached_total_ns": 1608916,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 372291,
+                "coefficient_second_ns": 1607334,
+                "coefficient_total_ns": 1979625,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1109666,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 11542
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1159250,
+                "aggregate_verifier_with_coins_ns": 1167959,
+                "cached_first": false,
+                "cached_first_ns": 11125,
+                "cached_second_ns": 1656167,
+                "cached_total_ns": 1667292,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 398917,
+                "coefficient_second_ns": 1574459,
+                "coefficient_total_ns": 1973376,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1347709,
+                "separate_lookup_encode_ns": 208,
+                "verifier_coins_ns": 8709
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 63,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                63,
+                64
+              ],
+              [
+                62,
+                63
+              ],
+              [
+                61,
+                62
+              ],
+              [
+                63,
+                64
+              ],
+              [
+                62,
+                63
+              ],
+              [
+                61,
+                62
+              ],
+              [
+                63,
+                64
+              ],
+              [
+                62,
+                63
+              ]
+            ],
+            "label": "adjacent",
+            "maximum_prefix_length": 63,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2214834,
+                "aggregate_verifier_with_coins_ns": 2224376,
+                "cached_first": false,
+                "cached_first_ns": 308375,
+                "cached_second_ns": 6919791,
+                "cached_total_ns": 7228166,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 728625,
+                "coefficient_second_ns": 1411125,
+                "coefficient_total_ns": 2139750,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 3162959,
+                "separate_lookup_encode_ns": 2125,
+                "verifier_coins_ns": 9542
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2092250,
+                "aggregate_verifier_with_coins_ns": 2105584,
+                "cached_first": true,
+                "cached_first_ns": 361709,
+                "cached_second_ns": 7349416,
+                "cached_total_ns": 7711125,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 767959,
+                "coefficient_second_ns": 1596750,
+                "coefficient_total_ns": 2364709,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 3155958,
+                "separate_lookup_encode_ns": 1167,
+                "verifier_coins_ns": 13334
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2108000,
+                "aggregate_verifier_with_coins_ns": 2117626,
+                "cached_first": false,
+                "cached_first_ns": 350000,
+                "cached_second_ns": 7364042,
+                "cached_total_ns": 7714042,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 827500,
+                "coefficient_second_ns": 1541375,
+                "coefficient_total_ns": 2368875,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 3197417,
+                "separate_lookup_encode_ns": 916,
+                "verifier_coins_ns": 9626
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 4,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 497,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                1,
+                4
+              ]
+            ],
+            "label": "early",
+            "maximum_prefix_length": 1,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1028583,
+                "aggregate_verifier_with_coins_ns": 1043333,
+                "cached_first": false,
+                "cached_first_ns": 9667,
+                "cached_second_ns": 130333,
+                "cached_total_ns": 140000,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 510166,
+                "coefficient_second_ns": 508708,
+                "coefficient_total_ns": 1018874,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1103209,
+                "separate_lookup_encode_ns": 125,
+                "verifier_coins_ns": 14750
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 979375,
+                "aggregate_verifier_with_coins_ns": 985459,
+                "cached_first": true,
+                "cached_first_ns": 10167,
+                "cached_second_ns": 131792,
+                "cached_total_ns": 141959,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 518084,
+                "coefficient_second_ns": 568958,
+                "coefficient_total_ns": 1087042,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1058208,
+                "separate_lookup_encode_ns": 292,
+                "verifier_coins_ns": 6084
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1005250,
+                "aggregate_verifier_with_coins_ns": 1010958,
+                "cached_first": false,
+                "cached_first_ns": 9542,
+                "cached_second_ns": 132416,
+                "cached_total_ns": 141958,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 523500,
+                "coefficient_second_ns": 543125,
+                "coefficient_total_ns": 1066625,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1013792,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 5708
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 1,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                1,
+                4
+              ],
+              [
+                1,
+                3
+              ],
+              [
+                1,
+                2
+              ],
+              [
+                1,
+                4
+              ],
+              [
+                1,
+                3
+              ],
+              [
+                1,
+                2
+              ],
+              [
+                1,
+                4
+              ],
+              [
+                1,
+                3
+              ]
+            ],
+            "label": "early",
+            "maximum_prefix_length": 1,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2090750,
+                "aggregate_verifier_with_coins_ns": 2097375,
+                "cached_first": false,
+                "cached_first_ns": 343250,
+                "cached_second_ns": 400250,
+                "cached_total_ns": 743500,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 568625,
+                "coefficient_second_ns": 567334,
+                "coefficient_total_ns": 1135959,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2747250,
+                "separate_lookup_encode_ns": 917,
+                "verifier_coins_ns": 6625
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2069542,
+                "aggregate_verifier_with_coins_ns": 2076959,
+                "cached_first": true,
+                "cached_first_ns": 416458,
+                "cached_second_ns": 361292,
+                "cached_total_ns": 777750,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 527792,
+                "coefficient_second_ns": 550500,
+                "coefficient_total_ns": 1078292,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2684417,
+                "separate_lookup_encode_ns": 708,
+                "verifier_coins_ns": 7417
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2057166,
+                "aggregate_verifier_with_coins_ns": 2069541,
+                "cached_first": false,
+                "cached_first_ns": 357500,
+                "cached_second_ns": 388417,
+                "cached_total_ns": 745917,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 565750,
+                "coefficient_second_ns": 546875,
+                "coefficient_total_ns": 1112625,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2695417,
+                "separate_lookup_encode_ns": 791,
+                "verifier_coins_ns": 12375
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 8,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                4,
+                8
+              ]
+            ],
+            "label": "middle",
+            "maximum_prefix_length": 4,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1125333,
+                "aggregate_verifier_with_coins_ns": 1133166,
+                "cached_first": false,
+                "cached_first_ns": 9834,
+                "cached_second_ns": 250833,
+                "cached_total_ns": 260667,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 469000,
+                "coefficient_second_ns": 523042,
+                "coefficient_total_ns": 992042,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1060500,
+                "separate_lookup_encode_ns": 250,
+                "verifier_coins_ns": 7833
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1010792,
+                "aggregate_verifier_with_coins_ns": 1020458,
+                "cached_first": true,
+                "cached_first_ns": 11083,
+                "cached_second_ns": 274458,
+                "cached_total_ns": 285541,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 485083,
+                "coefficient_second_ns": 537542,
+                "coefficient_total_ns": 1022625,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1057916,
+                "separate_lookup_encode_ns": 166,
+                "verifier_coins_ns": 9666
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1025542,
+                "aggregate_verifier_with_coins_ns": 1034209,
+                "cached_first": false,
+                "cached_first_ns": 13875,
+                "cached_second_ns": 257750,
+                "cached_total_ns": 271625,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 459666,
+                "coefficient_second_ns": 540875,
+                "coefficient_total_ns": 1000541,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1102291,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 8667
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 4,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                4,
+                8
+              ],
+              [
+                4,
+                7
+              ],
+              [
+                4,
+                6
+              ],
+              [
+                4,
+                8
+              ],
+              [
+                4,
+                7
+              ],
+              [
+                4,
+                6
+              ],
+              [
+                4,
+                8
+              ],
+              [
+                4,
+                7
+              ]
+            ],
+            "label": "middle",
+            "maximum_prefix_length": 4,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2010042,
+                "aggregate_verifier_with_coins_ns": 2021459,
+                "cached_first": false,
+                "cached_first_ns": 356791,
+                "cached_second_ns": 967250,
+                "cached_total_ns": 1324041,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 508833,
+                "coefficient_second_ns": 557708,
+                "coefficient_total_ns": 1066541,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2650708,
+                "separate_lookup_encode_ns": 833,
+                "verifier_coins_ns": 11417
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2052500,
+                "aggregate_verifier_with_coins_ns": 2064750,
+                "cached_first": true,
+                "cached_first_ns": 325084,
+                "cached_second_ns": 962208,
+                "cached_total_ns": 1287292,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 480292,
+                "coefficient_second_ns": 565750,
+                "coefficient_total_ns": 1046042,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2701667,
+                "separate_lookup_encode_ns": 833,
+                "verifier_coins_ns": 12250
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1990542,
+                "aggregate_verifier_with_coins_ns": 1998792,
+                "cached_first": false,
+                "cached_first_ns": 348041,
+                "cached_second_ns": 987500,
+                "cached_total_ns": 1335541,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 488792,
+                "coefficient_second_ns": 611042,
+                "coefficient_total_ns": 1099834,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2546542,
+                "separate_lookup_encode_ns": 792,
+                "verifier_coins_ns": 8250
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 32,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                8,
+                15
+              ]
+            ],
+            "label": "late",
+            "maximum_prefix_length": 8,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1024542,
+                "aggregate_verifier_with_coins_ns": 1031834,
+                "cached_first": false,
+                "cached_first_ns": 12208,
+                "cached_second_ns": 396542,
+                "cached_total_ns": 408750,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 397625,
+                "coefficient_second_ns": 537292,
+                "coefficient_total_ns": 934917,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1124791,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 7292
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 982125,
+                "aggregate_verifier_with_coins_ns": 989126,
+                "cached_first": true,
+                "cached_first_ns": 9541,
+                "cached_second_ns": 366750,
+                "cached_total_ns": 376291,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 389667,
+                "coefficient_second_ns": 540458,
+                "coefficient_total_ns": 930125,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1090041,
+                "separate_lookup_encode_ns": 166,
+                "verifier_coins_ns": 7001
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 999542,
+                "aggregate_verifier_with_coins_ns": 1006751,
+                "cached_first": false,
+                "cached_first_ns": 11500,
+                "cached_second_ns": 344167,
+                "cached_total_ns": 355667,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 408042,
+                "coefficient_second_ns": 499583,
+                "coefficient_total_ns": 907625,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 981625,
+                "separate_lookup_encode_ns": 166,
+                "verifier_coins_ns": 7209
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 8,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                8,
+                15
+              ],
+              [
+                8,
+                14
+              ],
+              [
+                8,
+                13
+              ],
+              [
+                8,
+                15
+              ],
+              [
+                8,
+                14
+              ],
+              [
+                8,
+                13
+              ],
+              [
+                8,
+                15
+              ],
+              [
+                8,
+                14
+              ]
+            ],
+            "label": "late",
+            "maximum_prefix_length": 8,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2006834,
+                "aggregate_verifier_with_coins_ns": 2013042,
+                "cached_first": false,
+                "cached_first_ns": 306917,
+                "cached_second_ns": 1563458,
+                "cached_total_ns": 1870375,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 373000,
+                "coefficient_second_ns": 537583,
+                "coefficient_total_ns": 910583,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2679750,
+                "separate_lookup_encode_ns": 833,
+                "verifier_coins_ns": 6208
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2004541,
+                "aggregate_verifier_with_coins_ns": 2014791,
+                "cached_first": true,
+                "cached_first_ns": 343375,
+                "cached_second_ns": 1629584,
+                "cached_total_ns": 1972959,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 399375,
+                "coefficient_second_ns": 564125,
+                "coefficient_total_ns": 963500,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2629792,
+                "separate_lookup_encode_ns": 750,
+                "verifier_coins_ns": 10250
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1996417,
+                "aggregate_verifier_with_coins_ns": 2009417,
+                "cached_first": false,
+                "cached_first_ns": 356500,
+                "cached_second_ns": 1603250,
+                "cached_total_ns": 1959750,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 387583,
+                "coefficient_second_ns": 558667,
+                "coefficient_total_ns": 946250,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2594750,
+                "separate_lookup_encode_ns": 833,
+                "verifier_coins_ns": 13000
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 64,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                15,
+                16
+              ]
+            ],
+            "label": "adjacent",
+            "maximum_prefix_length": 15,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 948333,
+                "aggregate_verifier_with_coins_ns": 957582,
+                "cached_first": false,
+                "cached_first_ns": 10625,
+                "cached_second_ns": 569417,
+                "cached_total_ns": 580042,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 139792,
+                "coefficient_second_ns": 576583,
+                "coefficient_total_ns": 716375,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 988000,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 9249
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1113125,
+                "aggregate_verifier_with_coins_ns": 1123292,
+                "cached_first": true,
+                "cached_first_ns": 13083,
+                "cached_second_ns": 550959,
+                "cached_total_ns": 564042,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 152125,
+                "coefficient_second_ns": 544625,
+                "coefficient_total_ns": 696750,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1009500,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 10167
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 979709,
+                "aggregate_verifier_with_coins_ns": 987376,
+                "cached_first": false,
+                "cached_first_ns": 9625,
+                "cached_second_ns": 592292,
+                "cached_total_ns": 601917,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 133250,
+                "coefficient_second_ns": 511750,
+                "coefficient_total_ns": 645000,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1110209,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 7667
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 15,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                15,
+                16
+              ],
+              [
+                14,
+                15
+              ],
+              [
+                13,
+                14
+              ],
+              [
+                15,
+                16
+              ],
+              [
+                14,
+                15
+              ],
+              [
+                13,
+                14
+              ],
+              [
+                15,
+                16
+              ],
+              [
+                14,
+                15
+              ]
+            ],
+            "label": "adjacent",
+            "maximum_prefix_length": 15,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2047583,
+                "aggregate_verifier_with_coins_ns": 2057832,
+                "cached_first": false,
+                "cached_first_ns": 325000,
+                "cached_second_ns": 2248209,
+                "cached_total_ns": 2573209,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 257292,
+                "coefficient_second_ns": 542625,
+                "coefficient_total_ns": 799917,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 3293209,
+                "separate_lookup_encode_ns": 875,
+                "verifier_coins_ns": 10249
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2055500,
+                "aggregate_verifier_with_coins_ns": 2063958,
+                "cached_first": true,
+                "cached_first_ns": 350083,
+                "cached_second_ns": 2318917,
+                "cached_total_ns": 2669000,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 248333,
+                "coefficient_second_ns": 563250,
+                "coefficient_total_ns": 811583,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 3186708,
+                "separate_lookup_encode_ns": 666,
+                "verifier_coins_ns": 8458
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1967541,
+                "aggregate_verifier_with_coins_ns": 1975041,
+                "cached_first": false,
+                "cached_first_ns": 390959,
+                "cached_second_ns": 2238542,
+                "cached_total_ns": 2629501,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 251458,
+                "coefficient_second_ns": 561709,
+                "coefficient_total_ns": 813167,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 3004708,
+                "separate_lookup_encode_ns": 833,
+                "verifier_coins_ns": 7500
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 4,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 113,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          }
+        ],
+        "fiat_shamir": false,
+        "historical_log_protocol": false,
+        "schema": "ats-newton-prefix-screen-v1",
+        "security": "Public-seed trapdoor fixture; fresh OS verifier coins. Conditional algebraic-model argument for prescribed divisibility is separate. No deployment or unconditional security claim.",
+        "seed": 2401,
+        "setups": [
+          {
+            "additional_shifted_history_points": 0,
+            "aggregate_verifier_group_bytes": 240,
+            "all_checkpoint_bytes_per_history": 3120,
+            "control_polynomial_bytes_per_history": 133120,
+            "eight_history_build_ns": 1516956250,
+            "prefix_cache_bytes_per_history": 96768,
+            "prefix_cache_points_per_history": 2016,
+            "public_lagrange_group_bytes": 3072,
+            "public_lagrange_scalar_bytes": 131072,
+            "public_power_and_divisor_payload_bytes": 15264,
+            "public_update_table_group_bytes": 96768,
+            "separate_verifier_divisor_extra_bytes": 6048,
+            "setup_ns": 2608186583,
+            "width": 64
+          },
+          {
+            "additional_shifted_history_points": 0,
+            "aggregate_verifier_group_bytes": 240,
+            "all_checkpoint_bytes_per_history": 816,
+            "control_polynomial_bytes_per_history": 8704,
+            "eight_history_build_ns": 100976667,
+            "prefix_cache_bytes_per_history": 5760,
+            "prefix_cache_points_per_history": 120,
+            "public_lagrange_group_bytes": 768,
+            "public_lagrange_scalar_bytes": 8192,
+            "public_power_and_divisor_payload_bytes": 3744,
+            "public_update_table_group_bytes": 5760,
+            "separate_verifier_divisor_extra_bytes": 1440,
+            "setup_ns": 72910666,
+            "width": 16
+          }
+        ],
+        "timing": "Aggregate prover timers read parsed claims and include witness lookup, scalar coefficients, differences, normalization and MSMs. They exclude input/output serialization, setup and historical cache construction. Verification includes checked decoding and scalar divisor evaluation; aggregate challenge generation is separately charged and included in its verifier total. Separate verification groups identical pinned divisors and includes fresh private coins. The separate query timer includes lookup and serialization. No log-path, divisor-table authentication, network or record-byte hashing is timed."
+      },
+      {
+        "cases": [
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                1,
+                4
+              ]
+            ],
+            "label": "early",
+            "maximum_prefix_length": 1,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1074792,
+                "aggregate_verifier_with_coins_ns": 1088874,
+                "cached_first": true,
+                "cached_first_ns": 12583,
+                "cached_second_ns": 140000,
+                "cached_total_ns": 152583,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 550250,
+                "coefficient_second_ns": 530833,
+                "coefficient_total_ns": 1081083,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1087833,
+                "separate_lookup_encode_ns": 208,
+                "verifier_coins_ns": 14082
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1128208,
+                "aggregate_verifier_with_coins_ns": 1133791,
+                "cached_first": false,
+                "cached_first_ns": 10125,
+                "cached_second_ns": 136000,
+                "cached_total_ns": 146125,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 562333,
+                "coefficient_second_ns": 550375,
+                "coefficient_total_ns": 1112708,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1137542,
+                "separate_lookup_encode_ns": 208,
+                "verifier_coins_ns": 5583
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1043792,
+                "aggregate_verifier_with_coins_ns": 1054375,
+                "cached_first": true,
+                "cached_first_ns": 9458,
+                "cached_second_ns": 147208,
+                "cached_total_ns": 156666,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 543458,
+                "coefficient_second_ns": 553792,
+                "coefficient_total_ns": 1097250,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1113459,
+                "separate_lookup_encode_ns": 166,
+                "verifier_coins_ns": 10583
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 1,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                1,
+                4
+              ],
+              [
+                1,
+                3
+              ],
+              [
+                1,
+                2
+              ],
+              [
+                1,
+                4
+              ],
+              [
+                1,
+                3
+              ],
+              [
+                1,
+                2
+              ],
+              [
+                1,
+                4
+              ],
+              [
+                1,
+                3
+              ]
+            ],
+            "label": "early",
+            "maximum_prefix_length": 1,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2108584,
+                "aggregate_verifier_with_coins_ns": 2114543,
+                "cached_first": true,
+                "cached_first_ns": 358042,
+                "cached_second_ns": 390166,
+                "cached_total_ns": 748208,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 561458,
+                "coefficient_second_ns": 558083,
+                "coefficient_total_ns": 1119541,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2710375,
+                "separate_lookup_encode_ns": 875,
+                "verifier_coins_ns": 5959
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2041834,
+                "aggregate_verifier_with_coins_ns": 2048333,
+                "cached_first": false,
+                "cached_first_ns": 345167,
+                "cached_second_ns": 400208,
+                "cached_total_ns": 745375,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 565542,
+                "coefficient_second_ns": 645666,
+                "coefficient_total_ns": 1211208,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2618791,
+                "separate_lookup_encode_ns": 1125,
+                "verifier_coins_ns": 6499
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2072084,
+                "aggregate_verifier_with_coins_ns": 2080084,
+                "cached_first": true,
+                "cached_first_ns": 343042,
+                "cached_second_ns": 376792,
+                "cached_total_ns": 719834,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 550042,
+                "coefficient_second_ns": 557459,
+                "coefficient_total_ns": 1107501,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2672791,
+                "separate_lookup_encode_ns": 834,
+                "verifier_coins_ns": 8000
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 8,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                4,
+                8
+              ]
+            ],
+            "label": "middle",
+            "maximum_prefix_length": 4,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1045208,
+                "aggregate_verifier_with_coins_ns": 1051500,
+                "cached_first": true,
+                "cached_first_ns": 10166,
+                "cached_second_ns": 260542,
+                "cached_total_ns": 270708,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 448833,
+                "coefficient_second_ns": 518875,
+                "coefficient_total_ns": 967708,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1085625,
+                "separate_lookup_encode_ns": 166,
+                "verifier_coins_ns": 6292
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1037208,
+                "aggregate_verifier_with_coins_ns": 1044292,
+                "cached_first": false,
+                "cached_first_ns": 10500,
+                "cached_second_ns": 245084,
+                "cached_total_ns": 255584,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 457375,
+                "coefficient_second_ns": 556500,
+                "coefficient_total_ns": 1013875,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1115166,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 7084
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1048833,
+                "aggregate_verifier_with_coins_ns": 1056916,
+                "cached_first": true,
+                "cached_first_ns": 9333,
+                "cached_second_ns": 280291,
+                "cached_total_ns": 289624,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 479333,
+                "coefficient_second_ns": 550917,
+                "coefficient_total_ns": 1030250,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1109750,
+                "separate_lookup_encode_ns": 125,
+                "verifier_coins_ns": 8083
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 4,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                4,
+                8
+              ],
+              [
+                4,
+                7
+              ],
+              [
+                4,
+                6
+              ],
+              [
+                4,
+                8
+              ],
+              [
+                4,
+                7
+              ],
+              [
+                4,
+                6
+              ],
+              [
+                4,
+                8
+              ],
+              [
+                4,
+                7
+              ]
+            ],
+            "label": "middle",
+            "maximum_prefix_length": 4,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2119666,
+                "aggregate_verifier_with_coins_ns": 2131249,
+                "cached_first": true,
+                "cached_first_ns": 355291,
+                "cached_second_ns": 976000,
+                "cached_total_ns": 1331291,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 494500,
+                "coefficient_second_ns": 562041,
+                "coefficient_total_ns": 1056541,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2572208,
+                "separate_lookup_encode_ns": 875,
+                "verifier_coins_ns": 11583
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2076750,
+                "aggregate_verifier_with_coins_ns": 2083375,
+                "cached_first": false,
+                "cached_first_ns": 353000,
+                "cached_second_ns": 989125,
+                "cached_total_ns": 1342125,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 495834,
+                "coefficient_second_ns": 565042,
+                "coefficient_total_ns": 1060876,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2726541,
+                "separate_lookup_encode_ns": 958,
+                "verifier_coins_ns": 6625
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2070542,
+                "aggregate_verifier_with_coins_ns": 2081000,
+                "cached_first": true,
+                "cached_first_ns": 355333,
+                "cached_second_ns": 935792,
+                "cached_total_ns": 1291125,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 484625,
+                "coefficient_second_ns": 550667,
+                "coefficient_total_ns": 1035292,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2682458,
+                "separate_lookup_encode_ns": 959,
+                "verifier_coins_ns": 10458
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 32,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                8,
+                15
+              ]
+            ],
+            "label": "late",
+            "maximum_prefix_length": 8,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1033042,
+                "aggregate_verifier_with_coins_ns": 1039375,
+                "cached_first": true,
+                "cached_first_ns": 11042,
+                "cached_second_ns": 375541,
+                "cached_total_ns": 386583,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 355583,
+                "coefficient_second_ns": 558167,
+                "coefficient_total_ns": 913750,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1097666,
+                "separate_lookup_encode_ns": 250,
+                "verifier_coins_ns": 6333
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1033916,
+                "aggregate_verifier_with_coins_ns": 1041375,
+                "cached_first": false,
+                "cached_first_ns": 13041,
+                "cached_second_ns": 392375,
+                "cached_total_ns": 405416,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 353917,
+                "coefficient_second_ns": 528625,
+                "coefficient_total_ns": 882542,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1120042,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 7459
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1081250,
+                "aggregate_verifier_with_coins_ns": 1087125,
+                "cached_first": true,
+                "cached_first_ns": 10833,
+                "cached_second_ns": 373875,
+                "cached_total_ns": 384708,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 367125,
+                "coefficient_second_ns": 585750,
+                "coefficient_total_ns": 952875,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1120083,
+                "separate_lookup_encode_ns": 417,
+                "verifier_coins_ns": 5875
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 8,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                8,
+                15
+              ],
+              [
+                8,
+                14
+              ],
+              [
+                8,
+                13
+              ],
+              [
+                8,
+                15
+              ],
+              [
+                8,
+                14
+              ],
+              [
+                8,
+                13
+              ],
+              [
+                8,
+                15
+              ],
+              [
+                8,
+                14
+              ]
+            ],
+            "label": "late",
+            "maximum_prefix_length": 8,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1994209,
+                "aggregate_verifier_with_coins_ns": 2000126,
+                "cached_first": true,
+                "cached_first_ns": 345416,
+                "cached_second_ns": 1601625,
+                "cached_total_ns": 1947041,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 354667,
+                "coefficient_second_ns": 515083,
+                "coefficient_total_ns": 869750,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2648417,
+                "separate_lookup_encode_ns": 959,
+                "verifier_coins_ns": 5917
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2078334,
+                "aggregate_verifier_with_coins_ns": 2085625,
+                "cached_first": false,
+                "cached_first_ns": 341916,
+                "cached_second_ns": 1627500,
+                "cached_total_ns": 1969416,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 379542,
+                "coefficient_second_ns": 549792,
+                "coefficient_total_ns": 929334,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2822250,
+                "separate_lookup_encode_ns": 750,
+                "verifier_coins_ns": 7291
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2085292,
+                "aggregate_verifier_with_coins_ns": 2094249,
+                "cached_first": true,
+                "cached_first_ns": 356333,
+                "cached_second_ns": 1607875,
+                "cached_total_ns": 1964208,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 385625,
+                "coefficient_second_ns": 526167,
+                "coefficient_total_ns": 911792,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2706250,
+                "separate_lookup_encode_ns": 833,
+                "verifier_coins_ns": 8957
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 64,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                15,
+                16
+              ]
+            ],
+            "label": "adjacent",
+            "maximum_prefix_length": 15,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 997958,
+                "aggregate_verifier_with_coins_ns": 1005209,
+                "cached_first": true,
+                "cached_first_ns": 10459,
+                "cached_second_ns": 623459,
+                "cached_total_ns": 633918,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 147000,
+                "coefficient_second_ns": 589542,
+                "coefficient_total_ns": 736542,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1073625,
+                "separate_lookup_encode_ns": 208,
+                "verifier_coins_ns": 7251
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1050250,
+                "aggregate_verifier_with_coins_ns": 1056375,
+                "cached_first": false,
+                "cached_first_ns": 12209,
+                "cached_second_ns": 566916,
+                "cached_total_ns": 579125,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 137333,
+                "coefficient_second_ns": 527792,
+                "coefficient_total_ns": 665125,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1099042,
+                "separate_lookup_encode_ns": 2458,
+                "verifier_coins_ns": 6125
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1063458,
+                "aggregate_verifier_with_coins_ns": 1071625,
+                "cached_first": true,
+                "cached_first_ns": 10542,
+                "cached_second_ns": 554416,
+                "cached_total_ns": 564958,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 133875,
+                "coefficient_second_ns": 537958,
+                "coefficient_total_ns": 671833,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1056083,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 8167
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 15,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                15,
+                16
+              ],
+              [
+                14,
+                15
+              ],
+              [
+                13,
+                14
+              ],
+              [
+                15,
+                16
+              ],
+              [
+                14,
+                15
+              ],
+              [
+                13,
+                14
+              ],
+              [
+                15,
+                16
+              ],
+              [
+                14,
+                15
+              ]
+            ],
+            "label": "adjacent",
+            "maximum_prefix_length": 15,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2065834,
+                "aggregate_verifier_with_coins_ns": 2076792,
+                "cached_first": true,
+                "cached_first_ns": 353833,
+                "cached_second_ns": 2371333,
+                "cached_total_ns": 2725166,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 266708,
+                "coefficient_second_ns": 575125,
+                "coefficient_total_ns": 841833,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 3084834,
+                "separate_lookup_encode_ns": 2375,
+                "verifier_coins_ns": 10958
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2061958,
+                "aggregate_verifier_with_coins_ns": 2070374,
+                "cached_first": false,
+                "cached_first_ns": 341833,
+                "cached_second_ns": 2323583,
+                "cached_total_ns": 2665416,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 266375,
+                "coefficient_second_ns": 568292,
+                "coefficient_total_ns": 834667,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 3210541,
+                "separate_lookup_encode_ns": 959,
+                "verifier_coins_ns": 8416
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2093167,
+                "aggregate_verifier_with_coins_ns": 2100500,
+                "cached_first": true,
+                "cached_first_ns": 319208,
+                "cached_second_ns": 2155458,
+                "cached_total_ns": 2474666,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 238125,
+                "coefficient_second_ns": 565208,
+                "coefficient_total_ns": 803333,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 3175708,
+                "separate_lookup_encode_ns": 916,
+                "verifier_coins_ns": 7333
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 4,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 113,
+            "verifier_challenge_bytes": 64,
+            "width": 16
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                1,
+                16
+              ]
+            ],
+            "label": "early",
+            "maximum_prefix_length": 1,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1049167,
+                "aggregate_verifier_with_coins_ns": 1057125,
+                "cached_first": true,
+                "cached_first_ns": 11750,
+                "cached_second_ns": 129083,
+                "cached_total_ns": 140833,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1570833,
+                "coefficient_second_ns": 1559292,
+                "coefficient_total_ns": 3130125,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1096417,
+                "separate_lookup_encode_ns": 500,
+                "verifier_coins_ns": 7958
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1094625,
+                "aggregate_verifier_with_coins_ns": 1102208,
+                "cached_first": false,
+                "cached_first_ns": 9875,
+                "cached_second_ns": 146417,
+                "cached_total_ns": 156292,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1511416,
+                "coefficient_second_ns": 1544958,
+                "coefficient_total_ns": 3056374,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1103541,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 7583
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1053042,
+                "aggregate_verifier_with_coins_ns": 1060333,
+                "cached_first": true,
+                "cached_first_ns": 11666,
+                "cached_second_ns": 139250,
+                "cached_total_ns": 150916,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1584917,
+                "coefficient_second_ns": 1613458,
+                "coefficient_total_ns": 3198375,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1117083,
+                "separate_lookup_encode_ns": 208,
+                "verifier_coins_ns": 7291
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 1,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                1,
+                16
+              ],
+              [
+                1,
+                15
+              ],
+              [
+                1,
+                14
+              ],
+              [
+                1,
+                16
+              ],
+              [
+                1,
+                15
+              ],
+              [
+                1,
+                14
+              ],
+              [
+                1,
+                16
+              ],
+              [
+                1,
+                15
+              ]
+            ],
+            "label": "early",
+            "maximum_prefix_length": 1,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2142833,
+                "aggregate_verifier_with_coins_ns": 2150209,
+                "cached_first": true,
+                "cached_first_ns": 370750,
+                "cached_second_ns": 384416,
+                "cached_total_ns": 755166,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1726750,
+                "coefficient_second_ns": 1549333,
+                "coefficient_total_ns": 3276083,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2760042,
+                "separate_lookup_encode_ns": 1083,
+                "verifier_coins_ns": 7376
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2201416,
+                "aggregate_verifier_with_coins_ns": 2210833,
+                "cached_first": false,
+                "cached_first_ns": 359167,
+                "cached_second_ns": 411792,
+                "cached_total_ns": 770959,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1622250,
+                "coefficient_second_ns": 1622834,
+                "coefficient_total_ns": 3245084,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2743583,
+                "separate_lookup_encode_ns": 833,
+                "verifier_coins_ns": 9417
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2137792,
+                "aggregate_verifier_with_coins_ns": 2146001,
+                "cached_first": true,
+                "cached_first_ns": 361875,
+                "cached_second_ns": 396125,
+                "cached_total_ns": 758000,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1552917,
+                "coefficient_second_ns": 1612125,
+                "coefficient_total_ns": 3165042,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2751500,
+                "separate_lookup_encode_ns": 875,
+                "verifier_coins_ns": 8209
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 8,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                16,
+                32
+              ]
+            ],
+            "label": "middle",
+            "maximum_prefix_length": 16,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1101792,
+                "aggregate_verifier_with_coins_ns": 1109500,
+                "cached_first": true,
+                "cached_first_ns": 10833,
+                "cached_second_ns": 599375,
+                "cached_total_ns": 610208,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1421333,
+                "coefficient_second_ns": 1656667,
+                "coefficient_total_ns": 3078000,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1170958,
+                "separate_lookup_encode_ns": 417,
+                "verifier_coins_ns": 7708
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1100417,
+                "aggregate_verifier_with_coins_ns": 1111959,
+                "cached_first": false,
+                "cached_first_ns": 11041,
+                "cached_second_ns": 622333,
+                "cached_total_ns": 633374,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1442917,
+                "coefficient_second_ns": 1602875,
+                "coefficient_total_ns": 3045792,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1142208,
+                "separate_lookup_encode_ns": 333,
+                "verifier_coins_ns": 11542
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1065292,
+                "aggregate_verifier_with_coins_ns": 1072958,
+                "cached_first": true,
+                "cached_first_ns": 10709,
+                "cached_second_ns": 619083,
+                "cached_total_ns": 629792,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1407833,
+                "coefficient_second_ns": 1608417,
+                "coefficient_total_ns": 3016250,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1076833,
+                "separate_lookup_encode_ns": 209,
+                "verifier_coins_ns": 7666
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 16,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                16,
+                32
+              ],
+              [
+                16,
+                31
+              ],
+              [
+                16,
+                30
+              ],
+              [
+                16,
+                32
+              ],
+              [
+                16,
+                31
+              ],
+              [
+                16,
+                30
+              ],
+              [
+                16,
+                32
+              ],
+              [
+                16,
+                31
+              ]
+            ],
+            "label": "middle",
+            "maximum_prefix_length": 16,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2108875,
+                "aggregate_verifier_with_coins_ns": 2116417,
+                "cached_first": true,
+                "cached_first_ns": 373500,
+                "cached_second_ns": 2467167,
+                "cached_total_ns": 2840667,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1566709,
+                "coefficient_second_ns": 1527042,
+                "coefficient_total_ns": 3093751,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2736542,
+                "separate_lookup_encode_ns": 917,
+                "verifier_coins_ns": 7542
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2009166,
+                "aggregate_verifier_with_coins_ns": 2017583,
+                "cached_first": false,
+                "cached_first_ns": 355500,
+                "cached_second_ns": 2555875,
+                "cached_total_ns": 2911375,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1529500,
+                "coefficient_second_ns": 1610209,
+                "coefficient_total_ns": 3139709,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2865458,
+                "separate_lookup_encode_ns": 750,
+                "verifier_coins_ns": 8417
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2047083,
+                "aggregate_verifier_with_coins_ns": 2055166,
+                "cached_first": true,
+                "cached_first_ns": 345875,
+                "cached_second_ns": 2469709,
+                "cached_total_ns": 2815584,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1436292,
+                "coefficient_second_ns": 1562667,
+                "coefficient_total_ns": 2998959,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2678125,
+                "separate_lookup_encode_ns": 875,
+                "verifier_coins_ns": 8083
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 128,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                32,
+                63
+              ]
+            ],
+            "label": "late",
+            "maximum_prefix_length": 32,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1047500,
+                "aggregate_verifier_with_coins_ns": 1054707,
+                "cached_first": true,
+                "cached_first_ns": 10625,
+                "cached_second_ns": 937125,
+                "cached_total_ns": 947750,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1215333,
+                "coefficient_second_ns": 1419625,
+                "coefficient_total_ns": 2634958,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1101250,
+                "separate_lookup_encode_ns": 7041,
+                "verifier_coins_ns": 7207
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1032375,
+                "aggregate_verifier_with_coins_ns": 1039416,
+                "cached_first": false,
+                "cached_first_ns": 11000,
+                "cached_second_ns": 982958,
+                "cached_total_ns": 993958,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1131292,
+                "coefficient_second_ns": 1551083,
+                "coefficient_total_ns": 2682375,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1102583,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 7041
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1046167,
+                "aggregate_verifier_with_coins_ns": 1054584,
+                "cached_first": true,
+                "cached_first_ns": 10625,
+                "cached_second_ns": 961584,
+                "cached_total_ns": 972209,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1111750,
+                "coefficient_second_ns": 1561792,
+                "coefficient_total_ns": 2673542,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1110458,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 8417
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 32,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                32,
+                63
+              ],
+              [
+                32,
+                62
+              ],
+              [
+                32,
+                61
+              ],
+              [
+                32,
+                63
+              ],
+              [
+                32,
+                62
+              ],
+              [
+                32,
+                61
+              ],
+              [
+                32,
+                63
+              ],
+              [
+                32,
+                62
+              ]
+            ],
+            "label": "late",
+            "maximum_prefix_length": 32,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2054417,
+                "aggregate_verifier_with_coins_ns": 2061709,
+                "cached_first": true,
+                "cached_first_ns": 407333,
+                "cached_second_ns": 4113375,
+                "cached_total_ns": 4520708,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1235167,
+                "coefficient_second_ns": 1548917,
+                "coefficient_total_ns": 2784084,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2701041,
+                "separate_lookup_encode_ns": 834,
+                "verifier_coins_ns": 7292
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2046542,
+                "aggregate_verifier_with_coins_ns": 2054542,
+                "cached_first": false,
+                "cached_first_ns": 353292,
+                "cached_second_ns": 4305333,
+                "cached_total_ns": 4658625,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1291166,
+                "coefficient_second_ns": 1570834,
+                "coefficient_total_ns": 2862000,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2687958,
+                "separate_lookup_encode_ns": 791,
+                "verifier_coins_ns": 8000
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1909750,
+                "aggregate_verifier_with_coins_ns": 1917208,
+                "cached_first": true,
+                "cached_first_ns": 357417,
+                "cached_second_ns": 4329166,
+                "cached_total_ns": 4686583,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 1301458,
+                "coefficient_second_ns": 1580833,
+                "coefficient_total_ns": 2882291,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 2661000,
+                "separate_lookup_encode_ns": 917,
+                "verifier_coins_ns": 7458
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 256,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 1,
+            "endpoints": [
+              [
+                63,
+                64
+              ]
+            ],
+            "label": "adjacent",
+            "maximum_prefix_length": 63,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1035125,
+                "aggregate_verifier_with_coins_ns": 1044375,
+                "cached_first": true,
+                "cached_first_ns": 9583,
+                "cached_second_ns": 1529542,
+                "cached_total_ns": 1539125,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 367250,
+                "coefficient_second_ns": 1532292,
+                "coefficient_total_ns": 1899542,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1096334,
+                "separate_lookup_encode_ns": 209,
+                "verifier_coins_ns": 9250
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1006334,
+                "aggregate_verifier_with_coins_ns": 1015500,
+                "cached_first": false,
+                "cached_first_ns": 12750,
+                "cached_second_ns": 1620542,
+                "cached_total_ns": 1633292,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 352666,
+                "coefficient_second_ns": 1568583,
+                "coefficient_total_ns": 1921249,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1007375,
+                "separate_lookup_encode_ns": 250,
+                "verifier_coins_ns": 9166
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1046833,
+                "aggregate_verifier_with_coins_ns": 1058833,
+                "cached_first": true,
+                "cached_first_ns": 10541,
+                "cached_second_ns": 1557167,
+                "cached_total_ns": 1567708,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 345709,
+                "coefficient_second_ns": 1529084,
+                "coefficient_total_ns": 1874793,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 1104166,
+                "separate_lookup_encode_ns": 167,
+                "verifier_coins_ns": 12000
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 2,
+            "separate_proof_bytes": 48,
+            "statement_bytes": 108,
+            "sum_prefix_lengths": 63,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          },
+          {
+            "aggregate_pairing_terms": 2,
+            "aggregate_proof_bytes": 96,
+            "claims": 8,
+            "endpoints": [
+              [
+                63,
+                64
+              ],
+              [
+                62,
+                63
+              ],
+              [
+                61,
+                62
+              ],
+              [
+                63,
+                64
+              ],
+              [
+                62,
+                63
+              ],
+              [
+                61,
+                62
+              ],
+              [
+                63,
+                64
+              ],
+              [
+                62,
+                63
+              ]
+            ],
+            "label": "adjacent",
+            "maximum_prefix_length": 63,
+            "rounds": [
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2000042,
+                "aggregate_verifier_with_coins_ns": 2008083,
+                "cached_first": true,
+                "cached_first_ns": 367167,
+                "cached_second_ns": 7263708,
+                "cached_total_ns": 7630875,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 845250,
+                "coefficient_second_ns": 1465792,
+                "coefficient_total_ns": 2311042,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 3095584,
+                "separate_lookup_encode_ns": 917,
+                "verifier_coins_ns": 8041
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 2046875,
+                "aggregate_verifier_with_coins_ns": 2054917,
+                "cached_first": false,
+                "cached_first_ns": 346750,
+                "cached_second_ns": 7198917,
+                "cached_total_ns": 7545667,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 810375,
+                "coefficient_second_ns": 1517416,
+                "coefficient_total_ns": 2327791,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 3100292,
+                "separate_lookup_encode_ns": 1000,
+                "verifier_coins_ns": 8042
+              },
+              {
+                "accepted": true,
+                "aggregate_decode_verify_ns": 1992916,
+                "aggregate_verifier_with_coins_ns": 2001790,
+                "cached_first": true,
+                "cached_first_ns": 347750,
+                "cached_second_ns": 7169000,
+                "cached_total_ns": 7516750,
+                "changed_commitment_rejected": true,
+                "coefficient_first_ns": 823292,
+                "coefficient_second_ns": 1466958,
+                "coefficient_total_ns": 2290250,
+                "equal_messages": true,
+                "separate_decode_verify_ns": 3055750,
+                "separate_lookup_encode_ns": 917,
+                "verifier_coins_ns": 8874
+              }
+            ],
+            "separate_pairing_terms_after_grouping": 4,
+            "separate_proof_bytes": 384,
+            "statement_bytes": 836,
+            "sum_prefix_lengths": 497,
+            "verifier_challenge_bytes": 64,
+            "width": 64
+          }
+        ],
+        "fiat_shamir": false,
+        "historical_log_protocol": false,
+        "schema": "ats-newton-prefix-screen-v1",
+        "security": "Public-seed trapdoor fixture; fresh OS verifier coins. Conditional algebraic-model argument for prescribed divisibility is separate. No deployment or unconditional security claim.",
+        "seed": 2402,
+        "setups": [
+          {
+            "additional_shifted_history_points": 0,
+            "aggregate_verifier_group_bytes": 240,
+            "all_checkpoint_bytes_per_history": 816,
+            "control_polynomial_bytes_per_history": 8704,
+            "eight_history_build_ns": 102223834,
+            "prefix_cache_bytes_per_history": 5760,
+            "prefix_cache_points_per_history": 120,
+            "public_lagrange_group_bytes": 768,
+            "public_lagrange_scalar_bytes": 8192,
+            "public_power_and_divisor_payload_bytes": 3744,
+            "public_update_table_group_bytes": 5760,
+            "separate_verifier_divisor_extra_bytes": 1440,
+            "setup_ns": 74619292,
+            "width": 16
+          },
+          {
+            "additional_shifted_history_points": 0,
+            "aggregate_verifier_group_bytes": 240,
+            "all_checkpoint_bytes_per_history": 3120,
+            "control_polynomial_bytes_per_history": 133120,
+            "eight_history_build_ns": 1537559042,
+            "prefix_cache_bytes_per_history": 96768,
+            "prefix_cache_points_per_history": 2016,
+            "public_lagrange_group_bytes": 3072,
+            "public_lagrange_scalar_bytes": 131072,
+            "public_power_and_divisor_payload_bytes": 15264,
+            "public_update_table_group_bytes": 96768,
+            "separate_verifier_divisor_extra_bytes": 6048,
+            "setup_ns": 2620182291,
+            "width": 64
+          }
+        ],
+        "timing": "Aggregate prover timers read parsed claims and include witness lookup, scalar coefficients, differences, normalization and MSMs. They exclude input/output serialization, setup and historical cache construction. Verification includes checked decoding and scalar divisor evaluation; aggregate challenge generation is separately charged and included in its verifier total. Separate verification groups identical pinned divisors and includes fresh private coins. The separate query timer includes lookup and serialization. No log-path, divisor-table authentication, network or record-byte hashing is timed."
+      }
+    ],
+    "summary": {
+      "medians_ns": [
+        {
+          "width": 16,
+          "label": "early",
+          "claims": 1,
+          "sum_m": 1,
+          "pairing_terms_separate": 2,
+          "cached_total_ns": 141959,
+          "coefficient_total_ns": 1066625,
+          "aggregate_verifier_with_coins_ns": 1026166,
+          "separate_lookup_encode_ns": 167,
+          "separate_decode_verify_ns": 1061042,
+          "aggregate_local_total_ns": 1182042,
+          "separate_local_total_ns": 1061167,
+          "aggregate_over_separate_local_ratio": 1.1139076130335752
+        },
+        {
+          "width": 16,
+          "label": "early",
+          "claims": 8,
+          "sum_m": 8,
+          "pairing_terms_separate": 2,
+          "cached_total_ns": 743500,
+          "coefficient_total_ns": 1107501,
+          "aggregate_verifier_with_coins_ns": 2069541,
+          "separate_lookup_encode_ns": 834,
+          "separate_decode_verify_ns": 2672791,
+          "aggregate_local_total_ns": 2799918,
+          "separate_local_total_ns": 2673625,
+          "aggregate_over_separate_local_ratio": 1.0472366169526393
+        },
+        {
+          "width": 16,
+          "label": "middle",
+          "claims": 1,
+          "sum_m": 4,
+          "pairing_terms_separate": 2,
+          "cached_total_ns": 270708,
+          "coefficient_total_ns": 992042,
+          "aggregate_verifier_with_coins_ns": 1034209,
+          "separate_lookup_encode_ns": 167,
+          "separate_decode_verify_ns": 1068584,
+          "aggregate_local_total_ns": 1305834,
+          "separate_local_total_ns": 1068709,
+          "aggregate_over_separate_local_ratio": 1.2218798569114697
+        },
+        {
+          "width": 16,
+          "label": "middle",
+          "claims": 8,
+          "sum_m": 32,
+          "pairing_terms_separate": 2,
+          "cached_total_ns": 1306375,
+          "coefficient_total_ns": 1046042,
+          "aggregate_verifier_with_coins_ns": 2021459,
+          "separate_lookup_encode_ns": 834,
+          "separate_decode_verify_ns": 2572208,
+          "aggregate_local_total_ns": 3345500,
+          "separate_local_total_ns": 2573083,
+          "aggregate_over_separate_local_ratio": 1.3001912491746284
+        },
+        {
+          "width": 16,
+          "label": "late",
+          "claims": 1,
+          "sum_m": 8,
+          "pairing_terms_separate": 2,
+          "cached_total_ns": 386583,
+          "coefficient_total_ns": 913750,
+          "aggregate_verifier_with_coins_ns": 1031834,
+          "separate_lookup_encode_ns": 167,
+          "separate_decode_verify_ns": 1090041,
+          "aggregate_local_total_ns": 1421959,
+          "separate_local_total_ns": 1090207,
+          "aggregate_over_separate_local_ratio": 1.3043018435948401
+        },
+        {
+          "width": 16,
+          "label": "late",
+          "claims": 8,
+          "sum_m": 64,
+          "pairing_terms_separate": 2,
+          "cached_total_ns": 1947834,
+          "coefficient_total_ns": 912874,
+          "aggregate_verifier_with_coins_ns": 2009417,
+          "separate_lookup_encode_ns": 792,
+          "separate_decode_verify_ns": 2629792,
+          "aggregate_local_total_ns": 3947167,
+          "separate_local_total_ns": 2630542,
+          "aggregate_over_separate_local_ratio": 1.5005147228213804
+        },
+        {
+          "width": 16,
+          "label": "adjacent",
+          "claims": 1,
+          "sum_m": 15,
+          "pairing_terms_separate": 2,
+          "cached_total_ns": 565958,
+          "coefficient_total_ns": 673750,
+          "aggregate_verifier_with_coins_ns": 1021375,
+          "separate_lookup_encode_ns": 167,
+          "separate_decode_verify_ns": 1073625,
+          "aggregate_local_total_ns": 1594249,
+          "separate_local_total_ns": 1073833,
+          "aggregate_over_separate_local_ratio": 1.4846340166487713
+        },
+        {
+          "width": 16,
+          "label": "adjacent",
+          "claims": 8,
+          "sum_m": 113,
+          "pairing_terms_separate": 4,
+          "cached_total_ns": 2573209,
+          "coefficient_total_ns": 803333,
+          "aggregate_verifier_with_coins_ns": 2057832,
+          "separate_lookup_encode_ns": 833,
+          "separate_decode_verify_ns": 3084834,
+          "aggregate_local_total_ns": 4604542,
+          "separate_local_total_ns": 3087209,
+          "aggregate_over_separate_local_ratio": 1.4914902100894367
+        },
+        {
+          "width": 64,
+          "label": "early",
+          "claims": 1,
+          "sum_m": 1,
+          "pairing_terms_separate": 2,
+          "cached_total_ns": 149667,
+          "coefficient_total_ns": 3130125,
+          "aggregate_verifier_with_coins_ns": 1083041,
+          "separate_lookup_encode_ns": 250,
+          "separate_decode_verify_ns": 1098708,
+          "aggregate_local_total_ns": 1239875,
+          "separate_local_total_ns": 1099041,
+          "aggregate_over_separate_local_ratio": 1.1281426261622634
+        },
+        {
+          "width": 64,
+          "label": "early",
+          "claims": 8,
+          "sum_m": 8,
+          "pairing_terms_separate": 2,
+          "cached_total_ns": 738375,
+          "coefficient_total_ns": 3164416,
+          "aggregate_verifier_with_coins_ns": 2073667,
+          "separate_lookup_encode_ns": 875,
+          "separate_decode_verify_ns": 2736333,
+          "aggregate_local_total_ns": 2787625,
+          "separate_local_total_ns": 2737249,
+          "aggregate_over_separate_local_ratio": 1.018403879223264
+        },
+        {
+          "width": 64,
+          "label": "middle",
+          "claims": 1,
+          "sum_m": 16,
+          "pairing_terms_separate": 2,
+          "cached_total_ns": 613041,
+          "coefficient_total_ns": 2939582,
+          "aggregate_verifier_with_coins_ns": 1072958,
+          "separate_lookup_encode_ns": 209,
+          "separate_decode_verify_ns": 1114792,
+          "aggregate_local_total_ns": 1708669,
+          "separate_local_total_ns": 1117834,
+          "aggregate_over_separate_local_ratio": 1.5285534345886778
+        },
+        {
+          "width": 64,
+          "label": "middle",
+          "claims": 8,
+          "sum_m": 128,
+          "pairing_terms_separate": 2,
+          "cached_total_ns": 2840667,
+          "coefficient_total_ns": 2998959,
+          "aggregate_verifier_with_coins_ns": 2063210,
+          "separate_lookup_encode_ns": 875,
+          "separate_decode_verify_ns": 2708166,
+          "aggregate_local_total_ns": 4898919,
+          "separate_local_total_ns": 2709125,
+          "aggregate_over_separate_local_ratio": 1.808303049877728
+        },
+        {
+          "width": 64,
+          "label": "late",
+          "claims": 1,
+          "sum_m": 32,
+          "pairing_terms_separate": 2,
+          "cached_total_ns": 980458,
+          "coefficient_total_ns": 2673542,
+          "aggregate_verifier_with_coins_ns": 1059916,
+          "separate_lookup_encode_ns": 208,
+          "separate_decode_verify_ns": 1102583,
+          "aggregate_local_total_ns": 2033374,
+          "separate_local_total_ns": 1105375,
+          "aggregate_over_separate_local_ratio": 1.8395331900938596
+        },
+        {
+          "width": 64,
+          "label": "late",
+          "claims": 8,
+          "sum_m": 256,
+          "pairing_terms_separate": 2,
+          "cached_total_ns": 4658625,
+          "coefficient_total_ns": 2860292,
+          "aggregate_verifier_with_coins_ns": 2054542,
+          "separate_lookup_encode_ns": 875,
+          "separate_decode_verify_ns": 2661000,
+          "aggregate_local_total_ns": 6713167,
+          "separate_local_total_ns": 2661917,
+          "aggregate_over_separate_local_ratio": 2.521929496674765
+        },
+        {
+          "width": 64,
+          "label": "adjacent",
+          "claims": 1,
+          "sum_m": 63,
+          "pairing_terms_separate": 2,
+          "cached_total_ns": 1608916,
+          "coefficient_total_ns": 1951917,
+          "aggregate_verifier_with_coins_ns": 1051749,
+          "separate_lookup_encode_ns": 209,
+          "separate_decode_verify_ns": 1096334,
+          "aggregate_local_total_ns": 2648792,
+          "separate_local_total_ns": 1096543,
+          "aggregate_over_separate_local_ratio": 2.4155842497740627
+        },
+        {
+          "width": 64,
+          "label": "adjacent",
+          "claims": 8,
+          "sum_m": 497,
+          "pairing_terms_separate": 4,
+          "cached_total_ns": 7545667,
+          "coefficient_total_ns": 2327791,
+          "aggregate_verifier_with_coins_ns": 2054917,
+          "separate_lookup_encode_ns": 917,
+          "separate_decode_verify_ns": 3100292,
+          "aggregate_local_total_ns": 9600584,
+          "separate_local_total_ns": 3101292,
+          "aggregate_over_separate_local_ratio": 3.0956723842837115
+        }
+      ],
+      "setup_records": [
+        {
+          "additional_shifted_history_points": 0,
+          "aggregate_verifier_group_bytes": 240,
+          "all_checkpoint_bytes_per_history": 816,
+          "control_polynomial_bytes_per_history": 8704,
+          "eight_history_build_ns": 97368417,
+          "prefix_cache_bytes_per_history": 5760,
+          "prefix_cache_points_per_history": 120,
+          "public_lagrange_group_bytes": 768,
+          "public_lagrange_scalar_bytes": 8192,
+          "public_power_and_divisor_payload_bytes": 3744,
+          "public_update_table_group_bytes": 5760,
+          "separate_verifier_divisor_extra_bytes": 1440,
+          "setup_ns": 82117167,
+          "width": 16
+        },
+        {
+          "additional_shifted_history_points": 0,
+          "aggregate_verifier_group_bytes": 240,
+          "all_checkpoint_bytes_per_history": 3120,
+          "control_polynomial_bytes_per_history": 133120,
+          "eight_history_build_ns": 1513034125,
+          "prefix_cache_bytes_per_history": 96768,
+          "prefix_cache_points_per_history": 2016,
+          "public_lagrange_group_bytes": 3072,
+          "public_lagrange_scalar_bytes": 131072,
+          "public_power_and_divisor_payload_bytes": 15264,
+          "public_update_table_group_bytes": 96768,
+          "separate_verifier_divisor_extra_bytes": 6048,
+          "setup_ns": 2581547667,
+          "width": 64
+        },
+        {
+          "additional_shifted_history_points": 0,
+          "aggregate_verifier_group_bytes": 240,
+          "all_checkpoint_bytes_per_history": 3120,
+          "control_polynomial_bytes_per_history": 133120,
+          "eight_history_build_ns": 1516956250,
+          "prefix_cache_bytes_per_history": 96768,
+          "prefix_cache_points_per_history": 2016,
+          "public_lagrange_group_bytes": 3072,
+          "public_lagrange_scalar_bytes": 131072,
+          "public_power_and_divisor_payload_bytes": 15264,
+          "public_update_table_group_bytes": 96768,
+          "separate_verifier_divisor_extra_bytes": 6048,
+          "setup_ns": 2608186583,
+          "width": 64
+        },
+        {
+          "additional_shifted_history_points": 0,
+          "aggregate_verifier_group_bytes": 240,
+          "all_checkpoint_bytes_per_history": 816,
+          "control_polynomial_bytes_per_history": 8704,
+          "eight_history_build_ns": 100976667,
+          "prefix_cache_bytes_per_history": 5760,
+          "prefix_cache_points_per_history": 120,
+          "public_lagrange_group_bytes": 768,
+          "public_lagrange_scalar_bytes": 8192,
+          "public_power_and_divisor_payload_bytes": 3744,
+          "public_update_table_group_bytes": 5760,
+          "separate_verifier_divisor_extra_bytes": 1440,
+          "setup_ns": 72910666,
+          "width": 16
+        },
+        {
+          "additional_shifted_history_points": 0,
+          "aggregate_verifier_group_bytes": 240,
+          "all_checkpoint_bytes_per_history": 816,
+          "control_polynomial_bytes_per_history": 8704,
+          "eight_history_build_ns": 102223834,
+          "prefix_cache_bytes_per_history": 5760,
+          "prefix_cache_points_per_history": 120,
+          "public_lagrange_group_bytes": 768,
+          "public_lagrange_scalar_bytes": 8192,
+          "public_power_and_divisor_payload_bytes": 3744,
+          "public_update_table_group_bytes": 5760,
+          "separate_verifier_divisor_extra_bytes": 1440,
+          "setup_ns": 74619292,
+          "width": 16
+        },
+        {
+          "additional_shifted_history_points": 0,
+          "aggregate_verifier_group_bytes": 240,
+          "all_checkpoint_bytes_per_history": 3120,
+          "control_polynomial_bytes_per_history": 133120,
+          "eight_history_build_ns": 1537559042,
+          "prefix_cache_bytes_per_history": 96768,
+          "prefix_cache_points_per_history": 2016,
+          "public_lagrange_group_bytes": 3072,
+          "public_lagrange_scalar_bytes": 131072,
+          "public_power_and_divisor_payload_bytes": 15264,
+          "public_update_table_group_bytes": 96768,
+          "separate_verifier_divisor_extra_bytes": 6048,
+          "setup_ns": 2620182291,
+          "width": 64
+        }
+      ],
+      "max_rss_bytes": [
+        10502144,
+        11010048,
+        10534912
+      ]
+    },
+    "all_runs_included": true,
+    "timing": "Provers accept parsed claims. Cached path includes witness reads, coefficient generation, differences, normalization and MSMs. Coefficient control includes its full coefficient computation and MSMs. Aggregate prover serialization is excluded. All verifier timings include validated statement/proof decoding. Aggregate verifier totals charge both OS challenge generations; separate verification charges private OS coins and groups identical pinned divisors. Separate lookup includes serialization.",
+    "local_totals": "Medians of per-round sums, not sums of medians. No encoding or network round-trip cost is added to aggregate construction; original lookup includes proof encoding.",
+    "excluded": [
+      "input and aggregate proof encoding",
+      "network interaction",
+      "record-byte hashing",
+      "root and path authentication",
+      "divisor-table authentication",
+      "a complete log service"
+    ],
+    "setup_and_histories": "Measured separately, once per width per process. History construction includes generation of eight scalar value vectors. Input G2 monomial powers are dropped after preparing prescribed divisors; scalar controls and all histories remain allocated.",
+    "public_coin_reproducibility": "Fixture seeds and all source fingerprints are retained. OS challenge values and group proof encodings are not retained; the source reruns conformance checks with fresh challenges. Raw files record timing observations and assertion outcomes.",
+    "memory": "Whole-process RSS includes all histories, coefficient controls, setup, prepared divisor tables, allocations and temporary work. Encoded parameter payloads are not heap-size measurements. Host load is uncontrolled; no confidence interval is claimed."
+  },
+  "payloads": {
+    "statement_bytes": "4+104k",
+    "prover_aggregate_bytes": 96,
+    "verifier_challenge_bytes": 64,
+    "separate_proofs_bytes": "48k",
+    "existing_prefix_triangle_points": "B(B-1)/2",
+    "hypothetical_shifted_table_points": "B(B-1)(B+1)/6",
+    "additional_shifted_history_points": 0,
+    "setup_and_control_payloads": "Per-width counts appear in each run setup record. The public power count includes G2 setup inputs even though their monomial vector is subsequently dropped."
+  },
+  "sources": [
+    {
+      "title": "GAPP: Generic Aggregation of Polynomial IOPs",
+      "date": "2026-08-11",
+      "url": "https://link.springer.com/chapter/10.1007/978-3-032-35424-2_12",
+      "scope": "Publisher abstract, notes and references only; subscription chapter not read or implemented."
+    },
+    {
+      "title": "GAPP: Generic Aggregation of Polynomial Protocols",
+      "url": "https://research.ibm.com/publications/gapp-generic-aggregation-of-polynomial-protocols",
+      "scope": "IBM abstract differs in title and verifier bound from the publisher abstract; versions not conflated."
+    },
+    {
+      "title": "Proofs for Inner Pairing Products and Applications",
+      "date": "2021",
+      "url": "https://www.iacr.org/archive/asiacrypt2021/130900054/130900054.pdf",
+      "scope": "Conference PDF available; selected introduction and Section 5.3 reviewed. PDF page 20 Figure 3/Table 2 visually checked. No full audit, implementation or benchmark reproduction."
+    }
+  ],
+  "commands": {
+    "test": "cargo test --locked --release --manifest-path benchmarks/recursive-compiler/Cargo.toml --example newton_prefix",
+    "build": "cargo build --locked --release --manifest-path benchmarks/recursive-compiler/Cargo.toml --example newton_prefix",
+    "benchmark": "/usr/bin/time -l benchmarks/recursive-compiler/target/release/examples/newton_prefix SEED",
+    "clippy": "cargo clippy --locked --manifest-path benchmarks/recursive-compiler/Cargo.toml --example newton_prefix -- -D warnings",
+    "msrv": "cargo +1.85.0 check --locked --manifest-path benchmarks/recursive-compiler/Cargo.toml --example newton_prefix",
+    "format": "rustfmt --edition 2021 --check benchmarks/recursive-compiler/examples/newton_prefix.rs",
+    "pdf_render": "pdftoppm -f 20 -l 20 -scale-to 1600 -png -singlefile tmp/papers/inner-pairing-products-2021.pdf tmp/papers/inner-pairing-products-table2"
+  },
+  "environment": {
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "hardware": "Apple M4 Pro",
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "git_head": "d87e3fb9a90981c367412ba201763a5f2687f57e",
+    "arkworks_parallel_features": false
+  },
+  "process_records": [
+    {
+      "seed": 2400,
+      "exit_code": 0,
+      "raw_json": {
+        "path": "tmp/newton-prefix-2400.json",
+        "bytes": 28121,
+        "sha256": "a7b9d5dc7ca250502065b36b5fbee36248b39f2b6ed25442af9266daad25bf32"
+      },
+      "time_file": {
+        "path": "tmp/newton-prefix-2400.time",
+        "bytes": 777,
+        "sha256": "7441265a550974d5f2546c852f974ee06b8d987a9544a8cf5ef8dc23b93da7a6"
+      },
+      "time_output": "        4.94 real         4.64 user         0.02 sys\n            10502144  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 811  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 980  involuntary context switches\n         87060436845  instructions retired\n         19162733045  cycles elapsed\n             9666920  peak memory footprint\n"
+    },
+    {
+      "seed": 2401,
+      "exit_code": 0,
+      "raw_json": {
+        "path": "tmp/newton-prefix-2401.json",
+        "bytes": 28146,
+        "sha256": "df6e8755e1cf5af761d9e48010e9bb153e8c98353febd430509a8bb9bd1a5971"
+      },
+      "time_file": {
+        "path": "tmp/newton-prefix-2401.time",
+        "bytes": 777,
+        "sha256": "7cbca41d077b584d43bbca8de5ee525910315a78c836d4615082c4131ab6c45c"
+      },
+      "time_output": "        4.71 real         4.69 user         0.01 sys\n            11010048  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 844  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                1046  involuntary context switches\n         87027704299  instructions retired\n         19097219108  cycles elapsed\n            10158416  peak memory footprint\n"
+    },
+    {
+      "seed": 2402,
+      "exit_code": 0,
+      "raw_json": {
+        "path": "tmp/newton-prefix-2402.json",
+        "bytes": 28134,
+        "sha256": "d09832b15b952394635058c845c4b8574f440309eeab969e89d17c436a9bbbf3"
+      },
+      "time_file": {
+        "path": "tmp/newton-prefix-2402.time",
+        "bytes": 777,
+        "sha256": "2b9a56b3e52c23986281677e9584278f0d3fa99c37b3104766c6160ce14037f1"
+      },
+      "time_output": "        4.75 real         4.73 user         0.01 sys\n            10534912  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 815  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                1098  involuntary context switches\n         87075762484  instructions retired\n         19114646277  cycles elapsed\n             9683280  peak memory footprint\n"
+    }
+  ],
+  "source_fingerprints": [
+    {
+      "path": "benchmarks/recursive-compiler/examples/newton_prefix.rs",
+      "bytes": 26459,
+      "sha256": "ec20923e1b679272c4ecd5ed707f318211ceb7fdb4f3f1b30ec62f3a96528bc3"
+    },
+    {
+      "path": "docs/NEWTON_PREFIX_AGGREGATION.md",
+      "bytes": 16925,
+      "sha256": "2ffb33d59435b6cd3450fcf2d537618e3c54c78a5b27ba6afa7df3ea8269352b"
+    },
+    {
+      "path": "docs/DIVISOR_AGGREGATION.md",
+      "bytes": 9960,
+      "sha256": "72c24dfd52091f90bf709d5815ac2ead2ecae402d29918c29c76f48530eabbba"
+    },
+    {
+      "path": "docs/DETACHED_OPENING_AGGREGATION.md",
+      "bytes": 17056,
+      "sha256": "e7ae3633a861086f0ee0adf8f11e6bfc430f4b3c01340caa990b9620ac12e4cc"
+    },
+    {
+      "path": "docs/FRONTIER_RESEARCH.md",
+      "bytes": 26671,
+      "sha256": "3a8af495db0c9153b43e581f37a684ff360d8cb3d1bbbd29468503fd7cf54ab3"
+    },
+    {
+      "path": "README.md",
+      "bytes": 11978,
+      "sha256": "8416521cae8321daf92e5a40095849647fc64a6ef757168bcad78a9d7e7b50a7"
+    },
+    {
+      "path": "benchmarks/recursive-compiler/README.md",
+      "bytes": 7279,
+      "sha256": "caecd5f4659fe593200ecca81e434068edf79b96a45e5ab542f56ba9a8910352"
+    }
+  ],
+  "preserved_prior_fingerprints": [
+    {
+      "path": "Cargo.toml",
+      "bytes": 1531,
+      "sha256": "26535398bde8a7777fda7de9ad6e3240249efedcfdbb80abaf6a0d62c9419364"
+    },
+    {
+      "path": "Cargo.lock",
+      "bytes": 13796,
+      "sha256": "acd33e8f34072db5b97cefebf6573b12129ff628370c2cec1d5fe683cd2c7258"
+    },
+    {
+      "path": "src/lib.rs",
+      "bytes": 827,
+      "sha256": "092779a747066651f42b3d01493368ae18c7d689066fef33f1f34d359d2c83de"
+    },
+    {
+      "path": "src/hash.rs",
+      "bytes": 1069,
+      "sha256": "52086fa58ec9c6f483cd0e06022154db70ae98a33eae7daaee5bc56fcf8b93d9"
+    },
+    {
+      "path": "src/algebraic/prefix.rs",
+      "bytes": 44866,
+      "sha256": "adce866a20384490d34fd8833023fa17c3974b19bece9c2bd4c47cab7c49761a"
+    },
+    {
+      "path": "docs/ALGEBRAIC_SECURITY.md",
+      "bytes": 13523,
+      "sha256": "1246cafd7896b43851868070288daa7c52307a6e0b624fa46b0f6eea9e2e5533"
+    },
+    {
+      "path": "benchmarks/recursive-compiler/Cargo.toml",
+      "bytes": 1308,
+      "sha256": "52d91c42360ac3d7e7c8866ed10b4ea9a83cf68527542229336bcaa9af1f6349"
+    },
+    {
+      "path": "benchmarks/recursive-compiler/Cargo.lock",
+      "bytes": 19427,
+      "sha256": "f2bff7c0b7e3644a7d16ef8d75679bff7256ff0cc08a25234e465bb72bc26892"
+    },
+    {
+      "path": "benchmarks/recursive-compiler/examples/cached_openings.rs",
+      "bytes": 17610,
+      "sha256": "4cc666080fc37d43a8b97a3b977523a8ae61fdfa3e4086b5f8f11dfbaf6d269d"
+    },
+    {
+      "path": "benchmarks/recursive-compiler/examples/detached_openings.rs",
+      "bytes": 23898,
+      "sha256": "0d27594969077bee8b2c8c2e572a464e7db34dd0d51febc01a3ffee8741d2a30"
+    },
+    {
+      "path": "benchmarks/recursive-compiler/examples/divisor_aggregation.rs",
+      "bytes": 8693,
+      "sha256": "507a9dae3b799fca4af9da632fd0b67fe5aaf71963e8597884b4b25f5d72254e"
+    },
+    {
+      "path": "benchmarks/detached-openings-2026-09-10.json",
+      "bytes": 201579,
+      "sha256": "f067f5acf8446545abc82d79e158bfd7a0fbb4e5d873a763124fbc792f87c287"
+    }
+  ],
+  "binary_fingerprint": {
+    "path": "benchmarks/recursive-compiler/target/release/examples/newton_prefix",
+    "bytes": 786016,
+    "sha256": "690068e617ecbec40954cf8e0d08a3a662f42bd0f023cf9fda046a44e7201610"
+  },
+  "paper_fingerprints": [
+    {
+      "path": "tmp/papers/inner-pairing-products-2021.pdf",
+      "bytes": 1382982,
+      "sha256": "82c38783b2b93ca146322853810993350e24e56116439f14fad8920eb3517c31"
+    },
+    {
+      "path": "tmp/papers/inner-pairing-products-2021.txt",
+      "bytes": 116568,
+      "sha256": "61754025250304404a20e8e8636a0f78b5dbda236120a8e9c5d5c6964ba8df5a"
+    },
+    {
+      "path": "tmp/papers/inner-pairing-products-table2.png",
+      "bytes": 252833,
+      "sha256": "a49fa177fbefaf8ecf251de426219574f614b70e5a06b91af0bcc20ddd845273"
+    }
+  ],
+  "remaining_requirements": [
+    "Efficient online evaluation or a different relation with complete costs",
+    "Detached prefix transcript and full log-game composition under actual setup",
+    "Arbitrary historical query bounds better than reference logs",
+    "Matched end-to-end general-log performance beyond prior art",
+    "Independent cryptographic and implementation review"
+  ]
+}

@@ -1,0 +1,17 @@
+[package]
+name = "ats-rokoko-incremental-screen"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# build.rs checks the exact revision and rejects changes to tracked upstream files.
+# A path avoids Cargo fetching the unused Intel HEXL C++ submodule over SSH.
+rokoko = { path = "../../tmp/third-party/rokoko", default-features = false, features = ["incomplete-rexl"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"

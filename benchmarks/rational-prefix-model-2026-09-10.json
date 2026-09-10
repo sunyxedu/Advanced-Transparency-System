@@ -1,0 +1,144 @@
+{
+  "schema": "ats-rational-prefix-evidence-v1",
+  "recorded_utc": "2026-09-10T03:49:59.073327+00:00",
+  "scope": {
+    "cryptographic_protocol": false,
+    "performance_benchmark": false,
+    "security_reduction": false,
+    "unconditional_security": false,
+    "description": "Exact finite scalar-polynomial conformance checks for a proposed rational prefix relation and its public-product/Cauchy formulas."
+  },
+  "command": "cargo run --manifest-path benchmarks/projector-prefix/Cargo.toml --release --locked --example rational_prefix > tmp/rational-prefix-model.json",
+  "exit_code": 0,
+  "result": {
+    "cases": 6768,
+    "cryptographic_protocol": false,
+    "dense_future_coefficients": 66,
+    "domains": 9,
+    "fft_basis_vectors": 28,
+    "invalid": 3972,
+    "naive_accepts_without_padding": 1284,
+    "performance_benchmark": false,
+    "schema": "ats-rational-prefix-model-v1",
+    "seed": 2000,
+    "valid": 2796
+  },
+  "files": [
+    {
+      "path": "benchmarks/projector-prefix/Cargo.toml",
+      "bytes": 715,
+      "sha256": "7399c672cc13d2b09141b69d6a2ac8adb8f89be31cf17118834b54f98835ee39"
+    },
+    {
+      "path": "benchmarks/projector-prefix/Cargo.lock",
+      "bytes": 19806,
+      "sha256": "5cf651746056f40af04ec5d3b976cd4d8562d6ae515c3b6443e585c0ec848e25"
+    },
+    {
+      "path": "benchmarks/projector-prefix/examples/rational_prefix.rs",
+      "bytes": 11607,
+      "sha256": "175f867b0b1a6bd482fb476db8cf6afed630c4c47be9fd4ad5508f98211d3c77"
+    },
+    {
+      "path": "benchmarks/projector-prefix/target/release/examples/rational_prefix",
+      "bytes": 540128,
+      "sha256": "ee3d549c46706ff5106ad488da33f5c2f193d2d83a9372b060b3569a69e0f378"
+    },
+    {
+      "path": "benchmarks/projector-prefix/examples/support/public_cauchy.rs",
+      "bytes": 3525,
+      "sha256": "38f42303b0f4ca502e6237974ec8b84e5fb64c025b268e60cdfb9239f3dac195"
+    },
+    {
+      "path": "docs/RATIONAL_FUNCTION_RESEARCH.md",
+      "bytes": 10837,
+      "sha256": "ed6b95aa44974b7b9a6f9b54f38e2d4428de0075f884c1a58b326c9a30d0808c"
+    }
+  ],
+  "raw_files": [
+    {
+      "path": "tmp/rational-prefix-model.json",
+      "bytes": 259,
+      "sha256": "1fb3bfbd58da899811195d47316bd0f7f9c5ad830da94e92e69197444e6d3f6c"
+    }
+  ],
+  "unchanged_files_verified_against_prior_evidence": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "src/lib.rs",
+    "src/hash.rs",
+    "examples/recursive_history_model.rs",
+    "target/release/examples/recursive_history_model",
+    "benchmarks/projector-prefix/Cargo.toml",
+    "benchmarks/projector-prefix/Cargo.lock",
+    "benchmarks/projector-prefix/examples/projector_composition.rs",
+    "benchmarks/projector-prefix/target/release/examples/projector_composition"
+  ],
+  "validation": [
+    {
+      "command": "rustfmt --edition 2024 benchmarks/projector-prefix/examples/rational_prefix.rs",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo clippy --manifest-path benchmarks/projector-prefix/Cargo.toml --locked --example rational_prefix -- -D warnings",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo +1.85.0 check --manifest-path benchmarks/projector-prefix/Cargo.toml --locked --example rational_prefix",
+      "exit_code": 0
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0
+    }
+  ],
+  "sources": [
+    {
+      "url": "https://ro.nema.page/talks/partial-fractions-eurocrypt-2026.pdf",
+      "pdf": {
+        "path": "tmp/papers/partial-fractions-eurocrypt-2026.pdf",
+        "bytes": 4774637,
+        "sha256": "25c15731cdeb1d66167a7599fc5bfac48d61e62a53811053acabddadb31c7870"
+      },
+      "text": {
+        "path": "tmp/papers/partial-fractions-eurocrypt-2026.txt",
+        "bytes": 33695,
+        "sha256": "50da851e9bf9920974a4d1819dd46f85af1e5ff33a2b573715ec99066cb3316a"
+      },
+      "visually_inspected_pdf_pages_one_based": [
+        12
+      ],
+      "scope": "Selected algebra, commitment, cost and assumption sections; not a full-paper reduction review."
+    },
+    {
+      "url": "https://ro.nema.page/talks/partial-fractions-bay-area-crypto.pdf",
+      "pdf": {
+        "path": "tmp/papers/partial-fractions-bay-area-crypto.pdf",
+        "bytes": 2026435,
+        "sha256": "355436c64ca10a3d5cf3ce0de47622458b4a4599cc094672bab50288acf3936e"
+      },
+      "text": {
+        "path": "tmp/papers/partial-fractions-bay-area-crypto.txt",
+        "bytes": 62268,
+        "sha256": "ba8e2e6b6bfc83f5e15877f90e4710151dc371d2548c3d4b73ee2ca2f42f5aa9"
+      },
+      "visually_inspected_pdf_pages_one_based": [
+        13,
+        14,
+        16
+      ],
+      "scope": "Selected algebra, commitment, cost and assumption sections; not a full-paper reduction review."
+    }
+  ],
+  "environment": {
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)"
+  },
+  "limitations": [
+    "No timing, memory, network or production security claims.",
+    "Generic long division and direct Cauchy arithmetic are deliberately simple finite-model controls.",
+    "Finite tests do not establish the cryptographic assumption or joint prefix/point reduction.",
+    "The public group-product setup and MSM prover are not implemented by this example."
+  ]
+}

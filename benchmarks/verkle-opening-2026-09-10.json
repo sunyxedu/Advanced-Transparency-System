@@ -1,0 +1,1489 @@
+{
+  "schema": "ats-verkle-history-evidence-v1",
+  "recorded_utc": "2026-09-10T04:10:44.095353+00:00",
+  "scope": {
+    "actual_ipa_proofs": true,
+    "full_trie_proof": false,
+    "historical_log_protocol": false,
+    "security_reduction": false,
+    "unconditional_security": false,
+    "full_carmen_benchmark": false
+  },
+  "environment": {
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "rustc_verbose": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: aarch64-apple-darwin\nrelease: 1.98.1\nLLVM version: 22.1.8\n",
+    "host_model": "Mac16,11",
+    "processor": "Apple M4 Pro",
+    "ram_bytes": 51539607552,
+    "rayon_threads": 1,
+    "release_profile": {
+      "opt_level": 3,
+      "lto": "thin",
+      "codegen_units": 1
+    },
+    "upstream_parallel_features_enabled": true,
+    "external_locked_packages": 66
+  },
+  "method": {
+    "distinct_opening_fixtures": 9,
+    "proof_computations": 27,
+    "rounds_per_fixture": 3,
+    "independent_process_seeds": [
+      2100,
+      2101,
+      2102
+    ],
+    "batch_sizes": [
+      1,
+      8,
+      64
+    ],
+    "order_reversed_for_odd_seeds": true,
+    "timed_prover_includes": [
+      "owned public CRS clone",
+      "owned query clone",
+      "multiproof construction"
+    ],
+    "timed_verifier_includes": [
+      "fixed-size validated compressed decoding",
+      "multiproof verification using existing parameters"
+    ],
+    "excluded_from_query_timers": [
+      "public parameter setup",
+      "fixture generation",
+      "initial commitments",
+      "serialization",
+      "changed-value rejection control",
+      "path and root authentication"
+    ],
+    "no_pretimed_warmup": true,
+    "public_setup_note": "Generates the fixed upstream hash-to-point CRS, then compares it with the embedded CRS outside the setup timer. No hidden discrete-log seed is supplied. This is not Carmen initialization.",
+    "memory_note": "Maximum resident set covers the entire opening process, including setup and all cases. It is not per-operation memory."
+  },
+  "opening_summaries": [
+    {
+      "queries": 1,
+      "distinct_fixtures": 3,
+      "timed_repetitions": 9,
+      "proof_bytes": 576,
+      "proof_only_amortized_bytes": 576.0,
+      "prove_ns": {
+        "minimum": 29902458,
+        "median": 30063584,
+        "maximum": 30332000,
+        "samples": [
+          30242666,
+          30063584,
+          30332000,
+          29991333,
+          29902458,
+          29904333,
+          30298500,
+          30016417,
+          30161333
+        ]
+      },
+      "decode_verify_ns": {
+        "minimum": 3992667,
+        "median": 4027958,
+        "maximum": 4219458,
+        "samples": [
+          4219458,
+          4027958,
+          4106500,
+          3992667,
+          4027583,
+          4040708,
+          4179542,
+          4014417,
+          4023292
+        ]
+      }
+    },
+    {
+      "queries": 8,
+      "distinct_fixtures": 3,
+      "timed_repetitions": 9,
+      "proof_bytes": 576,
+      "proof_only_amortized_bytes": 72.0,
+      "prove_ns": {
+        "minimum": 29655000,
+        "median": 29926709,
+        "maximum": 30557875,
+        "samples": [
+          29926709,
+          29853166,
+          29705417,
+          29655000,
+          29759125,
+          29968917,
+          30557875,
+          30055666,
+          30102333
+        ]
+      },
+      "decode_verify_ns": {
+        "minimum": 4129958,
+        "median": 4205084,
+        "maximum": 4409000,
+        "samples": [
+          4205084,
+          4129958,
+          4409000,
+          4217875,
+          4134958,
+          4218916,
+          4216917,
+          4174167,
+          4185833
+        ]
+      }
+    },
+    {
+      "queries": 64,
+      "distinct_fixtures": 3,
+      "timed_repetitions": 9,
+      "proof_bytes": 576,
+      "proof_only_amortized_bytes": 9.0,
+      "prove_ns": {
+        "minimum": 30884333,
+        "median": 31078375,
+        "maximum": 31436083,
+        "samples": [
+          31078375,
+          30936125,
+          31376000,
+          31222667,
+          30979916,
+          31436083,
+          30884333,
+          30895208,
+          31111083
+        ]
+      },
+      "decode_verify_ns": {
+        "minimum": 5141166,
+        "median": 5188167,
+        "maximum": 5246875,
+        "samples": [
+          5160583,
+          5174334,
+          5185125,
+          5246875,
+          5141166,
+          5206709,
+          5188167,
+          5222833,
+          5238542
+        ]
+      }
+    }
+  ],
+  "opening_processes": [
+    {
+      "command": "RAYON_NUM_THREADS=1 /usr/bin/time -l benchmarks/verkle-opening/target/release/ats-verkle-opening-screen 2100 > tmp/verkle-opening-2100.json 2> tmp/verkle-opening-2100.time",
+      "exit_code": 0,
+      "result": {
+        "cases": [
+          {
+            "claimed_commitment_payload_bytes": 32,
+            "claimed_scalar_payload_bytes": 32,
+            "independent_commitments": 1,
+            "note": "Claim payload excludes positions, framing and root authentication. Polynomial clones and temporaries are additional.",
+            "proof_only_amortized_bytes": 576.0,
+            "queries": 1,
+            "retained_polynomial_scalar_payload_bytes": 8192,
+            "rounds": [
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4219458,
+                "proof_bytes": 576,
+                "prove_ns": 30242666,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4027958,
+                "proof_bytes": 576,
+                "prove_ns": 30063584,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4106500,
+                "proof_bytes": 576,
+                "prove_ns": 30332000,
+                "verified": true
+              }
+            ]
+          },
+          {
+            "claimed_commitment_payload_bytes": 256,
+            "claimed_scalar_payload_bytes": 256,
+            "independent_commitments": 8,
+            "note": "Claim payload excludes positions, framing and root authentication. Polynomial clones and temporaries are additional.",
+            "proof_only_amortized_bytes": 72.0,
+            "queries": 8,
+            "retained_polynomial_scalar_payload_bytes": 65536,
+            "rounds": [
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4205084,
+                "proof_bytes": 576,
+                "prove_ns": 29926709,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4129958,
+                "proof_bytes": 576,
+                "prove_ns": 29853166,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4409000,
+                "proof_bytes": 576,
+                "prove_ns": 29705417,
+                "verified": true
+              }
+            ]
+          },
+          {
+            "claimed_commitment_payload_bytes": 2048,
+            "claimed_scalar_payload_bytes": 2048,
+            "independent_commitments": 64,
+            "note": "Claim payload excludes positions, framing and root authentication. Polynomial clones and temporaries are additional.",
+            "proof_only_amortized_bytes": 9.0,
+            "queries": 64,
+            "retained_polynomial_scalar_payload_bytes": 524288,
+            "rounds": [
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 5160583,
+                "proof_bytes": 576,
+                "prove_ns": 31078375,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 5174334,
+                "proof_bytes": 576,
+                "prove_ns": 30936125,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 5185125,
+                "proof_bytes": 576,
+                "prove_ns": 31376000,
+                "verified": true
+              }
+            ]
+          }
+        ],
+        "full_trie_proof": false,
+        "historical_log_protocol": false,
+        "public_crs_compressed_payload_bytes": 8224,
+        "public_weights_scalar_payload_bytes": 32704,
+        "rayon_threads": 1,
+        "schema": "ats-verkle-opening-screen-v1",
+        "seed": 2100,
+        "setup_ns": 17677458,
+        "width": 256
+      },
+      "maximum_resident_set_bytes": 6029312,
+      "time_output": "        0.77 real         0.56 user         0.01 sys\n             6029312  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 541  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                2056  involuntary context switches\n          9933274312  instructions retired\n          2277410180  cycles elapsed\n             5161296  peak memory footprint\n",
+      "raw_files": [
+        {
+          "path": "tmp/verkle-opening-2100.json",
+          "bytes": 2284,
+          "sha256": "deeac520e028cc2c455145ea5d4f3e0dabd33a214d4f97d68cd2b71e2898c0a7"
+        },
+        {
+          "path": "tmp/verkle-opening-2100.time",
+          "bytes": 777,
+          "sha256": "45571cb87fcbdf37baccffc0badad1b1b4fad48c1e632d9968e4319a42f0bd80"
+        }
+      ]
+    },
+    {
+      "command": "RAYON_NUM_THREADS=1 /usr/bin/time -l benchmarks/verkle-opening/target/release/ats-verkle-opening-screen 2101 > tmp/verkle-opening-2101.json 2> tmp/verkle-opening-2101.time",
+      "exit_code": 0,
+      "result": {
+        "cases": [
+          {
+            "claimed_commitment_payload_bytes": 2048,
+            "claimed_scalar_payload_bytes": 2048,
+            "independent_commitments": 64,
+            "note": "Claim payload excludes positions, framing and root authentication. Polynomial clones and temporaries are additional.",
+            "proof_only_amortized_bytes": 9.0,
+            "queries": 64,
+            "retained_polynomial_scalar_payload_bytes": 524288,
+            "rounds": [
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 5246875,
+                "proof_bytes": 576,
+                "prove_ns": 31222667,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 5141166,
+                "proof_bytes": 576,
+                "prove_ns": 30979916,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 5206709,
+                "proof_bytes": 576,
+                "prove_ns": 31436083,
+                "verified": true
+              }
+            ]
+          },
+          {
+            "claimed_commitment_payload_bytes": 256,
+            "claimed_scalar_payload_bytes": 256,
+            "independent_commitments": 8,
+            "note": "Claim payload excludes positions, framing and root authentication. Polynomial clones and temporaries are additional.",
+            "proof_only_amortized_bytes": 72.0,
+            "queries": 8,
+            "retained_polynomial_scalar_payload_bytes": 65536,
+            "rounds": [
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4217875,
+                "proof_bytes": 576,
+                "prove_ns": 29655000,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4134958,
+                "proof_bytes": 576,
+                "prove_ns": 29759125,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4218916,
+                "proof_bytes": 576,
+                "prove_ns": 29968917,
+                "verified": true
+              }
+            ]
+          },
+          {
+            "claimed_commitment_payload_bytes": 32,
+            "claimed_scalar_payload_bytes": 32,
+            "independent_commitments": 1,
+            "note": "Claim payload excludes positions, framing and root authentication. Polynomial clones and temporaries are additional.",
+            "proof_only_amortized_bytes": 576.0,
+            "queries": 1,
+            "retained_polynomial_scalar_payload_bytes": 8192,
+            "rounds": [
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 3992667,
+                "proof_bytes": 576,
+                "prove_ns": 29991333,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4027583,
+                "proof_bytes": 576,
+                "prove_ns": 29902458,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4040708,
+                "proof_bytes": 576,
+                "prove_ns": 29904333,
+                "verified": true
+              }
+            ]
+          }
+        ],
+        "full_trie_proof": false,
+        "historical_log_protocol": false,
+        "public_crs_compressed_payload_bytes": 8224,
+        "public_weights_scalar_payload_bytes": 32704,
+        "rayon_threads": 1,
+        "schema": "ats-verkle-opening-screen-v1",
+        "seed": 2101,
+        "setup_ns": 17297750,
+        "width": 256
+      },
+      "maximum_resident_set_bytes": 6094848,
+      "time_output": "        0.57 real         0.56 user         0.00 sys\n             6094848  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 545  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n                2128  involuntary context switches\n          9953277059  instructions retired\n          2257113815  cycles elapsed\n             5226832  peak memory footprint\n",
+      "raw_files": [
+        {
+          "path": "tmp/verkle-opening-2101.json",
+          "bytes": 2284,
+          "sha256": "d145bf57fe4b5498c9bbfc8afa7b1f6b9b7329b99f7c2a3bf6ae2d7b0dbd9a51"
+        },
+        {
+          "path": "tmp/verkle-opening-2101.time",
+          "bytes": 777,
+          "sha256": "4b228225b5564ed9f2be4b8b982543660ca17a684bc3589a0928c610a8f389d5"
+        }
+      ]
+    },
+    {
+      "command": "RAYON_NUM_THREADS=1 /usr/bin/time -l benchmarks/verkle-opening/target/release/ats-verkle-opening-screen 2102 > tmp/verkle-opening-2102.json 2> tmp/verkle-opening-2102.time",
+      "exit_code": 0,
+      "result": {
+        "cases": [
+          {
+            "claimed_commitment_payload_bytes": 32,
+            "claimed_scalar_payload_bytes": 32,
+            "independent_commitments": 1,
+            "note": "Claim payload excludes positions, framing and root authentication. Polynomial clones and temporaries are additional.",
+            "proof_only_amortized_bytes": 576.0,
+            "queries": 1,
+            "retained_polynomial_scalar_payload_bytes": 8192,
+            "rounds": [
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4179542,
+                "proof_bytes": 576,
+                "prove_ns": 30298500,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4014417,
+                "proof_bytes": 576,
+                "prove_ns": 30016417,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4023292,
+                "proof_bytes": 576,
+                "prove_ns": 30161333,
+                "verified": true
+              }
+            ]
+          },
+          {
+            "claimed_commitment_payload_bytes": 256,
+            "claimed_scalar_payload_bytes": 256,
+            "independent_commitments": 8,
+            "note": "Claim payload excludes positions, framing and root authentication. Polynomial clones and temporaries are additional.",
+            "proof_only_amortized_bytes": 72.0,
+            "queries": 8,
+            "retained_polynomial_scalar_payload_bytes": 65536,
+            "rounds": [
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4216917,
+                "proof_bytes": 576,
+                "prove_ns": 30557875,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4174167,
+                "proof_bytes": 576,
+                "prove_ns": 30055666,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 4185833,
+                "proof_bytes": 576,
+                "prove_ns": 30102333,
+                "verified": true
+              }
+            ]
+          },
+          {
+            "claimed_commitment_payload_bytes": 2048,
+            "claimed_scalar_payload_bytes": 2048,
+            "independent_commitments": 64,
+            "note": "Claim payload excludes positions, framing and root authentication. Polynomial clones and temporaries are additional.",
+            "proof_only_amortized_bytes": 9.0,
+            "queries": 64,
+            "retained_polynomial_scalar_payload_bytes": 524288,
+            "rounds": [
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 5188167,
+                "proof_bytes": 576,
+                "prove_ns": 30884333,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 5222833,
+                "proof_bytes": 576,
+                "prove_ns": 30895208,
+                "verified": true
+              },
+              {
+                "changed_value_rejected": true,
+                "decode_verify_ns": 5238542,
+                "proof_bytes": 576,
+                "prove_ns": 31111083,
+                "verified": true
+              }
+            ]
+          }
+        ],
+        "full_trie_proof": false,
+        "historical_log_protocol": false,
+        "public_crs_compressed_payload_bytes": 8224,
+        "public_weights_scalar_payload_bytes": 32704,
+        "rayon_threads": 1,
+        "schema": "ats-verkle-opening-screen-v1",
+        "seed": 2102,
+        "setup_ns": 17182709,
+        "width": 256
+      },
+      "maximum_resident_set_bytes": 6078464,
+      "time_output": "        0.57 real         0.56 user         0.00 sys\n             6078464  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 544  page reclaims\n                   0  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                2087  involuntary context switches\n          9957569239  instructions retired\n          2260488129  cycles elapsed\n             5210448  peak memory footprint\n",
+      "raw_files": [
+        {
+          "path": "tmp/verkle-opening-2102.json",
+          "bytes": 2284,
+          "sha256": "9afaa036e8cb3b1508c796fabb29972ba26e33f3f6a287f8cc29bdc0992ab069"
+        },
+        {
+          "path": "tmp/verkle-opening-2102.time",
+          "bytes": 777,
+          "sha256": "fd40bb975aa4b95484b0f197acf5eff843011ae512fa3daa0ea46e1b2b14511a"
+        }
+      ]
+    }
+  ],
+  "delta_model": {
+    "command": "benchmarks/verkle-opening/target/release/examples/delta_archive > tmp/delta-archive-model.json",
+    "exit_code": 0,
+    "result": {
+      "cases": [
+        {
+          "bases": 9,
+          "deltas": 8,
+          "fixed_capacity_payload_cells": 44,
+          "historical_node_loads": 25,
+          "packed_payload_cells": 44,
+          "pattern": "distinct_until_promotion",
+          "threshold": 1,
+          "updates": 16,
+          "width": 4
+        },
+        {
+          "bases": 1,
+          "deltas": 16,
+          "fixed_capacity_payload_cells": 20,
+          "historical_node_loads": 33,
+          "packed_payload_cells": 20,
+          "pattern": "repeat_one_slot",
+          "threshold": 1,
+          "updates": 16,
+          "width": 4
+        },
+        {
+          "bases": 4,
+          "deltas": 13,
+          "fixed_capacity_payload_cells": 29,
+          "historical_node_loads": 30,
+          "packed_payload_cells": 29,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 1,
+          "updates": 16,
+          "width": 4
+        },
+        {
+          "bases": 5,
+          "deltas": 12,
+          "fixed_capacity_payload_cells": 56,
+          "historical_node_loads": 29,
+          "packed_payload_cells": 44,
+          "pattern": "distinct_until_promotion",
+          "threshold": 3,
+          "updates": 16,
+          "width": 4
+        },
+        {
+          "bases": 1,
+          "deltas": 16,
+          "fixed_capacity_payload_cells": 52,
+          "historical_node_loads": 33,
+          "packed_payload_cells": 20,
+          "pattern": "repeat_one_slot",
+          "threshold": 3,
+          "updates": 16,
+          "width": 4
+        },
+        {
+          "bases": 2,
+          "deltas": 15,
+          "fixed_capacity_payload_cells": 53,
+          "historical_node_loads": 32,
+          "packed_payload_cells": 35,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 3,
+          "updates": 16,
+          "width": 4
+        },
+        {
+          "bases": 33,
+          "deltas": 32,
+          "fixed_capacity_payload_cells": 560,
+          "historical_node_loads": 97,
+          "packed_payload_cells": 560,
+          "pattern": "distinct_until_promotion",
+          "threshold": 1,
+          "updates": 64,
+          "width": 16
+        },
+        {
+          "bases": 1,
+          "deltas": 64,
+          "fixed_capacity_payload_cells": 80,
+          "historical_node_loads": 129,
+          "packed_payload_cells": 80,
+          "pattern": "repeat_one_slot",
+          "threshold": 1,
+          "updates": 64,
+          "width": 16
+        },
+        {
+          "bases": 16,
+          "deltas": 49,
+          "fixed_capacity_payload_cells": 305,
+          "historical_node_loads": 114,
+          "packed_payload_cells": 305,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 1,
+          "updates": 64,
+          "width": 16
+        },
+        {
+          "bases": 17,
+          "deltas": 48,
+          "fixed_capacity_payload_cells": 416,
+          "historical_node_loads": 113,
+          "packed_payload_cells": 368,
+          "pattern": "distinct_until_promotion",
+          "threshold": 3,
+          "updates": 64,
+          "width": 16
+        },
+        {
+          "bases": 1,
+          "deltas": 64,
+          "fixed_capacity_payload_cells": 208,
+          "historical_node_loads": 129,
+          "packed_payload_cells": 80,
+          "pattern": "repeat_one_slot",
+          "threshold": 3,
+          "updates": 64,
+          "width": 16
+        },
+        {
+          "bases": 6,
+          "deltas": 59,
+          "fixed_capacity_payload_cells": 273,
+          "historical_node_loads": 124,
+          "packed_payload_cells": 215,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 3,
+          "updates": 64,
+          "width": 16
+        },
+        {
+          "bases": 9,
+          "deltas": 56,
+          "fixed_capacity_payload_cells": 536,
+          "historical_node_loads": 121,
+          "packed_payload_cells": 368,
+          "pattern": "distinct_until_promotion",
+          "threshold": 7,
+          "updates": 64,
+          "width": 16
+        },
+        {
+          "bases": 1,
+          "deltas": 64,
+          "fixed_capacity_payload_cells": 464,
+          "historical_node_loads": 129,
+          "packed_payload_cells": 80,
+          "pattern": "repeat_one_slot",
+          "threshold": 7,
+          "updates": 64,
+          "width": 16
+        },
+        {
+          "bases": 3,
+          "deltas": 62,
+          "fixed_capacity_payload_cells": 482,
+          "historical_node_loads": 127,
+          "packed_payload_cells": 282,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 7,
+          "updates": 64,
+          "width": 16
+        },
+        {
+          "bases": 6,
+          "deltas": 59,
+          "fixed_capacity_payload_cells": 686,
+          "historical_node_loads": 124,
+          "packed_payload_cells": 416,
+          "pattern": "distinct_until_promotion",
+          "threshold": 10,
+          "updates": 64,
+          "width": 16
+        },
+        {
+          "bases": 1,
+          "deltas": 64,
+          "fixed_capacity_payload_cells": 656,
+          "historical_node_loads": 129,
+          "packed_payload_cells": 80,
+          "pattern": "repeat_one_slot",
+          "threshold": 10,
+          "updates": 64,
+          "width": 16
+        },
+        {
+          "bases": 2,
+          "deltas": 63,
+          "fixed_capacity_payload_cells": 662,
+          "historical_node_loads": 128,
+          "packed_payload_cells": 335,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 10,
+          "updates": 64,
+          "width": 16
+        },
+        {
+          "bases": 5,
+          "deltas": 60,
+          "fixed_capacity_payload_cells": 980,
+          "historical_node_loads": 125,
+          "packed_payload_cells": 560,
+          "pattern": "distinct_until_promotion",
+          "threshold": 15,
+          "updates": 64,
+          "width": 16
+        },
+        {
+          "bases": 1,
+          "deltas": 64,
+          "fixed_capacity_payload_cells": 976,
+          "historical_node_loads": 129,
+          "packed_payload_cells": 80,
+          "pattern": "repeat_one_slot",
+          "threshold": 15,
+          "updates": 64,
+          "width": 16
+        },
+        {
+          "bases": 2,
+          "deltas": 63,
+          "fixed_capacity_payload_cells": 977,
+          "historical_node_loads": 128,
+          "packed_payload_cells": 515,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 15,
+          "updates": 64,
+          "width": 16
+        },
+        {
+          "bases": 129,
+          "deltas": 128,
+          "fixed_capacity_payload_cells": 8384,
+          "historical_node_loads": 385,
+          "packed_payload_cells": 8384,
+          "pattern": "distinct_until_promotion",
+          "threshold": 1,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 1,
+          "deltas": 256,
+          "fixed_capacity_payload_cells": 320,
+          "historical_node_loads": 513,
+          "packed_payload_cells": 320,
+          "pattern": "repeat_one_slot",
+          "threshold": 1,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 64,
+          "deltas": 193,
+          "fixed_capacity_payload_cells": 4289,
+          "historical_node_loads": 450,
+          "packed_payload_cells": 4289,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 1,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 65,
+          "deltas": 192,
+          "fixed_capacity_payload_cells": 4736,
+          "historical_node_loads": 449,
+          "packed_payload_cells": 4544,
+          "pattern": "distinct_until_promotion",
+          "threshold": 3,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 1,
+          "deltas": 256,
+          "fixed_capacity_payload_cells": 832,
+          "historical_node_loads": 513,
+          "packed_payload_cells": 320,
+          "pattern": "repeat_one_slot",
+          "threshold": 3,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 22,
+          "deltas": 235,
+          "fixed_capacity_payload_cells": 2113,
+          "historical_node_loads": 492,
+          "packed_payload_cells": 1895,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 3,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 33,
+          "deltas": 224,
+          "fixed_capacity_payload_cells": 3680,
+          "historical_node_loads": 481,
+          "packed_payload_cells": 3008,
+          "pattern": "distinct_until_promotion",
+          "threshold": 7,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 1,
+          "deltas": 256,
+          "fixed_capacity_payload_cells": 1856,
+          "historical_node_loads": 513,
+          "packed_payload_cells": 320,
+          "pattern": "repeat_one_slot",
+          "threshold": 7,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 10,
+          "deltas": 247,
+          "fixed_capacity_payload_cells": 2369,
+          "historical_node_loads": 504,
+          "packed_payload_cells": 1643,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 7,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 24,
+          "deltas": 233,
+          "fixed_capacity_payload_cells": 3866,
+          "historical_node_loads": 490,
+          "packed_payload_cells": 2807,
+          "pattern": "distinct_until_promotion",
+          "threshold": 10,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 1,
+          "deltas": 256,
+          "fixed_capacity_payload_cells": 2624,
+          "historical_node_loads": 513,
+          "packed_payload_cells": 320,
+          "pattern": "repeat_one_slot",
+          "threshold": 10,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 7,
+          "deltas": 250,
+          "fixed_capacity_payload_cells": 2948,
+          "historical_node_loads": 507,
+          "packed_payload_cells": 1802,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 10,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 17,
+          "deltas": 240,
+          "fixed_capacity_payload_cells": 4688,
+          "historical_node_loads": 497,
+          "packed_payload_cells": 3008,
+          "pattern": "distinct_until_promotion",
+          "threshold": 15,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 1,
+          "deltas": 256,
+          "fixed_capacity_payload_cells": 3904,
+          "historical_node_loads": 513,
+          "packed_payload_cells": 320,
+          "pattern": "repeat_one_slot",
+          "threshold": 15,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 5,
+          "deltas": 252,
+          "fixed_capacity_payload_cells": 4100,
+          "historical_node_loads": 509,
+          "packed_payload_cells": 2276,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 15,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 9,
+          "deltas": 248,
+          "fixed_capacity_payload_cells": 8264,
+          "historical_node_loads": 505,
+          "packed_payload_cells": 4544,
+          "pattern": "distinct_until_promotion",
+          "threshold": 31,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 1,
+          "deltas": 256,
+          "fixed_capacity_payload_cells": 8000,
+          "historical_node_loads": 513,
+          "packed_payload_cells": 320,
+          "pattern": "repeat_one_slot",
+          "threshold": 31,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 3,
+          "deltas": 254,
+          "fixed_capacity_payload_cells": 8066,
+          "historical_node_loads": 511,
+          "packed_payload_cells": 4170,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 31,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 5,
+          "deltas": 252,
+          "fixed_capacity_payload_cells": 16196,
+          "historical_node_loads": 509,
+          "packed_payload_cells": 8384,
+          "pattern": "distinct_until_promotion",
+          "threshold": 63,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 1,
+          "deltas": 256,
+          "fixed_capacity_payload_cells": 16192,
+          "historical_node_loads": 513,
+          "packed_payload_cells": 320,
+          "pattern": "repeat_one_slot",
+          "threshold": 63,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 2,
+          "deltas": 255,
+          "fixed_capacity_payload_cells": 16193,
+          "historical_node_loads": 512,
+          "packed_payload_cells": 8195,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 63,
+          "updates": 256,
+          "width": 64
+        },
+        {
+          "bases": 513,
+          "deltas": 512,
+          "fixed_capacity_payload_cells": 131840,
+          "historical_node_loads": 1537,
+          "packed_payload_cells": 131840,
+          "pattern": "distinct_until_promotion",
+          "threshold": 1,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 1,
+          "deltas": 1024,
+          "fixed_capacity_payload_cells": 1280,
+          "historical_node_loads": 2049,
+          "packed_payload_cells": 1280,
+          "pattern": "repeat_one_slot",
+          "threshold": 1,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 256,
+          "deltas": 769,
+          "fixed_capacity_payload_cells": 66305,
+          "historical_node_loads": 1794,
+          "packed_payload_cells": 66305,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 1,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 257,
+          "deltas": 768,
+          "fixed_capacity_payload_cells": 68096,
+          "historical_node_loads": 1793,
+          "packed_payload_cells": 67328,
+          "pattern": "distinct_until_promotion",
+          "threshold": 3,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 1,
+          "deltas": 1024,
+          "fixed_capacity_payload_cells": 3328,
+          "historical_node_loads": 2049,
+          "packed_payload_cells": 1280,
+          "pattern": "repeat_one_slot",
+          "threshold": 3,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 86,
+          "deltas": 939,
+          "fixed_capacity_payload_cells": 24833,
+          "historical_node_loads": 1964,
+          "packed_payload_cells": 23975,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 3,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 129,
+          "deltas": 896,
+          "fixed_capacity_payload_cells": 39296,
+          "historical_node_loads": 1921,
+          "packed_payload_cells": 36608,
+          "pattern": "distinct_until_promotion",
+          "threshold": 7,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 1,
+          "deltas": 1024,
+          "fixed_capacity_payload_cells": 7424,
+          "historical_node_loads": 2049,
+          "packed_payload_cells": 1280,
+          "pattern": "repeat_one_slot",
+          "threshold": 7,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 37,
+          "deltas": 988,
+          "fixed_capacity_payload_cells": 16388,
+          "historical_node_loads": 2013,
+          "packed_payload_cells": 13508,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 7,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 94,
+          "deltas": 931,
+          "fixed_capacity_payload_cells": 33374,
+          "historical_node_loads": 1956,
+          "packed_payload_cells": 29180,
+          "pattern": "distinct_until_promotion",
+          "threshold": 10,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 1,
+          "deltas": 1024,
+          "fixed_capacity_payload_cells": 10496,
+          "historical_node_loads": 2049,
+          "packed_payload_cells": 1280,
+          "pattern": "repeat_one_slot",
+          "threshold": 10,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 26,
+          "deltas": 999,
+          "fixed_capacity_payload_cells": 16646,
+          "historical_node_loads": 2024,
+          "packed_payload_cells": 12215,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 10,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 65,
+          "deltas": 960,
+          "fixed_capacity_payload_cells": 31040,
+          "historical_node_loads": 1985,
+          "packed_payload_cells": 24320,
+          "pattern": "distinct_until_promotion",
+          "threshold": 15,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 1,
+          "deltas": 1024,
+          "fixed_capacity_payload_cells": 15616,
+          "historical_node_loads": 2049,
+          "packed_payload_cells": 1280,
+          "pattern": "repeat_one_slot",
+          "threshold": 15,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 18,
+          "deltas": 1007,
+          "fixed_capacity_payload_cells": 19713,
+          "historical_node_loads": 2032,
+          "packed_payload_cells": 12755,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 15,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 33,
+          "deltas": 992,
+          "fixed_capacity_payload_cells": 39200,
+          "historical_node_loads": 2017,
+          "packed_payload_cells": 24320,
+          "pattern": "distinct_until_promotion",
+          "threshold": 31,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 1,
+          "deltas": 1024,
+          "fixed_capacity_payload_cells": 32000,
+          "historical_node_loads": 2049,
+          "packed_payload_cells": 1280,
+          "pattern": "repeat_one_slot",
+          "threshold": 31,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 9,
+          "deltas": 1016,
+          "fixed_capacity_payload_cells": 33800,
+          "historical_node_loads": 2041,
+          "packed_payload_cells": 18312,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 31,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 17,
+          "deltas": 1008,
+          "fixed_capacity_payload_cells": 67856,
+          "historical_node_loads": 2033,
+          "packed_payload_cells": 36608,
+          "pattern": "distinct_until_promotion",
+          "threshold": 63,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 1,
+          "deltas": 1024,
+          "fixed_capacity_payload_cells": 64768,
+          "historical_node_loads": 2049,
+          "packed_payload_cells": 1280,
+          "pattern": "repeat_one_slot",
+          "threshold": 63,
+          "updates": 1024,
+          "width": 256
+        },
+        {
+          "bases": 5,
+          "deltas": 1020,
+          "fixed_capacity_payload_cells": 65540,
+          "historical_node_loads": 2045,
+          "packed_payload_cells": 33572,
+          "pattern": "four_repeats_per_slot",
+          "threshold": 63,
+          "updates": 1024,
+          "width": 256
+        }
+      ],
+      "closed_form_checks": 9312,
+      "optima": [
+        {
+          "fixed_best_threshold": 3,
+          "method": "Exact finite closed-form enumeration; not measured storage.",
+          "packed_best_threshold": 5,
+          "updates": 1024,
+          "width": 16
+        },
+        {
+          "fixed_best_threshold": 7,
+          "method": "Exact finite closed-form enumeration; not measured storage.",
+          "packed_best_threshold": 10,
+          "updates": 4096,
+          "width": 64
+        },
+        {
+          "fixed_best_threshold": 15,
+          "method": "Exact finite closed-form enumeration; not measured storage.",
+          "packed_best_threshold": 22,
+          "updates": 16384,
+          "width": 256
+        },
+        {
+          "fixed_best_threshold": 31,
+          "method": "Exact finite closed-form enumeration; not measured storage.",
+          "packed_best_threshold": 44,
+          "updates": 65536,
+          "width": 1024
+        }
+      ],
+      "reconstructed_cells": 5871816,
+      "reconstructed_versions": 27999,
+      "schema": "ats-delta-archive-model-v1",
+      "scope": "Payload cells omit indices, base references, commitments, allocation, caches and public parameters. No cryptographic proof or performance benchmark."
+    },
+    "raw_file": {
+      "path": "tmp/delta-archive-model.json",
+      "bytes": 12868,
+      "sha256": "c3269d0327953f5e03400956f7e7884fa5b1cf527cdeffdc76863e4b5f09a335"
+    },
+    "interpretation_example": {
+      "width": 256,
+      "threshold": 10,
+      "updates": 1024,
+      "base_value_bytes": 32,
+      "index_bytes": 1,
+      "base_reference_bytes": 6,
+      "initial_base_excluded_on_both_sides": true,
+      "literal_retained_bytes": 936270,
+      "incoming_change_substitution_bytes": 875520,
+      "not_actual_carmen_byte_count": true
+    }
+  },
+  "validation": [
+    {
+      "command": "cargo fmt --manifest-path benchmarks/verkle-opening/Cargo.toml -- --check",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo clippy --locked --all-targets --manifest-path benchmarks/verkle-opening/Cargo.toml -- -D warnings",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo +1.85.0 check --locked --all-targets --manifest-path benchmarks/verkle-opening/Cargo.toml",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo build --locked --release --bins --examples --manifest-path benchmarks/verkle-opening/Cargo.toml",
+      "exit_code": 0
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0
+    }
+  ],
+  "files": [
+    {
+      "path": "benchmarks/verkle-opening/Cargo.toml",
+      "bytes": 517,
+      "sha256": "0ef487c63c1e66399c453874cdb6d27c30a43ad398af684512f2a14d721009aa"
+    },
+    {
+      "path": "benchmarks/verkle-opening/Cargo.lock",
+      "bytes": 15959,
+      "sha256": "75c3a7a6786a04e2011e1e546c0eab82e911bf4c9897daf675cea3a2c1cad3a6"
+    },
+    {
+      "path": "benchmarks/verkle-opening/src/main.rs",
+      "bytes": 4928,
+      "sha256": "4aaf114b73cc6ab986c514ebdce474745e4f5390cae55c0daf2e4cf93a80916f"
+    },
+    {
+      "path": "benchmarks/verkle-opening/examples/delta_archive.rs",
+      "bytes": 6231,
+      "sha256": "1813e7351315da1aa1cb5af6d788e8dcc83e7bb2b35c1f6ec6984838900cae1b"
+    },
+    {
+      "path": "benchmarks/verkle-opening/README.md",
+      "bytes": 2867,
+      "sha256": "d5e5b61b4875ca4c9ac4892c042fe1c86dd0c4a83e39aae31b8c0a04796bf692"
+    },
+    {
+      "path": "docs/VERKLE_HISTORY_RESEARCH.md",
+      "bytes": 10907,
+      "sha256": "4c64f79593e0010b0d6bdbd99d6db1630f10af98d8cd9fb7d7b3454f4b5e9ec3"
+    },
+    {
+      "path": "benchmarks/verkle-opening/target/release/ats-verkle-opening-screen",
+      "bytes": 893952,
+      "sha256": "1bdead3e9ffa9cab4bcfa7e1cab87ad4a01d5249ddf4f6bab4ed69046d393795"
+    },
+    {
+      "path": "benchmarks/verkle-opening/target/release/examples/delta_archive",
+      "bytes": 501728,
+      "sha256": "24d40ab68a0ce34a42d0edb55ac1ae1a44783696e5b00235e4880f33fc408116"
+    }
+  ],
+  "unchanged_files_verified_against_prior_evidence": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "src/lib.rs",
+    "src/hash.rs",
+    "examples/recursive_history_model.rs",
+    "target/release/examples/recursive_history_model",
+    "benchmarks/projector-prefix/Cargo.toml",
+    "benchmarks/projector-prefix/Cargo.lock",
+    "benchmarks/projector-prefix/examples/projector_composition.rs",
+    "benchmarks/projector-prefix/target/release/examples/projector_composition"
+  ],
+  "primary_paper": {
+    "url": "https://arxiv.org/pdf/2604.06579v2",
+    "version": "v2, 18 May 2026",
+    "pdf": {
+      "path": "tmp/papers/sonicdb-s6.pdf",
+      "bytes": 1539053,
+      "sha256": "e62413b6fc55a87ad018c71efe8c6d5c0c86ecd147ffcbc2013d88697382be83"
+    },
+    "text": {
+      "path": "tmp/papers/sonicdb-s6.txt",
+      "bytes": 131261,
+      "sha256": "2eb3695a36872fbcd970d065508e919bd4871e569d0ea2450ac27888c6c4dc6a"
+    },
+    "visually_inspected_pdf_pages_one_based": [
+      6,
+      9,
+      10
+    ],
+    "scope": "Selected proof, delta, pipeline and evaluation sections; not a full security audit or database reproduction."
+  },
+  "upstream_sources": [
+    {
+      "local_checkout": "tmp/upstream/carmen",
+      "revision": "2ba5a275009662a54dd58472563faa4f3603ee03",
+      "built": false,
+      "files": [
+        {
+          "path": "tmp/upstream/carmen/rust/Cargo.toml",
+          "bytes": 3639,
+          "sha256": "bd56c6c2d1463275344700b3ed1e81cf467c0a66535cf54e75812675e7c676aa"
+        },
+        {
+          "path": "tmp/upstream/carmen/rust/Cargo.lock",
+          "bytes": 58535,
+          "sha256": "2f3aac8a5ffc98e1191448e0c1ed0d331d6174ac9bd700b805f1489c0f281061"
+        },
+        {
+          "path": "tmp/upstream/carmen/rust/src/database/verkle/crypto/opening.rs",
+          "bytes": 7959,
+          "sha256": "ace4766cd0c58825c9c754ad84a9f40f8b310b62f5fc5726cabf22bf1f8da756"
+        },
+        {
+          "path": "tmp/upstream/carmen/rust/src/database/verkle/variants/managed/nodes/inner_delta.rs",
+          "bytes": 20239,
+          "sha256": "636b44735c179779a49b802e9793937c4cecf321fc2ee8bc1250dc443c7e20aa"
+        }
+      ]
+    },
+    {
+      "local_checkout": "tmp/upstream/sonic-rust-verkle",
+      "revision": "c2016b76d2c309938474c3862d1c17b595d67b63",
+      "built": true,
+      "files": [
+        {
+          "path": "tmp/upstream/sonic-rust-verkle/ipa-multipoint/src/ipa.rs",
+          "bytes": 15915,
+          "sha256": "97d0f11b86cc99b91c84016d39981f1ab2bdcfb684e730d4204d817ae64547c7"
+        },
+        {
+          "path": "tmp/upstream/sonic-rust-verkle/ipa-multipoint/src/multiproof.rs",
+          "bytes": 19128,
+          "sha256": "d9948f452872d755f42a4d8653bef7b6eeb2e77ed0b3aa39c56dc0e202fdbd57"
+        },
+        {
+          "path": "tmp/upstream/sonic-rust-verkle/ipa-multipoint/src/crs.rs",
+          "bytes": 4930,
+          "sha256": "2e65ca470354985d435acf7b8863e02142e81e0eea8d8a962c70fe266239fcc2"
+        },
+        {
+          "path": "tmp/upstream/sonic-rust-verkle/ipa-multipoint/src/lagrange_basis.rs",
+          "bytes": 13772,
+          "sha256": "ac16e6bf97d1f2e2ee922c72c5ede18295c227e5256ae4fd4055715819bfae5a"
+        },
+        {
+          "path": "tmp/upstream/sonic-rust-verkle/ipa-multipoint/Cargo.toml",
+          "bytes": 565,
+          "sha256": "38ced30692a486afe1b2acd5f5f0c32b57c36287cbda9a593bb4c21a1ef1b6a3"
+        },
+        {
+          "path": "tmp/upstream/sonic-rust-verkle/banderwagon/Cargo.toml",
+          "bytes": 646,
+          "sha256": "bc77c59c316c2b3f2aae17c7eba29e84b0618cb5d0990205302121c706191506"
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Only fixed width 256 is measured. Width-dependent asymptotics are source/model analysis.",
+    "Three repetitions of each fixture do not give 27 independent statement sets or prove security.",
+    "Polynomial and public-table byte counts are payloads; clones and allocations are extra.",
+    "Delta model counts value cells, not physical database bytes or authenticated state.",
+    "Square-root optimization is scoped to the literal fully retained cumulative-delta family under distinct updates.",
+    "No claim of improved general-log performance, unconditional security or a complete prefix reduction."
+  ]
+}
