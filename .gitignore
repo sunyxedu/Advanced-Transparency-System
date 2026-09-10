@@ -10,3 +10,20 @@
 *.jsonl
 !examples/*.jsonl
 .DS_Store
+
+# Research notes and generated experiment outputs stay local.
+/docs/
+/papers/
+/benchmarks/**/*.md
+/benchmarks/**/*.json
+/benchmarks/**/*.jsonl
+/benchmarks/**/*.csv
+/benchmarks/**/*.tsv
+/benchmarks/**/*.txt
+/benchmarks/**/*.log
+/benchmarks/**/*.time
+/benchmarks/**/*.pdf
+/benchmarks/**/*.png
+/benchmarks/**/*.svg
+/benchmarks/results/
+/benchmarks/artifacts/
