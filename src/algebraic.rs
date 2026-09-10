@@ -22,6 +22,8 @@ use sha2::{Digest, Sha512};
 /// These nodes are not yet an integrated transparency service.
 pub mod prefix;
 
+/// Historical proofs across independently provisioned, immutable epochs.
+pub mod epoch_forest;
 pub mod forest;
 /// Capacity and parameter planning for the completed-child forest.
 pub mod forest_schedule;
