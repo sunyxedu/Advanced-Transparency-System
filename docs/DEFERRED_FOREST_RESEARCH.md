@@ -4,6 +4,8 @@ Research date: 2026-09-10. The [local one-delta construction](DEFERRED_WITNESS_R
 
 The implementation is in [the forest](../src/algebraic/forest.rs) and [the deferred node](../src/algebraic/prefix/deferred.rs). It adds no dependency or cryptographic primitive. The [matched benchmark](../examples/deferred_forest.rs) includes the eager forest, the cached RFC-shaped hash log and the repository's [published belt reference](BELT_REFERENCE.md).
 
+Subsequent optional work: [compact public prefix tables](COMPACT_PREFIX_TABLES.md) preserve these forest proof bounds with linear retained parameters per width and extra column-preparation arithmetic. The measurements and full-table parameter counts below describe the original experiment, not that new representation.
+
 ## Exact invariant and deadlines
 
 For each width-B node, let `f_n=f_(n-1)+v L_(n-1)` be its polynomial after a completed child arrives. Ordinary opening witnesses and historical suffix quotients obey the polynomial identities

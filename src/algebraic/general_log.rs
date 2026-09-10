@@ -120,6 +120,24 @@ impl GeneralParameters {
         Self::from_prefix_parameters(levels)
     }
 
+    /// Linear retained prefix-update parameters. Completed-child forests keep
+    /// their query bounds; arbitrary active-child prefix corrections in the
+    /// original hierarchy can take O(B) work with this optional representation.
+    pub fn from_shared_powers_compact(
+        widths: &[usize],
+        primary: &PublicPowers,
+        authentication: &PublicPowers,
+    ) -> Result<Self> {
+        Self::validate_widths(widths)?;
+        let levels = widths
+            .iter()
+            .map(|width| {
+                PrefixParameters::from_public_powers_compact(*width, primary, authentication)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Self::from_prefix_parameters(levels)
+    }
+
     fn validate_widths(widths: &[usize]) -> Result<()> {
         ensure(!widths.is_empty(), "empty experimental hierarchy")?;
         let mut checked_capacity = 1u64;

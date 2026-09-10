@@ -47,7 +47,7 @@ Let N be the algebraic forest's configured capacity, `h=Theta(log log N)` under 
 | Historical key queries | No native short proof | Rebuild the map at endpoint b in O(b(lambda+log(U+1))) upper-bound work, then query |
 | Map/log correspondence | No key index integrated | Explicit replay audit; b new records require O(b lambda + log n) verification/communication upper bounds |
 | Audit proof generation | Sequence prefix proof above | Reconstruct prior map; O(n(lambda+log(U+1))) upper bound for endpoint n |
-| Retained server state excluding record bytes | O(n+h+N^(2/3)) including current setup tables | O(n+U); an added 32-byte predecessor hash per distinct key |
+| Retained server state excluding record bytes | Full tables: O(n+h+N^(2/3)); compact option: O(n+h+N^(1/3)) without ordinary precomputation | O(n+U); an added 32-byte predecessor hash per distinct key |
 | Algebraic SRS | Required by candidate | None |
 
 Proof bounds include the one returned record where present; add actual byte lengths for unbounded records. Materializing a b-record audit additionally requires O(b lambda+log n) output/temporary space and a reconstructed dictionary during generation; the retained-state row does not include this transient proof. The forest's worst bound counts arithmetic, not a strict worst-case guarantee for Rust allocation and copying. Its implementation has finite capacity and width limits. The hash map verifies every one of its 256 levels even when paths are compressed. Fixing lambda makes some hash-query bounds constant in n; it does not erase BTreeMap work, checkpoint publication, audit work, historical reconstruction or large constants.
@@ -129,7 +129,7 @@ The one-version response is larger with the new witness because it carries an ad
 
 The Rust harness checks 360 measured latest proofs, 360 complete histories and 360 absence proofs, plus eighteen complete correspondence audits. The [independent Python collector](../benchmarks/collect_latest_queries.py) reconstructs all 26,199 input records, every per-key chain and all eighteen full log/map checkpoints. It checks both proof paths in each fixture (36 map proofs) and the final-link predecessor, using Python SHA-256 and a separate sparse-tree implementation. Thus the evidence checks unchanged root semantics as well as the new latest witness.
 
-Formatting and Clippy with warnings denied pass. All 67 all-feature tests, 42 no-default-feature tests and 67 Rust 1.85 all-feature tests pass. These are finite conformance checks and do not prove cryptographic assumptions. No dependency or algebraic-forest implementation changed.
+For the key-query change, formatting and Clippy with warnings denied passed, along with all 67 all-feature tests, 42 no-default-feature tests and 67 Rust 1.85 all-feature tests. These are finite conformance checks and do not prove cryptographic assumptions. That change modified no dependency or algebraic-forest implementation; subsequent forest work is recorded separately below.
 
 Reproduce the local measurements on macOS:
 
@@ -146,7 +146,7 @@ The time/RSS collector uses macOS tools; the Rust library and example do not req
 
 ## Continuing optimization criteria
 
-For the positional scenario, the current unresolved issues include actual performance against hash references, complete capacity/setup costs and implementation-level assurance. A compact public-table derivation is being investigated separately; it is not part of the bounds reported here.
+For the positional scenario, the current unresolved issues include actual performance against hash references, complete capacity/setup costs and implementation-level assurance. The optional [compact public-table representation](COMPACT_PREFIX_TABLES.md) reduces retained prover parameters from O(N^(2/3)) to O(N^(1/3)) when ordinary precomputation is disabled. It preserves the forest's proof values and arithmetic bounds with larger append constants; setup work remains O(N^(2/3)). It does not provide key proofs or establish a practical SOTA result.
 
 For the key-transparency scenario, this change removes the u-dependent cost from current latest and suffix-absence queries. The main remaining obstacles are a succinct correspondence argument with charged prover cost, faster arbitrary historical key queries, and a construction that preserves the positional candidate's append/storage advantages after adding the key interface. An O(h) target for short key proofs, with output-sensitive complete histories and near-linear total storage, is a research target rather than an achieved theorem.
 

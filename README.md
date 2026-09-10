@@ -61,6 +61,7 @@ Read:
 - General-log candidate: an increasing-arity KZG hierarchy with historical inclusion and prefix consistency. Its fixed-capacity costs and security obligations are documented in [the continuing analysis](docs/GENERAL_LOG_RESEARCH.md); it is not an established SOTA result.
 - Completed-child forest candidate: updates only carry levels, retains triangular witness histories, and proves arbitrary historical inclusion and consistency. Its summable schedule has constant amortized append work; [the full cost and security assessment](docs/FOREST_RESEARCH.md) keeps setup and worst-case costs explicit.
 - Optional deferred forest: publishes identical checkpoints while servicing witness rows over later appends. Historical queries remain available through one-delta corrections, including when appends stop. [The integrated analysis](docs/DEFERRED_FOREST_RESEARCH.md) separates its O(h) worst arithmetic bound from allocation costs and measures the query penalty.
+- Optional [compact public prefix tables](docs/COMPACT_PREFIX_TABLES.md): retain 2B-1 points per width instead of B(B+1)/2. Deferred column preparation preserves the forest's historical proof bounds with extra append arithmetic. The total linear parameter bound requires ordinary-update precomputation to be disabled.
 - Experimental parameter derivation: validates public monomial powers and derives node tables without trapdoors. Ceremony authentication and provenance remain external requirements.
 - Optional public update precomputation: trades extra prover parameter storage for faster appends, preserving the same checkpoints, proofs, and verifier. [The paired measurements](docs/GENERAL_LOG_BENCHMARKS.md#optional-public-update-precomputation) account for setup separately.
 - Optional batched verification for the shared-key log candidate, using fresh private verifier randomness. It keeps all original proof elements and documents its additional error bound.
@@ -87,6 +88,7 @@ cargo run --locked --release --example belt_queries
 cargo run --locked --release --example proof_reuse
 cargo run --locked --release --features algebraic --example forest_scaling
 cargo run --locked --release --features algebraic --example deferred_forest -- 2600 16384
+cargo run --locked --release --features algebraic --example compact_forest -- 3000 16384
 cargo run --locked --release --features algebraic --example precomputed_scaling
 cargo run --locked --release --features algebraic --example coefficient_screening
 ```

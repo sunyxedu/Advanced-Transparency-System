@@ -72,3 +72,7 @@ test = true
 [[example]]
 name = "deferred_forest"
 required-features = ["algebraic"]
+
+[[example]]
+name = "compact_forest"
+required-features = ["algebraic"]

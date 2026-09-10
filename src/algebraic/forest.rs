@@ -197,6 +197,27 @@ impl<'a> CachedNode<'a> {
         }
     }
 
+    fn prefix_workspace_points(&self) -> usize {
+        match self {
+            Self::Eager(_) => 0,
+            Self::Deferred(n) => n.prefix_workspace_points(),
+        }
+    }
+
+    fn ready_for_next_child(&self) -> bool {
+        match self {
+            Self::Eager(_) => true,
+            Self::Deferred(n) => n.ready_for_next_child(),
+        }
+    }
+
+    fn prefix_entries_generated(&self) -> usize {
+        match self {
+            Self::Eager(_) => 0,
+            Self::Deferred(n) => n.prefix_entries_generated(),
+        }
+    }
+
     fn freeze(&mut self, value: Fr) -> Result<()> {
         match self {
             Self::Eager(n) => n.freeze(value),
@@ -341,6 +362,25 @@ impl<'a> ForestLog<'a> {
         self.nodes.iter().map(Vec::len).sum()
     }
 
+    /// Live public columns used by compact deferred parameters. These points
+    /// are already included in `retained_group_elements`; capacities differ.
+    pub fn prefix_update_workspace_points(&self) -> usize {
+        self.nodes
+            .iter()
+            .flatten()
+            .map(CachedNode::prefix_workspace_points)
+            .sum()
+    }
+
+    /// Diagnostic scan over retained nodes, outside the append/query bounds.
+    pub fn prefix_update_entries_generated(&self) -> usize {
+        self.nodes
+            .iter()
+            .flatten()
+            .map(CachedNode::prefix_entries_generated)
+            .sum()
+    }
+
     /// One event inserts a completed child. Deferred mode schedules its O(B)
     /// witness work over subsequent record appends while publishing immediately.
     pub fn freeze_events(&self) -> &[u64] {
@@ -357,7 +397,7 @@ impl<'a> ForestLog<'a> {
         for (level, p) in self.parameters.levels.iter().enumerate() {
             let previous = self.nodes[level].last();
             ensure(
-                previous.is_none_or(|node| node.pending_columns() == 0),
+                previous.is_none_or(CachedNode::ready_for_next_child),
                 "witness service deadline missed",
             )?;
             let count = previous.map_or(0, |node| {
@@ -948,24 +988,45 @@ mod tests {
 
     #[test]
     fn deferred_forests_preserve_all_past_proofs_during_service_and_after_stopping() {
+        compare_deferred_histories(false);
+    }
+
+    #[test]
+    fn compact_forests_preserve_all_past_proofs_during_service_and_after_stopping() {
+        compare_deferred_histories(true);
+    }
+
+    fn compare_deferred_histories(compact: bool) {
         let mut inclusion_comparisons = 0;
         let mut consistency_comparisons = 0;
         for (case, widths) in [&[2, 2, 4][..], &[2, 8], &[4, 2], &[2, 2, 2, 4]]
             .into_iter()
             .enumerate()
         {
-            let mut p = parameters(widths, 2610 + case as u64);
+            let mut rng = StdRng::seed_from_u64(2610 + case as u64);
+            let degree = *widths.iter().max().unwrap();
+            let a = PublicPowers::insecure_test_setup(degree, &mut rng).unwrap();
+            let b = PublicPowers::insecure_test_setup(degree, &mut rng).unwrap();
+            let mut p = GeneralParameters::from_shared_powers(widths, &a, &b).unwrap();
+            let mut q = if compact {
+                GeneralParameters::from_shared_powers_compact(widths, &a, &b).unwrap()
+            } else {
+                GeneralParameters::from_shared_powers(widths, &a, &b).unwrap()
+            };
             if case % 2 == 1 {
                 p.precompute_opening_updates();
+                q.precompute_opening_updates();
             }
+            assert_eq!(p.context, q.context);
             let verifier = ForestVerifier::new(&p);
             let mut eager = ForestLog::new(&p);
-            let mut deferred = ForestLog::new_deferred(&p);
+            let mut deferred = ForestLog::new_deferred(&q);
             assert_eq!(
                 deferred.witness_maintenance(),
                 WitnessMaintenance::default()
             );
             assert_eq!(deferred.allocated_nodes(), 0);
+            assert_eq!(deferred.prefix_update_workspace_points(), 0);
             let quota_sum: usize = deferred.service_quotas.iter().sum();
             let mut records = Vec::new();
             let mut checkpoints = vec![deferred.checkpoint()];
@@ -986,6 +1047,12 @@ mod tests {
                 assert_eq!(deferred.freeze_events(), eager.freeze_events());
                 checkpoints.push(deferred.checkpoint());
                 let status = deferred.witness_maintenance();
+                assert!(
+                    deferred.prefix_update_entries_generated() as u128 <= status.columns_serviced
+                );
+                assert!(
+                    deferred.prefix_update_workspace_points() <= 2 * widths.iter().sum::<usize>()
+                );
                 assert!(status.pending_jobs <= p.height());
                 assert!(status.columns_last_append <= quota_sum);
                 let released: u128 = widths
@@ -1072,6 +1139,7 @@ mod tests {
             drop(eager);
             drop(deferred);
             drop(p);
+            drop(q);
             let mut coins = StdRng::seed_from_u64(2620 + case as u64);
             for (n, i, proof) in detached_inclusions {
                 verifier

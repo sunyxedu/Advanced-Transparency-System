@@ -5,6 +5,7 @@
 //! Setup is quadratic in node width and is explicitly experimental.
 use super::setup::PublicPowers;
 use super::*;
+use sha2::{Digest, Sha256};
 
 mod deferred;
 pub(super) use deferred::DeferredNode;
@@ -442,6 +443,8 @@ pub struct PrefixParameters {
     opening_updates: Option<Vec<Vec<G1Affine>>>,
     /// Row m stores [L_j(tau)/Z_m(tau)]_1, for j >= m.
     quotients: Vec<Vec<G1Affine>>,
+    /// Compact mode retains only row zero above and P[m,m] for 1<=m<B here.
+    prefix_diagonal: Option<Vec<G1Affine>>,
     divisors: Vec<G2Affine>,
     divisor_proofs: Vec<OpeningProof>,
     #[cfg(test)]
@@ -472,6 +475,27 @@ impl PrefixParameters {
         capacity: usize,
         primary: &PublicPowers,
         authentication: &PublicPowers,
+    ) -> Result<Self> {
+        Self::derive(capacity, primary, authentication, false)
+    }
+
+    /// Retain 2B-1 prefix-update points instead of B(B+1)/2.
+    /// Eager appends reconstruct one column; deferred nodes prepare the next
+    /// column during their existing service schedule. The original active-child
+    /// hierarchy's arbitrary historical corrections may instead take O(B) work.
+    pub fn from_public_powers_compact(
+        capacity: usize,
+        primary: &PublicPowers,
+        authentication: &PublicPowers,
+    ) -> Result<Self> {
+        Self::derive(capacity, primary, authentication, true)
+    }
+
+    fn derive(
+        capacity: usize,
+        primary: &PublicPowers,
+        authentication: &PublicPowers,
+        compact: bool,
     ) -> Result<Self> {
         ensure(
             (2..=256).contains(&capacity) && capacity.is_power_of_two(),
@@ -507,22 +531,6 @@ impl PrefixParameters {
             diagonal.push(commit_g1(primary, &quotient));
         }
 
-        // Public recurrence from the Lagrange basis; no trapdoor division here.
-        let mut quotients = vec![basis];
-        for m in 0..capacity - 1 {
-            let row = &quotients[m];
-            let next = (m + 1..capacity)
-                .map(|j| {
-                    let ratio = denominators[m] / denominators[j];
-                    ((row[j - m].into_group() - row[0] * ratio)
-                        * (points[j] - points[m]).inverse().expect("distinct roots"))
-                    .into_affine()
-                })
-                .collect();
-            quotients.push(next);
-        }
-        quotients.push(Vec::new());
-
         let mut product = vec![Fr::from(1u64)];
         let mut divisors = vec![g2];
         for point in &points {
@@ -555,10 +563,9 @@ impl PrefixParameters {
                 witness: commit_g1(authentication, &quotient),
             });
         }
+        // The tail is linear-sized. Stream the quadratic legacy table encoding
+        // below so compact derivation never materializes that table or byte string.
         let mut encoded = Vec::new();
-        quotients
-            .serialize_compressed(&mut encoded)
-            .expect("Vec serialization");
         divisors
             .serialize_compressed(&mut encoded)
             .expect("Vec serialization");
@@ -574,10 +581,63 @@ impl PrefixParameters {
         divisor_commitment
             .serialize_compressed(&mut encoded)
             .expect("Vec serialization");
-        let context = hash::tagged(
-            b"experimental-prefix-parameters",
-            &[&(capacity as u64).to_be_bytes(), &encoded],
-        );
+        let table_bytes =
+            8 + 8 * (capacity + 1) + g1.compressed_size() * capacity * (capacity + 1) / 2;
+        let encoded_bytes = table_bytes + encoded.len();
+        let tag = b"experimental-prefix-parameters";
+        let mut context_hash = Sha256::new();
+        context_hash.update(b"ATS/v2\0");
+        context_hash.update((tag.len() as u64).to_be_bytes());
+        context_hash.update(tag);
+        context_hash.update(8_u64.to_be_bytes());
+        context_hash.update((capacity as u64).to_be_bytes());
+        context_hash.update((encoded_bytes as u64).to_be_bytes());
+        let mut row_bytes = Vec::new();
+        ((capacity + 1) as u64)
+            .serialize_compressed(&mut row_bytes)
+            .expect("hash serialization");
+        context_hash.update(&row_bytes);
+        let mut streamed_bytes = row_bytes.len();
+        let mut quotients = Vec::new();
+        let mut prefix_diagonal = compact.then(Vec::new);
+        let mut row = basis;
+        for m in 0..capacity {
+            row_bytes.clear();
+            row.serialize_compressed(&mut row_bytes)
+                .expect("hash serialization");
+            context_hash.update(&row_bytes);
+            streamed_bytes += row_bytes.len();
+            if let Some(diagonal) = &mut prefix_diagonal {
+                if m == 0 {
+                    quotients.push(row.clone());
+                } else {
+                    diagonal.push(row[0]);
+                }
+            }
+            let next = (m + 1..capacity)
+                .map(|j| {
+                    let ratio = denominators[m] / denominators[j];
+                    ((row[j - m].into_group() - row[0] * ratio)
+                        * (points[j] - points[m]).inverse().expect("distinct roots"))
+                    .into_affine()
+                })
+                .collect();
+            if !compact {
+                quotients.push(row);
+            }
+            row = next;
+        }
+        row_bytes.clear();
+        row.serialize_compressed(&mut row_bytes)
+            .expect("empty row serialization");
+        context_hash.update(&row_bytes);
+        streamed_bytes += row_bytes.len();
+        if !compact {
+            quotients.push(row);
+        }
+        context_hash.update(&encoded);
+        assert_eq!(streamed_bytes + encoded.len(), encoded_bytes);
+        let context = context_hash.finalize().into();
         let verifier = PrefixVerifier {
             opening: IntegerKey {
                 capacity,
@@ -601,6 +661,7 @@ impl PrefixParameters {
             diagonal,
             opening_updates: None,
             quotients,
+            prefix_diagonal,
             divisors,
             divisor_proofs,
             #[cfg(test)]
@@ -617,7 +678,12 @@ impl PrefixParameters {
     }
 
     pub fn quotient_table_points(&self) -> usize {
-        self.quotients.iter().map(Vec::len).sum()
+        self.quotients.iter().map(Vec::len).sum::<usize>()
+            + self.prefix_diagonal.as_ref().map_or(0, Vec::len)
+    }
+
+    pub fn uses_compact_prefix_updates(&self) -> bool {
+        self.prefix_diagonal.is_some()
     }
 
     /// Move the public ordinary-witness update arithmetic into an optional cache.
@@ -668,7 +734,47 @@ impl PrefixParameters {
     }
 
     fn prefix_update(&self, preserved: usize, changed: usize) -> G1Affine {
-        self.quotients[preserved][changed - preserved]
+        if !self.uses_compact_prefix_updates() {
+            return self.quotients[preserved][changed - preserved];
+        }
+        if preserved == changed {
+            return self.prefix_diagonal_point(changed);
+        }
+        let mut point = self.basis(changed);
+        for m in 0..preserved {
+            point = self.next_prefix_point(changed, m, point);
+        }
+        point
+    }
+
+    fn prefix_diagonal_point(&self, m: usize) -> G1Affine {
+        if m == 0 {
+            self.basis(0)
+        } else {
+            self.prefix_diagonal.as_ref().expect("compact prefix table")[m - 1]
+        }
+    }
+
+    /// Given P[m,j], derive P[m+1,j] from one stored diagonal point.
+    fn next_prefix_point(&self, changed: usize, m: usize, previous: G1Affine) -> G1Affine {
+        assert!(m < changed);
+        if m + 1 == changed {
+            return self.prefix_diagonal_point(changed);
+        }
+        ((previous.into_group()
+            - self.prefix_diagonal_point(m) * (self.derivatives[m] / self.derivatives[changed]))
+            * (self.points[changed] - self.points[m])
+                .inverse()
+                .expect("distinct roots"))
+        .into_affine()
+    }
+
+    fn prefix_column(&self, changed: usize) -> Vec<G1Affine> {
+        let mut column = vec![self.basis(changed)];
+        for m in 0..changed {
+            column.push(self.next_prefix_point(changed, m, column[m]));
+        }
+        column
     }
 }
 
@@ -736,6 +842,10 @@ impl<'a> FrozenNode<'a> {
             .live_openings
             .as_ref()
             .unwrap_or(&self.openings[changed]);
+        let prefix_column = self
+            .parameters
+            .uses_compact_prefix_updates()
+            .then(|| self.parameters.prefix_column(changed));
         let openings: Vec<_> = previous_openings
             .iter()
             .enumerate()
@@ -748,7 +858,11 @@ impl<'a> FrozenNode<'a> {
             .iter()
             .enumerate()
             .map(|(m, old)| {
-                (old.into_group() + self.parameters.prefix_update(m, changed) * value).into_affine()
+                let update = prefix_column.as_ref().map_or_else(
+                    || self.parameters.prefix_update(m, changed),
+                    |column| column[m],
+                );
+                (old.into_group() + update * value).into_affine()
             })
             .collect::<Vec<_>>();
         suffix.push(G1Affine::zero());
@@ -763,6 +877,10 @@ impl<'a> FrozenNode<'a> {
             .live_openings
             .as_ref()
             .unwrap_or(&self.openings[changed]);
+        let prefix_column = self
+            .parameters
+            .uses_compact_prefix_updates()
+            .then(|| self.parameters.prefix_column(changed));
         // Include every row in one normalization. This handles zero points and
         // cancellation using arkworks' batch inversion, without changing values.
         let mut row = Vec::with_capacity(1 + width + changed + 1);
@@ -777,7 +895,11 @@ impl<'a> FrozenNode<'a> {
                 .iter()
                 .enumerate()
                 .map(|(m, old)| {
-                    old.into_group() + self.parameters.prefix_update(m, changed) * value
+                    let update = prefix_column.as_ref().map_or_else(
+                        || self.parameters.prefix_update(m, changed),
+                        |column| column[m],
+                    );
+                    old.into_group() + update * value
                 }),
         );
         let mut normalized = G1Projective::normalize_batch(&row);
@@ -933,6 +1055,132 @@ mod tests {
                 .collect(),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn compact_prefix_columns_match_secret_evaluations_and_legacy_context() {
+        let tau = Fr::from(101u64);
+        let primary = known_powers(32, tau);
+        let authentication = known_powers(32, Fr::from(211u64));
+        let mut cells = 0;
+        for width in [2, 4, 8, 16, 32] {
+            let full =
+                PrefixParameters::from_public_powers(width, &primary, &authentication).unwrap();
+            let compact =
+                PrefixParameters::from_public_powers_compact(width, &primary, &authentication)
+                    .unwrap();
+            assert!(!full.uses_compact_prefix_updates());
+            assert!(compact.uses_compact_prefix_updates());
+            assert_eq!(full.quotient_table_points(), width * (width + 1) / 2);
+            assert_eq!(compact.quotient_table_points(), 2 * width - 1);
+            assert_eq!(compact.quotients.len(), 1);
+            assert_eq!(compact.opening_update_table_points(), 0);
+            assert_eq!(compact.verifier.context, full.verifier.context);
+            // Reconstruct the pre-streaming context with the original complete
+            // nested-vector serialization and the shared framing function.
+            let mut encoded = Vec::new();
+            full.quotients.serialize_compressed(&mut encoded).unwrap();
+            full.divisors.serialize_compressed(&mut encoded).unwrap();
+            full.verifier
+                .divisor_key
+                .tau_g2
+                .serialize_compressed(&mut encoded)
+                .unwrap();
+            full.verifier
+                .opening
+                .tau_g2
+                .serialize_compressed(&mut encoded)
+                .unwrap();
+            full.diagonal.serialize_compressed(&mut encoded).unwrap();
+            full.verifier
+                .divisor_commitment
+                .serialize_compressed(&mut encoded)
+                .unwrap();
+            assert_eq!(
+                full.verifier.context,
+                hash::tagged(
+                    b"experimental-prefix-parameters",
+                    &[&(width as u64).to_be_bytes(), &encoded]
+                )
+            );
+            assert_eq!(compact.divisors, full.divisors);
+            assert_eq!(compact.diagonal, full.diagonal);
+            for (a, b) in compact.divisor_proofs.iter().zip(&full.divisor_proofs) {
+                assert_eq!(a.witness, b.witness);
+            }
+            let evaluations = lagrange_values(&full.points, &full.derivatives, tau);
+            for (j, value) in evaluations.iter().enumerate() {
+                let column = compact.prefix_column(j);
+                assert_eq!(column.len(), j + 1);
+                let mut divisor = Fr::from(1u64);
+                for (m, point) in column.iter().enumerate() {
+                    let expected = (G1Affine::generator() * (*value / divisor)).into_affine();
+                    assert_eq!(*point, expected);
+                    assert_eq!(*point, full.prefix_update(m, j));
+                    assert_eq!(*point, compact.prefix_update(m, j));
+                    divisor *= tau - full.points[m];
+                    cells += 1;
+                }
+            }
+        }
+        assert_eq!(cells, 713);
+    }
+
+    #[test]
+    fn compact_prefix_preserves_all_binary_active_child_histories() {
+        let primary = known_powers(4, Fr::from(101u64));
+        let authentication = known_powers(4, Fr::from(211u64));
+        let (mut commitments, mut openings, mut suffixes) = (0, 0, 0);
+        for cached in [false, true] {
+            let mut full =
+                PrefixParameters::from_public_powers(4, &primary, &authentication).unwrap();
+            let mut compact =
+                PrefixParameters::from_public_powers_compact(4, &primary, &authentication).unwrap();
+            if cached {
+                full.precompute_opening_updates();
+                compact.precompute_opening_updates();
+            }
+            for mask in 0..16 {
+                let mut a = FrozenNode::new(&full);
+                let mut b = FrozenNode::new(&compact);
+                for j in 0..4 {
+                    let value = Fr::from((mask >> j & 1) as u64);
+                    a.freeze(value).unwrap();
+                    b.freeze(value).unwrap();
+                    assert_eq!(a.commitments, b.commitments);
+                    assert_eq!(a.openings, b.openings);
+                    assert_eq!(a.suffix_quotients, b.suffix_quotients);
+                    for completed in 0..=j + 1 {
+                        for active in [None, Some(Fr::from(7u64))] {
+                            if completed == 4 && active.is_some() {
+                                continue;
+                            }
+                            let boundary = Boundary { completed, active };
+                            assert_eq!(
+                                a.commitment(boundary).unwrap(),
+                                b.commitment(boundary).unwrap()
+                            );
+                            commitments += 1;
+                            for i in 0..4 {
+                                assert_eq!(
+                                    a.open(boundary, i).unwrap().witness,
+                                    b.open(boundary, i).unwrap().witness
+                                );
+                                openings += 1;
+                            }
+                            for m in 0..=completed {
+                                assert_eq!(
+                                    a.suffix(boundary, m).unwrap(),
+                                    b.suffix(boundary, m).unwrap()
+                                );
+                                suffixes += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!((commitments, openings, suffixes), (864, 3456, 2016));
     }
 
     #[test]
