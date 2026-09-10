@@ -23,6 +23,8 @@ use sha2::{Digest, Sha512};
 pub mod prefix;
 
 pub mod forest;
+/// Capacity and parameter planning for the completed-child forest.
+pub mod forest_schedule;
 /// Fixed-capacity general-log candidate; no SOTA or deployment-security claim.
 pub mod general_log;
 
