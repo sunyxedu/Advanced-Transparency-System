@@ -9,6 +9,9 @@ use super::{
     *,
 };
 
+pub mod accumulator;
+pub use accumulator::{AppendWork, ForestAccumulator, ForestAppendKey};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Checkpoint {
     pub size: u64,
@@ -1492,5 +1495,115 @@ mod tests {
             )
             .is_err()
         );
+    }
+    #[test]
+    fn root_accumulator_matches_archived_forests_and_flat_reconstruction() {
+        let schedules: &[&[usize]] =
+            &[&[2], &[2, 2], &[2, 4], &[4, 2, 2], &[2, 2, 4, 16], &[16, 2]];
+        for (case, widths) in schedules.iter().enumerate() {
+            let p = parameters(widths, 7100 + case as u64);
+            let key = ForestAppendKey::from_parameters(&p);
+            assert_eq!(key.retained_group_elements(), widths.iter().sum());
+            assert_eq!(key.capacity(), p.capacity());
+            assert_eq!(key.height(), p.height());
+            let mut root = ForestAccumulator::new(&key);
+            let mut eager = ForestLog::new(&p);
+            let mut deferred = ForestLog::new_deferred(&p);
+            assert_eq!(root.checkpoint(), reference_root(&p, &[]));
+            assert!(root.is_empty());
+            let mut records = Vec::new();
+            for index in 0..p.capacity() {
+                let record = match index % 5 {
+                    0 => Vec::new(),
+                    1 => vec![0],
+                    2 => b"repeated record".to_vec(),
+                    3 => index.to_be_bytes().to_vec(),
+                    _ => vec![0xff; index as usize % 17 + 1],
+                };
+                let before_work = root.work().commitment_updates;
+                assert_eq!(root.append(&record).unwrap(), index);
+                eager.append(&record).unwrap();
+                deferred.append(&record).unwrap();
+                records.push(record);
+                assert_eq!(root.checkpoint(), eager.checkpoint());
+                assert_eq!(root.checkpoint(), deferred.checkpoint());
+                let n = index + 1;
+                assert_eq!(root.len(), n);
+                assert!(!root.is_empty());
+                assert_eq!(root.retained_group_elements(), widths.len());
+                let mut span = 1;
+                let mut expected = 0;
+                for width in *widths {
+                    expected += u128::from(n / span);
+                    span *= *width as u64;
+                }
+                assert_eq!(root.work().commitment_updates, expected);
+                assert_eq!(
+                    root.work().last_commitment_updates as u128,
+                    expected - before_work
+                );
+                assert!(expected < 2 * u128::from(n));
+                assert!(root.work().last_commitment_updates <= widths.len());
+                if n <= 8 || [p.capacity() / 2, p.capacity() - 1, p.capacity()].contains(&n) {
+                    assert_eq!(root.checkpoint(), reference_root(&p, &records));
+                }
+            }
+            let before = root.clone();
+            assert!(root.append(b"past capacity").is_err());
+            assert_eq!(root, before);
+        }
+    }
+
+    #[test]
+    fn root_accumulator_keys_survive_setup_and_archive_deletion() {
+        let p = parameters(&[2, 4, 4], 7109);
+        let key = ForestAppendKey::from_parameters(&p);
+        let records: Vec<_> = (0..p.capacity())
+            .map(|i| i.to_be_bytes().to_vec())
+            .collect();
+        let mut archived = ForestLog::new_deferred(&p);
+        let mut checkpoints = vec![archived.checkpoint()];
+        for record in &records {
+            archived.append(record).unwrap();
+            checkpoints.push(archived.checkpoint());
+        }
+        drop(archived);
+        drop(p);
+        let mut root = ForestAccumulator::new(&key);
+        drop(key);
+        assert_eq!(root.checkpoint(), checkpoints[0]);
+        for (i, record) in records.iter().enumerate() {
+            root.append(record).unwrap();
+            assert_eq!(root.checkpoint(), checkpoints[i + 1]);
+        }
+    }
+
+    #[test]
+    fn root_accumulator_clones_are_independent_and_contexts_stay_bound() {
+        let p = parameters(&[2, 2, 4], 7110);
+        let key = ForestAppendKey::from_parameters(&p);
+        let mut root = ForestAccumulator::new(&key);
+        let mut records = vec![Vec::new(), b"same".to_vec(), vec![0, 255]];
+        for record in &records {
+            root.append(record).unwrap();
+        }
+        let before = root.clone();
+        let mut fork = root.clone();
+        fork.append(b"fork").unwrap();
+        assert_eq!(root, before);
+        root.append(b"original").unwrap();
+        records.push(b"original".to_vec());
+        assert_eq!(root.checkpoint(), reference_root(&p, &records));
+        *records.last_mut().unwrap() = b"fork".to_vec();
+        assert_eq!(fork.checkpoint(), reference_root(&p, &records));
+        assert_ne!(fork.checkpoint(), root.checkpoint());
+        let other = parameters(&[2, 2, 4], 7111);
+        let other_key = ForestAppendKey::from_parameters(&other);
+        let mut other_root = ForestAccumulator::new(&other_key);
+        for record in &records {
+            other_root.append(record).unwrap();
+        }
+        assert_ne!(other_root.checkpoint().context, fork.checkpoint().context);
+        assert_ne!(other_root.checkpoint().root, fork.checkpoint().root);
     }
 }
