@@ -1,0 +1,17 @@
+{
+  "recorded_utc": "2026-09-18T16:54:28Z",
+  "python": "3.12.3",
+  "git_parent": "1291ca4ab57cccdd1fd1cc3f991f568a252fb581",
+  "command": "python3 research/lazy_consistency_shapes/test_model.py",
+  "test_output": "....\n----------------------------------------------------------------------\nRan 4 tests in 23.065s\n\nOK\n",
+  "large_profiles": 1179,
+  "maximum_endpoint_bits": 2048,
+  "small_historical_profile_pairs": 24768,
+  "source_sha256": {
+    "research/lazy_consistency_shapes/model.py": "a93f41e4cd826b88ada7b9b9e88698d815ce0fb303a3b4379570e4d8f063ac7c",
+    "research/lazy_consistency_shapes/test_model.py": "bd831bd3863a3c8eaafd8cb7062e48b3be8c966e4705ea0b34a051da439c5406",
+    "research/lazy_consistency_shapes/results.json": "2c1005aec5c070fbab65ad5266c92906e607ae91e69cd44bcefc495154985b8c",
+    "research/radix_delayed/model.py": "dc41c605332ad3e458ac142d2ee868f3c355e30de38963f585367de4825d9adb",
+    "research/radix_delayed/mmb_reference.py": "85684c82d399e165f3b4f0b3f918b84d5b0aebfef1ecfa27c11ebf18f882a1af"
+  }
+}
