@@ -10,7 +10,8 @@ problems and are not solved here.
 
 ## Public arithmetic
 
-Use the published binary MMB heights `h_j=j+bit_j(n+1)`, where peaks are
+Use the [published binary MMB](https://arxiv.org/abs/2511.13582) heights
+`h_j=j+bit_j(n+1)`, where peaks are
 indexed from the right and `0<=j<t=floor(log2(n+1))`. Put `x=n+1`.
 The number of source leaves in the rightmost k mountains is
 
@@ -108,3 +109,6 @@ endpoint-wide metadata construction for inclusion; it does not furnish
 missing sibling digests to a compact prover. No benchmark, signature
 scheme, source-to-key projection, or prefix-consistency speedup follows
 from the shape diagnostic alone. The general-log research goal remains open.
+
+The subsequent [native checkpoint](native/README.md) checks the same
+arithmetic against real SHA-384 proofs and independent u64 path fixtures.

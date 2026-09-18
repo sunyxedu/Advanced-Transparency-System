@@ -1,0 +1,13 @@
+[package]
+name = "ats-local-inclusion-experiment"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[dependencies]
+ats-compact-radix-experiment = { path = "../../compact_radix" }
+serde_json = "1"
+
+[profile.release]
+debug = 1
