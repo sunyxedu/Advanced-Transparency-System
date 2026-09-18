@@ -27,3 +27,11 @@
 /benchmarks/**/*.svg
 /benchmarks/results/
 /benchmarks/artifacts/
+
+# Research reasoning and design documents stay local.
+/research/**/*.md
+/research/**/*.tex
+/research/**/*.typ
+/research/**/*.rst
+/research/**/*.org
+/research/notes/
