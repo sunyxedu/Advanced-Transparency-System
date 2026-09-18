@@ -12,7 +12,7 @@ python3 research/radix_delayed/golden.py
 cargo test --release --manifest-path research/radix_delayed/native/Cargo.toml
 ```
 
-The seven tests include 548 SHA-384 roots computed independently in Python,
+The eight tests include 548 SHA-384 roots computed independently in Python,
 covering all lengths through 129 plus larger binary and ternary boundaries
 through 65,536. For four profiles, every inclusion and every prefix pair
 through length 129 is generated, the server is dropped, and proofs are
@@ -20,6 +20,8 @@ checked by a verifier that retains only the public context. Additional tests
 change records, positions, digests, sizes, context, bytecode and endpoints.
 The focus-pointer merge calendar is compared with the integer birth formula
 through 200,000 appends for each radix.
+The preserved binary comparator is also checked against the binary-flat
+specialization after each append through length 4,096.
 
 `manager.rs` updates a bounded suffix of the original range partition. It
 removes at most `b` mountain inputs, appends at most two local inputs and
@@ -65,7 +67,15 @@ The generic closing-program verifier accepts mixed binary/ternary trees;
 security does not depend on trusting a claimed canonical manager history.
 A wire protocol would need framing and resource limits before allocation.
 
-Correctness is the result of this checkpoint. This crate has no measured
-performance advantage yet, and arity changes alone are not a novelty claim.
+Build the benchmark with `cargo build --release --manifest-path
+research/radix_delayed/native/Cargo.toml`. From the repository root, run
+`python3 research/radix_delayed/bench.py --output /path/to/new-results.json`.
+The runner uses one Linux CPU, sequential processes and shuffled profile
+order. It checks every measured proof. Defaults cover three repetitions,
+five source lengths including powers of two, powers of three and a nearby
+nonpower, and all five implementations. Timings exclude program compilation
+and public setup; setup time and size are reported separately.
+
+Correctness is the result of this checkpoint. Arity changes alone are not a novelty claim.
 Compact MMB storage with on-demand reconstruction remains a separate
 mandatory comparator before claiming a storage improvement.

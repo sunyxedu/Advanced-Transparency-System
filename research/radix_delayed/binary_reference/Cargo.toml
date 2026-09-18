@@ -1,0 +1,9 @@
+[package]
+name = "ats-binary-mmb-reference"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[dependencies]
+sha2 = "=0.10.9"

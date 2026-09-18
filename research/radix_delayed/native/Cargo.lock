@@ -3,9 +3,17 @@
 version = 4
 
 [[package]]
+name = "ats-binary-mmb-reference"
+version = "0.0.0"
+dependencies = [
+ "sha2",
+]
+
+[[package]]
 name = "ats-delayed-radix-experiment"
 version = "0.0.0"
 dependencies = [
+ "ats-binary-mmb-reference",
  "serde_json",
  "sha2",
 ]

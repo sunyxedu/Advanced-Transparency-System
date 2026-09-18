@@ -141,3 +141,16 @@ fn merge_calendar_matches_integer_births() {
     }
     check::<2>(); check::<3>();
 }
+
+#[test]
+fn preserved_reference_matches_binary_specialization() {
+    let mut reference = ats_binary_mmb_reference::Belt::<ats_binary_mmb_reference::Sha384>::new(CONTEXT);
+    let mut candidate = Belt::<2>::new(CONTEXT, program("flat"));
+    for i in 0..4096 {
+        let data = record(i);
+        reference.append(&data).unwrap();
+        candidate.append(&data).unwrap();
+        assert_eq!(reference.root().size, candidate.archive().root().size);
+        assert_eq!(reference.root().digest, candidate.archive().root().digest);
+    }
+}
