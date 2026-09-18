@@ -96,6 +96,11 @@ the tests do not establish an `O(log(d+1))` prefix theorem. A bounded online
 range updater, a proof of historical coherence, a detached verifier, and
 fair native measurements are the next gates. The subsequent
 [native checkpoint](native/README.md) implements the bounded updater and
-detached verifier and compares them with independent SHA-384 fixtures;
-it does not yet establish a measured improvement. No cryptographic security
-level or post-quantum signature scheme is established here.
+detached verifier and compares them with independent SHA-384 fixtures.
+The [mathematical argument](THEORY.md) and `coherence.py` examine the
+historical guarantee, including very large implicit endpoints. The
+[75 native measurements](MEASUREMENTS.md) show reduced append, retained
+payload and historical verification costs for the ternary nested candidate,
+but larger historical proofs and some query regressions. The SOTA goal
+remains open. No concrete cryptographic security level or post-quantum
+signature scheme is established here.

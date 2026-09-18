@@ -79,3 +79,6 @@ and public setup; setup time and size are reported separately.
 Correctness is the result of this checkpoint. Arity changes alone are not a novelty claim.
 Compact MMB storage with on-demand reconstruction remains a separate
 mandatory comparator before claiming a storage improvement.
+The subsequent [measured comparison](../MEASUREMENTS.md) preserves both
+improvements and regressions; [THEORY.md](../THEORY.md) gives the structural
+argument and its scope.
