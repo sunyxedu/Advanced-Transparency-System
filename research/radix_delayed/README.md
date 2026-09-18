@@ -94,5 +94,8 @@ A mountain containing a record at distance `r=n-i` from the tip satisfies
 also has to charge both bagging layers. Likewise, small historical cuts in
 the tests do not establish an `O(log(d+1))` prefix theorem. A bounded online
 range updater, a proof of historical coherence, a detached verifier, and
-fair native measurements are the next gates. No cryptographic security
+fair native measurements are the next gates. The subsequent
+[native checkpoint](native/README.md) implements the bounded updater and
+detached verifier and compares them with independent SHA-384 fixtures;
+it does not yet establish a measured improvement. No cryptographic security
 level or post-quantum signature scheme is established here.
