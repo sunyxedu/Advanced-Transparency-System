@@ -59,3 +59,8 @@ Default runs cover three binary topologies, five source lengths, three
 repetitions and seven query modes. Source lengths include powers of two,
 powers of three and a nonpower. Uniform historical queries are included;
 no client cache or recent-query distribution is required by the algorithm.
+
+The completed [paired measurements](../MEASUREMENTS.md) preserve all 45 runs
+and measured-source fingerprints. Direct verification closes most of the
+canonical-reconstruction overhead; it is not generally faster than sized
+verification and does not improve proof generation.

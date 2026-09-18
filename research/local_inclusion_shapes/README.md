@@ -112,3 +112,7 @@ from the shape diagnostic alone. The general-log research goal remains open.
 
 The subsequent [native checkpoint](native/README.md) checks the same
 arithmetic against real SHA-384 proofs and independent u64 path fixtures.
+The [45-run paired comparison](MEASUREMENTS.md) finds faster canonical
+verification than full-endpoint reconstruction, with a small remaining
+overhead against explicit-size verification. It does not establish a
+faster historical prover or overall SOTA dominance.
