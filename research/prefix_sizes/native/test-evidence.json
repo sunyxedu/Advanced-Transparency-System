@@ -1,0 +1,39 @@
+{
+  "recorded_utc": "2026-09-22T18:34:41Z",
+  "parent_git_head": "64fa145dffe1055defcc1cbf6526926745c60b53",
+  "command": "cargo test --release --offline --manifest-path research/prefix_sizes/native/Cargo.toml",
+  "toolchain": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.98.1\nLLVM version: 22.1.8\n",
+  "test_output": "     Locking 21 packages to latest Rust 1.85 compatible versions\n   Compiling version_check v0.9.5\n   Compiling typenum v1.20.1\n   Compiling serde_core v1.0.229\n   Compiling zmij v1.0.23\n   Compiling serde_json v1.0.151\n   Compiling memchr v2.8.3\n   Compiling cfg-if v1.0.5\n   Compiling cpufeatures v0.2.17\n   Compiling itoa v1.0.18\n   Compiling generic-array v0.14.7\n   Compiling block-buffer v0.10.4\n   Compiling crypto-common v0.1.7\n   Compiling digest v0.10.7\n   Compiling sha2 v0.10.9\n   Compiling ats-prefix-size-experiment v0.0.0 (/home/hemlix/Advanced-Transparency-System/research/prefix_sizes/native)\n    Finished `release` profile [optimized + debuginfo] target(s) in 5.26s\n     Running unittests src/lib.rs (research/prefix_sizes/native/target/release/deps/ats_prefix_size_experiment-9471e992b54229a2)\n\nrunning 6 tests\ntest tests::total_size_is_part_of_the_commitment ... ok\ntest tests::malformed_root_size_family_does_not_equivocate_at_a_position ... ok\ntest tests::changed_context_configuration_lengths_and_proofs_are_rejected ... ok\ntest tests::every_small_query_verifies_after_deleting_the_archive ... ok\ntest tests::fixed_prefix_calendar_matches_independent_integer_births ... ok\ntest tests::all_profiles_match_independent_roots_paths_cuts_and_emitted_counts ... ok\n\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.80s\n\n     Running unittests src/main.rs (research/prefix_sizes/native/target/release/deps/ats_prefix_size_experiment-0b3ea08c41db0bf5)\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n   Doc-tests ats_prefix_size_experiment\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+  "independent_checkpoint_fixtures": 3456,
+  "native_stream_appends": 1572864,
+  "small_inclusion_queries": 51480,
+  "small_consistency_queries": 53040,
+  "calendar_sequential_positions": 2100000,
+  "source_sha256": {
+    "research/prefix_sizes/native/src/archive.rs": "f77ebebf2141f738a81ea9c013a398aee161da911f856c82e281c6bb9b848d29",
+    "research/prefix_sizes/native/src/hash.rs": "cd99987263c9ab7c930266b595a7f941d3de535415225f863591fc60f767742c",
+    "research/prefix_sizes/native/src/lib.rs": "2da574651a9e29ea47af3f82aee19b011d03ccf4e392ad301d8282068607f1b4",
+    "research/prefix_sizes/native/src/main.rs": "0e3ee8273563597ea2cb66f39cd2ef131a72146328b5e915c893425ea54082b8",
+    "research/prefix_sizes/native/src/manager.rs": "9549a207c0967fb8a1c91570598141a193dc152f6fab7979b6978f52a72dbe32",
+    "research/prefix_sizes/native/src/profile.rs": "01c5ba62c1e25df8b5f9f242ffb7691a59002ed08b172b5d7436f5c7b1491e62",
+    "research/prefix_sizes/native/src/program.rs": "de3af134326b388298a5cb12042fb59a655f5e40c8e5b74bc88f60c131d6a297",
+    "research/prefix_sizes/native/src/proof.rs": "b69f96141cf340fba1e45c7fe1a936c9463424687610050212a016ba3f5cd838",
+    "research/prefix_sizes/native/src/query.rs": "57dbde61e94c9bd649d7750559ec351ab6a905b505327575bf4cf410026fbcaf",
+    "research/prefix_sizes/native/src/tests.rs": "ad1c1bef90c23b8f3e6fe1b26742a6ad02105ea29f5008c893c7eadeb7b8dcd5",
+    "research/prefix_sizes/native/Cargo.toml": "971473980a3d906d14f6af2a31e8f9909ef5129905fd8fb4b5d298b1a40bc7d5",
+    "research/prefix_sizes/native/Cargo.lock": "bba9a11945ca74458c82d48f9710b3d3e1315b17a2702f8bdcbf6e621cfbc13d",
+    "research/prefix_sizes/native/generate_fixtures.py": "5f9903e8a8613a0f88f7c492d3f301a2259accd1a183bfc1f56f7ac78761dd2c",
+    "research/prefix_sizes/native/run_benchmarks.py": "55dd3641b75389504450b5d895deb3f1280505d8dd5f0faa5bbd800289beccc1",
+    "research/prefix_sizes/native/fixtures/roots.json": "6bb954a8b64ba42980768797b66a954c67d35e7278a38bd88a6b5101eba80f04",
+    "research/prefix_sizes/model.py": "1557a82e1662a857d09ce07a539735adce84527b550208a70fb3e4bf02a3f1b6",
+    "research/radix_four/model.py": "badd62cca594ae7e70e8a77472dccabc8f9e86fc44bd24ae8112423901c191fc",
+    "research/radix_four/screen-results-2026-09-22.json": "2b22faa99eaaa039c2e3c73bb0c313c2b4794eb96e99bdcca43bfc0a9f31c37c"
+  },
+  "frozen_source_bases": {
+    "research/buffered_bagging/native/src/manager.rs": "3c1156cf33225e6d61a0b25474bf93f9b39dae29eb10800cd30adb6a79c8473e",
+    "research/buffered_bagging/native/src/program.rs": "bb673d21dc8b5bec5a86df4d36982921930c7db76398c4b942a7d6214a0b303c",
+    "research/buffered_bagging/native/src/query.rs": "57dbde61e94c9bd649d7750559ec351ab6a905b505327575bf4cf410026fbcaf",
+    "research/buffered_bagging/native/src/main.rs": "2a1a15b4d7b5d0dfe1c645816546e71aa669d30a8bd490cb571eda87d1a7c958",
+    "research/radix_delayed/native/src/proof.rs": "e0f1cd23a53b0432b91971b745b0a7f803bfc7a0aa5368e1ab19dd1d7b0e3338"
+  }
+}
