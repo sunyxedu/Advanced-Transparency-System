@@ -1,0 +1,36 @@
+{
+  "passed": true,
+  "tests": 4,
+  "seconds": 74.03698568604887,
+  "checks": {
+    "detached_equivalence": {
+      "appends": 2688,
+      "checkpoints": 2716,
+      "inclusions": 7980,
+      "histories": 133084,
+      "early_nodes": 252,
+      "reused_joins": 244
+    },
+    "coordinates": {
+      "checked": 2955,
+      "capacity": 2305843009213693950
+    },
+    "lifecycle": {
+      "endpoints": 66250,
+      "ranges": 518946,
+      "max_endpoint_bits": 2049
+    },
+    "accounting": {
+      "profiles": 28,
+      "appends_per_archive": 2048,
+      "roots_compared_with_static_topology": 57344,
+      "roots_also_compared_with_frozen_stream": 644
+    }
+  },
+  "source_sha256": {
+    "test_model.py": "4acbc83ecf082ba9234d44c711077dd7ff399de8b82767e29f3b7db7e45af931",
+    "lifecycle.py": "18f3b35ccf79c61ad082abf6e4c63a30d5dc6f062281deab7f2730ccaab11f7c",
+    "archive.py": "1f4488227a87c4c68ac3aea468a3d317b30b774a09b03b0b78347902d0e7d225",
+    "reference.py": "e1bb30fa91fd7a264c1c4e190b700fe4b050d3ee07466c905041a274c7dda9c7"
+  }
+}
