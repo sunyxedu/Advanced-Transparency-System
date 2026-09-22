@@ -1,0 +1,50 @@
+[
+  {
+    "ternary_levels": 0,
+    "appends": 32768,
+    "bottom_merges": 32753,
+    "retained_hashes": 65521,
+    "max_changed_old_ranges": 3,
+    "max_changed_new_ranges": 2
+  },
+  {
+    "ternary_levels": 1,
+    "appends": 32768,
+    "bottom_merges": 21831,
+    "retained_hashes": 54599,
+    "max_changed_old_ranges": 3,
+    "max_changed_new_ranges": 2
+  },
+  {
+    "ternary_levels": 2,
+    "appends": 32768,
+    "bottom_merges": 18191,
+    "retained_hashes": 50959,
+    "max_changed_old_ranges": 3,
+    "max_changed_new_ranges": 2
+  },
+  {
+    "ternary_levels": 3,
+    "appends": 32768,
+    "bottom_merges": 16978,
+    "retained_hashes": 49746,
+    "max_changed_old_ranges": 3,
+    "max_changed_new_ranges": 2
+  },
+  {
+    "ternary_levels": 4,
+    "appends": 32768,
+    "bottom_merges": 16575,
+    "retained_hashes": 49343,
+    "max_changed_old_ranges": 3,
+    "max_changed_new_ranges": 2
+  },
+  {
+    "ternary_levels": 6,
+    "appends": 32768,
+    "bottom_merges": 16396,
+    "retained_hashes": 49164,
+    "max_changed_old_ranges": 3,
+    "max_changed_new_ranges": 2
+  }
+]

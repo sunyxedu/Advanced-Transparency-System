@@ -1,0 +1,19 @@
+{
+  "recorded_utc": "2026-09-22T16:34:30Z",
+  "python": "3.12.3",
+  "git_parent": "53e88a212bd844d1b350d887b28e3d08a0941a6e",
+  "command": "python3 research/hybrid_radix/test_model.py",
+  "test_output": "....\n----------------------------------------------------------------------\nRan 4 tests in 104.728s\n\nOK\n",
+  "heap_calendar_appends": 196608,
+  "small_historical_profiles": 68400,
+  "large_historical_profiles": 3042,
+  "maximum_endpoint_bits": 1030,
+  "source_sha256": {
+    "research/hybrid_radix/model.py": "3fa69a93df36070514158b7396b3d112a4d8220de5d5d5db75179f416baa56f6",
+    "research/hybrid_radix/test_model.py": "4d0e55f18751c07b719ee093b631675d3754560e57088242afecc9d891b0cf66",
+    "research/hybrid_radix/calendar-results.json": "0f870ae0838683ca3bad4f23ec8d25fb21a25ed123fd1219aa9d938e01137a97",
+    "research/hybrid_radix/history-results.json": "645edf02acc8405dc0e46838d24ed040f83921c7683f0b028e98b23249c79b61",
+    "research/radix_delayed/model.py": "dc41c605332ad3e458ac142d2ee868f3c355e30de38963f585367de4825d9adb",
+    "research/radix_delayed/mmb_reference.py": "85684c82d399e165f3b4f0b3f918b84d5b0aebfef1ecfa27c11ebf18f882a1af"
+  }
+}
