@@ -1,0 +1,355 @@
+{
+  "rows": [
+    {
+      "final_digest": "1808cbc3d0e550f9b6f45c66a7a56958d7751a2a8a8a44505797d7d3c2977ac4633fe391ce2abd8eba446318bdbb30f6",
+      "iterations": 500000,
+      "kind": "sized_binary",
+      "nanoseconds_per_hash": 921.685704,
+      "repetition": 0
+    },
+    {
+      "final_digest": "97310b06aac0030271380decf5234625f57b8976114cbbddabe67f4c766d5286336fe0039614371991031842019ae093",
+      "iterations": 500000,
+      "kind": "sized_ternary",
+      "nanoseconds_per_hash": 830.321882,
+      "repetition": 0
+    },
+    {
+      "final_digest": "92f1d144a9701779b7a82f3d7b05d08b8bfc10618e2d0dce4dc8cd61fdba13108c7fa4429dac14825d615e2721e4d8ca",
+      "iterations": 500000,
+      "kind": "canonical_binary",
+      "nanoseconds_per_hash": 417.249396,
+      "repetition": 0
+    },
+    {
+      "final_digest": "7ee6ce70c4d4a15c6a02a08935dafce9a6c7cca23643fcc4d01ad32eaeb1f235a4be745e38c5b83d6d4ebd4805f29545",
+      "iterations": 500000,
+      "kind": "canonical_ternary",
+      "nanoseconds_per_hash": 875.158774,
+      "repetition": 0
+    },
+    {
+      "final_digest": "8e016ddab36daa1c8ff8ec662c1195ca281deca453fa85728b44ab2ad73e1a27a583482ca59feded7066a1772a5c4711",
+      "iterations": 500000,
+      "kind": "canonical_checkpoint",
+      "nanoseconds_per_hash": 422.074088,
+      "repetition": 0
+    },
+    {
+      "final_digest": "97310b06aac0030271380decf5234625f57b8976114cbbddabe67f4c766d5286336fe0039614371991031842019ae093",
+      "iterations": 500000,
+      "kind": "sized_ternary",
+      "nanoseconds_per_hash": 849.302824,
+      "repetition": 1
+    },
+    {
+      "final_digest": "92f1d144a9701779b7a82f3d7b05d08b8bfc10618e2d0dce4dc8cd61fdba13108c7fa4429dac14825d615e2721e4d8ca",
+      "iterations": 500000,
+      "kind": "canonical_binary",
+      "nanoseconds_per_hash": 421.741288,
+      "repetition": 1
+    },
+    {
+      "final_digest": "7ee6ce70c4d4a15c6a02a08935dafce9a6c7cca23643fcc4d01ad32eaeb1f235a4be745e38c5b83d6d4ebd4805f29545",
+      "iterations": 500000,
+      "kind": "canonical_ternary",
+      "nanoseconds_per_hash": 872.88969,
+      "repetition": 1
+    },
+    {
+      "final_digest": "8e016ddab36daa1c8ff8ec662c1195ca281deca453fa85728b44ab2ad73e1a27a583482ca59feded7066a1772a5c4711",
+      "iterations": 500000,
+      "kind": "canonical_checkpoint",
+      "nanoseconds_per_hash": 407.52376,
+      "repetition": 1
+    },
+    {
+      "final_digest": "1808cbc3d0e550f9b6f45c66a7a56958d7751a2a8a8a44505797d7d3c2977ac4633fe391ce2abd8eba446318bdbb30f6",
+      "iterations": 500000,
+      "kind": "sized_binary",
+      "nanoseconds_per_hash": 843.848684,
+      "repetition": 1
+    },
+    {
+      "final_digest": "92f1d144a9701779b7a82f3d7b05d08b8bfc10618e2d0dce4dc8cd61fdba13108c7fa4429dac14825d615e2721e4d8ca",
+      "iterations": 500000,
+      "kind": "canonical_binary",
+      "nanoseconds_per_hash": 425.799898,
+      "repetition": 2
+    },
+    {
+      "final_digest": "7ee6ce70c4d4a15c6a02a08935dafce9a6c7cca23643fcc4d01ad32eaeb1f235a4be745e38c5b83d6d4ebd4805f29545",
+      "iterations": 500000,
+      "kind": "canonical_ternary",
+      "nanoseconds_per_hash": 891.505034,
+      "repetition": 2
+    },
+    {
+      "final_digest": "8e016ddab36daa1c8ff8ec662c1195ca281deca453fa85728b44ab2ad73e1a27a583482ca59feded7066a1772a5c4711",
+      "iterations": 500000,
+      "kind": "canonical_checkpoint",
+      "nanoseconds_per_hash": 419.239848,
+      "repetition": 2
+    },
+    {
+      "final_digest": "1808cbc3d0e550f9b6f45c66a7a56958d7751a2a8a8a44505797d7d3c2977ac4633fe391ce2abd8eba446318bdbb30f6",
+      "iterations": 500000,
+      "kind": "sized_binary",
+      "nanoseconds_per_hash": 847.781822,
+      "repetition": 2
+    },
+    {
+      "final_digest": "97310b06aac0030271380decf5234625f57b8976114cbbddabe67f4c766d5286336fe0039614371991031842019ae093",
+      "iterations": 500000,
+      "kind": "sized_ternary",
+      "nanoseconds_per_hash": 849.584942,
+      "repetition": 2
+    },
+    {
+      "final_digest": "7ee6ce70c4d4a15c6a02a08935dafce9a6c7cca23643fcc4d01ad32eaeb1f235a4be745e38c5b83d6d4ebd4805f29545",
+      "iterations": 500000,
+      "kind": "canonical_ternary",
+      "nanoseconds_per_hash": 871.627052,
+      "repetition": 3
+    },
+    {
+      "final_digest": "8e016ddab36daa1c8ff8ec662c1195ca281deca453fa85728b44ab2ad73e1a27a583482ca59feded7066a1772a5c4711",
+      "iterations": 500000,
+      "kind": "canonical_checkpoint",
+      "nanoseconds_per_hash": 395.60115,
+      "repetition": 3
+    },
+    {
+      "final_digest": "1808cbc3d0e550f9b6f45c66a7a56958d7751a2a8a8a44505797d7d3c2977ac4633fe391ce2abd8eba446318bdbb30f6",
+      "iterations": 500000,
+      "kind": "sized_binary",
+      "nanoseconds_per_hash": 871.015706,
+      "repetition": 3
+    },
+    {
+      "final_digest": "97310b06aac0030271380decf5234625f57b8976114cbbddabe67f4c766d5286336fe0039614371991031842019ae093",
+      "iterations": 500000,
+      "kind": "sized_ternary",
+      "nanoseconds_per_hash": 831.774952,
+      "repetition": 3
+    },
+    {
+      "final_digest": "92f1d144a9701779b7a82f3d7b05d08b8bfc10618e2d0dce4dc8cd61fdba13108c7fa4429dac14825d615e2721e4d8ca",
+      "iterations": 500000,
+      "kind": "canonical_binary",
+      "nanoseconds_per_hash": 420.550394,
+      "repetition": 3
+    },
+    {
+      "final_digest": "8e016ddab36daa1c8ff8ec662c1195ca281deca453fa85728b44ab2ad73e1a27a583482ca59feded7066a1772a5c4711",
+      "iterations": 500000,
+      "kind": "canonical_checkpoint",
+      "nanoseconds_per_hash": 404.512586,
+      "repetition": 4
+    },
+    {
+      "final_digest": "1808cbc3d0e550f9b6f45c66a7a56958d7751a2a8a8a44505797d7d3c2977ac4633fe391ce2abd8eba446318bdbb30f6",
+      "iterations": 500000,
+      "kind": "sized_binary",
+      "nanoseconds_per_hash": 863.089088,
+      "repetition": 4
+    },
+    {
+      "final_digest": "97310b06aac0030271380decf5234625f57b8976114cbbddabe67f4c766d5286336fe0039614371991031842019ae093",
+      "iterations": 500000,
+      "kind": "sized_ternary",
+      "nanoseconds_per_hash": 868.073132,
+      "repetition": 4
+    },
+    {
+      "final_digest": "92f1d144a9701779b7a82f3d7b05d08b8bfc10618e2d0dce4dc8cd61fdba13108c7fa4429dac14825d615e2721e4d8ca",
+      "iterations": 500000,
+      "kind": "canonical_binary",
+      "nanoseconds_per_hash": 423.774908,
+      "repetition": 4
+    },
+    {
+      "final_digest": "7ee6ce70c4d4a15c6a02a08935dafce9a6c7cca23643fcc4d01ad32eaeb1f235a4be745e38c5b83d6d4ebd4805f29545",
+      "iterations": 500000,
+      "kind": "canonical_ternary",
+      "nanoseconds_per_hash": 890.009846,
+      "repetition": 4
+    },
+    {
+      "final_digest": "1808cbc3d0e550f9b6f45c66a7a56958d7751a2a8a8a44505797d7d3c2977ac4633fe391ce2abd8eba446318bdbb30f6",
+      "iterations": 500000,
+      "kind": "sized_binary",
+      "nanoseconds_per_hash": 862.182168,
+      "repetition": 5
+    },
+    {
+      "final_digest": "97310b06aac0030271380decf5234625f57b8976114cbbddabe67f4c766d5286336fe0039614371991031842019ae093",
+      "iterations": 500000,
+      "kind": "sized_ternary",
+      "nanoseconds_per_hash": 847.824948,
+      "repetition": 5
+    },
+    {
+      "final_digest": "92f1d144a9701779b7a82f3d7b05d08b8bfc10618e2d0dce4dc8cd61fdba13108c7fa4429dac14825d615e2721e4d8ca",
+      "iterations": 500000,
+      "kind": "canonical_binary",
+      "nanoseconds_per_hash": 447.117094,
+      "repetition": 5
+    },
+    {
+      "final_digest": "7ee6ce70c4d4a15c6a02a08935dafce9a6c7cca23643fcc4d01ad32eaeb1f235a4be745e38c5b83d6d4ebd4805f29545",
+      "iterations": 500000,
+      "kind": "canonical_ternary",
+      "nanoseconds_per_hash": 862.075418,
+      "repetition": 5
+    },
+    {
+      "final_digest": "8e016ddab36daa1c8ff8ec662c1195ca281deca453fa85728b44ab2ad73e1a27a583482ca59feded7066a1772a5c4711",
+      "iterations": 500000,
+      "kind": "canonical_checkpoint",
+      "nanoseconds_per_hash": 412.912562,
+      "repetition": 5
+    },
+    {
+      "final_digest": "97310b06aac0030271380decf5234625f57b8976114cbbddabe67f4c766d5286336fe0039614371991031842019ae093",
+      "iterations": 500000,
+      "kind": "sized_ternary",
+      "nanoseconds_per_hash": 845.460124,
+      "repetition": 6
+    },
+    {
+      "final_digest": "92f1d144a9701779b7a82f3d7b05d08b8bfc10618e2d0dce4dc8cd61fdba13108c7fa4429dac14825d615e2721e4d8ca",
+      "iterations": 500000,
+      "kind": "canonical_binary",
+      "nanoseconds_per_hash": 431.946284,
+      "repetition": 6
+    },
+    {
+      "final_digest": "7ee6ce70c4d4a15c6a02a08935dafce9a6c7cca23643fcc4d01ad32eaeb1f235a4be745e38c5b83d6d4ebd4805f29545",
+      "iterations": 500000,
+      "kind": "canonical_ternary",
+      "nanoseconds_per_hash": 886.40584,
+      "repetition": 6
+    },
+    {
+      "final_digest": "8e016ddab36daa1c8ff8ec662c1195ca281deca453fa85728b44ab2ad73e1a27a583482ca59feded7066a1772a5c4711",
+      "iterations": 500000,
+      "kind": "canonical_checkpoint",
+      "nanoseconds_per_hash": 413.64422,
+      "repetition": 6
+    },
+    {
+      "final_digest": "1808cbc3d0e550f9b6f45c66a7a56958d7751a2a8a8a44505797d7d3c2977ac4633fe391ce2abd8eba446318bdbb30f6",
+      "iterations": 500000,
+      "kind": "sized_binary",
+      "nanoseconds_per_hash": 864.195968,
+      "repetition": 6
+    },
+    {
+      "final_digest": "92f1d144a9701779b7a82f3d7b05d08b8bfc10618e2d0dce4dc8cd61fdba13108c7fa4429dac14825d615e2721e4d8ca",
+      "iterations": 500000,
+      "kind": "canonical_binary",
+      "nanoseconds_per_hash": 434.450302,
+      "repetition": 7
+    },
+    {
+      "final_digest": "7ee6ce70c4d4a15c6a02a08935dafce9a6c7cca23643fcc4d01ad32eaeb1f235a4be745e38c5b83d6d4ebd4805f29545",
+      "iterations": 500000,
+      "kind": "canonical_ternary",
+      "nanoseconds_per_hash": 884.452624,
+      "repetition": 7
+    },
+    {
+      "final_digest": "8e016ddab36daa1c8ff8ec662c1195ca281deca453fa85728b44ab2ad73e1a27a583482ca59feded7066a1772a5c4711",
+      "iterations": 500000,
+      "kind": "canonical_checkpoint",
+      "nanoseconds_per_hash": 421.572706,
+      "repetition": 7
+    },
+    {
+      "final_digest": "1808cbc3d0e550f9b6f45c66a7a56958d7751a2a8a8a44505797d7d3c2977ac4633fe391ce2abd8eba446318bdbb30f6",
+      "iterations": 500000,
+      "kind": "sized_binary",
+      "nanoseconds_per_hash": 848.557342,
+      "repetition": 7
+    },
+    {
+      "final_digest": "97310b06aac0030271380decf5234625f57b8976114cbbddabe67f4c766d5286336fe0039614371991031842019ae093",
+      "iterations": 500000,
+      "kind": "sized_ternary",
+      "nanoseconds_per_hash": 834.750062,
+      "repetition": 7
+    },
+    {
+      "final_digest": "7ee6ce70c4d4a15c6a02a08935dafce9a6c7cca23643fcc4d01ad32eaeb1f235a4be745e38c5b83d6d4ebd4805f29545",
+      "iterations": 500000,
+      "kind": "canonical_ternary",
+      "nanoseconds_per_hash": 890.309274,
+      "repetition": 8
+    },
+    {
+      "final_digest": "8e016ddab36daa1c8ff8ec662c1195ca281deca453fa85728b44ab2ad73e1a27a583482ca59feded7066a1772a5c4711",
+      "iterations": 500000,
+      "kind": "canonical_checkpoint",
+      "nanoseconds_per_hash": 405.018706,
+      "repetition": 8
+    },
+    {
+      "final_digest": "1808cbc3d0e550f9b6f45c66a7a56958d7751a2a8a8a44505797d7d3c2977ac4633fe391ce2abd8eba446318bdbb30f6",
+      "iterations": 500000,
+      "kind": "sized_binary",
+      "nanoseconds_per_hash": 834.812984,
+      "repetition": 8
+    },
+    {
+      "final_digest": "97310b06aac0030271380decf5234625f57b8976114cbbddabe67f4c766d5286336fe0039614371991031842019ae093",
+      "iterations": 500000,
+      "kind": "sized_ternary",
+      "nanoseconds_per_hash": 843.13157,
+      "repetition": 8
+    },
+    {
+      "final_digest": "92f1d144a9701779b7a82f3d7b05d08b8bfc10618e2d0dce4dc8cd61fdba13108c7fa4429dac14825d615e2721e4d8ca",
+      "iterations": 500000,
+      "kind": "canonical_binary",
+      "nanoseconds_per_hash": 418.820968,
+      "repetition": 8
+    }
+  ],
+  "scope": "synthetic dependent hash encodings, not a native canonical log benchmark",
+  "metadata": {
+    "started_utc": "2026-09-22T17:48:55Z",
+    "git_head": "a8dfd84903ef86db017ecf03b006658c30f7ebd0",
+    "git_status": "",
+    "source_sha256": {
+      "research/canonical_hash_screen/native/Cargo.lock": "9cab5d86ce700c52bceb1fdb4dbc5bf9248d646b2ce89dc1d127c685bbf34467",
+      "research/canonical_hash_screen/native/Cargo.toml": "eb81b85cbe438eb8c2da3cb855dcd3da1c9f4179f32609aacf63326980ddda27",
+      "research/canonical_hash_screen/native/src/main.rs": "ede1551febfc132798e278014603fe346a1918b8db5e1e1073d3f98f720836ac",
+      "research/canonical_hash_screen/native/vectors.json": "c981127b401246efea82f112c8d1c27bfe19caf6df4cc765cbb2962f5fddbff3",
+      "research/canonical_hash_screen/run_microbenchmark.py": "16fa63f9882ba49883e4a3250698e07d79bf6fd5b3419ef329c2520bb4428504",
+      "research/radix_delayed/binary_reference/Cargo.toml": "84fefca0b776b4b72a7b6eb612ce66647e3515d0685153437bcbef93e7047432",
+      "research/radix_delayed/binary_reference/src/hash.rs": "68c7d21283fd3a454c2461f24f89c7b17322309242dc669ed10a65473d951dbb",
+      "research/radix_delayed/binary_reference/src/lib.rs": "079d1725f1f60757b63e60d108938c622d24d79da22438ea08139d1181730299",
+      "research/radix_delayed/binary_reference/src/manager.rs": "048698f12a85c4909c55b5285d74e91597ea941f4438cda583bf783a3ec986ab",
+      "research/radix_delayed/binary_reference/src/proof.rs": "aef3d583903cb3396aae68342a98cee51b470e979e345d8570ac82e3dad8006f",
+      "research/radix_delayed/native/Cargo.toml": "b24962de060933af78d9705b992a9da4c1ed5054443aa16e2c07d3ab0f89f772",
+      "research/radix_delayed/native/src/archive.rs": "624e5aaf07c7b2629ac55a9c9fc478492c3fee0651618ccfd02d49b6cfbde333",
+      "research/radix_delayed/native/src/calendar.rs": "5c429a04727a1fdeb4a1c540ca81b73de51dd8a119bdf3a231f2a630682c0e1e",
+      "research/radix_delayed/native/src/hash.rs": "66879d83763d35f8fed4de54d8a7b5d3cbc0535193549fae0156aac9c35c1f3a",
+      "research/radix_delayed/native/src/lib.rs": "c8ad4119f3ed308408981b1df0ec7d7eba068da29460e1b92d96bac79edb360c",
+      "research/radix_delayed/native/src/main.rs": "c5477bb68adcf0a618b5bb9e6f3aec48042d14fe3d60403fda2d5bf4294a5e6a",
+      "research/radix_delayed/native/src/manager.rs": "e63f75472fc7555ec4558d6c140122e0db0fc5cbb8095573aec5ad911d9b9a44",
+      "research/radix_delayed/native/src/program.rs": "b9659541f955b6b614d1b256fbf09e532ad8cf7d4013cca6285ebefa57d64011",
+      "research/radix_delayed/native/src/proof.rs": "e0f1cd23a53b0432b91971b745b0a7f803bfc7a0aa5368e1ab19dd1d7b0e3338",
+      "research/radix_delayed/native/src/tests.rs": "2fd3d675ff7c5cce0cb1bc4568404fd4c872761cc620f21c95c850bbe5e500ee"
+    },
+    "binary_sha256": "ba6364380a31347f1dd3243534059d13f23e445a84fc4c9b16b1c00e6782eac5",
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.98.1\nLLVM version: 22.1.8\n",
+    "build_output": "   Compiling ats-canonical-hash-cost-screen v0.0.0 (/home/hemlix/Advanced-Transparency-System/research/canonical_hash_screen/native)\n    Finished `release` profile [optimized + debuginfo] target(s) in 0.52s\n",
+    "platform": "Linux-6.8.0-139-generic-x86_64-with-glibc2.39",
+    "cpu": 0,
+    "cpu_info": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           46 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  80\nOn-line CPU(s) list:                     0-79\nVendor ID:                               GenuineIntel\nModel name:                              Intel(R) Xeon(R) CPU E5-2673 v4 @ 2.30GHz\nCPU family:                              6\nModel:                                   79\nThread(s) per core:                      2\nCore(s) per socket:                      20\nSocket(s):                               2\nStepping:                                1\nCPU(s) scaling MHz:                      39%\nCPU max MHz:                             3600.0000\nCPU min MHz:                             1200.0000\nBogoMIPS:                                4589.44\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf pni pclmulqdq dtes64 monitor ds_cpl smx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid dca sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb cat_l3 cdp_l3 pti intel_ppin ssbd ibrs ibpb stibp fsgsbase tsc_adjust bmi1 hle avx2 smep bmi2 erms invpcid rtm cqm rdt_a rdseed adx smap intel_pt xsaveopt cqm_llc cqm_occup_llc cqm_mbm_total cqm_mbm_local dtherm ida arat pln pts md_clear flush_l1d ibpb_exit_to_user\nL1d cache:                               1.3 MiB (40 instances)\nL1i cache:                               1.3 MiB (40 instances)\nL2 cache:                                10 MiB (40 instances)\nL3 cache:                                100 MiB (2 instances)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-79\nVulnerability Gather data sampling:      Not affected\nVulnerability Indirect target selection: Not affected\nVulnerability Itlb multihit:             KVM: Mitigation: VMX unsupported\nVulnerability L1tf:                      Mitigation; PTE Inversion\nVulnerability Mds:                       Mitigation; Clear CPU buffers; SMT vulnerable\nVulnerability Meltdown:                  Mitigation; PTI\nVulnerability Mmio stale data:           Mitigation; Clear CPU buffers; SMT vulnerable\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Not affected\nVulnerability Spec rstack overflow:      Not affected\nVulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Retpolines; IBPB conditional; IBRS_FW; STIBP conditional; RSB filling; PBRSB-eIBRS Not affected; BHI Not affected\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Not affected\nVulnerability Tsx async abort:           Mitigation; Clear CPU buffers; SMT vulnerable\nVulnerability Vmscape:                   Mitigation; IBPB before exit to userspace\n",
+    "scope": "hash-encoding microbenchmark only; canonical shape inference, complete log operations, memory and proof generation are not timed",
+    "finished_utc": "2026-09-22T17:49:10Z"
+  }
+}
