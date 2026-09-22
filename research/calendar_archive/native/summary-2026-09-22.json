@@ -1,0 +1,1614 @@
+{
+  "raw_sha256": "bb6c661522aade9ec5002261391acf528092fefc4632a5cef0cef174b0dcaf18",
+  "source_git_head": "de6e2b30e17c48880200971c71a5906679facf8a",
+  "runs": 12,
+  "total_appends_both_archives": 24000072,
+  "matched_query_fixtures": 33792,
+  "timed_proof_generations": 479232,
+  "timed_common_verifications": 1081344,
+  "timed_historical_checkpoint_calls": 294912,
+  "ratio_direction": "calendar / matched reference; less than one favors calendar",
+  "history_reference": "minimum of original and fused per-run generation medians",
+  "verification": "Identical proof values and one common frozen verifier; no independent verification improvement.",
+  "generation_timing": "Median of six round means; all six orders for original/fused/calendar consistency generators. Inclusion order alternates. Collection allocation and replacement of prior-round proof vectors are timed for every generator.",
+  "storage": "Calendar logical payload includes all physical/inner/outer digests and occupied-slot rank arrays. Allocated bytes additionally include all public templates, activation tables, vector capacity, archive objects and Arc headers. Historical roots are reconstructed. Reference retains every emitted node and all raw-root pointers.",
+  "limitations": "Binary profiles; in-memory backend; no disk I/O, raw record storage, checkpoint signatures, gossip, or tail-latency claim.",
+  "profiles": [
+    {
+      "mode": "flat",
+      "n": 1000003,
+      "ratios": {
+        "append_ns_per_record": {
+          "min": 0.9794628210001655,
+          "median": 1.015464872752143,
+          "max": 1.0334725200857326
+        },
+        "payload_bytes": {
+          "min": 0.6445325607989252,
+          "median": 0.6445325607989252,
+          "max": 0.6445325607989252
+        },
+        "allocated_bytes": {
+          "min": 0.7176383102213904,
+          "median": 0.7176383102213904,
+          "max": 0.7176383102213904
+        },
+        "internal_hashes": {
+          "min": 0.8928505604515273,
+          "median": 0.8928505604515273,
+          "max": 0.8928505604515273
+        },
+        "max_append_hashes": {
+          "min": 1.0,
+          "median": 1.0,
+          "max": 1.0
+        }
+      },
+      "queries": [
+        {
+          "query": "inclusion",
+          "condition": "first",
+          "generation_ratio": {
+            "min": 1.6535348758058421,
+            "median": 1.7444719727469804,
+            "max": 1.7571669884965506
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.0912257745718328,
+            "median": 1.095110544890563,
+            "max": 1.1061877237047208
+          },
+          "mean_logical_bytes": {
+            "min": 1490.0,
+            "median": 1490.0,
+            "max": 1490.0
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "uniform",
+          "generation_ratio": {
+            "min": 1.3052508121840727,
+            "median": 1.3823156379212704,
+            "max": 1.5546620717744173
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.0550691759067083,
+            "median": 1.0695837872317804,
+            "max": 1.095922594115424
+          },
+          "mean_logical_bytes": {
+            "min": 1426.98828125,
+            "median": 1430.10546875,
+            "max": 1433.22265625
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "historical_uniform",
+          "generation_ratio": {
+            "min": 1.4372571283112776,
+            "median": 1.500914222302342,
+            "max": 1.5937808829206976
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.0868911209303898,
+            "median": 1.0995037523958224,
+            "max": 1.1126062731545645
+          },
+          "mean_logical_bytes": {
+            "min": 1382.45703125,
+            "median": 1384.68359375,
+            "max": 1386.91015625
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "last",
+          "generation_ratio": {
+            "min": 2.333733360921443,
+            "median": 2.3463459297486264,
+            "max": 2.3759487100349324
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.107454817582475,
+            "median": 1.1123512908242972,
+            "max": 1.1176497930716605
+          },
+          "mean_logical_bytes": {
+            "min": 122.0,
+            "median": 122.0,
+            "max": 122.0
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "r2",
+          "generation_ratio": {
+            "min": 2.122455277804382,
+            "median": 2.12548647467133,
+            "max": 2.201472340597419
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.0981544433515769,
+            "median": 1.0989368667303259,
+            "max": 1.1069670594645038
+          },
+          "mean_logical_bytes": {
+            "min": 179.0,
+            "median": 179.0,
+            "max": 179.0
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "r16",
+          "generation_ratio": {
+            "min": 2.253152848942199,
+            "median": 2.280262559110425,
+            "max": 2.3648834351078554
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.1215935758659061,
+            "median": 1.1340404616812283,
+            "max": 1.1399894254198986
+          },
+          "mean_logical_bytes": {
+            "min": 407.0,
+            "median": 407.0,
+            "max": 407.0
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "r256",
+          "generation_ratio": {
+            "min": 1.9065885530119409,
+            "median": 1.9386991011697534,
+            "max": 2.091277633829844
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.1071115878594813,
+            "median": 1.1159658431647517,
+            "max": 1.1292184140687676
+          },
+          "mean_logical_bytes": {
+            "min": 692.0,
+            "median": 692.0,
+            "max": 692.0
+          }
+        },
+        {
+          "query": "consistency",
+          "condition": 1,
+          "generation_ratio": {
+            "min": 2.3736491068858347,
+            "median": 2.3946502842005972,
+            "max": 2.876429093203892
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.2771763938247054,
+            "median": 1.2988681604731547,
+            "max": 1.4157812605597007
+          },
+          "mean_logical_bytes": {
+            "min": 263.046875,
+            "median": 263.75,
+            "max": 275.0
+          }
+        },
+        {
+          "query": "consistency",
+          "condition": 16,
+          "generation_ratio": {
+            "min": 2.4695997895242328,
+            "median": 2.4960506989995106,
+            "max": 2.550227058978665
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.2809542926977227,
+            "median": 1.3117099428839392,
+            "max": 1.3141742215488754
+          },
+          "mean_logical_bytes": {
+            "min": 625.140625,
+            "median": 625.5234375,
+            "max": 637.078125
+          }
+        },
+        {
+          "query": "consistency",
+          "condition": 1024,
+          "generation_ratio": {
+            "min": 2.1467463683544263,
+            "median": 2.1997809863124376,
+            "max": 2.288979594338264
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.249069788910661,
+            "median": 1.2490879394445809,
+            "max": 1.2588523613414877
+          },
+          "mean_logical_bytes": {
+            "min": 1241.8125,
+            "median": 1260.90625,
+            "max": 1262.6640625
+          }
+        },
+        {
+          "query": "consistency",
+          "condition": 500001,
+          "generation_ratio": {
+            "min": 2.196501971209324,
+            "median": 2.227040227369525,
+            "max": 2.272460010174747
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.2160336516956705,
+            "median": 1.218040967752869,
+            "max": 1.233912342731711
+          },
+          "mean_logical_bytes": {
+            "min": 1892.40625,
+            "median": 1897.4609375,
+            "max": 1912.546875
+          }
+        }
+      ],
+      "calendar_counts": {
+        "allocated_bytes": 258871664,
+        "inner_hashes_by_height": [
+          0,
+          125001,
+          187500,
+          156250,
+          109375,
+          70316,
+          42966,
+          25389,
+          14655,
+          8296,
+          4636,
+          2562,
+          1403,
+          773,
+          405,
+          232,
+          124,
+          66,
+          35,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "internal_hashes": 3124610,
+        "max_append_hashes": 5,
+        "node_counts": [
+          1999988,
+          749986,
+          1374639
+        ],
+        "payload_bytes": 198497064,
+        "physical_hashes_by_height": [
+          1000003,
+          500001,
+          250000,
+          125000,
+          62499,
+          31249,
+          15624,
+          7812,
+          3905,
+          1952,
+          976,
+          487,
+          243,
+          121,
+          60,
+          30,
+          15,
+          7,
+          3,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "public_setup_allocated_bytes": 5699576,
+        "rank_payload_bytes": 515640,
+        "reuse_counts": [
+          249996,
+          124983
+        ],
+        "storage_capacity": 768614336404564649
+      },
+      "setup_ns": {
+        "min": 9911302,
+        "median": 11301601,
+        "max": 12170586
+      },
+      "historical_checkpoint_ratio": {
+        "min": 1.0869486688176193,
+        "median": 1.0986637321175916,
+        "max": 1.1115657424748095
+      }
+    },
+    {
+      "mode": "nested",
+      "n": 1000003,
+      "ratios": {
+        "append_ns_per_record": {
+          "min": 0.996880724734233,
+          "median": 1.0122690851874372,
+          "max": 1.0189283994822307
+        },
+        "payload_bytes": {
+          "min": 0.6069913559366171,
+          "median": 0.6069913559366171,
+          "max": 0.6069913559366171
+        },
+        "allocated_bytes": {
+          "min": 0.3941531691122921,
+          "median": 0.3941531691122921,
+          "max": 0.3941531691122921
+        },
+        "internal_hashes": {
+          "min": 0.8351296266492555,
+          "median": 0.8351296266492555,
+          "max": 0.8351296266492555
+        },
+        "max_append_hashes": {
+          "min": 1.0,
+          "median": 1.0,
+          "max": 1.0
+        }
+      },
+      "queries": [
+        {
+          "query": "inclusion",
+          "condition": "first",
+          "generation_ratio": {
+            "min": 1.513914846247332,
+            "median": 1.672920714958728,
+            "max": 1.702957193522729
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.0700965948811758,
+            "median": 1.0891119313856892,
+            "max": 1.098670581209393
+          },
+          "mean_logical_bytes": {
+            "min": 1376.0,
+            "median": 1376.0,
+            "max": 1376.0
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "uniform",
+          "generation_ratio": {
+            "min": 1.2406098934183356,
+            "median": 1.2597319747519649,
+            "max": 1.2657913799651024
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.0442755806370316,
+            "median": 1.046363867818479,
+            "max": 1.0483569176132668
+          },
+          "mean_logical_bytes": {
+            "min": 1312.98828125,
+            "median": 1316.10546875,
+            "max": 1319.4453125
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "historical_uniform",
+          "generation_ratio": {
+            "min": 1.3320633069417525,
+            "median": 1.4064836037732316,
+            "max": 1.4077275261937605
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.0657822967862232,
+            "median": 1.076314804489436,
+            "max": 1.0776810158172827
+          },
+          "mean_logical_bytes": {
+            "min": 1228.37890625,
+            "median": 1228.82421875,
+            "max": 1229.9375
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "last",
+          "generation_ratio": {
+            "min": 2.5799241834138233,
+            "median": 2.5833305639560002,
+            "max": 2.631076300128837
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.140252598596741,
+            "median": 1.143438176197923,
+            "max": 1.1628045026752187
+          },
+          "mean_logical_bytes": {
+            "min": 179.0,
+            "median": 179.0,
+            "max": 179.0
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "r2",
+          "generation_ratio": {
+            "min": 2.339981814693394,
+            "median": 2.374749906744888,
+            "max": 2.3967455891763416
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.1163159873423159,
+            "median": 1.1184463925422123,
+            "max": 1.1223102674520542
+          },
+          "mean_logical_bytes": {
+            "min": 236.0,
+            "median": 236.0,
+            "max": 236.0
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "r16",
+          "generation_ratio": {
+            "min": 2.0299107973826263,
+            "median": 2.0305960303167465,
+            "max": 2.06307020071065
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.1015084797965597,
+            "median": 1.1034779952189993,
+            "max": 1.1059425975783148
+          },
+          "mean_logical_bytes": {
+            "min": 407.0,
+            "median": 407.0,
+            "max": 407.0
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "r256",
+          "generation_ratio": {
+            "min": 1.760893305272902,
+            "median": 1.7900502126842996,
+            "max": 1.9877253685066716
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.0917587371090873,
+            "median": 1.1030925875904871,
+            "max": 1.1221142722042714
+          },
+          "mean_logical_bytes": {
+            "min": 692.0,
+            "median": 692.0,
+            "max": 692.0
+          }
+        },
+        {
+          "query": "consistency",
+          "condition": 1,
+          "generation_ratio": {
+            "min": 2.5692105082076258,
+            "median": 2.6724737182905463,
+            "max": 2.693169642754719
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.3406000422267919,
+            "median": 1.341172636916997,
+            "max": 1.3490126308342176
+          },
+          "mean_logical_bytes": {
+            "min": 294.21875,
+            "median": 299.84375,
+            "max": 310.859375
+          }
+        },
+        {
+          "query": "consistency",
+          "condition": 16,
+          "generation_ratio": {
+            "min": 2.531467566812355,
+            "median": 2.5878609798749794,
+            "max": 3.053187944066012
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.3005679000333037,
+            "median": 1.3023815687550138,
+            "max": 1.3786270087995554
+          },
+          "mean_logical_bytes": {
+            "min": 623.96875,
+            "median": 625.0703125,
+            "max": 628.28125
+          }
+        },
+        {
+          "query": "consistency",
+          "condition": 1024,
+          "generation_ratio": {
+            "min": 2.1956085115011152,
+            "median": 2.216382569647857,
+            "max": 2.3806125431130263
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.2410854060574992,
+            "median": 1.243418174010226,
+            "max": 1.2849995806399075
+          },
+          "mean_logical_bytes": {
+            "min": 1131.7890625,
+            "median": 1151.4609375,
+            "max": 1152.828125
+          }
+        },
+        {
+          "query": "consistency",
+          "condition": 500001,
+          "generation_ratio": {
+            "min": 1.9530502404238141,
+            "median": 2.0844711261018736,
+            "max": 2.1987014100919717
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.1765691421727127,
+            "median": 1.1943904383080663,
+            "max": 1.2218142405616286
+          },
+          "mean_logical_bytes": {
+            "min": 1678.9921875,
+            "median": 1684.8203125,
+            "max": 1696.03125
+          }
+        }
+      ],
+      "calendar_counts": {
+        "allocated_bytes": 261214768,
+        "inner_hashes_by_height": [
+          0,
+          125001,
+          187500,
+          156250,
+          109375,
+          70317,
+          42966,
+          25389,
+          16609,
+          9272,
+          5612,
+          3172,
+          1708,
+          929,
+          480,
+          272,
+          152,
+          80,
+          46,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "internal_hashes": 3829532,
+        "max_append_hashes": 10,
+        "node_counts": [
+          1999989,
+          755132,
+          2074414
+        ],
+        "payload_bytes": 234395816,
+        "physical_hashes_by_height": [
+          1000003,
+          500001,
+          250000,
+          125000,
+          62500,
+          31249,
+          15624,
+          7812,
+          3905,
+          1952,
+          976,
+          487,
+          243,
+          121,
+          60,
+          30,
+          15,
+          7,
+          3,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "public_setup_allocated_bytes": 5075128,
+        "rank_payload_bytes": 2578136,
+        "reuse_counts": [
+          333324,
+          526420
+        ],
+        "storage_capacity": 153722867280912929
+      },
+      "setup_ns": {
+        "min": 8796769,
+        "median": 9646769,
+        "max": 11777969
+      },
+      "historical_checkpoint_ratio": {
+        "min": 1.1035630786378192,
+        "median": 1.1231454263773453,
+        "max": 1.359280962468714
+      }
+    },
+    {
+      "mode": "nested8",
+      "n": 1000003,
+      "ratios": {
+        "append_ns_per_record": {
+          "min": 1.0490479419235372,
+          "median": 1.0520548646150574,
+          "max": 1.0548905268927207
+        },
+        "payload_bytes": {
+          "min": 0.6493402333003114,
+          "median": 0.6493402333003114,
+          "max": 0.6493402333003114
+        },
+        "allocated_bytes": {
+          "min": 0.7330111385083286,
+          "median": 0.7330111385083286,
+          "max": 0.7330111385083286
+        },
+        "internal_hashes": {
+          "min": 0.8912385659867194,
+          "median": 0.8912385659867194,
+          "max": 0.8912385659867194
+        },
+        "max_append_hashes": {
+          "min": 0.9375,
+          "median": 0.9375,
+          "max": 0.9375
+        }
+      },
+      "queries": [
+        {
+          "query": "inclusion",
+          "condition": "first",
+          "generation_ratio": {
+            "min": 1.6295120185302574,
+            "median": 1.6618156323915017,
+            "max": 1.9570538498323966
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.0886198455052516,
+            "median": 1.0948714496740977,
+            "max": 1.1205887956926441
+          },
+          "mean_logical_bytes": {
+            "min": 1490.0,
+            "median": 1490.0,
+            "max": 1490.0
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "uniform",
+          "generation_ratio": {
+            "min": 1.2453151141073409,
+            "median": 1.3654984508653096,
+            "max": 1.43366323907455
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.0467118542990628,
+            "median": 1.066886071152586,
+            "max": 1.0792749848098524
+          },
+          "mean_logical_bytes": {
+            "min": 1426.98828125,
+            "median": 1430.10546875,
+            "max": 1433.22265625
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "historical_uniform",
+          "generation_ratio": {
+            "min": 1.4968407880387602,
+            "median": 1.5613049898162836,
+            "max": 1.5789102325419424
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.0975810458282411,
+            "median": 1.104418569633058,
+            "max": 1.152525066031589
+          },
+          "mean_logical_bytes": {
+            "min": 1334.5859375,
+            "median": 1337.03515625,
+            "max": 1337.92578125
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "last",
+          "generation_ratio": {
+            "min": 2.2936513286505873,
+            "median": 2.4032305931233306,
+            "max": 2.6754694908715293
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.1056541322999958,
+            "median": 1.1144992086623366,
+            "max": 1.1526315692510802
+          },
+          "mean_logical_bytes": {
+            "min": 122.0,
+            "median": 122.0,
+            "max": 122.0
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "r2",
+          "generation_ratio": {
+            "min": 2.1554894481529083,
+            "median": 2.156336615510715,
+            "max": 2.2195542104461703
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.10019569155021,
+            "median": 1.1012035734482557,
+            "max": 1.1083956371815535
+          },
+          "mean_logical_bytes": {
+            "min": 179.0,
+            "median": 179.0,
+            "max": 179.0
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "r16",
+          "generation_ratio": {
+            "min": 2.1688948536623136,
+            "median": 2.242055256423281,
+            "max": 2.275833280130437
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.1177687874772058,
+            "median": 1.1222402095296147,
+            "max": 1.129767700735419
+          },
+          "mean_logical_bytes": {
+            "min": 407.0,
+            "median": 407.0,
+            "max": 407.0
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "r256",
+          "generation_ratio": {
+            "min": 1.7544794909703756,
+            "median": 1.941540672059073,
+            "max": 1.9576269872444234
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.090348211178864,
+            "median": 1.1122010602936765,
+            "max": 1.1199061236198893
+          },
+          "mean_logical_bytes": {
+            "min": 692.0,
+            "median": 692.0,
+            "max": 692.0
+          }
+        },
+        {
+          "query": "consistency",
+          "condition": 1,
+          "generation_ratio": {
+            "min": 2.7257409690213312,
+            "median": 2.857109254130919,
+            "max": 2.9291110341835775
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.3619890489568298,
+            "median": 1.3692309917528451,
+            "max": 1.3765526650790598
+          },
+          "mean_logical_bytes": {
+            "min": 292.34375,
+            "median": 296.796875,
+            "max": 303.59375
+          }
+        },
+        {
+          "query": "consistency",
+          "condition": 16,
+          "generation_ratio": {
+            "min": 2.723864927928279,
+            "median": 2.779636041830525,
+            "max": 2.812319299116554
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.3188785397980192,
+            "median": 1.344289895447692,
+            "max": 1.346200254076796
+          },
+          "mean_logical_bytes": {
+            "min": 663.765625,
+            "median": 668.5546875,
+            "max": 668.6015625
+          }
+        },
+        {
+          "query": "consistency",
+          "condition": 1024,
+          "generation_ratio": {
+            "min": 2.1652993027202547,
+            "median": 2.2311554666519213,
+            "max": 2.274157447746914
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.2138531302038527,
+            "median": 1.2477260776579153,
+            "max": 1.268322871438604
+          },
+          "mean_logical_bytes": {
+            "min": 1231.8046875,
+            "median": 1244.96875,
+            "max": 1250.5078125
+          }
+        },
+        {
+          "query": "consistency",
+          "condition": 500001,
+          "generation_ratio": {
+            "min": 2.2331811815061586,
+            "median": 2.350378156752786,
+            "max": 2.3566190845564003
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.202345066372493,
+            "median": 1.2480218862324526,
+            "max": 1.2492183472843774
+          },
+          "mean_logical_bytes": {
+            "min": 1819.2109375,
+            "median": 1834.703125,
+            "max": 1841.40625
+          }
+        }
+      ],
+      "calendar_counts": {
+        "allocated_bytes": 264422128,
+        "inner_hashes_by_height": [
+          0,
+          125001,
+          187500,
+          156250,
+          109375,
+          70316,
+          42966,
+          25389,
+          20517,
+          11224,
+          6588,
+          3660,
+          1952,
+          1052,
+          540,
+          304,
+          168,
+          88,
+          50,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "internal_hashes": 3420087,
+        "max_append_hashes": 15,
+        "node_counts": [
+          1999988,
+          762942,
+          1657160
+        ],
+        "payload_bytes": 215773718,
+        "physical_hashes_by_height": [
+          1000003,
+          500001,
+          250000,
+          125000,
+          62499,
+          31249,
+          15624,
+          7812,
+          3905,
+          1952,
+          976,
+          487,
+          243,
+          121,
+          60,
+          30,
+          15,
+          7,
+          3,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "public_setup_allocated_bytes": 5325176,
+        "rank_payload_bytes": 3609398,
+        "reuse_counts": [
+          251295,
+          942098
+        ],
+        "storage_capacity": 109802048057794949
+      },
+      "setup_ns": {
+        "min": 8883885,
+        "median": 9851899,
+        "max": 12027578
+      },
+      "historical_checkpoint_ratio": {
+        "min": 1.1303150716071835,
+        "median": 1.1416344372075347,
+        "max": 1.1652581175196741
+      }
+    },
+    {
+      "mode": "buffered",
+      "n": 1000003,
+      "ratios": {
+        "append_ns_per_record": {
+          "min": 0.9999812258527778,
+          "median": 1.0011972122081945,
+          "max": 1.0022984120863505
+        },
+        "payload_bytes": {
+          "min": 0.6061829171303047,
+          "median": 0.6061829171303047,
+          "max": 0.6061829171303047
+        },
+        "allocated_bytes": {
+          "min": 0.398493169609735,
+          "median": 0.398493169609735,
+          "max": 0.398493169609735
+        },
+        "internal_hashes": {
+          "min": 0.8248484668016569,
+          "median": 0.8248484668016569,
+          "max": 0.8248484668016569
+        },
+        "max_append_hashes": {
+          "min": 1.0,
+          "median": 1.0,
+          "max": 1.0
+        }
+      },
+      "queries": [
+        {
+          "query": "inclusion",
+          "condition": "first",
+          "generation_ratio": {
+            "min": 1.742893928316938,
+            "median": 1.8783741971079109,
+            "max": 1.9610495782187691
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.0983556193108501,
+            "median": 1.1139638087773838,
+            "max": 1.1234029186239278
+          },
+          "mean_logical_bytes": {
+            "min": 1433.0,
+            "median": 1433.0,
+            "max": 1433.0
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "uniform",
+          "generation_ratio": {
+            "min": 1.396308447968105,
+            "median": 1.4476692890549794,
+            "max": 1.4741417947830122
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.0704681474806712,
+            "median": 1.0765690878564889,
+            "max": 1.0833989180554522
+          },
+          "mean_logical_bytes": {
+            "min": 1369.98828125,
+            "median": 1373.10546875,
+            "max": 1376.4453125
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "historical_uniform",
+          "generation_ratio": {
+            "min": 1.438642842593982,
+            "median": 1.4603687072027762,
+            "max": 1.5102359131081744
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.0847237303318806,
+            "median": 1.0923207626114362,
+            "max": 1.1019933367454493
+          },
+          "mean_logical_bytes": {
+            "min": 1264.2265625,
+            "median": 1264.89453125,
+            "max": 1267.7890625
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "last",
+          "generation_ratio": {
+            "min": 2.266979951542906,
+            "median": 2.2993682055150675,
+            "max": 2.3431101936970453
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.1074594425230213,
+            "median": 1.109656302308565,
+            "max": 1.1099705116779062
+          },
+          "mean_logical_bytes": {
+            "min": 122.0,
+            "median": 122.0,
+            "max": 122.0
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "r2",
+          "generation_ratio": {
+            "min": 2.0971521593049336,
+            "median": 2.1335254265295163,
+            "max": 2.1775947143932424
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.0916985407703594,
+            "median": 1.1020090699179697,
+            "max": 1.1034508800481075
+          },
+          "mean_logical_bytes": {
+            "min": 179.0,
+            "median": 179.0,
+            "max": 179.0
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "r16",
+          "generation_ratio": {
+            "min": 1.8222330620726852,
+            "median": 2.1081428857999773,
+            "max": 2.2539519793592113
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.0881537276584654,
+            "median": 1.1120414299516908,
+            "max": 1.1235717262334652
+          },
+          "mean_logical_bytes": {
+            "min": 407.0,
+            "median": 407.0,
+            "max": 407.0
+          }
+        },
+        {
+          "query": "inclusion",
+          "condition": "r256",
+          "generation_ratio": {
+            "min": 1.7505478504871206,
+            "median": 2.0058345808466482,
+            "max": 2.013852655234745
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.1040762693982467,
+            "median": 1.1156527045840876,
+            "max": 1.1268458848965408
+          },
+          "mean_logical_bytes": {
+            "min": 749.0,
+            "median": 749.0,
+            "max": 749.0
+          }
+        },
+        {
+          "query": "consistency",
+          "condition": 1,
+          "generation_ratio": {
+            "min": 2.5134179903615825,
+            "median": 2.5224106420229258,
+            "max": 2.912106750466095
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.3040112941007207,
+            "median": 1.3083282936803216,
+            "max": 1.390920992739611
+          },
+          "mean_logical_bytes": {
+            "min": 279.6875,
+            "median": 286.71875,
+            "max": 298.4375
+          }
+        },
+        {
+          "query": "consistency",
+          "condition": 16,
+          "generation_ratio": {
+            "min": 2.425571233832622,
+            "median": 2.5718623632553115,
+            "max": 2.88146356474643
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.3003136711705978,
+            "median": 1.3053405470031987,
+            "max": 1.3143297373524132
+          },
+          "mean_logical_bytes": {
+            "min": 625.1015625,
+            "median": 625.9296875,
+            "max": 626.640625
+          }
+        },
+        {
+          "query": "consistency",
+          "condition": 1024,
+          "generation_ratio": {
+            "min": 2.284691880457781,
+            "median": 2.292749426858725,
+            "max": 2.3669174986017145
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.2821218791369882,
+            "median": 1.2836587991942974,
+            "max": 1.3049589107911372
+          },
+          "mean_logical_bytes": {
+            "min": 1161.015625,
+            "median": 1184.765625,
+            "max": 1185.6796875
+          }
+        },
+        {
+          "query": "consistency",
+          "condition": 500001,
+          "generation_ratio": {
+            "min": 2.10045548446845,
+            "median": 2.1773736247260747,
+            "max": 2.194071038687118
+          },
+          "generation_plus_common_verification_ratio": {
+            "min": 1.1989413090989138,
+            "median": 1.204178200466838,
+            "max": 1.2195447203742324
+          },
+          "mean_logical_bytes": {
+            "min": 1718.4140625,
+            "median": 1723.7890625,
+            "max": 1739.984375
+          }
+        }
+      ],
+      "calendar_counts": {
+        "allocated_bytes": 264102448,
+        "inner_hashes_by_height": [
+          0,
+          125001,
+          187500,
+          156250,
+          109375,
+          70317,
+          42966,
+          25389,
+          16609,
+          9272,
+          5612,
+          3172,
+          1708,
+          929,
+          480,
+          272,
+          152,
+          80,
+          46,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "internal_hashes": 3490277,
+        "max_append_hashes": 10,
+        "node_counts": [
+          1999989,
+          755132,
+          1735159
+        ],
+        "payload_bytes": 218627216,
+        "physical_hashes_by_height": [
+          1000003,
+          500001,
+          250000,
+          125000,
+          62500,
+          31249,
+          15624,
+          7812,
+          3905,
+          1952,
+          976,
+          487,
+          243,
+          121,
+          60,
+          30,
+          15,
+          7,
+          3,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "public_setup_allocated_bytes": 5079224,
+        "rank_payload_bytes": 3093776,
+        "reuse_counts": [
+          333324,
+          1395259
+        ],
+        "storage_capacity": 128102389400760774
+      },
+      "setup_ns": {
+        "min": 8680948,
+        "median": 10108821,
+        "max": 12284094
+      },
+      "historical_checkpoint_ratio": {
+        "min": 1.1197895760356025,
+        "median": 1.1279117683979596,
+        "max": 1.1404789768272243
+      }
+    }
+  ],
+  "generation_cells": 44,
+  "generation_median_ratio_extent": [
+    1.2597319747519649,
+    2.857109254130919
+  ],
+  "generation_cells_with_median_above_one": 44,
+  "efficiency_gate_passed": false,
+  "gate_reason": "Lower retained storage, but append medians are approximately equal and proof generation is slower; no general SOTA result."
+}
