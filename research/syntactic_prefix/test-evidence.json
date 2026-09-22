@@ -1,0 +1,38 @@
+{
+  "recorded_utc": "2026-09-22T19:11:29Z",
+  "parent_git_head": "62579135c5356dda0f529caf39f6256fb566fa1c",
+  "python": "3.12.3",
+  "tests": [
+    {
+      "command": "python3 -m unittest discover -s research/syntactic_prefix -p test_model.py -v",
+      "output": "test_all_small_histories_and_inclusion_paths (test_model.Tests.test_all_small_histories_and_inclusion_paths) ... ok\ntest_large_histories_and_preserved_over_refinement (test_model.Tests.test_large_histories_and_preserved_over_refinement) ... ok\ntest_opaque_single_append_and_shared_prefix_bounds (test_model.Tests.test_opaque_single_append_and_shared_prefix_bounds) ... ok\ntest_scaled_layout_and_every_small_tree (test_model.Tests.test_scaled_layout_and_every_small_tree) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 192.323s\n\nOK\n"
+    },
+    {
+      "command": "python3 -m unittest discover -s research/syntactic_prefix -p test_proof.py -v",
+      "output": "test_digest_only_queries_after_deleting_the_prover (test_proof.Tests.test_digest_only_queries_after_deleting_the_prover) ... ok\ntest_larger_boundaries_and_rejected_transcripts (test_proof.Tests.test_larger_boundaries_and_rejected_transcripts) ... ok\n\n----------------------------------------------------------------------\nRan 2 tests in 9.578s\n\nOK\n"
+    }
+  ],
+  "initial_diagnostic_failure": "Deep dataclass/tuple tree equality exceeded the interpreter C-recursion limit; the independent oracle now uses iterative exact equality.",
+  "small_shape_checks": 7252,
+  "small_inclusion_paths": 60060,
+  "small_nontrivial_history_pairs": 32928,
+  "large_history_profiles": 4482,
+  "maximum_history_endpoint_bits": 2054,
+  "opaque_single_appends": 19984,
+  "maximum_opaque_endpoint_bits": 4160,
+  "detached_digest_only_inclusion_queries": 13464,
+  "detached_digest_only_consistency_queries": 14256,
+  "source_sha256": {
+    "research/syntactic_prefix/model.py": "c8235e8dd3107302968078c7b5ec5b126d704176ecd768f07c42d7d841f2b3f6",
+    "research/syntactic_prefix/proof.py": "1b62b85bbf627a54324222590c69ad10b37d360cc7cb4b69a0147c89712ec2a3",
+    "research/syntactic_prefix/test_model.py": "f710c97a152c9fdc5ef3939dbcc0bd12e3cba30eed947e1a7f2e89319d38ab46",
+    "research/syntactic_prefix/test_proof.py": "cba3ba1fae4a703172dbfe3b5775a950e71065b3cce31322a3396f9e2fab3ea3",
+    "research/syntactic_prefix/history-results.json": "75a3e94b0d7fc0c6cb32bdae10c1aad59850ceca5b1d39b762619e66560ee129",
+    "research/syntactic_prefix/opaque-results.json": "b83399d6efd1541af927ce52fc5bb26d3b0dfb0b2628ad92d417e2fd5039cffc",
+    "research/lazy_consistency_shapes/model.py": "a93f41e4cd826b88ada7b9b9e88698d815ce0fb303a3b4379570e4d8f063ac7c",
+    "research/radix_four/model.py": "badd62cca594ae7e70e8a77472dccabc8f9e86fc44bd24ae8112423901c191fc",
+    "research/radix_delayed/model.py": "dc41c605332ad3e458ac142d2ee868f3c355e30de38963f585367de4825d9adb",
+    "research/radix_delayed/mmb_reference.py": "85684c82d399e165f3b4f0b3f918b84d5b0aebfef1ecfa27c11ebf18f882a1af",
+    "research/prefix_sizes/model.py": "1557a82e1662a857d09ce07a539735adce84527b550208a70fb3e4bf02a3f1b6"
+  }
+}

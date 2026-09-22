@@ -1,0 +1,14 @@
+[
+  {
+    "flat_limit": 0,
+    "single_appends": 9992,
+    "maximum_cut": 6,
+    "maximum_endpoint_bits": 4160
+  },
+  {
+    "flat_limit": 8,
+    "single_appends": 9992,
+    "maximum_cut": 8,
+    "maximum_endpoint_bits": 4160
+  }
+]
