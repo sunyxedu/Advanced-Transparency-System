@@ -1,0 +1,3602 @@
+[
+  {
+    "kind": "flat",
+    "height": 0,
+    "stages": 1,
+    "meta_slots": 0,
+    "calls": 0,
+    "max_calls_per_stage": 0,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 1,
+    "stages": 3,
+    "meta_slots": 1,
+    "calls": 2,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 2,
+    "stages": 5,
+    "meta_slots": 3,
+    "calls": 4,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 3,
+    "stages": 7,
+    "meta_slots": 5,
+    "calls": 6,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 4,
+    "stages": 9,
+    "meta_slots": 7,
+    "calls": 8,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 5,
+    "stages": 11,
+    "meta_slots": 9,
+    "calls": 10,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 6,
+    "stages": 13,
+    "meta_slots": 11,
+    "calls": 12,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 7,
+    "stages": 15,
+    "meta_slots": 13,
+    "calls": 14,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 8,
+    "stages": 17,
+    "meta_slots": 15,
+    "calls": 16,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 9,
+    "stages": 19,
+    "meta_slots": 17,
+    "calls": 18,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 10,
+    "stages": 21,
+    "meta_slots": 19,
+    "calls": 20,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 11,
+    "stages": 23,
+    "meta_slots": 21,
+    "calls": 22,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 12,
+    "stages": 25,
+    "meta_slots": 23,
+    "calls": 24,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 13,
+    "stages": 27,
+    "meta_slots": 25,
+    "calls": 26,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 14,
+    "stages": 29,
+    "meta_slots": 27,
+    "calls": 28,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 15,
+    "stages": 31,
+    "meta_slots": 29,
+    "calls": 30,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 16,
+    "stages": 33,
+    "meta_slots": 31,
+    "calls": 32,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 17,
+    "stages": 35,
+    "meta_slots": 33,
+    "calls": 34,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 18,
+    "stages": 37,
+    "meta_slots": 35,
+    "calls": 36,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 19,
+    "stages": 39,
+    "meta_slots": 37,
+    "calls": 38,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 20,
+    "stages": 41,
+    "meta_slots": 39,
+    "calls": 40,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 21,
+    "stages": 43,
+    "meta_slots": 41,
+    "calls": 42,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 22,
+    "stages": 45,
+    "meta_slots": 43,
+    "calls": 44,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 23,
+    "stages": 47,
+    "meta_slots": 45,
+    "calls": 46,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 24,
+    "stages": 49,
+    "meta_slots": 47,
+    "calls": 48,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 25,
+    "stages": 51,
+    "meta_slots": 49,
+    "calls": 50,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 26,
+    "stages": 53,
+    "meta_slots": 51,
+    "calls": 52,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 27,
+    "stages": 55,
+    "meta_slots": 53,
+    "calls": 54,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 28,
+    "stages": 57,
+    "meta_slots": 55,
+    "calls": 56,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 29,
+    "stages": 59,
+    "meta_slots": 57,
+    "calls": 58,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 30,
+    "stages": 61,
+    "meta_slots": 59,
+    "calls": 60,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 31,
+    "stages": 63,
+    "meta_slots": 61,
+    "calls": 62,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 32,
+    "stages": 65,
+    "meta_slots": 63,
+    "calls": 64,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 33,
+    "stages": 67,
+    "meta_slots": 65,
+    "calls": 66,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 34,
+    "stages": 69,
+    "meta_slots": 67,
+    "calls": 68,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 35,
+    "stages": 71,
+    "meta_slots": 69,
+    "calls": 70,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 36,
+    "stages": 73,
+    "meta_slots": 71,
+    "calls": 72,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 37,
+    "stages": 75,
+    "meta_slots": 73,
+    "calls": 74,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 38,
+    "stages": 77,
+    "meta_slots": 75,
+    "calls": 76,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 39,
+    "stages": 79,
+    "meta_slots": 77,
+    "calls": 78,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 40,
+    "stages": 81,
+    "meta_slots": 79,
+    "calls": 80,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 41,
+    "stages": 83,
+    "meta_slots": 81,
+    "calls": 82,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 42,
+    "stages": 85,
+    "meta_slots": 83,
+    "calls": 84,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 43,
+    "stages": 87,
+    "meta_slots": 85,
+    "calls": 86,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 44,
+    "stages": 89,
+    "meta_slots": 87,
+    "calls": 88,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 45,
+    "stages": 91,
+    "meta_slots": 89,
+    "calls": 90,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 46,
+    "stages": 93,
+    "meta_slots": 91,
+    "calls": 92,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 47,
+    "stages": 95,
+    "meta_slots": 93,
+    "calls": 94,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 48,
+    "stages": 97,
+    "meta_slots": 95,
+    "calls": 96,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 49,
+    "stages": 99,
+    "meta_slots": 97,
+    "calls": 98,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 50,
+    "stages": 101,
+    "meta_slots": 99,
+    "calls": 100,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 51,
+    "stages": 103,
+    "meta_slots": 101,
+    "calls": 102,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 52,
+    "stages": 105,
+    "meta_slots": 103,
+    "calls": 104,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 53,
+    "stages": 107,
+    "meta_slots": 105,
+    "calls": 106,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 54,
+    "stages": 109,
+    "meta_slots": 107,
+    "calls": 108,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 55,
+    "stages": 111,
+    "meta_slots": 109,
+    "calls": 110,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 56,
+    "stages": 113,
+    "meta_slots": 111,
+    "calls": 112,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 57,
+    "stages": 115,
+    "meta_slots": 113,
+    "calls": 114,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 58,
+    "stages": 117,
+    "meta_slots": 115,
+    "calls": 116,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 59,
+    "stages": 119,
+    "meta_slots": 117,
+    "calls": 118,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 60,
+    "stages": 121,
+    "meta_slots": 119,
+    "calls": 120,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 61,
+    "stages": 123,
+    "meta_slots": 121,
+    "calls": 122,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 62,
+    "stages": 125,
+    "meta_slots": 123,
+    "calls": 124,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 63,
+    "stages": 127,
+    "meta_slots": 125,
+    "calls": 126,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 64,
+    "stages": 129,
+    "meta_slots": 127,
+    "calls": 128,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 65,
+    "stages": 131,
+    "meta_slots": 129,
+    "calls": 130,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 66,
+    "stages": 133,
+    "meta_slots": 131,
+    "calls": 132,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 67,
+    "stages": 135,
+    "meta_slots": 133,
+    "calls": 134,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 68,
+    "stages": 137,
+    "meta_slots": 135,
+    "calls": 136,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 69,
+    "stages": 139,
+    "meta_slots": 137,
+    "calls": 138,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 70,
+    "stages": 141,
+    "meta_slots": 139,
+    "calls": 140,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 71,
+    "stages": 143,
+    "meta_slots": 141,
+    "calls": 142,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 72,
+    "stages": 145,
+    "meta_slots": 143,
+    "calls": 144,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 73,
+    "stages": 147,
+    "meta_slots": 145,
+    "calls": 146,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 74,
+    "stages": 149,
+    "meta_slots": 147,
+    "calls": 148,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 75,
+    "stages": 151,
+    "meta_slots": 149,
+    "calls": 150,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 76,
+    "stages": 153,
+    "meta_slots": 151,
+    "calls": 152,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 77,
+    "stages": 155,
+    "meta_slots": 153,
+    "calls": 154,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 78,
+    "stages": 157,
+    "meta_slots": 155,
+    "calls": 156,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 79,
+    "stages": 159,
+    "meta_slots": 157,
+    "calls": 158,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 80,
+    "stages": 161,
+    "meta_slots": 159,
+    "calls": 160,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 81,
+    "stages": 163,
+    "meta_slots": 161,
+    "calls": 162,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 82,
+    "stages": 165,
+    "meta_slots": 163,
+    "calls": 164,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 83,
+    "stages": 167,
+    "meta_slots": 165,
+    "calls": 166,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 84,
+    "stages": 169,
+    "meta_slots": 167,
+    "calls": 168,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 85,
+    "stages": 171,
+    "meta_slots": 169,
+    "calls": 170,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 86,
+    "stages": 173,
+    "meta_slots": 171,
+    "calls": 172,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 87,
+    "stages": 175,
+    "meta_slots": 173,
+    "calls": 174,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 88,
+    "stages": 177,
+    "meta_slots": 175,
+    "calls": 176,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 89,
+    "stages": 179,
+    "meta_slots": 177,
+    "calls": 178,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 90,
+    "stages": 181,
+    "meta_slots": 179,
+    "calls": 180,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 91,
+    "stages": 183,
+    "meta_slots": 181,
+    "calls": 182,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 92,
+    "stages": 185,
+    "meta_slots": 183,
+    "calls": 184,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 93,
+    "stages": 187,
+    "meta_slots": 185,
+    "calls": 186,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 94,
+    "stages": 189,
+    "meta_slots": 187,
+    "calls": 188,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 95,
+    "stages": 191,
+    "meta_slots": 189,
+    "calls": 190,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 96,
+    "stages": 193,
+    "meta_slots": 191,
+    "calls": 192,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 127,
+    "stages": 255,
+    "meta_slots": 253,
+    "calls": 254,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 255,
+    "stages": 511,
+    "meta_slots": 509,
+    "calls": 510,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "flat",
+    "height": 511,
+    "stages": 1023,
+    "meta_slots": 1021,
+    "calls": 1022,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "nested",
+    "height": 0,
+    "stages": 1,
+    "meta_slots": 0,
+    "calls": 0,
+    "max_calls_per_stage": 0,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "nested",
+    "height": 1,
+    "stages": 3,
+    "meta_slots": 1,
+    "calls": 2,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "nested",
+    "height": 2,
+    "stages": 5,
+    "meta_slots": 3,
+    "calls": 4,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 2
+  },
+  {
+    "kind": "nested",
+    "height": 3,
+    "stages": 7,
+    "meta_slots": 5,
+    "calls": 7,
+    "max_calls_per_stage": 2,
+    "frozen_stack_max_joins": 2
+  },
+  {
+    "kind": "nested",
+    "height": 4,
+    "stages": 9,
+    "meta_slots": 7,
+    "calls": 9,
+    "max_calls_per_stage": 2,
+    "frozen_stack_max_joins": 2
+  },
+  {
+    "kind": "nested",
+    "height": 5,
+    "stages": 11,
+    "meta_slots": 9,
+    "calls": 12,
+    "max_calls_per_stage": 2,
+    "frozen_stack_max_joins": 2
+  },
+  {
+    "kind": "nested",
+    "height": 6,
+    "stages": 13,
+    "meta_slots": 11,
+    "calls": 14,
+    "max_calls_per_stage": 2,
+    "frozen_stack_max_joins": 2
+  },
+  {
+    "kind": "nested",
+    "height": 7,
+    "stages": 15,
+    "meta_slots": 13,
+    "calls": 17,
+    "max_calls_per_stage": 2,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "nested",
+    "height": 8,
+    "stages": 17,
+    "meta_slots": 17,
+    "calls": 21,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "nested",
+    "height": 9,
+    "stages": 19,
+    "meta_slots": 19,
+    "calls": 24,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "nested",
+    "height": 10,
+    "stages": 21,
+    "meta_slots": 23,
+    "calls": 28,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "nested",
+    "height": 11,
+    "stages": 23,
+    "meta_slots": 26,
+    "calls": 32,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "nested",
+    "height": 12,
+    "stages": 25,
+    "meta_slots": 28,
+    "calls": 34,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "nested",
+    "height": 13,
+    "stages": 27,
+    "meta_slots": 30,
+    "calls": 37,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "nested",
+    "height": 14,
+    "stages": 29,
+    "meta_slots": 32,
+    "calls": 39,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "nested",
+    "height": 15,
+    "stages": 31,
+    "meta_slots": 34,
+    "calls": 42,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "nested",
+    "height": 16,
+    "stages": 33,
+    "meta_slots": 38,
+    "calls": 46,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "nested",
+    "height": 17,
+    "stages": 35,
+    "meta_slots": 40,
+    "calls": 49,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 18,
+    "stages": 37,
+    "meta_slots": 46,
+    "calls": 55,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 19,
+    "stages": 39,
+    "meta_slots": 49,
+    "calls": 59,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 20,
+    "stages": 41,
+    "meta_slots": 51,
+    "calls": 61,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 21,
+    "stages": 43,
+    "meta_slots": 56,
+    "calls": 67,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 22,
+    "stages": 45,
+    "meta_slots": 60,
+    "calls": 71,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 23,
+    "stages": 47,
+    "meta_slots": 63,
+    "calls": 75,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 24,
+    "stages": 49,
+    "meta_slots": 68,
+    "calls": 80,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 25,
+    "stages": 51,
+    "meta_slots": 70,
+    "calls": 83,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 26,
+    "stages": 53,
+    "meta_slots": 74,
+    "calls": 87,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 27,
+    "stages": 55,
+    "meta_slots": 77,
+    "calls": 91,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 28,
+    "stages": 57,
+    "meta_slots": 79,
+    "calls": 93,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 29,
+    "stages": 59,
+    "meta_slots": 81,
+    "calls": 96,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 30,
+    "stages": 61,
+    "meta_slots": 83,
+    "calls": 98,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 31,
+    "stages": 63,
+    "meta_slots": 85,
+    "calls": 101,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 32,
+    "stages": 65,
+    "meta_slots": 89,
+    "calls": 105,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 33,
+    "stages": 67,
+    "meta_slots": 91,
+    "calls": 108,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 34,
+    "stages": 69,
+    "meta_slots": 97,
+    "calls": 114,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 35,
+    "stages": 71,
+    "meta_slots": 100,
+    "calls": 118,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 36,
+    "stages": 73,
+    "meta_slots": 102,
+    "calls": 120,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 37,
+    "stages": 75,
+    "meta_slots": 107,
+    "calls": 126,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 38,
+    "stages": 77,
+    "meta_slots": 113,
+    "calls": 132,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 39,
+    "stages": 79,
+    "meta_slots": 116,
+    "calls": 136,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 40,
+    "stages": 81,
+    "meta_slots": 121,
+    "calls": 141,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 41,
+    "stages": 83,
+    "meta_slots": 123,
+    "calls": 144,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 42,
+    "stages": 85,
+    "meta_slots": 127,
+    "calls": 148,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 43,
+    "stages": 87,
+    "meta_slots": 130,
+    "calls": 152,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 44,
+    "stages": 89,
+    "meta_slots": 134,
+    "calls": 156,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 45,
+    "stages": 91,
+    "meta_slots": 139,
+    "calls": 162,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 46,
+    "stages": 93,
+    "meta_slots": 143,
+    "calls": 166,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 47,
+    "stages": 95,
+    "meta_slots": 146,
+    "calls": 170,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 48,
+    "stages": 97,
+    "meta_slots": 151,
+    "calls": 175,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "nested",
+    "height": 49,
+    "stages": 99,
+    "meta_slots": 153,
+    "calls": 178,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 50,
+    "stages": 101,
+    "meta_slots": 160,
+    "calls": 185,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 51,
+    "stages": 103,
+    "meta_slots": 163,
+    "calls": 189,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 52,
+    "stages": 105,
+    "meta_slots": 165,
+    "calls": 191,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 53,
+    "stages": 107,
+    "meta_slots": 170,
+    "calls": 197,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 54,
+    "stages": 109,
+    "meta_slots": 174,
+    "calls": 201,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 55,
+    "stages": 111,
+    "meta_slots": 177,
+    "calls": 205,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 56,
+    "stages": 113,
+    "meta_slots": 182,
+    "calls": 210,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 57,
+    "stages": 115,
+    "meta_slots": 184,
+    "calls": 213,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 58,
+    "stages": 117,
+    "meta_slots": 188,
+    "calls": 217,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 59,
+    "stages": 119,
+    "meta_slots": 191,
+    "calls": 221,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 60,
+    "stages": 121,
+    "meta_slots": 193,
+    "calls": 223,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 61,
+    "stages": 123,
+    "meta_slots": 195,
+    "calls": 226,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 62,
+    "stages": 125,
+    "meta_slots": 197,
+    "calls": 228,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 63,
+    "stages": 127,
+    "meta_slots": 199,
+    "calls": 231,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 64,
+    "stages": 129,
+    "meta_slots": 203,
+    "calls": 235,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 65,
+    "stages": 131,
+    "meta_slots": 205,
+    "calls": 238,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 66,
+    "stages": 133,
+    "meta_slots": 211,
+    "calls": 244,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 67,
+    "stages": 135,
+    "meta_slots": 214,
+    "calls": 248,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 68,
+    "stages": 137,
+    "meta_slots": 216,
+    "calls": 250,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 69,
+    "stages": 139,
+    "meta_slots": 221,
+    "calls": 256,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 70,
+    "stages": 141,
+    "meta_slots": 227,
+    "calls": 262,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 71,
+    "stages": 143,
+    "meta_slots": 230,
+    "calls": 266,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 72,
+    "stages": 145,
+    "meta_slots": 235,
+    "calls": 271,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 73,
+    "stages": 147,
+    "meta_slots": 237,
+    "calls": 274,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 74,
+    "stages": 149,
+    "meta_slots": 241,
+    "calls": 278,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 75,
+    "stages": 151,
+    "meta_slots": 244,
+    "calls": 282,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 76,
+    "stages": 153,
+    "meta_slots": 248,
+    "calls": 286,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 77,
+    "stages": 155,
+    "meta_slots": 253,
+    "calls": 292,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 78,
+    "stages": 157,
+    "meta_slots": 259,
+    "calls": 298,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 79,
+    "stages": 159,
+    "meta_slots": 262,
+    "calls": 302,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 80,
+    "stages": 161,
+    "meta_slots": 267,
+    "calls": 307,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 81,
+    "stages": 163,
+    "meta_slots": 269,
+    "calls": 310,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 82,
+    "stages": 165,
+    "meta_slots": 276,
+    "calls": 317,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 83,
+    "stages": 167,
+    "meta_slots": 279,
+    "calls": 321,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 84,
+    "stages": 169,
+    "meta_slots": 281,
+    "calls": 323,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 85,
+    "stages": 171,
+    "meta_slots": 286,
+    "calls": 329,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 86,
+    "stages": 173,
+    "meta_slots": 290,
+    "calls": 333,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 87,
+    "stages": 175,
+    "meta_slots": 293,
+    "calls": 337,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 88,
+    "stages": 177,
+    "meta_slots": 298,
+    "calls": 342,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 89,
+    "stages": 179,
+    "meta_slots": 300,
+    "calls": 345,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 90,
+    "stages": 181,
+    "meta_slots": 306,
+    "calls": 351,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 91,
+    "stages": 183,
+    "meta_slots": 309,
+    "calls": 355,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 92,
+    "stages": 185,
+    "meta_slots": 313,
+    "calls": 359,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 93,
+    "stages": 187,
+    "meta_slots": 318,
+    "calls": 365,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 94,
+    "stages": 189,
+    "meta_slots": 322,
+    "calls": 369,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 95,
+    "stages": 191,
+    "meta_slots": 325,
+    "calls": 373,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 96,
+    "stages": 193,
+    "meta_slots": 330,
+    "calls": 378,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 127,
+    "stages": 255,
+    "meta_slots": 442,
+    "calls": 506,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 255,
+    "stages": 511,
+    "meta_slots": 946,
+    "calls": 1074,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested",
+    "height": 511,
+    "stages": 1023,
+    "meta_slots": 1975,
+    "calls": 2231,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "nested8",
+    "height": 0,
+    "stages": 1,
+    "meta_slots": 0,
+    "calls": 0,
+    "max_calls_per_stage": 0,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "nested8",
+    "height": 1,
+    "stages": 3,
+    "meta_slots": 1,
+    "calls": 2,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "nested8",
+    "height": 2,
+    "stages": 5,
+    "meta_slots": 3,
+    "calls": 4,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "nested8",
+    "height": 3,
+    "stages": 7,
+    "meta_slots": 5,
+    "calls": 6,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "nested8",
+    "height": 4,
+    "stages": 9,
+    "meta_slots": 7,
+    "calls": 8,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "nested8",
+    "height": 5,
+    "stages": 11,
+    "meta_slots": 9,
+    "calls": 10,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "nested8",
+    "height": 6,
+    "stages": 13,
+    "meta_slots": 11,
+    "calls": 12,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "nested8",
+    "height": 7,
+    "stages": 15,
+    "meta_slots": 13,
+    "calls": 14,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 8,
+    "stages": 17,
+    "meta_slots": 21,
+    "calls": 22,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 9,
+    "stages": 19,
+    "meta_slots": 23,
+    "calls": 25,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 10,
+    "stages": 21,
+    "meta_slots": 27,
+    "calls": 29,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 11,
+    "stages": 23,
+    "meta_slots": 30,
+    "calls": 33,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 12,
+    "stages": 25,
+    "meta_slots": 32,
+    "calls": 35,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 13,
+    "stages": 27,
+    "meta_slots": 34,
+    "calls": 38,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 14,
+    "stages": 29,
+    "meta_slots": 36,
+    "calls": 40,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 15,
+    "stages": 31,
+    "meta_slots": 38,
+    "calls": 43,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 16,
+    "stages": 33,
+    "meta_slots": 42,
+    "calls": 47,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 17,
+    "stages": 35,
+    "meta_slots": 44,
+    "calls": 50,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 18,
+    "stages": 37,
+    "meta_slots": 50,
+    "calls": 56,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 19,
+    "stages": 39,
+    "meta_slots": 53,
+    "calls": 60,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 20,
+    "stages": 41,
+    "meta_slots": 55,
+    "calls": 62,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 21,
+    "stages": 43,
+    "meta_slots": 60,
+    "calls": 68,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 22,
+    "stages": 45,
+    "meta_slots": 64,
+    "calls": 72,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 23,
+    "stages": 47,
+    "meta_slots": 67,
+    "calls": 76,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 24,
+    "stages": 49,
+    "meta_slots": 72,
+    "calls": 81,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 25,
+    "stages": 51,
+    "meta_slots": 74,
+    "calls": 84,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 26,
+    "stages": 53,
+    "meta_slots": 78,
+    "calls": 88,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 27,
+    "stages": 55,
+    "meta_slots": 81,
+    "calls": 92,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 28,
+    "stages": 57,
+    "meta_slots": 83,
+    "calls": 94,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 29,
+    "stages": 59,
+    "meta_slots": 85,
+    "calls": 97,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 30,
+    "stages": 61,
+    "meta_slots": 87,
+    "calls": 99,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 31,
+    "stages": 63,
+    "meta_slots": 89,
+    "calls": 102,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 32,
+    "stages": 65,
+    "meta_slots": 93,
+    "calls": 106,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 33,
+    "stages": 67,
+    "meta_slots": 95,
+    "calls": 109,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 34,
+    "stages": 69,
+    "meta_slots": 101,
+    "calls": 115,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 35,
+    "stages": 71,
+    "meta_slots": 104,
+    "calls": 119,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 36,
+    "stages": 73,
+    "meta_slots": 106,
+    "calls": 121,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 37,
+    "stages": 75,
+    "meta_slots": 111,
+    "calls": 127,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 38,
+    "stages": 77,
+    "meta_slots": 117,
+    "calls": 133,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 39,
+    "stages": 79,
+    "meta_slots": 120,
+    "calls": 137,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 40,
+    "stages": 81,
+    "meta_slots": 125,
+    "calls": 142,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 41,
+    "stages": 83,
+    "meta_slots": 127,
+    "calls": 145,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 42,
+    "stages": 85,
+    "meta_slots": 131,
+    "calls": 149,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 43,
+    "stages": 87,
+    "meta_slots": 134,
+    "calls": 153,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 44,
+    "stages": 89,
+    "meta_slots": 138,
+    "calls": 157,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 45,
+    "stages": 91,
+    "meta_slots": 143,
+    "calls": 163,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 46,
+    "stages": 93,
+    "meta_slots": 147,
+    "calls": 167,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 47,
+    "stages": 95,
+    "meta_slots": 150,
+    "calls": 171,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 48,
+    "stages": 97,
+    "meta_slots": 155,
+    "calls": 176,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 49,
+    "stages": 99,
+    "meta_slots": 157,
+    "calls": 179,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 50,
+    "stages": 101,
+    "meta_slots": 164,
+    "calls": 186,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 51,
+    "stages": 103,
+    "meta_slots": 167,
+    "calls": 190,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 52,
+    "stages": 105,
+    "meta_slots": 169,
+    "calls": 192,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 53,
+    "stages": 107,
+    "meta_slots": 174,
+    "calls": 198,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 54,
+    "stages": 109,
+    "meta_slots": 178,
+    "calls": 202,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 55,
+    "stages": 111,
+    "meta_slots": 181,
+    "calls": 206,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 56,
+    "stages": 113,
+    "meta_slots": 186,
+    "calls": 211,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 57,
+    "stages": 115,
+    "meta_slots": 188,
+    "calls": 214,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 58,
+    "stages": 117,
+    "meta_slots": 192,
+    "calls": 218,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 59,
+    "stages": 119,
+    "meta_slots": 195,
+    "calls": 222,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 60,
+    "stages": 121,
+    "meta_slots": 197,
+    "calls": 224,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 61,
+    "stages": 123,
+    "meta_slots": 199,
+    "calls": 227,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 62,
+    "stages": 125,
+    "meta_slots": 201,
+    "calls": 229,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 63,
+    "stages": 127,
+    "meta_slots": 203,
+    "calls": 232,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 64,
+    "stages": 129,
+    "meta_slots": 207,
+    "calls": 236,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 65,
+    "stages": 131,
+    "meta_slots": 209,
+    "calls": 239,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 66,
+    "stages": 133,
+    "meta_slots": 215,
+    "calls": 245,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 67,
+    "stages": 135,
+    "meta_slots": 218,
+    "calls": 249,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 68,
+    "stages": 137,
+    "meta_slots": 220,
+    "calls": 251,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 69,
+    "stages": 139,
+    "meta_slots": 225,
+    "calls": 257,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 70,
+    "stages": 141,
+    "meta_slots": 231,
+    "calls": 263,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 71,
+    "stages": 143,
+    "meta_slots": 234,
+    "calls": 267,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 72,
+    "stages": 145,
+    "meta_slots": 239,
+    "calls": 272,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 73,
+    "stages": 147,
+    "meta_slots": 241,
+    "calls": 275,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 74,
+    "stages": 149,
+    "meta_slots": 245,
+    "calls": 279,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 75,
+    "stages": 151,
+    "meta_slots": 248,
+    "calls": 283,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 76,
+    "stages": 153,
+    "meta_slots": 252,
+    "calls": 287,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 77,
+    "stages": 155,
+    "meta_slots": 257,
+    "calls": 293,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 78,
+    "stages": 157,
+    "meta_slots": 263,
+    "calls": 299,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 79,
+    "stages": 159,
+    "meta_slots": 266,
+    "calls": 303,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 80,
+    "stages": 161,
+    "meta_slots": 271,
+    "calls": 308,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 81,
+    "stages": 163,
+    "meta_slots": 273,
+    "calls": 311,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 82,
+    "stages": 165,
+    "meta_slots": 280,
+    "calls": 318,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 83,
+    "stages": 167,
+    "meta_slots": 283,
+    "calls": 322,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 84,
+    "stages": 169,
+    "meta_slots": 285,
+    "calls": 324,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 85,
+    "stages": 171,
+    "meta_slots": 290,
+    "calls": 330,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 86,
+    "stages": 173,
+    "meta_slots": 294,
+    "calls": 334,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 87,
+    "stages": 175,
+    "meta_slots": 297,
+    "calls": 338,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 88,
+    "stages": 177,
+    "meta_slots": 302,
+    "calls": 343,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 89,
+    "stages": 179,
+    "meta_slots": 304,
+    "calls": 346,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 90,
+    "stages": 181,
+    "meta_slots": 310,
+    "calls": 352,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 91,
+    "stages": 183,
+    "meta_slots": 313,
+    "calls": 356,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 92,
+    "stages": 185,
+    "meta_slots": 317,
+    "calls": 360,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 93,
+    "stages": 187,
+    "meta_slots": 322,
+    "calls": 366,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 94,
+    "stages": 189,
+    "meta_slots": 326,
+    "calls": 370,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 95,
+    "stages": 191,
+    "meta_slots": 329,
+    "calls": 374,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 96,
+    "stages": 193,
+    "meta_slots": 334,
+    "calls": 379,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 127,
+    "stages": 255,
+    "meta_slots": 446,
+    "calls": 507,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 255,
+    "stages": 511,
+    "meta_slots": 950,
+    "calls": 1075,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "nested8",
+    "height": 511,
+    "stages": 1023,
+    "meta_slots": 1979,
+    "calls": 2232,
+    "max_calls_per_stage": 7,
+    "frozen_stack_max_joins": 7
+  },
+  {
+    "kind": "buffered",
+    "height": 0,
+    "stages": 1,
+    "meta_slots": 0,
+    "calls": 0,
+    "max_calls_per_stage": 0,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "buffered",
+    "height": 1,
+    "stages": 3,
+    "meta_slots": 1,
+    "calls": 2,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 1
+  },
+  {
+    "kind": "buffered",
+    "height": 2,
+    "stages": 5,
+    "meta_slots": 3,
+    "calls": 4,
+    "max_calls_per_stage": 1,
+    "frozen_stack_max_joins": 2
+  },
+  {
+    "kind": "buffered",
+    "height": 3,
+    "stages": 7,
+    "meta_slots": 5,
+    "calls": 7,
+    "max_calls_per_stage": 2,
+    "frozen_stack_max_joins": 2
+  },
+  {
+    "kind": "buffered",
+    "height": 4,
+    "stages": 9,
+    "meta_slots": 7,
+    "calls": 9,
+    "max_calls_per_stage": 2,
+    "frozen_stack_max_joins": 2
+  },
+  {
+    "kind": "buffered",
+    "height": 5,
+    "stages": 11,
+    "meta_slots": 9,
+    "calls": 12,
+    "max_calls_per_stage": 2,
+    "frozen_stack_max_joins": 2
+  },
+  {
+    "kind": "buffered",
+    "height": 6,
+    "stages": 13,
+    "meta_slots": 11,
+    "calls": 14,
+    "max_calls_per_stage": 2,
+    "frozen_stack_max_joins": 2
+  },
+  {
+    "kind": "buffered",
+    "height": 7,
+    "stages": 15,
+    "meta_slots": 13,
+    "calls": 17,
+    "max_calls_per_stage": 2,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "buffered",
+    "height": 8,
+    "stages": 17,
+    "meta_slots": 17,
+    "calls": 21,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "buffered",
+    "height": 9,
+    "stages": 19,
+    "meta_slots": 19,
+    "calls": 24,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "buffered",
+    "height": 10,
+    "stages": 21,
+    "meta_slots": 23,
+    "calls": 28,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "buffered",
+    "height": 11,
+    "stages": 23,
+    "meta_slots": 26,
+    "calls": 32,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "buffered",
+    "height": 12,
+    "stages": 25,
+    "meta_slots": 28,
+    "calls": 34,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "buffered",
+    "height": 13,
+    "stages": 27,
+    "meta_slots": 30,
+    "calls": 37,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "buffered",
+    "height": 14,
+    "stages": 29,
+    "meta_slots": 32,
+    "calls": 39,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "buffered",
+    "height": 15,
+    "stages": 31,
+    "meta_slots": 34,
+    "calls": 42,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "buffered",
+    "height": 16,
+    "stages": 33,
+    "meta_slots": 38,
+    "calls": 46,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 3
+  },
+  {
+    "kind": "buffered",
+    "height": 17,
+    "stages": 35,
+    "meta_slots": 40,
+    "calls": 49,
+    "max_calls_per_stage": 3,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 18,
+    "stages": 37,
+    "meta_slots": 46,
+    "calls": 55,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 19,
+    "stages": 39,
+    "meta_slots": 49,
+    "calls": 59,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 20,
+    "stages": 41,
+    "meta_slots": 51,
+    "calls": 61,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 21,
+    "stages": 43,
+    "meta_slots": 56,
+    "calls": 67,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 22,
+    "stages": 45,
+    "meta_slots": 60,
+    "calls": 71,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 23,
+    "stages": 47,
+    "meta_slots": 63,
+    "calls": 75,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 24,
+    "stages": 49,
+    "meta_slots": 68,
+    "calls": 80,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 25,
+    "stages": 51,
+    "meta_slots": 70,
+    "calls": 83,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 26,
+    "stages": 53,
+    "meta_slots": 74,
+    "calls": 87,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 27,
+    "stages": 55,
+    "meta_slots": 77,
+    "calls": 91,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 28,
+    "stages": 57,
+    "meta_slots": 79,
+    "calls": 93,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 29,
+    "stages": 59,
+    "meta_slots": 81,
+    "calls": 96,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 30,
+    "stages": 61,
+    "meta_slots": 83,
+    "calls": 98,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 31,
+    "stages": 63,
+    "meta_slots": 85,
+    "calls": 101,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 32,
+    "stages": 65,
+    "meta_slots": 89,
+    "calls": 105,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 33,
+    "stages": 67,
+    "meta_slots": 91,
+    "calls": 108,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 34,
+    "stages": 69,
+    "meta_slots": 97,
+    "calls": 114,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 35,
+    "stages": 71,
+    "meta_slots": 100,
+    "calls": 118,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 36,
+    "stages": 73,
+    "meta_slots": 102,
+    "calls": 120,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 37,
+    "stages": 75,
+    "meta_slots": 107,
+    "calls": 126,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 38,
+    "stages": 77,
+    "meta_slots": 113,
+    "calls": 132,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 39,
+    "stages": 79,
+    "meta_slots": 116,
+    "calls": 136,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 40,
+    "stages": 81,
+    "meta_slots": 121,
+    "calls": 141,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 41,
+    "stages": 83,
+    "meta_slots": 123,
+    "calls": 144,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 42,
+    "stages": 85,
+    "meta_slots": 127,
+    "calls": 148,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 43,
+    "stages": 87,
+    "meta_slots": 130,
+    "calls": 152,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 44,
+    "stages": 89,
+    "meta_slots": 134,
+    "calls": 156,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 45,
+    "stages": 91,
+    "meta_slots": 139,
+    "calls": 162,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 46,
+    "stages": 93,
+    "meta_slots": 143,
+    "calls": 166,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 47,
+    "stages": 95,
+    "meta_slots": 146,
+    "calls": 170,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 48,
+    "stages": 97,
+    "meta_slots": 151,
+    "calls": 175,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 4
+  },
+  {
+    "kind": "buffered",
+    "height": 49,
+    "stages": 99,
+    "meta_slots": 153,
+    "calls": 178,
+    "max_calls_per_stage": 4,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 50,
+    "stages": 101,
+    "meta_slots": 160,
+    "calls": 185,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 51,
+    "stages": 103,
+    "meta_slots": 163,
+    "calls": 189,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 52,
+    "stages": 105,
+    "meta_slots": 165,
+    "calls": 191,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 53,
+    "stages": 107,
+    "meta_slots": 170,
+    "calls": 197,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 54,
+    "stages": 109,
+    "meta_slots": 174,
+    "calls": 201,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 55,
+    "stages": 111,
+    "meta_slots": 177,
+    "calls": 205,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 56,
+    "stages": 113,
+    "meta_slots": 182,
+    "calls": 210,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 57,
+    "stages": 115,
+    "meta_slots": 184,
+    "calls": 213,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 58,
+    "stages": 117,
+    "meta_slots": 188,
+    "calls": 217,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 59,
+    "stages": 119,
+    "meta_slots": 191,
+    "calls": 221,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 60,
+    "stages": 121,
+    "meta_slots": 193,
+    "calls": 223,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 61,
+    "stages": 123,
+    "meta_slots": 195,
+    "calls": 226,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 62,
+    "stages": 125,
+    "meta_slots": 197,
+    "calls": 228,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 63,
+    "stages": 127,
+    "meta_slots": 199,
+    "calls": 231,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 64,
+    "stages": 129,
+    "meta_slots": 203,
+    "calls": 235,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 65,
+    "stages": 131,
+    "meta_slots": 205,
+    "calls": 238,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 66,
+    "stages": 133,
+    "meta_slots": 211,
+    "calls": 244,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 67,
+    "stages": 135,
+    "meta_slots": 214,
+    "calls": 248,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 68,
+    "stages": 137,
+    "meta_slots": 216,
+    "calls": 250,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 69,
+    "stages": 139,
+    "meta_slots": 221,
+    "calls": 256,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 70,
+    "stages": 141,
+    "meta_slots": 227,
+    "calls": 262,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 71,
+    "stages": 143,
+    "meta_slots": 230,
+    "calls": 266,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 72,
+    "stages": 145,
+    "meta_slots": 235,
+    "calls": 271,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 73,
+    "stages": 147,
+    "meta_slots": 237,
+    "calls": 274,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 74,
+    "stages": 149,
+    "meta_slots": 241,
+    "calls": 278,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 75,
+    "stages": 151,
+    "meta_slots": 244,
+    "calls": 282,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 76,
+    "stages": 153,
+    "meta_slots": 248,
+    "calls": 286,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 77,
+    "stages": 155,
+    "meta_slots": 253,
+    "calls": 292,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 78,
+    "stages": 157,
+    "meta_slots": 259,
+    "calls": 298,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 79,
+    "stages": 159,
+    "meta_slots": 262,
+    "calls": 302,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 80,
+    "stages": 161,
+    "meta_slots": 267,
+    "calls": 307,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 81,
+    "stages": 163,
+    "meta_slots": 269,
+    "calls": 310,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 82,
+    "stages": 165,
+    "meta_slots": 276,
+    "calls": 317,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 83,
+    "stages": 167,
+    "meta_slots": 279,
+    "calls": 321,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 84,
+    "stages": 169,
+    "meta_slots": 281,
+    "calls": 323,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 85,
+    "stages": 171,
+    "meta_slots": 286,
+    "calls": 329,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 86,
+    "stages": 173,
+    "meta_slots": 290,
+    "calls": 333,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 87,
+    "stages": 175,
+    "meta_slots": 293,
+    "calls": 337,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 88,
+    "stages": 177,
+    "meta_slots": 298,
+    "calls": 342,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 89,
+    "stages": 179,
+    "meta_slots": 300,
+    "calls": 345,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 90,
+    "stages": 181,
+    "meta_slots": 306,
+    "calls": 351,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 91,
+    "stages": 183,
+    "meta_slots": 309,
+    "calls": 355,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 92,
+    "stages": 185,
+    "meta_slots": 313,
+    "calls": 359,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 93,
+    "stages": 187,
+    "meta_slots": 318,
+    "calls": 365,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 94,
+    "stages": 189,
+    "meta_slots": 322,
+    "calls": 369,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 95,
+    "stages": 191,
+    "meta_slots": 325,
+    "calls": 373,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 96,
+    "stages": 193,
+    "meta_slots": 330,
+    "calls": 378,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 127,
+    "stages": 255,
+    "meta_slots": 442,
+    "calls": 506,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 255,
+    "stages": 511,
+    "meta_slots": 946,
+    "calls": 1074,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  },
+  {
+    "kind": "buffered",
+    "height": 511,
+    "stages": 1023,
+    "meta_slots": 1975,
+    "calls": 2231,
+    "max_calls_per_stage": 5,
+    "frozen_stack_max_joins": 5
+  }
+]

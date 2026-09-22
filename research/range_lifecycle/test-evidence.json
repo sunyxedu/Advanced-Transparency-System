@@ -1,0 +1,27 @@
+{
+  "passed": true,
+  "tests": 3,
+  "seconds": 79.99715335899964,
+  "checks": {
+    "events": {
+      "endpoints": 66166,
+      "new_range_states": 99226,
+      "max_endpoint_bits": 2049
+    },
+    "pools": {
+      "profiles": 4,
+      "endpoints_per_profile": 32768,
+      "reversible_references": 100200,
+      "largest_anchor_index_bits": 2049
+    },
+    "templates": {
+      "profiles": 400,
+      "roots": 44792,
+      "maximum_anchor_height": 511
+    }
+  },
+  "source_sha256": {
+    "compiler.py": "5adeedba68e0ee6c1d7adba2c654a922b4207cc1c260ede4ede5dd0948b31390",
+    "test_compiler.py": "9bb2908065533f7ba237aa896b18c67bde2b36043beb748aed35cfc356a90b2c"
+  }
+}
