@@ -1,0 +1,2172 @@
+{
+  "measurements_sha256": "adf7a1141a25fd820183ecf53fe123fac7321d236ca2d695d0eb7510046b4b84",
+  "summarizer_sha256": "379c95f873ee6cd06efbbc82143d6975b3aa034ee58d5fc1440660520f022493",
+  "measured_git_head": "4ec3e66fdf57d12642faa0a3444cf24c8898130d",
+  "runs": 33,
+  "appends": 33000099,
+  "matched_history_queries": 33792,
+  "timed_proof_generations": 608256,
+  "timed_proof_verifications": 3244032,
+  "all_case_medians_have_slower_boundary_verification": true,
+  "all_case_medians_have_slower_generation_plus_one_verification": true,
+  "decision": "Direct boundary decoding reduces the prior arena overhead but still fails this CPU performance gate. Fixed-size cuts save bytes only against the unpacked reference format; compact explicit opcodes further limit that wire advantage. This is not a SOTA result.",
+  "scope": "N=1,000,003; three processes per topology; all six original/fused/boundary generation orders; balanced verifier order; eight verification repetitions per round. Results are descriptive medians of batch means, not tail latencies. Same archive, roots and hash joins. No disk, network, signatures or record payload storage.",
+  "rows": [
+    {
+      "radix": 2,
+      "levels": 0,
+      "mode": "flat",
+      "delta": 1,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 267.265625,
+        "boundary_mean": 238.78125,
+        "paired_ratio_median": 0.8928909952606635,
+        "paired_ratio_min": 0.8927828927828928,
+        "paired_ratio_max": 0.8945454545454545
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 3205.3689778645835,
+        "boundary_mean": 3738.8448079427085,
+        "paired_ratio_median": 1.1792235107395963,
+        "paired_ratio_min": 1.1348081092509406,
+        "paired_ratio_max": 1.183085134481571
+      },
+      "generation_ns_per_query": {
+        "original_mean": 890.9947916666666,
+        "fused_mean": 780.6790364583334,
+        "best_reference_mean": 780.6790364583334,
+        "boundary_mean": 531.865234375,
+        "paired_ratio_median": 0.6928362658560823,
+        "paired_ratio_min": 0.6448697586863934,
+        "paired_ratio_max": 0.709470829995307
+      },
+      "fused_over_original_generation_ratio_median": 0.8673563806998374,
+      "generation_plus_one_verification_ratio_median": 1.0724256859828136,
+      "mean_cut": 4.12109375,
+      "mean_closure_blocks": 5.2421875,
+      "mean_closing_operations": 12.484375,
+      "mean_fused_summary_reads": 17.7265625,
+      "mean_lca_queries": 5.2421875,
+      "mean_meta_lca_queries": 0.0,
+      "mean_range_selections": 0.0,
+      "mean_selection_steps": 0.0,
+      "mean_reductions": 5.2421875,
+      "public_geometry_allocated_bytes": 64,
+      "wire_decode_ns_per_query": 49.25927734375,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 1,
+        "fixed_cut_bytes": 238.78125,
+        "mean_byte_upper_bound": 241.341796875,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 2,
+      "levels": 0,
+      "mode": "flat",
+      "delta": 16,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 629.2473958333334,
+        "boundary_mean": 581.78125,
+        "paired_ratio_median": 0.9244757515580702,
+        "paired_ratio_min": 0.9243420230448149,
+        "paired_ratio_max": 0.9248767566772128
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 7323.452229817708,
+        "boundary_mean": 8259.981282552084,
+        "paired_ratio_median": 1.1443594261237198,
+        "paired_ratio_min": 1.0863798171980361,
+        "paired_ratio_max": 1.1500741345616914
+      },
+      "generation_ns_per_query": {
+        "original_mean": 1715.9466145833333,
+        "fused_mean": 1642.5891927083333,
+        "best_reference_mean": 1634.49609375,
+        "boundary_mean": 1168.8541666666667,
+        "paired_ratio_median": 0.7142186688718667,
+        "paired_ratio_min": 0.6688216767634653,
+        "paired_ratio_max": 0.7587179959901367
+      },
+      "fused_over_original_generation_ratio_median": 0.9544192723866634,
+      "generation_plus_one_verification_ratio_median": 1.0667611852193533,
+      "mean_cut": 10.24609375,
+      "mean_closure_blocks": 14.733072916666666,
+      "mean_closing_operations": 31.466145833333332,
+      "mean_fused_summary_reads": 46.19921875,
+      "mean_lca_queries": 14.733072916666666,
+      "mean_meta_lca_queries": 0.0,
+      "mean_range_selections": 0.0,
+      "mean_selection_steps": 0.0,
+      "mean_reductions": 14.733072916666666,
+      "public_geometry_allocated_bytes": 64,
+      "wire_decode_ns_per_query": 60.006022135416664,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 1,
+        "fixed_cut_bytes": 581.78125,
+        "mean_byte_upper_bound": 586.7145182291666,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 2,
+      "levels": 0,
+      "mode": "flat",
+      "delta": 1024,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1255.1276041666667,
+        "boundary_mean": 1175.90625,
+        "paired_ratio_median": 0.9369253265260601,
+        "paired_ratio_min": 0.93671045347023,
+        "paired_ratio_max": 0.9370069483544836
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 14456.893229166666,
+        "boundary_mean": 16362.681640625,
+        "paired_ratio_median": 1.1400071079625935,
+        "paired_ratio_min": 1.1099883627622376,
+        "paired_ratio_max": 1.1473256130124379
+      },
+      "generation_ns_per_query": {
+        "original_mean": 3943.4537760416665,
+        "fused_mean": 3598.5026041666665,
+        "best_reference_mean": 3569.0065104166665,
+        "boundary_mean": 2631.4303385416665,
+        "paired_ratio_median": 0.7426750254028757,
+        "paired_ratio_min": 0.6895333965626257,
+        "paired_ratio_max": 0.786099610722511
+      },
+      "fused_over_original_generation_ratio_median": 0.8973057385076787,
+      "generation_plus_one_verification_ratio_median": 1.0508235425278705,
+      "mean_cut": 20.85546875,
+      "mean_closure_blocks": 30.610677083333332,
+      "mean_closing_operations": 63.221354166666664,
+      "mean_fused_summary_reads": 93.83203125,
+      "mean_lca_queries": 30.610677083333332,
+      "mean_meta_lca_queries": 0.0,
+      "mean_range_selections": 0.0,
+      "mean_selection_steps": 0.0,
+      "mean_reductions": 30.610677083333332,
+      "public_geometry_allocated_bytes": 64,
+      "wire_decode_ns_per_query": 148.80989583333334,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 1,
+        "fixed_cut_bytes": 1175.90625,
+        "mean_byte_upper_bound": 1184.8089192708333,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 2,
+      "levels": 0,
+      "mode": "flat",
+      "delta": 500001,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1900.8046875,
+        "boundary_mean": 1793.5104166666667,
+        "paired_ratio_median": 0.9435407962745843,
+        "paired_ratio_min": 0.9434482758620689,
+        "paired_ratio_max": 0.943669681298661
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 20574.447998046875,
+        "boundary_mean": 22850.675130208332,
+        "paired_ratio_median": 1.118385674162843,
+        "paired_ratio_min": 1.0922401114826263,
+        "paired_ratio_max": 1.1199626077705462
+      },
+      "generation_ns_per_query": {
+        "original_mean": 5091.784505208333,
+        "fused_mean": 4440.966145833333,
+        "best_reference_mean": 4440.966145833333,
+        "boundary_mean": 3341.59375,
+        "paired_ratio_median": 0.7704395083092661,
+        "paired_ratio_min": 0.6911265685140756,
+        "paired_ratio_max": 0.79939720306775
+      },
+      "fused_over_original_generation_ratio_median": 0.8538242937990334,
+      "generation_plus_one_verification_ratio_median": 1.0434294672098698,
+      "mean_cut": 31.884114583333332,
+      "mean_closure_blocks": 44.647135416666664,
+      "mean_closing_operations": 91.29427083333333,
+      "mean_fused_summary_reads": 135.94140625,
+      "mean_lca_queries": 44.647135416666664,
+      "mean_meta_lca_queries": 0.0,
+      "mean_range_selections": 0.0,
+      "mean_selection_steps": 0.0,
+      "mean_reductions": 44.647135416666664,
+      "public_geometry_allocated_bytes": 64,
+      "wire_decode_ns_per_query": 163.8642578125,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 1,
+        "fixed_cut_bytes": 1793.5104166666667,
+        "mean_byte_upper_bound": 1805.9222005208335,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 2,
+      "levels": 0,
+      "mode": "nested",
+      "delta": 1,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 301.640625,
+        "boundary_mean": 270.8645833333333,
+        "paired_ratio_median": 0.8977592496091714,
+        "paired_ratio_min": 0.8970791290493892,
+        "paired_ratio_max": 0.8990198542347323
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 3960.7496744791665,
+        "boundary_mean": 4749.719889322917,
+        "paired_ratio_median": 1.2132936656156577,
+        "paired_ratio_min": 1.1242027872525662,
+        "paired_ratio_max": 1.2800504529734533
+      },
+      "generation_ns_per_query": {
+        "original_mean": 998.845703125,
+        "fused_mean": 963.2434895833334,
+        "best_reference_mean": 963.2434895833334,
+        "boundary_mean": 628.4166666666666,
+        "paired_ratio_median": 0.5956075645743968,
+        "paired_ratio_min": 0.5651831570964728,
+        "paired_ratio_max": 0.8214597795471179
+      },
+      "fused_over_original_generation_ratio_median": 0.9951642456733172,
+      "generation_plus_one_verification_ratio_median": 1.0898126452079706,
+      "mean_cut": 4.694010416666667,
+      "mean_closure_blocks": 6.388020833333333,
+      "mean_closing_operations": 14.776041666666666,
+      "mean_fused_summary_reads": 21.1640625,
+      "mean_lca_queries": 6.388020833333333,
+      "mean_meta_lca_queries": 5.709635416666667,
+      "mean_range_selections": 1.74609375,
+      "mean_selection_steps": 7.670572916666667,
+      "mean_reductions": 6.388020833333333,
+      "public_geometry_allocated_bytes": 64,
+      "wire_decode_ns_per_query": 49.705078125,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 1,
+        "fixed_cut_bytes": 270.8645833333333,
+        "mean_byte_upper_bound": 273.71158854166663,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 2,
+      "levels": 0,
+      "mode": "nested",
+      "delta": 16,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 625.7734375,
+        "boundary_mean": 577.9895833333334,
+        "paired_ratio_median": 0.9236239795662844,
+        "paired_ratio_min": 0.9235513553842328,
+        "paired_ratio_max": 0.9237460785661613
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 7951.882080078125,
+        "boundary_mean": 9488.639241536459,
+        "paired_ratio_median": 1.2091033255086363,
+        "paired_ratio_min": 1.130661637841825,
+        "paired_ratio_max": 1.2534096884844919
+      },
+      "generation_ns_per_query": {
+        "original_mean": 1972.7649739583333,
+        "fused_mean": 1689.4231770833333,
+        "best_reference_mean": 1689.4231770833333,
+        "boundary_mean": 1218.6432291666667,
+        "paired_ratio_median": 0.7401785035778977,
+        "paired_ratio_min": 0.618429506889025,
+        "paired_ratio_max": 0.8078061483438557
+      },
+      "fused_over_original_generation_ratio_median": 0.9000234789710085,
+      "generation_plus_one_verification_ratio_median": 1.1276190538133526,
+      "mean_cut": 10.178385416666666,
+      "mean_closure_blocks": 14.891927083333334,
+      "mean_closing_operations": 31.783854166666668,
+      "mean_fused_summary_reads": 46.67578125,
+      "mean_lca_queries": 14.891927083333334,
+      "mean_meta_lca_queries": 11.1953125,
+      "mean_range_selections": 3.8151041666666665,
+      "mean_selection_steps": 16.8359375,
+      "mean_reductions": 14.891927083333334,
+      "public_geometry_allocated_bytes": 64,
+      "wire_decode_ns_per_query": 58.172526041666664,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 1,
+        "fixed_cut_bytes": 577.9895833333334,
+        "mean_byte_upper_bound": 582.9625651041667,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 2,
+      "levels": 0,
+      "mode": "nested",
+      "delta": 1024,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1145.359375,
+        "boundary_mean": 1070.6145833333333,
+        "paired_ratio_median": 0.9347907210269563,
+        "paired_ratio_min": 0.9346098889341405,
+        "paired_ratio_max": 0.9348206177742238
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 13889.942464192709,
+        "boundary_mean": 16483.308756510418,
+        "paired_ratio_median": 1.221267035891269,
+        "paired_ratio_min": 1.1071502264830393,
+        "paired_ratio_max": 1.2487230046404902
+      },
+      "generation_ns_per_query": {
+        "original_mean": 3679.6139322916665,
+        "fused_mean": 3281.6790364583335,
+        "best_reference_mean": 3281.6790364583335,
+        "boundary_mean": 2477.873046875,
+        "paired_ratio_median": 0.7650499630337112,
+        "paired_ratio_min": 0.6929291694677016,
+        "paired_ratio_max": 0.8015417263364858
+      },
+      "fused_over_original_generation_ratio_median": 0.9255117074114687,
+      "generation_plus_one_verification_ratio_median": 1.1306673998164227,
+      "mean_cut": 18.975260416666668,
+      "mean_closure_blocks": 28.372395833333332,
+      "mean_closing_operations": 58.744791666666664,
+      "mean_fused_summary_reads": 87.1171875,
+      "mean_lca_queries": 28.372395833333332,
+      "mean_meta_lca_queries": 16.834635416666668,
+      "mean_range_selections": 5.294270833333333,
+      "mean_selection_steps": 23.32421875,
+      "mean_reductions": 28.372395833333332,
+      "public_geometry_allocated_bytes": 64,
+      "wire_decode_ns_per_query": 116.70052083333333,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 1,
+        "fixed_cut_bytes": 1070.6145833333333,
+        "mean_byte_upper_bound": 1078.9576822916665,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 2,
+      "levels": 0,
+      "mode": "nested",
+      "delta": 500001,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1686.6145833333333,
+        "boundary_mean": 1587.8125,
+        "paired_ratio_median": 0.9413943446356864,
+        "paired_ratio_min": 0.9413837714518889,
+        "paired_ratio_max": 0.9414810310835959
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 19338.574300130207,
+        "boundary_mean": 22092.922688802082,
+        "paired_ratio_median": 1.152351595469674,
+        "paired_ratio_min": 1.1089040072174627,
+        "paired_ratio_max": 1.1722121433490869
+      },
+      "generation_ns_per_query": {
+        "original_mean": 4557.639322916667,
+        "fused_mean": 4257.349609375,
+        "best_reference_mean": 4257.349609375,
+        "boundary_mean": 2939.36328125,
+        "paired_ratio_median": 0.6858147076198612,
+        "paired_ratio_min": 0.6496369587135983,
+        "paired_ratio_max": 0.7461479217194549
+      },
+      "fused_over_original_generation_ratio_median": 0.9555693726234429,
+      "generation_plus_one_verification_ratio_median": 1.062881831135931,
+      "mean_cut": 28.2109375,
+      "mean_closure_blocks": 40.401041666666664,
+      "mean_closing_operations": 82.80208333333333,
+      "mean_fused_summary_reads": 123.203125,
+      "mean_lca_queries": 40.401041666666664,
+      "mean_meta_lca_queries": 18.182291666666668,
+      "mean_range_selections": 5.51171875,
+      "mean_selection_steps": 24.295572916666668,
+      "mean_reductions": 40.401041666666664,
+      "public_geometry_allocated_bytes": 64,
+      "wire_decode_ns_per_query": 164.04069010416666,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 1,
+        "fixed_cut_bytes": 1587.8125,
+        "mean_byte_upper_bound": 1599.1627604166667,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 2,
+      "levels": 0,
+      "mode": "nested8",
+      "delta": 1,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 297.578125,
+        "boundary_mean": 267.0729166666667,
+        "paired_ratio_median": 0.8973940510660701,
+        "paired_ratio_min": 0.8968466060929984,
+        "paired_ratio_max": 0.8981986618630983
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 3682.63916015625,
+        "boundary_mean": 4586.962320963542,
+        "paired_ratio_median": 1.2483948770676676,
+        "paired_ratio_min": 1.2246230075891718,
+        "paired_ratio_max": 1.2654901313858251
+      },
+      "generation_ns_per_query": {
+        "original_mean": 1087.6653645833333,
+        "fused_mean": 991.4368489583334,
+        "best_reference_mean": 991.4368489583334,
+        "boundary_mean": 620.8509114583334,
+        "paired_ratio_median": 0.6014519324022625,
+        "paired_ratio_min": 0.5806733597847594,
+        "paired_ratio_max": 0.7029548830034901
+      },
+      "fused_over_original_generation_ratio_median": 0.9213400058194025,
+      "generation_plus_one_verification_ratio_median": 1.117051739883546,
+      "mean_cut": 4.626302083333333,
+      "mean_closure_blocks": 6.252604166666667,
+      "mean_closing_operations": 14.505208333333334,
+      "mean_fused_summary_reads": 20.7578125,
+      "mean_lca_queries": 6.252604166666667,
+      "mean_meta_lca_queries": 5.497395833333333,
+      "mean_range_selections": 1.5872395833333333,
+      "mean_selection_steps": 7.087239583333333,
+      "mean_reductions": 6.252604166666667,
+      "public_geometry_allocated_bytes": 64,
+      "wire_decode_ns_per_query": 40.34912109375,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 1,
+        "fixed_cut_bytes": 267.0729166666667,
+        "mean_byte_upper_bound": 269.88606770833337,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 2,
+      "levels": 0,
+      "mode": "nested8",
+      "delta": 16,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 666.9739583333334,
+        "boundary_mean": 616.9270833333334,
+        "paired_ratio_median": 0.9249311456886609,
+        "paired_ratio_min": 0.9247847068858742,
+        "paired_ratio_max": 0.9251767455448437
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 8190.135823567708,
+        "boundary_mean": 9944.106852213541,
+        "paired_ratio_median": 1.1996908591966424,
+        "paired_ratio_min": 1.19663589343635,
+        "paired_ratio_max": 1.2452938474863353
+      },
+      "generation_ns_per_query": {
+        "original_mean": 2096.361328125,
+        "fused_mean": 1888.947265625,
+        "best_reference_mean": 1888.947265625,
+        "boundary_mean": 1247.6744791666667,
+        "paired_ratio_median": 0.6930679575914438,
+        "paired_ratio_min": 0.5510296683783839,
+        "paired_ratio_max": 0.7466501548235172
+      },
+      "fused_over_original_generation_ratio_median": 0.920617888419052,
+      "generation_plus_one_verification_ratio_median": 1.106213800079456,
+      "mean_cut": 10.873697916666666,
+      "mean_closure_blocks": 16.0234375,
+      "mean_closing_operations": 34.046875,
+      "mean_fused_summary_reads": 50.0703125,
+      "mean_lca_queries": 16.0234375,
+      "mean_meta_lca_queries": 12.069010416666666,
+      "mean_range_selections": 4.540364583333333,
+      "mean_selection_steps": 20.104166666666668,
+      "mean_reductions": 16.0234375,
+      "public_geometry_allocated_bytes": 64,
+      "wire_decode_ns_per_query": 69.8134765625,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 1,
+        "fixed_cut_bytes": 616.9270833333334,
+        "mean_byte_upper_bound": 622.1829427083334,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 2,
+      "levels": 0,
+      "mode": "nested8",
+      "delta": 1024,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1242.4270833333333,
+        "boundary_mean": 1163.2916666666667,
+        "paired_ratio_median": 0.936268480634554,
+        "paired_ratio_min": 0.9361518605196897,
+        "paired_ratio_max": 0.9364945490894324
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 14702.063069661459,
+        "boundary_mean": 17467.037434895832,
+        "paired_ratio_median": 1.1958533679950312,
+        "paired_ratio_min": 1.150469659270013,
+        "paired_ratio_max": 1.2244443151827358
+      },
+      "generation_ns_per_query": {
+        "original_mean": 3867.7975260416665,
+        "fused_mean": 3669.986328125,
+        "best_reference_mean": 3626.0579427083335,
+        "boundary_mean": 2763.279296875,
+        "paired_ratio_median": 0.7641295837302201,
+        "paired_ratio_min": 0.7416580560185402,
+        "paired_ratio_max": 0.7791106625686194
+      },
+      "fused_over_original_generation_ratio_median": 0.9278776176402413,
+      "generation_plus_one_verification_ratio_median": 1.113788320698176,
+      "mean_cut": 20.630208333333332,
+      "mean_closure_blocks": 30.567708333333332,
+      "mean_closing_operations": 63.135416666666664,
+      "mean_fused_summary_reads": 93.703125,
+      "mean_lca_queries": 30.567708333333332,
+      "mean_meta_lca_queries": 18.48828125,
+      "mean_range_selections": 7.455729166666667,
+      "mean_selection_steps": 32.596354166666664,
+      "mean_reductions": 30.567708333333332,
+      "public_geometry_allocated_bytes": 64,
+      "wire_decode_ns_per_query": 140.95768229166666,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 1,
+        "fixed_cut_bytes": 1163.2916666666667,
+        "mean_byte_upper_bound": 1172.18359375,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 2,
+      "levels": 0,
+      "mode": "nested8",
+      "delta": 500001,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1831.7734375,
+        "boundary_mean": 1726.8645833333333,
+        "paired_ratio_median": 0.9426933853399306,
+        "paired_ratio_min": 0.9426648744519216,
+        "paired_ratio_max": 0.9428256257955028
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 20561.223307291668,
+        "boundary_mean": 23599.48291015625,
+        "paired_ratio_median": 1.1525118458858927,
+        "paired_ratio_min": 1.136374858432708,
+        "paired_ratio_max": 1.1531463224739429
+      },
+      "generation_ns_per_query": {
+        "original_mean": 4962.651041666667,
+        "fused_mean": 4604.653645833333,
+        "best_reference_mean": 4592.4921875,
+        "boundary_mean": 3302.943359375,
+        "paired_ratio_median": 0.7208115718993823,
+        "paired_ratio_min": 0.6756118955665745,
+        "paired_ratio_max": 0.765608699860547
+      },
+      "fused_over_original_generation_ratio_median": 0.9165374745240344,
+      "generation_plus_one_verification_ratio_median": 1.0780528716132223,
+      "mean_cut": 30.694010416666668,
+      "mean_closure_blocks": 43.454427083333336,
+      "mean_closing_operations": 88.90885416666667,
+      "mean_fused_summary_reads": 132.36328125,
+      "mean_lca_queries": 43.454427083333336,
+      "mean_meta_lca_queries": 20.665364583333332,
+      "mean_range_selections": 8.959635416666666,
+      "mean_selection_steps": 39.302083333333336,
+      "mean_reductions": 43.454427083333336,
+      "public_geometry_allocated_bytes": 64,
+      "wire_decode_ns_per_query": 155.95133463541666,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 1,
+        "fixed_cut_bytes": 1726.8645833333333,
+        "mean_byte_upper_bound": 1738.9781901041665,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 2,
+      "levels": 0,
+      "mode": "buffered",
+      "delta": 1,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 288.28125,
+        "boundary_mean": 258.3958333333333,
+        "paired_ratio_median": 0.8961307901907357,
+        "paired_ratio_min": 0.895195530726257,
+        "paired_ratio_max": 0.8975916230366492
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 3555.845458984375,
+        "boundary_mean": 4508.123291015625,
+        "paired_ratio_median": 1.2586525353999891,
+        "paired_ratio_min": 1.2387468507155752,
+        "paired_ratio_max": 1.3089655446725441
+      },
+      "generation_ns_per_query": {
+        "original_mean": 1080.091796875,
+        "fused_mean": 907.5234375,
+        "best_reference_mean": 907.5234375,
+        "boundary_mean": 619.5338541666666,
+        "paired_ratio_median": 0.606446600166821,
+        "paired_ratio_min": 0.5971454203345117,
+        "paired_ratio_max": 0.8335324792641866
+      },
+      "fused_over_original_generation_ratio_median": 0.8468040109784023,
+      "generation_plus_one_verification_ratio_median": 1.1236586139951361,
+      "mean_cut": 4.471354166666667,
+      "mean_closure_blocks": 5.942708333333333,
+      "mean_closing_operations": 13.885416666666666,
+      "mean_fused_summary_reads": 19.828125,
+      "mean_lca_queries": 5.942708333333333,
+      "mean_meta_lca_queries": 5.264322916666667,
+      "mean_range_selections": 1.3763020833333333,
+      "mean_selection_steps": 6.053385416666667,
+      "mean_reductions": 5.942708333333333,
+      "public_geometry_allocated_bytes": 64,
+      "wire_decode_ns_per_query": 47.365885416666664,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 1,
+        "fixed_cut_bytes": 258.3958333333333,
+        "mean_byte_upper_bound": 261.13151041666663,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 2,
+      "levels": 0,
+      "mode": "buffered",
+      "delta": 16,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 625.890625,
+        "boundary_mean": 578.3541666666666,
+        "paired_ratio_median": 0.9240498419006912,
+        "paired_ratio_min": 0.9238757348444189,
+        "paired_ratio_max": 0.9242239122303952
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 7670.443440755208,
+        "boundary_mean": 9480.893717447916,
+        "paired_ratio_median": 1.2226155524865807,
+        "paired_ratio_min": 1.2120188744382185,
+        "paired_ratio_max": 1.2761072482404072
+      },
+      "generation_ns_per_query": {
+        "original_mean": 2004.6087239583333,
+        "fused_mean": 1848.9524739583333,
+        "best_reference_mean": 1791.9108072916667,
+        "boundary_mean": 1266.9375,
+        "paired_ratio_median": 0.6915858268009757,
+        "paired_ratio_min": 0.6843108848948936,
+        "paired_ratio_max": 0.7456226758663054
+      },
+      "fused_over_original_generation_ratio_median": 0.9555775576866922,
+      "generation_plus_one_verification_ratio_median": 1.1356401411767,
+      "mean_cut": 10.184895833333334,
+      "mean_closure_blocks": 14.768229166666666,
+      "mean_closing_operations": 31.536458333333332,
+      "mean_fused_summary_reads": 46.3046875,
+      "mean_lca_queries": 14.768229166666666,
+      "mean_meta_lca_queries": 11.071614583333334,
+      "mean_range_selections": 4.1484375,
+      "mean_selection_steps": 18.239583333333332,
+      "mean_reductions": 14.768229166666666,
+      "public_geometry_allocated_bytes": 64,
+      "wire_decode_ns_per_query": 63.431803385416664,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 1,
+        "fixed_cut_bytes": 578.3541666666666,
+        "mean_byte_upper_bound": 583.2962239583333,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 2,
+      "levels": 0,
+      "mode": "buffered",
+      "delta": 1024,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1177.1536458333333,
+        "boundary_mean": 1101.3125,
+        "paired_ratio_median": 0.9356544675239037,
+        "paired_ratio_min": 0.9353879281340421,
+        "paired_ratio_max": 0.9356711274519494
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 14005.017333984375,
+        "boundary_mean": 16811.935302734375,
+        "paired_ratio_median": 1.2096530725039014,
+        "paired_ratio_min": 1.1823343332983658,
+        "paired_ratio_max": 1.2101185272913244
+      },
+      "generation_ns_per_query": {
+        "original_mean": 3801.18359375,
+        "fused_mean": 3521.7076822916665,
+        "best_reference_mean": 3521.7076822916665,
+        "boundary_mean": 2558.5572916666665,
+        "paired_ratio_median": 0.707567356757944,
+        "paired_ratio_min": 0.6948332325606209,
+        "paired_ratio_max": 0.7724428709332736
+      },
+      "fused_over_original_generation_ratio_median": 0.8948160415853432,
+      "generation_plus_one_verification_ratio_median": 1.1081552417212988,
+      "mean_cut": 19.5234375,
+      "mean_closure_blocks": 28.920572916666668,
+      "mean_closing_operations": 59.841145833333336,
+      "mean_fused_summary_reads": 88.76171875,
+      "mean_lca_queries": 28.920572916666668,
+      "mean_meta_lca_queries": 17.3828125,
+      "mean_range_selections": 6.35546875,
+      "mean_selection_steps": 27.967447916666668,
+      "mean_reductions": 28.920572916666668,
+      "public_geometry_allocated_bytes": 64,
+      "wire_decode_ns_per_query": 144.37809244791666,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 1,
+        "fixed_cut_bytes": 1101.3125,
+        "mean_byte_upper_bound": 1109.7926432291667,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 2,
+      "levels": 0,
+      "mode": "buffered",
+      "delta": 500001,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1727.3958333333333,
+        "boundary_mean": 1627.1875,
+        "paired_ratio_median": 0.9419477443318467,
+        "paired_ratio_min": 0.941929343515602,
+        "paired_ratio_max": 0.9420882012230714
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 19223.068359375,
+        "boundary_mean": 22678.305908203125,
+        "paired_ratio_median": 1.1822525268637536,
+        "paired_ratio_min": 1.1717813565243214,
+        "paired_ratio_max": 1.1853577193954563
+      },
+      "generation_ns_per_query": {
+        "original_mean": 4717.90234375,
+        "fused_mean": 4180.126953125,
+        "best_reference_mean": 4180.126953125,
+        "boundary_mean": 3054.1067708333335,
+        "paired_ratio_median": 0.7284181110691907,
+        "paired_ratio_min": 0.707835373368938,
+        "paired_ratio_max": 0.7527654872138417
+      },
+      "fused_over_original_generation_ratio_median": 0.8858921705270277,
+      "generation_plus_one_verification_ratio_median": 1.0970781852499711,
+      "mean_cut": 28.9140625,
+      "mean_closure_blocks": 41.104166666666664,
+      "mean_closing_operations": 84.20833333333333,
+      "mean_fused_summary_reads": 125.3125,
+      "mean_lca_queries": 41.104166666666664,
+      "mean_meta_lca_queries": 18.885416666666668,
+      "mean_range_selections": 6.697916666666667,
+      "mean_selection_steps": 29.588541666666668,
+      "mean_reductions": 41.104166666666664,
+      "public_geometry_allocated_bytes": 64,
+      "wire_decode_ns_per_query": 166.86848958333334,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 1,
+        "fixed_cut_bytes": 1627.1875,
+        "mean_byte_upper_bound": 1638.7135416666667,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 3,
+      "levels": 1,
+      "mode": "buffered",
+      "delta": 1,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 274.6015625,
+        "boundary_mean": 245.92708333333334,
+        "paired_ratio_median": 0.8956728590847304,
+        "paired_ratio_min": 0.8953804736947618,
+        "paired_ratio_max": 0.8956783463001874
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 3322.2317708333335,
+        "boundary_mean": 4481.70068359375,
+        "paired_ratio_median": 1.3329393355118662,
+        "paired_ratio_min": 1.315921394581215,
+        "paired_ratio_max": 1.3940444796380849
+      },
+      "generation_ns_per_query": {
+        "original_mean": 1037.20703125,
+        "fused_mean": 868.025390625,
+        "best_reference_mean": 868.025390625,
+        "boundary_mean": 548.8671875,
+        "paired_ratio_median": 0.643961269456417,
+        "paired_ratio_min": 0.582628562176894,
+        "paired_ratio_max": 0.6705753911178257
+      },
+      "fused_over_original_generation_ratio_median": 0.804060268414084,
+      "generation_plus_one_verification_ratio_median": 1.1961488281377222,
+      "mean_cut": 4.248697916666667,
+      "mean_closure_blocks": 5.497395833333333,
+      "mean_closing_operations": 12.674479166666666,
+      "mean_fused_summary_reads": 17.8515625,
+      "mean_lca_queries": 5.497395833333333,
+      "mean_meta_lca_queries": 4.760416666666667,
+      "mean_range_selections": 0.8489583333333334,
+      "mean_selection_steps": 3.5052083333333335,
+      "mean_reductions": 5.177083333333333,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 46.344563802083336,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 245.92708333333334,
+        "mean_byte_upper_bound": 250.095703125,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 3,
+      "levels": 1,
+      "mode": "buffered",
+      "delta": 16,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 628.2421875,
+        "boundary_mean": 581.4166666666666,
+        "paired_ratio_median": 0.9255001760422007,
+        "paired_ratio_min": 0.9251944188860459,
+        "paired_ratio_max": 0.9256974166095393
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 7543.0458984375,
+        "boundary_mean": 9585.249837239584,
+        "paired_ratio_median": 1.2641958296521565,
+        "paired_ratio_min": 1.2626205670998845,
+        "paired_ratio_max": 1.2871502780857864
+      },
+      "generation_ns_per_query": {
+        "original_mean": 2020.6875,
+        "fused_mean": 1750.3125,
+        "best_reference_mean": 1750.3125,
+        "boundary_mean": 1273.5475260416667,
+        "paired_ratio_median": 0.7508578778135048,
+        "paired_ratio_min": 0.6594221562916369,
+        "paired_ratio_max": 0.7872163089073196
+      },
+      "fused_over_original_generation_ratio_median": 0.8656347361653727,
+      "generation_plus_one_verification_ratio_median": 1.175535278615473,
+      "mean_cut": 10.239583333333334,
+      "mean_closure_blocks": 14.735677083333334,
+      "mean_closing_operations": 30.825520833333332,
+      "mean_fused_summary_reads": 44.915364583333336,
+      "mean_lca_queries": 14.735677083333334,
+      "mean_meta_lca_queries": 10.72265625,
+      "mean_range_selections": 3.9270833333333335,
+      "mean_selection_steps": 16.595052083333332,
+      "mean_reductions": 14.08984375,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 69.01497395833333,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 581.4166666666666,
+        "mean_byte_upper_bound": 590.123046875,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 3,
+      "levels": 1,
+      "mode": "buffered",
+      "delta": 1024,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1166.2838541666667,
+        "boundary_mean": 1091.90625,
+        "paired_ratio_median": 0.9361653633831519,
+        "paired_ratio_min": 0.9361209928515228,
+        "paired_ratio_max": 0.9363929441808829
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 13708.529703776041,
+        "boundary_mean": 16924.615804036457,
+        "paired_ratio_median": 1.2352369087681396,
+        "paired_ratio_min": 1.227613669956373,
+        "paired_ratio_max": 1.241165460907529
+      },
+      "generation_ns_per_query": {
+        "original_mean": 3881.8111979166665,
+        "fused_mean": 3378.603515625,
+        "best_reference_mean": 3378.603515625,
+        "boundary_mean": 2455.1158854166665,
+        "paired_ratio_median": 0.7137681501315184,
+        "paired_ratio_min": 0.6744811123407657,
+        "paired_ratio_max": 0.7963906016420141
+      },
+      "fused_over_original_generation_ratio_median": 0.8725095588330525,
+      "generation_plus_one_verification_ratio_median": 1.1268808487991593,
+      "mean_cut": 19.35546875,
+      "mean_closure_blocks": 28.51171875,
+      "mean_closing_operations": 58.377604166666664,
+      "mean_fused_summary_reads": 86.24348958333333,
+      "mean_lca_queries": 28.51171875,
+      "mean_meta_lca_queries": 16.875,
+      "mean_range_selections": 6.2109375,
+      "mean_selection_steps": 26.1875,
+      "mean_reductions": 27.865885416666668,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 144.77034505208334,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 1091.90625,
+        "mean_byte_upper_bound": 1107.5006510416667,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 3,
+      "levels": 1,
+      "mode": "buffered",
+      "delta": 500001,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1747.6510416666667,
+        "boundary_mean": 1647.2395833333333,
+        "paired_ratio_median": 0.9425489312932845,
+        "paired_ratio_min": 0.9425034350896934,
+        "paired_ratio_max": 0.9425822033652159
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 19760.461100260418,
+        "boundary_mean": 23154.170084635418,
+        "paired_ratio_median": 1.1707073085495865,
+        "paired_ratio_min": 1.156652238219632,
+        "paired_ratio_max": 1.1900961366919425
+      },
+      "generation_ns_per_query": {
+        "original_mean": 5024.784505208333,
+        "fused_mean": 4353.813802083333,
+        "best_reference_mean": 4353.813802083333,
+        "boundary_mean": 3111.6393229166665,
+        "paired_ratio_median": 0.7104735687901654,
+        "paired_ratio_min": 0.6900134312523204,
+        "paired_ratio_max": 0.7429360735903133
+      },
+      "fused_over_original_generation_ratio_median": 0.8698707536627946,
+      "generation_plus_one_verification_ratio_median": 1.0823794621541587,
+      "mean_cut": 29.272135416666668,
+      "mean_closure_blocks": 41.5546875,
+      "mean_closing_operations": 84.41145833333333,
+      "mean_fused_summary_reads": 125.26822916666667,
+      "mean_lca_queries": 41.5546875,
+      "mean_meta_lca_queries": 19.102864583333332,
+      "mean_range_selections": 6.4375,
+      "mean_selection_steps": 27.28515625,
+      "mean_reductions": 40.856770833333336,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 160.29231770833334,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 1647.2395833333333,
+        "mean_byte_upper_bound": 1669.3424479166665,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 3,
+      "levels": 2,
+      "mode": "buffered",
+      "delta": 1,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 286.2096354166667,
+        "boundary_mean": 256.8645833333333,
+        "paired_ratio_median": 0.8973973837288691,
+        "paired_ratio_min": 0.8967987339311991,
+        "paired_ratio_max": 0.8981902577105217
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 3586.9874674479165,
+        "boundary_mean": 4606.020182291667,
+        "paired_ratio_median": 1.2729319064592948,
+        "paired_ratio_min": 1.2598993778799328,
+        "paired_ratio_max": 1.3237254977397754
+      },
+      "generation_ns_per_query": {
+        "original_mean": 981.3033854166666,
+        "fused_mean": 850.7200520833334,
+        "best_reference_mean": 850.7200520833334,
+        "boundary_mean": 579.2330729166666,
+        "paired_ratio_median": 0.6779578584562905,
+        "paired_ratio_min": 0.6275085384951148,
+        "paired_ratio_max": 0.7535514657587497
+      },
+      "fused_over_original_generation_ratio_median": 0.8234181294811571,
+      "generation_plus_one_verification_ratio_median": 1.1686082502944164,
+      "mean_cut": 4.444010416666667,
+      "mean_closure_blocks": 5.888020833333333,
+      "mean_closing_operations": 13.345052083333334,
+      "mean_fused_summary_reads": 18.802083333333332,
+      "mean_lca_queries": 5.888020833333333,
+      "mean_meta_lca_queries": 4.98828125,
+      "mean_range_selections": 0.5598958333333334,
+      "mean_selection_steps": 2.3268229166666665,
+      "mean_reductions": 5.45703125,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 49.506673177083336,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 256.8645833333333,
+        "mean_byte_upper_bound": 261.20084635416663,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 3,
+      "levels": 2,
+      "mode": "buffered",
+      "delta": 16,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 633.328125,
+        "boundary_mean": 587.1770833333334,
+        "paired_ratio_median": 0.927099106894527,
+        "paired_ratio_min": 0.9269602444969623,
+        "paired_ratio_max": 0.9273270619711222
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 7647.44189453125,
+        "boundary_mean": 9680.325032552084,
+        "paired_ratio_median": 1.2681844099263748,
+        "paired_ratio_min": 1.2601149636138052,
+        "paired_ratio_max": 1.2700799201681103
+      },
+      "generation_ns_per_query": {
+        "original_mean": 1998.076171875,
+        "fused_mean": 1812.705078125,
+        "best_reference_mean": 1812.705078125,
+        "boundary_mean": 1162.30859375,
+        "paired_ratio_median": 0.6617324968336721,
+        "paired_ratio_min": 0.5697031188919163,
+        "paired_ratio_max": 0.7015517395484303
+      },
+      "fused_over_original_generation_ratio_median": 0.9257995602204347,
+      "generation_plus_one_verification_ratio_median": 1.152425838891862,
+      "mean_cut": 10.342447916666666,
+      "mean_closure_blocks": 14.8984375,
+      "mean_closing_operations": 30.151041666666668,
+      "mean_fused_summary_reads": 43.403645833333336,
+      "mean_lca_queries": 14.8984375,
+      "mean_meta_lca_queries": 10.4140625,
+      "mean_range_selections": 3.3372395833333335,
+      "mean_selection_steps": 14.227864583333334,
+      "mean_reductions": 13.252604166666666,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 62.589029947916664,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 587.1770833333334,
+        "mean_byte_upper_bound": 595.71484375,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 3,
+      "levels": 2,
+      "mode": "buffered",
+      "delta": 1024,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1172.4166666666667,
+        "boundary_mean": 1098.6875,
+        "paired_ratio_median": 0.9371844179328731,
+        "paired_ratio_min": 0.9369219745116292,
+        "paired_ratio_max": 0.937232709836278
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 13639.305745442709,
+        "boundary_mean": 16808.27587890625,
+        "paired_ratio_median": 1.2270714794068371,
+        "paired_ratio_min": 1.2224995528297697,
+        "paired_ratio_max": 1.245675506939716
+      },
+      "generation_ns_per_query": {
+        "original_mean": 3766.0364583333335,
+        "fused_mean": 3361.9954427083335,
+        "best_reference_mean": 3361.9954427083335,
+        "boundary_mean": 2493.5104166666665,
+        "paired_ratio_median": 0.7219246815375202,
+        "paired_ratio_min": 0.6819776225718479,
+        "paired_ratio_max": 0.8214290979664601
+      },
+      "fused_over_original_generation_ratio_median": 0.8921344578683956,
+      "generation_plus_one_verification_ratio_median": 1.1446581920951688,
+      "mean_cut": 19.4765625,
+      "mean_closure_blocks": 28.6875,
+      "mean_closing_operations": 57.729166666666664,
+      "mean_fused_summary_reads": 84.77083333333333,
+      "mean_lca_queries": 28.6875,
+      "mean_meta_lca_queries": 16.873697916666668,
+      "mean_range_selections": 5.826822916666667,
+      "mean_selection_steps": 24.828125,
+      "mean_reductions": 27.041666666666668,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 118.31184895833333,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 1098.6875,
+        "mean_byte_upper_bound": 1114.1197916666667,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 3,
+      "levels": 2,
+      "mode": "buffered",
+      "delta": 500001,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1745.4010416666667,
+        "boundary_mean": 1646.2916666666667,
+        "paired_ratio_median": 0.9432179127596851,
+        "paired_ratio_min": 0.9431095271374095,
+        "paired_ratio_max": 0.9433222200431457
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 19531.896728515625,
+        "boundary_mean": 23315.043294270832,
+        "paired_ratio_median": 1.1922577430823103,
+        "paired_ratio_min": 1.177292463362966,
+        "paired_ratio_max": 1.2102215438810793
+      },
+      "generation_ns_per_query": {
+        "original_mean": 4908.983072916667,
+        "fused_mean": 4144.22265625,
+        "best_reference_mean": 4144.22265625,
+        "boundary_mean": 2950.630859375,
+        "paired_ratio_median": 0.7144192984376646,
+        "paired_ratio_min": 0.6841157024500716,
+        "paired_ratio_max": 0.7390388344280245
+      },
+      "fused_over_original_generation_ratio_median": 0.8669445178640167,
+      "generation_plus_one_verification_ratio_median": 1.1098051642340376,
+      "mean_cut": 29.255208333333332,
+      "mean_closure_blocks": 41.403645833333336,
+      "mean_closing_operations": 83.109375,
+      "mean_fused_summary_reads": 122.81510416666667,
+      "mean_lca_queries": 41.403645833333336,
+      "mean_meta_lca_queries": 18.662760416666668,
+      "mean_range_selections": 6.25390625,
+      "mean_selection_steps": 26.75,
+      "mean_reductions": 39.705729166666664,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 149.10237630208334,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 1646.2916666666667,
+        "mean_byte_upper_bound": 1668.0690104166667,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 1,
+      "mode": "flat",
+      "delta": 1,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 264.0989583333333,
+        "boundary_mean": 236.30208333333334,
+        "paired_ratio_median": 0.8946528803545052,
+        "paired_ratio_min": 0.8939568084205433,
+        "paired_ratio_max": 0.8956002550576778
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 3178.7079264322915,
+        "boundary_mean": 4083.3953450520835,
+        "paired_ratio_median": 1.3029949666412217,
+        "paired_ratio_min": 1.240257507086485,
+        "paired_ratio_max": 1.3096291275487597
+      },
+      "generation_ns_per_query": {
+        "original_mean": 848.7220052083334,
+        "fused_mean": 823.5546875,
+        "best_reference_mean": 816.5149739583334,
+        "boundary_mean": 552.4466145833334,
+        "paired_ratio_median": 0.6672570273924147,
+        "paired_ratio_min": 0.6631506845939866,
+        "paired_ratio_max": 0.6979594273172255
+      },
+      "fused_over_original_generation_ratio_median": 0.9847720539529331,
+      "generation_plus_one_verification_ratio_median": 1.176448421379816,
+      "mean_cut": 4.076822916666667,
+      "mean_closure_blocks": 4.8984375,
+      "mean_closing_operations": 11.796875,
+      "mean_fused_summary_reads": 16.440104166666668,
+      "mean_lca_queries": 5.153645833333333,
+      "mean_meta_lca_queries": 0.0,
+      "mean_range_selections": 0.0,
+      "mean_selection_steps": 0.0,
+      "mean_reductions": 4.643229166666667,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 53.991861979166664,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 236.30208333333334,
+        "mean_byte_upper_bound": 240.25130208333334,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 1,
+      "mode": "flat",
+      "delta": 16,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 639.1458333333334,
+        "boundary_mean": 592.8645833333334,
+        "paired_ratio_median": 0.9276610318761161,
+        "paired_ratio_min": 0.927430329929012,
+        "paired_ratio_max": 0.9276746026913475
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 7518.310221354167,
+        "boundary_mean": 8620.780598958334,
+        "paired_ratio_median": 1.1650757380311798,
+        "paired_ratio_min": 1.1064446622503943,
+        "paired_ratio_max": 1.1687515260123484
+      },
+      "generation_ns_per_query": {
+        "original_mean": 1872.4296875,
+        "fused_mean": 1731.2272135416667,
+        "best_reference_mean": 1731.2272135416667,
+        "boundary_mean": 1292.01953125,
+        "paired_ratio_median": 0.7479113336069289,
+        "paired_ratio_min": 0.7271984998103493,
+        "paired_ratio_max": 0.7629763273046005
+      },
+      "fused_over_original_generation_ratio_median": 0.9486983455093116,
+      "generation_plus_one_verification_ratio_median": 1.0843050333520694,
+      "mean_cut": 10.444010416666666,
+      "mean_closure_blocks": 14.140625,
+      "mean_closing_operations": 30.28125,
+      "mean_fused_summary_reads": 43.68359375,
+      "mean_lca_queries": 14.87890625,
+      "mean_meta_lca_queries": 0.0,
+      "mean_range_selections": 0.0,
+      "mean_selection_steps": 0.0,
+      "mean_reductions": 13.40234375,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 59.90087890625,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 592.8645833333334,
+        "mean_byte_upper_bound": 601.4348958333334,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 1,
+      "mode": "flat",
+      "delta": 1024,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1258.6822916666667,
+        "boundary_mean": 1180.8645833333333,
+        "paired_ratio_median": 0.9382670366944188,
+        "paired_ratio_min": 0.9379294792691101,
+        "paired_ratio_max": 0.9383260184594814
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 14501.558512369791,
+        "boundary_mean": 16896.364908854168,
+        "paired_ratio_median": 1.1744786870098822,
+        "paired_ratio_min": 1.1446576788614837,
+        "paired_ratio_max": 1.1759275929327506
+      },
+      "generation_ns_per_query": {
+        "original_mean": 4104.6640625,
+        "fused_mean": 3832.3528645833335,
+        "best_reference_mean": 3832.3528645833335,
+        "boundary_mean": 2642.8932291666665,
+        "paired_ratio_median": 0.7159735931740965,
+        "paired_ratio_min": 0.6313084557666823,
+        "paired_ratio_max": 0.7279458644025798
+      },
+      "fused_over_original_generation_ratio_median": 0.9362524630872952,
+      "generation_plus_one_verification_ratio_median": 1.0595722408441666,
+      "mean_cut": 20.944010416666668,
+      "mean_closure_blocks": 29.908854166666668,
+      "mean_closing_operations": 61.817708333333336,
+      "mean_fused_summary_reads": 90.99348958333333,
+      "mean_lca_queries": 30.641927083333332,
+      "mean_meta_lca_queries": 0.0,
+      "mean_range_selections": 0.0,
+      "mean_selection_steps": 0.0,
+      "mean_reductions": 29.17578125,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 137.37906901041666,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 1180.8645833333333,
+        "mean_byte_upper_bound": 1197.3190104166665,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 1,
+      "mode": "flat",
+      "delta": 500001,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1908.4557291666667,
+        "boundary_mean": 1802.40625,
+        "paired_ratio_median": 0.944407139944057,
+        "paired_ratio_min": 0.9443928464758132,
+        "paired_ratio_max": 0.9444948695301784
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 20813.974365234375,
+        "boundary_mean": 23862.85009765625,
+        "paired_ratio_median": 1.1434807981316437,
+        "paired_ratio_min": 1.1363944324735864,
+        "paired_ratio_max": 1.159460611986848
+      },
+      "generation_ns_per_query": {
+        "original_mean": 5278.725260416667,
+        "fused_mean": 4411.341145833333,
+        "best_reference_mean": 4411.341145833333,
+        "boundary_mean": 3288.822265625,
+        "paired_ratio_median": 0.7372793586456888,
+        "paired_ratio_min": 0.7368004821001742,
+        "paired_ratio_max": 0.76303984709803
+      },
+      "fused_over_original_generation_ratio_median": 0.8270052616908532,
+      "generation_plus_one_verification_ratio_median": 1.0719563069294549,
+      "mean_cut": 32.04296875,
+      "mean_closure_blocks": 44.024739583333336,
+      "mean_closing_operations": 90.04947916666667,
+      "mean_fused_summary_reads": 133.30859375,
+      "mean_lca_queries": 44.790364583333336,
+      "mean_meta_lca_queries": 0.0,
+      "mean_range_selections": 0.0,
+      "mean_selection_steps": 0.0,
+      "mean_reductions": 43.259114583333336,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 183.61995442708334,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 1802.40625,
+        "mean_byte_upper_bound": 1825.9186197916667,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 1,
+      "mode": "nested",
+      "delta": 1,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 302.1458333333333,
+        "boundary_mean": 271.8125,
+        "paired_ratio_median": 0.8997211607972736,
+        "paired_ratio_min": 0.8989766465494621,
+        "paired_ratio_max": 0.9001071920779949
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 3670.4475911458335,
+        "boundary_mean": 4981.021240234375,
+        "paired_ratio_median": 1.3438173839391103,
+        "paired_ratio_min": 1.3078540093671671,
+        "paired_ratio_max": 1.4267429734420494
+      },
+      "generation_ns_per_query": {
+        "original_mean": 990.53125,
+        "fused_mean": 970.498046875,
+        "best_reference_mean": 945.52734375,
+        "boundary_mean": 634.6588541666666,
+        "paired_ratio_median": 0.6450125936806631,
+        "paired_ratio_min": 0.6422362776249024,
+        "paired_ratio_max": 0.7303883264618904
+      },
+      "fused_over_original_generation_ratio_median": 1.0300975622505404,
+      "generation_plus_one_verification_ratio_median": 1.1968348189113047,
+      "mean_cut": 4.7109375,
+      "mean_closure_blocks": 6.166666666666667,
+      "mean_closing_operations": 14.333333333333334,
+      "mean_fused_summary_reads": 20.244791666666668,
+      "mean_lca_queries": 6.421875,
+      "mean_meta_lca_queries": 5.57421875,
+      "mean_range_selections": 1.3606770833333333,
+      "mean_selection_steps": 5.859375,
+      "mean_reductions": 5.911458333333333,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 64.33251953125,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 271.8125,
+        "mean_byte_upper_bound": 276.3958333333333,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 1,
+      "mode": "nested",
+      "delta": 16,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 642.734375,
+        "boundary_mean": 595.78125,
+        "paired_ratio_median": 0.9270198240297908,
+        "paired_ratio_min": 0.9267452513284066,
+        "paired_ratio_max": 0.9270767892524042
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 7508.091878255208,
+        "boundary_mean": 9547.337320963541,
+        "paired_ratio_median": 1.2776545643764727,
+        "paired_ratio_min": 1.2502051844971145,
+        "paired_ratio_max": 1.2860193062104908
+      },
+      "generation_ns_per_query": {
+        "original_mean": 1993.2259114583333,
+        "fused_mean": 1787.4069010416667,
+        "best_reference_mean": 1787.4069010416667,
+        "boundary_mean": 1237.1751302083333,
+        "paired_ratio_median": 0.7073957970757624,
+        "paired_ratio_min": 0.609776336181509,
+        "paired_ratio_max": 0.7499058920909841
+      },
+      "fused_over_original_generation_ratio_median": 0.8757442506636235,
+      "generation_plus_one_verification_ratio_median": 1.1687407620316692,
+      "mean_cut": 10.49609375,
+      "mean_closure_blocks": 14.4765625,
+      "mean_closing_operations": 30.953125,
+      "mean_fused_summary_reads": 44.69140625,
+      "mean_lca_queries": 15.21484375,
+      "mean_meta_lca_queries": 10.743489583333334,
+      "mean_range_selections": 3.3606770833333335,
+      "mean_selection_steps": 14.529947916666666,
+      "mean_reductions": 13.73828125,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 57.050944010416664,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 595.78125,
+        "mean_byte_upper_bound": 604.51953125,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 1,
+      "mode": "nested",
+      "delta": 1024,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1163.1614583333333,
+        "boundary_mean": 1089.2083333333333,
+        "paired_ratio_median": 0.936528627293693,
+        "paired_ratio_min": 0.93620027854207,
+        "paired_ratio_max": 0.9365291197352266
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 13569.228434244791,
+        "boundary_mean": 16708.808024088543,
+        "paired_ratio_median": 1.2390295483747409,
+        "paired_ratio_min": 1.1973726781188323,
+        "paired_ratio_max": 1.261717510286338
+      },
+      "generation_ns_per_query": {
+        "original_mean": 3639.419921875,
+        "fused_mean": 3430.888671875,
+        "best_reference_mean": 3430.888671875,
+        "boundary_mean": 2510.287109375,
+        "paired_ratio_median": 0.7273567875844824,
+        "paired_ratio_min": 0.7109193773789656,
+        "paired_ratio_max": 0.757016048978936
+      },
+      "fused_over_original_generation_ratio_median": 0.9360905025439662,
+      "generation_plus_one_verification_ratio_median": 1.1343958441492876,
+      "mean_cut": 19.307291666666668,
+      "mean_closure_blocks": 27.9765625,
+      "mean_closing_operations": 57.953125,
+      "mean_fused_summary_reads": 85.19661458333333,
+      "mean_lca_queries": 28.709635416666668,
+      "mean_meta_lca_queries": 16.704427083333332,
+      "mean_range_selections": 5.016927083333333,
+      "mean_selection_steps": 21.634114583333332,
+      "mean_reductions": 27.243489583333332,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 110.08707682291667,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 1089.2083333333333,
+        "mean_byte_upper_bound": 1104.6966145833333,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 1,
+      "mode": "nested",
+      "delta": 500001,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1712.4505208333333,
+        "boundary_mean": 1614.1354166666667,
+        "paired_ratio_median": 0.9425749112621412,
+        "paired_ratio_min": 0.9425617592199892,
+        "paired_ratio_max": 0.9426272679391947
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 18789.181640625,
+        "boundary_mean": 22314.915608723957,
+        "paired_ratio_median": 1.1772674368729112,
+        "paired_ratio_min": 1.161026681673201,
+        "paired_ratio_max": 1.2252910116620914
+      },
+      "generation_ns_per_query": {
+        "original_mean": 4809.099609375,
+        "fused_mean": 4190.442708333333,
+        "best_reference_mean": 4190.442708333333,
+        "boundary_mean": 3124.419921875,
+        "paired_ratio_median": 0.7338845213897611,
+        "paired_ratio_min": 0.7024991563063158,
+        "paired_ratio_max": 0.8013534110402748
+      },
+      "fused_over_original_generation_ratio_median": 0.8693255480274107,
+      "generation_plus_one_verification_ratio_median": 1.1110001169238015,
+      "mean_cut": 28.680989583333332,
+      "mean_closure_blocks": 40.157552083333336,
+      "mean_closing_operations": 82.31510416666667,
+      "mean_fused_summary_reads": 121.70703125,
+      "mean_lca_queries": 40.923177083333336,
+      "mean_meta_lca_queries": 18.16015625,
+      "mean_range_selections": 5.28125,
+      "mean_selection_steps": 22.8984375,
+      "mean_reductions": 39.391927083333336,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 158.45393880208334,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 1614.1354166666667,
+        "mean_byte_upper_bound": 1635.7141927083335,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 1,
+      "mode": "buffered",
+      "delta": 1,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 279.4895833333333,
+        "boundary_mean": 250.66666666666666,
+        "paired_ratio_median": 0.8963882618510158,
+        "paired_ratio_min": 0.8962768985540248,
+        "paired_ratio_max": 0.8979103178058337
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 3350.718994140625,
+        "boundary_mean": 4427.767578125,
+        "paired_ratio_median": 1.343066961688572,
+        "paired_ratio_min": 1.2597305872432507,
+        "paired_ratio_max": 1.3685986673822363
+      },
+      "generation_ns_per_query": {
+        "original_mean": 958.7356770833334,
+        "fused_mean": 781.5709635416666,
+        "best_reference_mean": 781.5709635416666,
+        "boundary_mean": 586.6998697916666,
+        "paired_ratio_median": 0.7413694599399252,
+        "paired_ratio_min": 0.6615299036915868,
+        "paired_ratio_max": 0.8636124275934702
+      },
+      "fused_over_original_generation_ratio_median": 0.7797011010356503,
+      "generation_plus_one_verification_ratio_median": 1.2175644019554546,
+      "mean_cut": 4.333333333333333,
+      "mean_closure_blocks": 5.411458333333333,
+      "mean_closing_operations": 12.822916666666666,
+      "mean_fused_summary_reads": 17.979166666666668,
+      "mean_lca_queries": 5.666666666666667,
+      "mean_meta_lca_queries": 4.819010416666667,
+      "mean_range_selections": 0.63671875,
+      "mean_selection_steps": 2.6901041666666665,
+      "mean_reductions": 5.15625,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 51.4375,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 250.66666666666666,
+        "mean_byte_upper_bound": 254.87239583333331,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 1,
+      "mode": "buffered",
+      "delta": 16,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 637.4088541666666,
+        "boundary_mean": 590.8958333333334,
+        "paired_ratio_median": 0.9271051888933878,
+        "paired_ratio_min": 0.9268262631987482,
+        "paired_ratio_max": 0.9271507046199193
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 7565.676513671875,
+        "boundary_mean": 9412.091227213541,
+        "paired_ratio_median": 1.2614957947244916,
+        "paired_ratio_min": 1.2011877910805295,
+        "paired_ratio_max": 1.2699956336103284
+      },
+      "generation_ns_per_query": {
+        "original_mean": 1885.712890625,
+        "fused_mean": 1755.009765625,
+        "best_reference_mean": 1731.7662760416667,
+        "boundary_mean": 1222.1497395833333,
+        "paired_ratio_median": 0.7144224506243031,
+        "paired_ratio_min": 0.6788369103211054,
+        "paired_ratio_max": 0.7267930055845464
+      },
+      "fused_over_original_generation_ratio_median": 0.9160134740878647,
+      "generation_plus_one_verification_ratio_median": 1.1461124270248153,
+      "mean_cut": 10.408854166666666,
+      "mean_closure_blocks": 14.256510416666666,
+      "mean_closing_operations": 30.513020833333332,
+      "mean_fused_summary_reads": 44.03125,
+      "mean_lca_queries": 14.994791666666666,
+      "mean_meta_lca_queries": 10.5234375,
+      "mean_range_selections": 3.5520833333333335,
+      "mean_selection_steps": 15.299479166666666,
+      "mean_reductions": 13.518229166666666,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 70.01123046875,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 590.8958333333334,
+        "mean_byte_upper_bound": 599.5240885416667,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 1,
+      "mode": "buffered",
+      "delta": 1024,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1193.3697916666667,
+        "boundary_mean": 1118.375,
+        "paired_ratio_median": 0.9372884109295299,
+        "paired_ratio_min": 0.9368828962734898,
+        "paired_ratio_max": 0.9372945885262438
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 13665.001627604166,
+        "boundary_mean": 16890.932779947918,
+        "paired_ratio_median": 1.2403140876531864,
+        "paired_ratio_min": 1.2146091185855987,
+        "paired_ratio_max": 1.2539962290389313
+      },
+      "generation_ns_per_query": {
+        "original_mean": 3804.2096354166665,
+        "fused_mean": 3272.1048177083335,
+        "best_reference_mean": 3272.1048177083335,
+        "boundary_mean": 2494.1803385416665,
+        "paired_ratio_median": 0.7862057826074673,
+        "paired_ratio_min": 0.710186794409312,
+        "paired_ratio_max": 0.7919920090917935
+      },
+      "fused_over_original_generation_ratio_median": 0.8855944901825239,
+      "generation_plus_one_verification_ratio_median": 1.1435519455409477,
+      "mean_cut": 19.828125,
+      "mean_closure_blocks": 28.497395833333332,
+      "mean_closing_operations": 58.994791666666664,
+      "mean_fused_summary_reads": 86.75911458333333,
+      "mean_lca_queries": 29.23046875,
+      "mean_meta_lca_queries": 17.225260416666668,
+      "mean_range_selections": 6.032552083333333,
+      "mean_selection_steps": 26.001302083333332,
+      "mean_reductions": 27.764322916666668,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 130.37646484375,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 1118.375,
+        "mean_byte_upper_bound": 1134.1236979166667,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 1,
+      "mode": "buffered",
+      "delta": 500001,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1750.7395833333333,
+        "boundary_mean": 1651.1041666666667,
+        "paired_ratio_median": 0.9430897206838322,
+        "paired_ratio_min": 0.9430382875090428,
+        "paired_ratio_max": 0.9431399529495317
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 19065.482828776043,
+        "boundary_mean": 22732.045735677082,
+        "paired_ratio_median": 1.1948907367404875,
+        "paired_ratio_min": 1.186666961056331,
+        "paired_ratio_max": 1.19544783020952
+      },
+      "generation_ns_per_query": {
+        "original_mean": 4673.102864583333,
+        "fused_mean": 4242.873697916667,
+        "best_reference_mean": 4242.873697916667,
+        "boundary_mean": 3025.826171875,
+        "paired_ratio_median": 0.710254676437342,
+        "paired_ratio_min": 0.6403459171370217,
+        "paired_ratio_max": 0.8017933767189565
+      },
+      "fused_over_original_generation_ratio_median": 0.8712637237867951,
+      "generation_plus_one_verification_ratio_median": 1.1009620617860962,
+      "mean_cut": 29.341145833333332,
+      "mean_closure_blocks": 40.817708333333336,
+      "mean_closing_operations": 83.63541666666667,
+      "mean_fused_summary_reads": 123.6875,
+      "mean_lca_queries": 41.583333333333336,
+      "mean_meta_lca_queries": 18.8203125,
+      "mean_range_selections": 6.43359375,
+      "mean_selection_steps": 27.901041666666668,
+      "mean_reductions": 40.052083333333336,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 158.52815755208334,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 1651.1041666666667,
+        "mean_byte_upper_bound": 1673.0130208333335,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 2,
+      "mode": "buffered",
+      "delta": 1,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 293.65625,
+        "boundary_mean": 264.0104166666667,
+        "paired_ratio_median": 0.8987551423839291,
+        "paired_ratio_min": 0.8983667046502795,
+        "paired_ratio_max": 0.8999792056560616
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 3673.725341796875,
+        "boundary_mean": 4900.645182291667,
+        "paired_ratio_median": 1.340674698072871,
+        "paired_ratio_min": 1.312781201968253,
+        "paired_ratio_max": 1.3491119423340023
+      },
+      "generation_ns_per_query": {
+        "original_mean": 1026.818359375,
+        "fused_mean": 869.9459635416666,
+        "best_reference_mean": 869.9459635416666,
+        "boundary_mean": 587.2096354166666,
+        "paired_ratio_median": 0.6824618274704757,
+        "paired_ratio_min": 0.6009326306141155,
+        "paired_ratio_max": 0.7377193891205442
+      },
+      "fused_over_original_generation_ratio_median": 0.8755632777044352,
+      "generation_plus_one_verification_ratio_median": 1.2059415172829908,
+      "mean_cut": 4.571614583333333,
+      "mean_closure_blocks": 5.822916666666667,
+      "mean_closing_operations": 13.645833333333334,
+      "mean_fused_summary_reads": 19.1484375,
+      "mean_lca_queries": 6.143229166666667,
+      "mean_meta_lca_queries": 5.158854166666667,
+      "mean_range_selections": 0.3528645833333333,
+      "mean_selection_steps": 1.4505208333333333,
+      "mean_reductions": 5.502604166666667,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 58.484700520833336,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 264.0104166666667,
+        "mean_byte_upper_bound": 268.421875,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 2,
+      "mode": "buffered",
+      "delta": 16,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 686.390625,
+        "boundary_mean": 639.75,
+        "paired_ratio_median": 0.9321623395731004,
+        "paired_ratio_min": 0.9317259845777262,
+        "paired_ratio_max": 0.9322554677490674
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 7421.69970703125,
+        "boundary_mean": 9536.644205729166,
+        "paired_ratio_median": 1.2865608712943468,
+        "paired_ratio_min": 1.2729528389364162,
+        "paired_ratio_max": 1.2955831279610246
+      },
+      "generation_ns_per_query": {
+        "original_mean": 1987.5013020833333,
+        "fused_mean": 1750.705078125,
+        "best_reference_mean": 1750.705078125,
+        "boundary_mean": 1187.564453125,
+        "paired_ratio_median": 0.6971924971488195,
+        "paired_ratio_min": 0.6400820000603259,
+        "paired_ratio_max": 0.6998919392284016
+      },
+      "fused_over_original_generation_ratio_median": 0.9031387248861665,
+      "generation_plus_one_verification_ratio_median": 1.1679626017397153,
+      "mean_cut": 11.28125,
+      "mean_closure_blocks": 14.3203125,
+      "mean_closing_operations": 30.640625,
+      "mean_fused_summary_reads": 43.22265625,
+      "mean_lca_queries": 16.05859375,
+      "mean_meta_lca_queries": 10.266927083333334,
+      "mean_range_selections": 2.5729166666666665,
+      "mean_selection_steps": 10.934895833333334,
+      "mean_reductions": 12.58203125,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 64.548828125,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 639.75,
+        "mean_byte_upper_bound": 648.41015625,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 2,
+      "mode": "buffered",
+      "delta": 1024,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1207.0807291666667,
+        "boundary_mean": 1133.3958333333333,
+        "paired_ratio_median": 0.9390737366957522,
+        "paired_ratio_min": 0.9386831734457682,
+        "paired_ratio_max": 0.9391063584787264
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 13247.903889973959,
+        "boundary_mean": 16456.199869791668,
+        "paired_ratio_median": 1.2425881858316294,
+        "paired_ratio_min": 1.2374346083284071,
+        "paired_ratio_max": 1.2467573444873261
+      },
+      "generation_ns_per_query": {
+        "original_mean": 3977.1666666666665,
+        "fused_mean": 3253.296875,
+        "best_reference_mean": 3253.296875,
+        "boundary_mean": 2528.9850260416665,
+        "paired_ratio_median": 0.7758656232631611,
+        "paired_ratio_min": 0.7155942991224626,
+        "paired_ratio_max": 0.8371409578119708
+      },
+      "fused_over_original_generation_ratio_median": 0.849076057839689,
+      "generation_plus_one_verification_ratio_median": 1.1516581662821999,
+      "mean_cut": 20.096354166666668,
+      "mean_closure_blocks": 27.842447916666668,
+      "mean_closing_operations": 57.684895833333336,
+      "mean_fused_summary_reads": 83.79427083333333,
+      "mean_lca_queries": 29.575520833333332,
+      "mean_meta_lca_queries": 16.973958333333332,
+      "mean_range_selections": 5.446614583333333,
+      "mean_selection_steps": 23.330729166666668,
+      "mean_reductions": 26.109375,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 124.27180989583333,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 1133.3958333333333,
+        "mean_byte_upper_bound": 1148.8170572916665,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 2,
+      "mode": "buffered",
+      "delta": 500001,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1768.3098958333333,
+        "boundary_mean": 1669.9166666666667,
+        "paired_ratio_median": 0.9443629407331766,
+        "paired_ratio_min": 0.9443060482557679,
+        "paired_ratio_max": 0.9444034310623638
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 18911.849202473957,
+        "boundary_mean": 22749.641031901043,
+        "paired_ratio_median": 1.2082314097187865,
+        "paired_ratio_min": 1.180232436691356,
+        "paired_ratio_max": 1.2198069853011013
+      },
+      "generation_ns_per_query": {
+        "original_mean": 4760.297526041667,
+        "fused_mean": 4150.082682291667,
+        "best_reference_mean": 4150.082682291667,
+        "boundary_mean": 3045.5338541666665,
+        "paired_ratio_median": 0.7234163058000136,
+        "paired_ratio_min": 0.7086774660635251,
+        "paired_ratio_max": 0.7696232824834216
+      },
+      "fused_over_original_generation_ratio_median": 0.8746327325870311,
+      "generation_plus_one_verification_ratio_median": 1.1282102342916314,
+      "mean_cut": 29.677083333333332,
+      "mean_closure_blocks": 40.196614583333336,
+      "mean_closing_operations": 82.39322916666667,
+      "mean_fused_summary_reads": 120.82421875,
+      "mean_lca_queries": 41.962239583333336,
+      "mean_meta_lca_queries": 18.62890625,
+      "mean_range_selections": 5.936197916666667,
+      "mean_selection_steps": 25.578125,
+      "mean_reductions": 38.430989583333336,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 162.49202473958334,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 1669.9166666666667,
+        "mean_byte_upper_bound": 1691.5149739583335,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 3,
+      "mode": "buffered",
+      "delta": 1,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 300.1119791666667,
+        "boundary_mean": 270.0625,
+        "paired_ratio_median": 0.8995521097985804,
+        "paired_ratio_min": 0.8988162194011463,
+        "paired_ratio_max": 0.9011730352917485
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 3611.12646484375,
+        "boundary_mean": 5046.005940755208,
+        "paired_ratio_median": 1.4113491594289425,
+        "paired_ratio_min": 1.3500188715651162,
+        "paired_ratio_max": 1.4341914797667932
+      },
+      "generation_ns_per_query": {
+        "original_mean": 1011.140625,
+        "fused_mean": 920.2897135416666,
+        "best_reference_mean": 895.3828125,
+        "boundary_mean": 621.982421875,
+        "paired_ratio_median": 0.6519533921864312,
+        "paired_ratio_min": 0.6375928858569863,
+        "paired_ratio_max": 0.7909696766310428
+      },
+      "fused_over_original_generation_ratio_median": 0.8362536163970499,
+      "generation_plus_one_verification_ratio_median": 1.253806224329266,
+      "mean_cut": 4.6796875,
+      "mean_closure_blocks": 6.024739583333333,
+      "mean_closing_operations": 14.049479166666666,
+      "mean_fused_summary_reads": 19.739583333333332,
+      "mean_lca_queries": 6.359375,
+      "mean_meta_lca_queries": 5.34765625,
+      "mean_range_selections": 0.3151041666666667,
+      "mean_selection_steps": 1.2994791666666667,
+      "mean_reductions": 5.690104166666667,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 47.511067708333336,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 270.0625,
+        "mean_byte_upper_bound": 274.5748697916667,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 3,
+      "mode": "buffered",
+      "delta": 16,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 699.7734375,
+        "boundary_mean": 653.09375,
+        "paired_ratio_median": 0.9334083746060333,
+        "paired_ratio_min": 0.9330145659007394,
+        "paired_ratio_max": 0.9334599273945825
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 7476.931070963542,
+        "boundary_mean": 9662.60400390625,
+        "paired_ratio_median": 1.29471723915727,
+        "paired_ratio_min": 1.271171559208037,
+        "paired_ratio_max": 1.3094629148047334
+      },
+      "generation_ns_per_query": {
+        "original_mean": 1892.861328125,
+        "fused_mean": 1779.916015625,
+        "best_reference_mean": 1753.66015625,
+        "boundary_mean": 1240.04296875,
+        "paired_ratio_median": 0.7636750407640627,
+        "paired_ratio_min": 0.6050094008075968,
+        "paired_ratio_max": 0.7725807127004731
+      },
+      "fused_over_original_generation_ratio_median": 0.9020690436693182,
+      "generation_plus_one_verification_ratio_median": 1.178240781114186,
+      "mean_cut": 11.51953125,
+      "mean_closure_blocks": 14.33984375,
+      "mean_closing_operations": 30.6796875,
+      "mean_fused_summary_reads": 43.032552083333336,
+      "mean_lca_queries": 16.326822916666668,
+      "mean_meta_lca_queries": 10.28125,
+      "mean_range_selections": 1.65234375,
+      "mean_selection_steps": 6.856770833333333,
+      "mean_reductions": 12.352864583333334,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 71.74039713541667,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 653.09375,
+        "mean_byte_upper_bound": 661.763671875,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 3,
+      "mode": "buffered",
+      "delta": 1024,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1217.9192708333333,
+        "boundary_mean": 1145.7916666666667,
+        "paired_ratio_median": 0.9408432936209105,
+        "paired_ratio_min": 0.9405371836671325,
+        "paired_ratio_max": 0.9409497242122614
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 12854.535563151041,
+        "boundary_mean": 16299.246826171875,
+        "paired_ratio_median": 1.2794431408549534,
+        "paired_ratio_min": 1.2391424939530424,
+        "paired_ratio_max": 1.283709030791991
+      },
+      "generation_ns_per_query": {
+        "original_mean": 3749.5592447916665,
+        "fused_mean": 3220.5520833333335,
+        "best_reference_mean": 3220.5520833333335,
+        "boundary_mean": 2399.896484375,
+        "paired_ratio_median": 0.7335175999591292,
+        "paired_ratio_min": 0.7272243094240762,
+        "paired_ratio_max": 0.773212131361364
+      },
+      "fused_over_original_generation_ratio_median": 0.8508711569552263,
+      "generation_plus_one_verification_ratio_median": 1.171880309275481,
+      "mean_cut": 20.317708333333332,
+      "mean_closure_blocks": 27.063802083333332,
+      "mean_closing_operations": 56.127604166666664,
+      "mean_fused_summary_reads": 80.38802083333333,
+      "mean_lca_queries": 29.8671875,
+      "mean_meta_lca_queries": 16.630208333333332,
+      "mean_range_selections": 4.811197916666667,
+      "mean_selection_steps": 20.361979166666668,
+      "mean_reductions": 24.260416666666668,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 126.13167317708333,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 1145.7916666666667,
+        "mean_byte_upper_bound": 1160.8235677083335,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    },
+    {
+      "radix": 4,
+      "levels": 3,
+      "mode": "buffered",
+      "delta": 500001,
+      "n": 1000003,
+      "mean_logical_bytes": {
+        "reference_mean": 1784.484375,
+        "boundary_mean": 1687.4166666666667,
+        "paired_ratio_median": 0.9455823759659512,
+        "paired_ratio_min": 0.9455767944520717,
+        "paired_ratio_max": 0.9456542074372506
+      },
+      "verification_ns_per_query": {
+        "reference_mean": 18617.555094401043,
+        "boundary_mean": 22549.753580729168,
+        "paired_ratio_median": 1.2104158218123524,
+        "paired_ratio_min": 1.1995290673925452,
+        "paired_ratio_max": 1.2234928218027752
+      },
+      "generation_ns_per_query": {
+        "original_mean": 4574.232421875,
+        "fused_mean": 4006.4264322916665,
+        "best_reference_mean": 4006.4264322916665,
+        "boundary_mean": 2905.9466145833335,
+        "paired_ratio_median": 0.7017598064035018,
+        "paired_ratio_min": 0.6923957242802732,
+        "paired_ratio_max": 0.7783267774974024
+      },
+      "fused_over_original_generation_ratio_median": 0.8612345337318357,
+      "generation_plus_one_verification_ratio_median": 1.1233696333072174,
+      "mean_cut": 29.989583333333332,
+      "mean_closure_blocks": 39.533854166666664,
+      "mean_closing_operations": 81.06770833333333,
+      "mean_fused_summary_reads": 117.77864583333333,
+      "mean_lca_queries": 42.356770833333336,
+      "mean_meta_lca_queries": 18.442708333333332,
+      "mean_range_selections": 5.375,
+      "mean_selection_steps": 22.958333333333332,
+      "mean_reductions": 36.7109375,
+      "public_geometry_allocated_bytes": 88,
+      "wire_decode_ns_per_query": 151.17333984375,
+      "packed_explicit_same_cut_reference": {
+        "opcode_bits": 2,
+        "fixed_cut_bytes": 1687.4166666666667,
+        "mean_byte_upper_bound": 1708.68359375,
+        "status": "Analytic wire upper bound with at most one byte padding; no native packed-parser timing."
+      }
+    }
+  ]
+}
