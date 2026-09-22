@@ -1,0 +1,40 @@
+[
+  {
+    "split_sizes_authenticated": false,
+    "old_size": 8,
+    "new_size": 9,
+    "protected_index": 4,
+    "old_split": [
+      6,
+      2
+    ],
+    "new_split": [
+      4,
+      4
+    ],
+    "consistency_accepted": true,
+    "old_inclusion_accepted": true,
+    "conflicting_new_inclusion_accepted": true,
+    "old_checkpoint": "cc9a16bbaff7f7af1d949aafa9362f8520a9e754c834ca92840c6ec78f1230ae6d3f3125f744bf6aca53431bf41be22c",
+    "new_checkpoint": "ef8c06a44362314008ded3d933e01cba0c1919c82399f12e14652aa6bedbf7427f520f05ce349a09501db00024eebdd0"
+  },
+  {
+    "split_sizes_authenticated": true,
+    "old_size": 8,
+    "new_size": 9,
+    "protected_index": 4,
+    "old_split": [
+      6,
+      2
+    ],
+    "new_split": [
+      4,
+      4
+    ],
+    "consistency_accepted": true,
+    "old_inclusion_accepted": true,
+    "conflicting_new_inclusion_accepted": false,
+    "old_checkpoint": "8046289f09fe31939c49b084c44a9ee48448639df7fd2ddfe3b324495c52509d88a122f04a2b9a15280604fdccf99266",
+    "new_checkpoint": "fa421d2b97fe6e996b97a44d8da65951113e79e4787029ba24a5ab8ac4f6eb6e64c47ec3389b48cc2dd27133676ec125"
+  }
+]

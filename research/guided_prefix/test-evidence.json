@@ -1,0 +1,31 @@
+{
+  "recorded_utc": "2026-09-22T19:46:42.728661+00:00",
+  "parent_git_head": "cc65f2f06eb2780b3f39a8586959b1416037db87",
+  "python": "3.12.3",
+  "command": "python3 -u -m unittest discover -s research/guided_prefix -p test_model.py -v",
+  "output": "test_full_small_histories_and_detached_openings (test_model.Tests.test_full_small_histories_and_detached_openings) ... ok\ntest_large_endpoints_without_descriptor_comparisons (test_model.Tests.test_large_endpoints_without_descriptor_comparisons) ... ok\ntest_larger_hash_roots_and_malformed_proofs (test_model.Tests.test_larger_hash_roots_and_malformed_proofs) ... ok\ntest_split_binding_and_unsafe_bare_hash_counterexample (test_model.Tests.test_split_binding_and_unsafe_bare_hash_counterexample) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 151.237s\n\nOK\n",
+  "small_queries": {
+    "histories": 35672,
+    "inclusions": 34300
+  },
+  "large_history_profiles": 4482,
+  "maximum_endpoint_bits": 2054,
+  "preserved_257_bit_minimum_cut": 199,
+  "maximum_descriptor_count_queries": 0,
+  "maximum_low_height_entries": 0,
+  "source_sha256": {
+    "research/guided_prefix/model.py": "4f2f39cad02fb3c26d67c9d2edab18a2b632e269d23b9944fa32654dbee13eef",
+    "research/guided_prefix/shape.py": "253cfa3a8368fc58e80e64787e20915f33f54a2fc8390261ccdcc21059dc7196",
+    "research/guided_prefix/test_model.py": "03bcdf4139eb58075561e29ae1bff0938743b75505edaa8a1937c6f2c3e66670",
+    "research/guided_prefix/counterexample.py": "dec27110d996b77da161d3c19a9dc32bf668123d5a8142b6f62658047e634ba8",
+    "research/guided_prefix/small-results.json": "27c0b63a7e7111eb318ac5baf78b7a1a9584370682024336bb5b97ac13d0177f",
+    "research/guided_prefix/history-results.json": "a7cc19c4aeed5eefc55cdb93fa3a5c6c61619503db07e8b3e4141d3f36769136",
+    "research/guided_prefix/split-binding-results.json": "f6e2c494ea7b958b2a6c8295fcb1d6d01d7399d89e6c458c003a8ffa0159eb97",
+    "research/syntactic_prefix/model.py": "c8235e8dd3107302968078c7b5ec5b126d704176ecd768f07c42d7d841f2b3f6",
+    "research/lazy_consistency_shapes/model.py": "a93f41e4cd826b88ada7b9b9e88698d815ce0fb303a3b4379570e4d8f063ac7c",
+    "research/radix_four/model.py": "badd62cca594ae7e70e8a77472dccabc8f9e86fc44bd24ae8112423901c191fc",
+    "research/radix_delayed/model.py": "dc41c605332ad3e458ac142d2ee868f3c355e30de38963f585367de4825d9adb",
+    "research/radix_delayed/mmb_reference.py": "85684c82d399e165f3b4f0b3f918b84d5b0aebfef1ecfa27c11ebf18f882a1af",
+    "research/prefix_sizes/model.py": "1557a82e1662a857d09ce07a539735adce84527b550208a70fb3e4bf02a3f1b6"
+  }
+}
