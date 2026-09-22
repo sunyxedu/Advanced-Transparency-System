@@ -1,0 +1,30 @@
+{
+  "passed": true,
+  "tests": 3,
+  "seconds": 25.539004912832752,
+  "checks": {
+    "limits": {
+      "failed_append_preserves_checkpoint": true,
+      "wrong_context_rejected": true
+    },
+    "hashes": {
+      "appends": 4096,
+      "checkpoint_comparisons": 4100,
+      "inclusions": 10368,
+      "histories": 10324,
+      "rejected_mutations": 12
+    },
+    "rank": {
+      "appends": 8192,
+      "retained_bits": 197471,
+      "ranks_during_append": 32760,
+      "full_historical_bit_and_rank_checks": 197471,
+      "payload_bytes": 33948
+    }
+  },
+  "source_sha256": {
+    "model.py": "803e2bf60ba06fcacd8b3a75bf4979efe1cb5e07ef3e2b3599863b15d977ef4d",
+    "rank.py": "8b5745e6963aa8630efe82d0300673147f33524065839e8afe5e21a9b4a7d507",
+    "test_model.py": "293f9b1c0865c3824043cc41b68c1d33a9219a57f7a0f8c830f574fc78d13899"
+  }
+}
