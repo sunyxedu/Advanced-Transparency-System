@@ -1,0 +1,18 @@
+{
+  "recorded_utc": "2026-09-22T16:51:00Z",
+  "python": "3.12.3",
+  "git_parent": "953980d12f5729307cccec69b07bd6afc1bb1b25",
+  "command": "python3 research/buffered_bagging/test_model.py",
+  "test_output": "...\n----------------------------------------------------------------------\nRan 3 tests in 40.213s\n\nOK\n",
+  "small_historical_profiles": 82560,
+  "large_historical_profiles": 1776,
+  "maximum_endpoint_bits": 1030,
+  "source_sha256": {
+    "research/buffered_bagging/model.py": "527384c7072a75e4e3c8188d08e93918891187e48eaef5fc881f1d8c1f099d91",
+    "research/buffered_bagging/test_model.py": "83c7e409831986ba02940e0e3cac3686b5e35765567ad6d56612eef7e02e6134",
+    "research/buffered_bagging/history-results.json": "1a6f830c47ed82c5dfe409a6ed0996f00e3bb78403e913c5d201d53e87280c33",
+    "research/hybrid_radix/model.py": "3fa69a93df36070514158b7396b3d112a4d8220de5d5d5db75179f416baa56f6",
+    "research/radix_delayed/model.py": "dc41c605332ad3e458ac142d2ee868f3c355e30de38963f585367de4825d9adb",
+    "research/radix_delayed/mmb_reference.py": "85684c82d399e165f3b4f0b3f918b84d5b0aebfef1ecfa27c11ebf18f882a1af"
+  }
+}
