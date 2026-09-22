@@ -1,0 +1,15 @@
+{
+  "base": "research/guided_prefix/native",
+  "base_commit": "35d806c",
+  "mechanism": "Rust path modules import frozen source without copying or editing it",
+  "source_sha256": {
+    "research/guided_prefix/native/src/archive.rs": "f77ebebf2141f738a81ea9c013a398aee161da911f856c82e281c6bb9b848d29",
+    "research/guided_prefix/native/src/hash.rs": "cd99987263c9ab7c930266b595a7f941d3de535415225f863591fc60f767742c",
+    "research/guided_prefix/native/src/manager.rs": "9549a207c0967fb8a1c91570598141a193dc152f6fab7979b6978f52a72dbe32",
+    "research/guided_prefix/native/src/profile.rs": "01c5ba62c1e25df8b5f9f242ffb7691a59002ed08b172b5d7436f5c7b1491e62",
+    "research/guided_prefix/native/src/program.rs": "de3af134326b388298a5cb12042fb59a655f5e40c8e5b74bc88f60c131d6a297",
+    "research/guided_prefix/native/src/proof.rs": "8fe156b87c608c9c1b2eac3c0fbcbc71ca092278e2dea2560e2d54cc92127b36",
+    "research/guided_prefix/native/src/query.rs": "57dbde61e94c9bd649d7750559ec351ab6a905b505327575bf4cf410026fbcaf",
+    "research/guided_prefix/native/src/tests.rs": "ad1c1bef90c23b8f3e6fe1b26742a6ad02105ea29f5008c893c7eadeb7b8dcd5"
+  }
+}
