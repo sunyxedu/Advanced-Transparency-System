@@ -1,0 +1,7643 @@
+{
+  "metadata": {
+    "started_utc": "2026-09-22T16:37:31Z",
+    "python": "3.12.3",
+    "git_head": "b5e2e6370fd51725c6e9df7a30f72903d829b79e",
+    "git_status": "",
+    "scope": "symbolic all-history inventory and logical proof costs; no runtime benchmark",
+    "historical_sampling": "three fixed seeds, 256 uniform endpoints and uniform positions each; identical queries for all profiles",
+    "history_inventory": "all checkpoints, distinct indexed leaves, exact child-identity interning",
+    "source_sha256": {
+      "research/hybrid_radix/model.py": "3fa69a93df36070514158b7396b3d112a4d8220de5d5d5db75179f416baa56f6",
+      "research/hybrid_radix/screen.py": "b1dc888929f5f01101d59ad10a8e0c59dcb9d051eee6c28708fefca52cb6bc27",
+      "research/hybrid_radix/test_screen.py": "597532282dcd5840984fcb771a61914b0b41a7bde508923b9382471d0588859b",
+      "research/radix_delayed/model.py": "dc41c605332ad3e458ac142d2ee868f3c355e30de38963f585367de4825d9adb",
+      "research/radix_delayed/mmb_reference.py": "85684c82d399e165f3b4f0b3f918b84d5b0aebfef1ecfa27c11ebf18f882a1af"
+    },
+    "finished_utc": "2026-09-22T16:38:02Z"
+  },
+  "inventories": [
+    {
+      "ternary_levels": 0,
+      "mode": "flat",
+      "flat_limit": 8,
+      "capacity": 8192,
+      "distinct_trees_in_all_history": 33552,
+      "completed_mountain_hashes": 16371,
+      "other_history_trees": 17181,
+      "maximum_new_distinct_trees_per_checkpoint": 6
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "nested",
+      "flat_limit": 0,
+      "capacity": 8192,
+      "distinct_trees_in_all_history": 36111,
+      "completed_mountain_hashes": 16371,
+      "other_history_trees": 19740,
+      "maximum_new_distinct_trees_per_checkpoint": 9
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "nested",
+      "flat_limit": 8,
+      "capacity": 8192,
+      "distinct_trees_in_all_history": 33661,
+      "completed_mountain_hashes": 16371,
+      "other_history_trees": 17290,
+      "maximum_new_distinct_trees_per_checkpoint": 12
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "flat",
+      "flat_limit": 8,
+      "capacity": 8192,
+      "distinct_trees_in_all_history": 30497,
+      "completed_mountain_hashes": 13641,
+      "other_history_trees": 16856,
+      "maximum_new_distinct_trees_per_checkpoint": 6
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "nested",
+      "flat_limit": 0,
+      "capacity": 8192,
+      "distinct_trees_in_all_history": 33863,
+      "completed_mountain_hashes": 13641,
+      "other_history_trees": 20222,
+      "maximum_new_distinct_trees_per_checkpoint": 8
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "nested",
+      "flat_limit": 8,
+      "capacity": 8192,
+      "distinct_trees_in_all_history": 30639,
+      "completed_mountain_hashes": 13641,
+      "other_history_trees": 16998,
+      "maximum_new_distinct_trees_per_checkpoint": 11
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "flat",
+      "flat_limit": 8,
+      "capacity": 8192,
+      "distinct_trees_in_all_history": 30047,
+      "completed_mountain_hashes": 12732,
+      "other_history_trees": 17315,
+      "maximum_new_distinct_trees_per_checkpoint": 6
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "nested",
+      "flat_limit": 0,
+      "capacity": 8192,
+      "distinct_trees_in_all_history": 35182,
+      "completed_mountain_hashes": 12732,
+      "other_history_trees": 22450,
+      "maximum_new_distinct_trees_per_checkpoint": 8
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "nested",
+      "flat_limit": 8,
+      "capacity": 8192,
+      "distinct_trees_in_all_history": 30281,
+      "completed_mountain_hashes": 12732,
+      "other_history_trees": 17549,
+      "maximum_new_distinct_trees_per_checkpoint": 11
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "flat",
+      "flat_limit": 8,
+      "capacity": 8192,
+      "distinct_trees_in_all_history": 29836,
+      "completed_mountain_hashes": 12429,
+      "other_history_trees": 17407,
+      "maximum_new_distinct_trees_per_checkpoint": 6
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "nested",
+      "flat_limit": 0,
+      "capacity": 8192,
+      "distinct_trees_in_all_history": 35444,
+      "completed_mountain_hashes": 12429,
+      "other_history_trees": 23015,
+      "maximum_new_distinct_trees_per_checkpoint": 8
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "nested",
+      "flat_limit": 8,
+      "capacity": 8192,
+      "distinct_trees_in_all_history": 30247,
+      "completed_mountain_hashes": 12429,
+      "other_history_trees": 17818,
+      "maximum_new_distinct_trees_per_checkpoint": 10
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "flat",
+      "flat_limit": 8,
+      "capacity": 8192,
+      "distinct_trees_in_all_history": 29702,
+      "completed_mountain_hashes": 12329,
+      "other_history_trees": 17373,
+      "maximum_new_distinct_trees_per_checkpoint": 6
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "nested",
+      "flat_limit": 0,
+      "capacity": 8192,
+      "distinct_trees_in_all_history": 35277,
+      "completed_mountain_hashes": 12329,
+      "other_history_trees": 22948,
+      "maximum_new_distinct_trees_per_checkpoint": 8
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "nested",
+      "flat_limit": 8,
+      "capacity": 8192,
+      "distinct_trees_in_all_history": 30514,
+      "completed_mountain_hashes": 12329,
+      "other_history_trees": 18185,
+      "maximum_new_distinct_trees_per_checkpoint": 9
+    }
+  ],
+  "queries": [
+    {
+      "ternary_levels": 0,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 65536,
+      "retained_mountain_hashes": 131056,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 28.500091552734375,
+      "current_all_positions_mean_branch_hashes": 28.500091552734375,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 18.856770833333332,
+      "historical_mean_branch_hashes": 18.856770833333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 15,
+          "branch_hashes": 15
+        },
+        {
+          "recency": 65536,
+          "siblings": 30,
+          "branch_hashes": 30
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 2,
+          "old_prefix_nodes": 1,
+          "splits": 1
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 5,
+          "splits": 12
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 9,
+          "splits": 24
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 65536,
+      "retained_mountain_hashes": 131056,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 19.99560546875,
+      "current_all_positions_mean_branch_hashes": 19.99560546875,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 17.03125,
+      "historical_mean_branch_hashes": 17.03125,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 6,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 65536,
+          "siblings": 21,
+          "branch_hashes": 21
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 12
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 10,
+          "splits": 21
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 65536,
+      "retained_mountain_hashes": 131056,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 19.99560546875,
+      "current_all_positions_mean_branch_hashes": 19.99560546875,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 18.78125,
+      "historical_mean_branch_hashes": 18.78125,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 6,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 65536,
+          "siblings": 21,
+          "branch_hashes": 21
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 7,
+          "splits": 14
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 14,
+          "splits": 29
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 65536,
+      "retained_mountain_hashes": 109212,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 22.250091552734375,
+      "current_all_positions_mean_branch_hashes": 21.250106811523438,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 19.256510416666668,
+      "historical_mean_branch_hashes": 18.256510416666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 6,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 65536,
+          "siblings": 23,
+          "branch_hashes": 22
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 12
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 14,
+          "old_prefix_nodes": 10,
+          "splits": 22
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 65536,
+      "retained_mountain_hashes": 109212,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 19.329254150390625,
+      "current_all_positions_mean_branch_hashes": 18.329269409179688,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 17.514322916666668,
+      "historical_mean_branch_hashes": 16.514322916666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 6,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 11,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 65536,
+          "siblings": 20,
+          "branch_hashes": 19
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 7,
+          "splits": 13
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 11,
+          "splits": 22
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 65536,
+      "retained_mountain_hashes": 109212,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 22.250091552734375,
+      "current_all_positions_mean_branch_hashes": 21.250106811523438,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 19.200520833333332,
+      "historical_mean_branch_hashes": 18.200520833333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 6,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 65536,
+          "siblings": 23,
+          "branch_hashes": 22
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 12
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 14,
+          "old_prefix_nodes": 10,
+          "splits": 22
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 65536,
+      "retained_mountain_hashes": 101931,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 20.296127319335938,
+      "current_all_positions_mean_branch_hashes": 18.296249389648438,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 19.244791666666668,
+      "historical_mean_branch_hashes": 17.24609375,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 65536,
+          "siblings": 21,
+          "branch_hashes": 19
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 7,
+          "splits": 12
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 6,
+          "splits": 15
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 65536,
+      "retained_mountain_hashes": 101931,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 19.22589111328125,
+      "current_all_positions_mean_branch_hashes": 17.22601318359375,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 17.67578125,
+      "historical_mean_branch_hashes": 15.677083333333334,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 65536,
+          "siblings": 20,
+          "branch_hashes": 18
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 8,
+          "splits": 14
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 6,
+          "splits": 15
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 65536,
+      "retained_mountain_hashes": 101931,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 20.296127319335938,
+      "current_all_positions_mean_branch_hashes": 18.296249389648438,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 19.205729166666668,
+      "historical_mean_branch_hashes": 17.20703125,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 65536,
+          "siblings": 21,
+          "branch_hashes": 19
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 7,
+          "splits": 12
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 6,
+          "splits": 15
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 65536,
+      "retained_mountain_hashes": 99504,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 21.626937866210938,
+      "current_all_positions_mean_branch_hashes": 18.627166748046875,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 19.380208333333332,
+      "historical_mean_branch_hashes": 16.3828125,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 9
+        },
+        {
+          "recency": 65536,
+          "siblings": 23,
+          "branch_hashes": 20
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 9,
+          "splits": 20
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 65536,
+      "retained_mountain_hashes": 99504,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 19.682464599609375,
+      "current_all_positions_mean_branch_hashes": 16.682693481445312,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 17.985677083333332,
+      "historical_mean_branch_hashes": 14.98828125,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 6,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 9
+        },
+        {
+          "recency": 65536,
+          "siblings": 21,
+          "branch_hashes": 18
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 14,
+          "old_prefix_nodes": 9,
+          "splits": 19
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 65536,
+      "retained_mountain_hashes": 99504,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 21.626937866210938,
+      "current_all_positions_mean_branch_hashes": 18.627166748046875,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 19.352864583333332,
+      "historical_mean_branch_hashes": 16.35546875,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 9
+        },
+        {
+          "recency": 65536,
+          "siblings": 23,
+          "branch_hashes": 20
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 9,
+          "splits": 20
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 65536,
+      "retained_mountain_hashes": 98696,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 21.471206665039062,
+      "current_all_positions_mean_branch_hashes": 17.4727783203125,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 19.52734375,
+      "historical_mean_branch_hashes": 15.540364583333334,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 65536,
+          "siblings": 22,
+          "branch_hashes": 18
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 16,
+          "old_prefix_nodes": 11,
+          "splits": 22
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 65536,
+      "retained_mountain_hashes": 98696,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 19.5333251953125,
+      "current_all_positions_mean_branch_hashes": 15.534896850585938,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 18.212239583333332,
+      "historical_mean_branch_hashes": 14.225260416666666,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 6,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 65536,
+          "siblings": 20,
+          "branch_hashes": 16
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 11,
+          "splits": 21
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 65536,
+      "retained_mountain_hashes": 98696,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 21.471206665039062,
+      "current_all_positions_mean_branch_hashes": 17.4727783203125,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 19.467447916666668,
+      "historical_mean_branch_hashes": 15.48046875,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 65536,
+          "siblings": 22,
+          "branch_hashes": 18
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 16,
+          "old_prefix_nodes": 11,
+          "splits": 22
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 531441,
+      "retained_mountain_hashes": 1062863,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 27.39276231980596,
+      "current_all_positions_mean_branch_hashes": 27.39276231980596,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 23.010416666666668,
+      "historical_mean_branch_hashes": 23.010416666666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 1,
+          "branch_hashes": 1
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 15,
+          "branch_hashes": 15
+        },
+        {
+          "recency": 531441,
+          "siblings": 29,
+          "branch_hashes": 29
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 8
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 7,
+          "splits": 18
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 18,
+          "old_prefix_nodes": 9,
+          "splits": 25
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 31,
+          "old_prefix_nodes": 16,
+          "splits": 45
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 531441,
+      "retained_mountain_hashes": 1062863,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 23.811376991989704,
+      "current_all_positions_mean_branch_hashes": 23.811376991989704,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 20.506510416666668,
+      "historical_mean_branch_hashes": 20.506510416666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 14
+        },
+        {
+          "recency": 531441,
+          "siblings": 25,
+          "branch_hashes": 25
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 8
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 7,
+          "splits": 18
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 10,
+          "splits": 25
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 27,
+          "old_prefix_nodes": 15,
+          "splits": 40
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 531441,
+      "retained_mountain_hashes": 1062863,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 27.39276231980596,
+      "current_all_positions_mean_branch_hashes": 27.39276231980596,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 22.473958333333332,
+      "historical_mean_branch_hashes": 22.473958333333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 1,
+          "branch_hashes": 1
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 15,
+          "branch_hashes": 15
+        },
+        {
+          "recency": 531441,
+          "siblings": 29,
+          "branch_hashes": 29
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 8
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 7,
+          "splits": 18
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 18,
+          "old_prefix_nodes": 9,
+          "splits": 25
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 31,
+          "old_prefix_nodes": 16,
+          "splits": 45
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 531441,
+      "retained_mountain_hashes": 885717,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 24.199958226783405,
+      "current_all_positions_mean_branch_hashes": 23.199958226783405,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 23.376302083333332,
+      "historical_mean_branch_hashes": 22.376302083333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 13
+        },
+        {
+          "recency": 531441,
+          "siblings": 25,
+          "branch_hashes": 24
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 7,
+          "splits": 14
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 18,
+          "old_prefix_nodes": 10,
+          "splits": 25
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 28,
+          "old_prefix_nodes": 16,
+          "splits": 41
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 531441,
+      "retained_mountain_hashes": 885717,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 22.294693107983765,
+      "current_all_positions_mean_branch_hashes": 21.294693107983765,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 21.00390625,
+      "historical_mean_branch_hashes": 20.00390625,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 13
+        },
+        {
+          "recency": 531441,
+          "siblings": 23,
+          "branch_hashes": 22
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 11,
+          "old_prefix_nodes": 8,
+          "splits": 16
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 10,
+          "splits": 24
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 26,
+          "old_prefix_nodes": 16,
+          "splits": 39
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 531441,
+      "retained_mountain_hashes": 885717,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 24.199958226783405,
+      "current_all_positions_mean_branch_hashes": 23.199958226783405,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 23.024739583333332,
+      "historical_mean_branch_hashes": 22.024739583333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 13
+        },
+        {
+          "recency": 531441,
+          "siblings": 25,
+          "branch_hashes": 24
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 7,
+          "splits": 14
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 19,
+          "old_prefix_nodes": 11,
+          "splits": 27
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 28,
+          "old_prefix_nodes": 16,
+          "splits": 41
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 531441,
+      "retained_mountain_hashes": 826669,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 26.104670132714638,
+      "current_all_positions_mean_branch_hashes": 24.10468706780245,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 23.35546875,
+      "historical_mean_branch_hashes": 21.35546875,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 531441,
+          "siblings": 27,
+          "branch_hashes": 25
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 8,
+          "splits": 16
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 10,
+          "splits": 23
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 32,
+          "old_prefix_nodes": 16,
+          "splits": 44
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 531441,
+      "retained_mountain_hashes": 826669,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 23.145788525913506,
+      "current_all_positions_mean_branch_hashes": 21.145805461001316,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 21.184895833333332,
+      "historical_mean_branch_hashes": 19.184895833333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 531441,
+          "siblings": 24,
+          "branch_hashes": 22
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 8
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 9,
+          "splits": 18
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 9,
+          "splits": 20
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 28,
+          "old_prefix_nodes": 15,
+          "splits": 39
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 531441,
+      "retained_mountain_hashes": 826669,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 26.104670132714638,
+      "current_all_positions_mean_branch_hashes": 24.10468706780245,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 23.087239583333332,
+      "historical_mean_branch_hashes": 21.087239583333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 531441,
+          "siblings": 27,
+          "branch_hashes": 25
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 8,
+          "splits": 16
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 10,
+          "splits": 23
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 32,
+          "old_prefix_nodes": 16,
+          "splits": 44
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 531441,
+      "retained_mountain_hashes": 806986,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 25.546800115158597,
+      "current_all_positions_mean_branch_hashes": 22.54686785550983,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 23.462239583333332,
+      "historical_mean_branch_hashes": 20.462239583333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 531441,
+          "siblings": 27,
+          "branch_hashes": 24
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 4,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 10,
+          "splits": 22
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 27,
+          "old_prefix_nodes": 15,
+          "splits": 37
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 531441,
+      "retained_mountain_hashes": 806986,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 23.620947574613176,
+      "current_all_positions_mean_branch_hashes": 20.621015314964406,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 21.520833333333332,
+      "historical_mean_branch_hashes": 18.520833333333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 531441,
+          "siblings": 25,
+          "branch_hashes": 22
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 4,
+          "splits": 9
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 18,
+          "old_prefix_nodes": 11,
+          "splits": 24
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 25,
+          "old_prefix_nodes": 15,
+          "splits": 35
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 531441,
+      "retained_mountain_hashes": 806986,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 25.546800115158597,
+      "current_all_positions_mean_branch_hashes": 22.54686785550983,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 23.35546875,
+      "historical_mean_branch_hashes": 20.35546875,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 531441,
+          "siblings": 27,
+          "branch_hashes": 24
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 4,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 10,
+          "splits": 22
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 27,
+          "old_prefix_nodes": 15,
+          "splits": 37
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 531441,
+      "retained_mountain_hashes": 800426,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 24.39160697048214,
+      "current_all_positions_mean_branch_hashes": 20.391827126623653,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 23.647135416666668,
+      "historical_mean_branch_hashes": 19.647135416666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 9
+        },
+        {
+          "recency": 531441,
+          "siblings": 25,
+          "branch_hashes": 21
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 4,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 12,
+          "splits": 23
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 27,
+          "old_prefix_nodes": 17,
+          "splits": 38
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 531441,
+      "retained_mountain_hashes": 800426,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 22.476288054553564,
+      "current_all_positions_mean_branch_hashes": 18.476508210695073,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 21.794270833333332,
+      "historical_mean_branch_hashes": 17.794270833333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 10,
+          "branch_hashes": 8
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 531441,
+          "siblings": 23,
+          "branch_hashes": 19
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 8
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 11,
+          "old_prefix_nodes": 6,
+          "splits": 13
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 19,
+          "old_prefix_nodes": 14,
+          "splits": 27
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 25,
+          "old_prefix_nodes": 17,
+          "splits": 36
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 531441,
+      "retained_mountain_hashes": 800426,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 24.39160697048214,
+      "current_all_positions_mean_branch_hashes": 20.391827126623653,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 23.548177083333332,
+      "historical_mean_branch_hashes": 19.548177083333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 9
+        },
+        {
+          "recency": 531441,
+          "siblings": 25,
+          "branch_hashes": 21
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 4,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 12,
+          "splits": 23
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 27,
+          "old_prefix_nodes": 17,
+          "splits": 38
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1000003,
+      "retained_mountain_hashes": 1999987,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 24.905333284000147,
+      "current_all_positions_mean_branch_hashes": 24.905333284000147,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.3359375,
+      "historical_mean_branch_hashes": 24.3359375,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1000003,
+          "siblings": 26,
+          "branch_hashes": 26
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 5,
+          "splits": 10
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 8,
+          "splits": 18
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 19,
+          "old_prefix_nodes": 11,
+          "splits": 28
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 34,
+          "old_prefix_nodes": 18,
+          "splits": 50
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1000003,
+      "retained_mountain_hashes": 1999987,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 22.911574265277203,
+      "current_all_positions_mean_branch_hashes": 22.911574265277203,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 21.606770833333332,
+      "historical_mean_branch_hashes": 21.606770833333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1000003,
+          "siblings": 24,
+          "branch_hashes": 24
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 6,
+          "splits": 11
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 12
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 4,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 8,
+          "splits": 21
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 31,
+          "old_prefix_nodes": 17,
+          "splits": 46
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1000003,
+      "retained_mountain_hashes": 1999987,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 24.905333284000147,
+      "current_all_positions_mean_branch_hashes": 24.905333284000147,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 23.498697916666668,
+      "historical_mean_branch_hashes": 23.498697916666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1000003,
+          "siblings": 26,
+          "branch_hashes": 26
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 5,
+          "splits": 10
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 8,
+          "splits": 18
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 19,
+          "old_prefix_nodes": 11,
+          "splits": 28
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 34,
+          "old_prefix_nodes": 18,
+          "splits": 50
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1000003,
+      "retained_mountain_hashes": 1666653,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 26.644985065044803,
+      "current_all_positions_mean_branch_hashes": 25.644986065041806,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.657552083333332,
+      "historical_mean_branch_hashes": 23.657552083333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 1,
+          "branch_hashes": 1
+        },
+        {
+          "recency": 2,
+          "siblings": 6,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1000003,
+          "siblings": 27,
+          "branch_hashes": 26
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 6,
+          "splits": 14
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 18,
+          "old_prefix_nodes": 9,
+          "splits": 25
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 37,
+          "old_prefix_nodes": 19,
+          "splits": 54
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1000003,
+      "retained_mountain_hashes": 1666653,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 23.542755371733886,
+      "current_all_positions_mean_branch_hashes": 22.542756371730885,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 22.104166666666668,
+      "historical_mean_branch_hashes": 21.104166666666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 6,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1000003,
+          "siblings": 24,
+          "branch_hashes": 23
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 6,
+          "splits": 14
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 16,
+          "old_prefix_nodes": 8,
+          "splits": 22
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 33,
+          "old_prefix_nodes": 18,
+          "splits": 49
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1000003,
+      "retained_mountain_hashes": 1666653,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 26.644985065044803,
+      "current_all_positions_mean_branch_hashes": 25.644986065041806,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.178385416666668,
+      "historical_mean_branch_hashes": 23.178385416666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 1,
+          "branch_hashes": 1
+        },
+        {
+          "recency": 2,
+          "siblings": 6,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1000003,
+          "siblings": 27,
+          "branch_hashes": 26
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 6,
+          "splits": 14
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 18,
+          "old_prefix_nodes": 9,
+          "splits": 25
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 37,
+          "old_prefix_nodes": 19,
+          "splits": 54
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1000003,
+      "retained_mountain_hashes": 1555543,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 24.163072510782467,
+      "current_all_positions_mean_branch_hashes": 22.16307751076747,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.736979166666668,
+      "historical_mean_branch_hashes": 22.736979166666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 10,
+          "branch_hashes": 8
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1000003,
+          "siblings": 25,
+          "branch_hashes": 23
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 7,
+          "splits": 13
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 8,
+          "splits": 17
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 11,
+          "splits": 23
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 25,
+          "old_prefix_nodes": 15,
+          "splits": 37
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1000003,
+      "retained_mountain_hashes": 1555543,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 22.312550062349814,
+      "current_all_positions_mean_branch_hashes": 20.312555062334813,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 22.322916666666668,
+      "historical_mean_branch_hashes": 20.322916666666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 7,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 16,
+          "siblings": 10,
+          "branch_hashes": 8
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1000003,
+          "siblings": 23,
+          "branch_hashes": 21
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 6,
+          "splits": 11
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 11,
+          "old_prefix_nodes": 9,
+          "splits": 17
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 9,
+          "splits": 18
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 9,
+          "splits": 19
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 24,
+          "old_prefix_nodes": 15,
+          "splits": 36
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1000003,
+      "retained_mountain_hashes": 1555543,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 24.163072510782467,
+      "current_all_positions_mean_branch_hashes": 22.16307751076747,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.236979166666668,
+      "historical_mean_branch_hashes": 22.236979166666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 10,
+          "branch_hashes": 8
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1000003,
+          "siblings": 25,
+          "branch_hashes": 23
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 7,
+          "splits": 13
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 8,
+          "splits": 17
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 11,
+          "splits": 23
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 25,
+          "old_prefix_nodes": 15,
+          "splits": 37
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1000003,
+      "retained_mountain_hashes": 1518506,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 28.02884591346226,
+      "current_all_positions_mean_branch_hashes": 25.02885491343526,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.916666666666668,
+      "historical_mean_branch_hashes": 21.916666666666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1000003,
+          "siblings": 29,
+          "branch_hashes": 26
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 8
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 10,
+          "splits": 21
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 34,
+          "old_prefix_nodes": 18,
+          "splits": 48
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1000003,
+      "retained_mountain_hashes": 1518506,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 24.958851123446628,
+      "current_all_positions_mean_branch_hashes": 21.95886012341963,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 22.670572916666668,
+      "historical_mean_branch_hashes": 19.670572916666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 9
+        },
+        {
+          "recency": 1000003,
+          "siblings": 26,
+          "branch_hashes": 23
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 8
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 11,
+          "splits": 22
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 30,
+          "old_prefix_nodes": 18,
+          "splits": 44
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1000003,
+      "retained_mountain_hashes": 1518506,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 28.02884591346226,
+      "current_all_positions_mean_branch_hashes": 25.02885491343526,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.670572916666668,
+      "historical_mean_branch_hashes": 21.670572916666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1000003,
+          "siblings": 29,
+          "branch_hashes": 26
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 8
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 10,
+          "splits": 21
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 34,
+          "old_prefix_nodes": 18,
+          "splits": 48
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1000003,
+      "retained_mountain_hashes": 1506162,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 26.802698591904225,
+      "current_all_positions_mean_branch_hashes": 22.802765591703224,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.946614583333332,
+      "historical_mean_branch_hashes": 20.946614583333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1000003,
+          "siblings": 26,
+          "branch_hashes": 22
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 7,
+          "splits": 12
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 10,
+          "splits": 20
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 33,
+          "old_prefix_nodes": 16,
+          "splits": 44
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1000003,
+      "retained_mountain_hashes": 1506162,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 24.274214177357468,
+      "current_all_positions_mean_branch_hashes": 20.274281177156467,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 22.908854166666668,
+      "historical_mean_branch_hashes": 18.908854166666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1000003,
+          "siblings": 24,
+          "branch_hashes": 20
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 7,
+          "splits": 12
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 9,
+          "splits": 17
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 28,
+          "old_prefix_nodes": 14,
+          "splits": 37
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1000003,
+      "retained_mountain_hashes": 1506162,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 26.802698591904225,
+      "current_all_positions_mean_branch_hashes": 22.802765591703224,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.77734375,
+      "historical_mean_branch_hashes": 20.77734375,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1000003,
+          "siblings": 26,
+          "branch_hashes": 22
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 7,
+          "splits": 12
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 10,
+          "splits": 20
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 33,
+          "old_prefix_nodes": 16,
+          "splits": 44
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1048576,
+      "retained_mountain_hashes": 2097132,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 36.5000057220459,
+      "current_all_positions_mean_branch_hashes": 36.5000057220459,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.354166666666668,
+      "historical_mean_branch_hashes": 24.354166666666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 15,
+          "branch_hashes": 15
+        },
+        {
+          "recency": 1048576,
+          "siblings": 38,
+          "branch_hashes": 38
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 2,
+          "old_prefix_nodes": 1,
+          "splits": 1
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 5,
+          "splits": 12
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 9,
+          "splits": 24
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 33,
+          "old_prefix_nodes": 17,
+          "splits": 48
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1048576,
+      "retained_mountain_hashes": 2097132,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 22.99997329711914,
+      "current_all_positions_mean_branch_hashes": 22.99997329711914,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 21.615885416666668,
+      "historical_mean_branch_hashes": 21.615885416666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 6,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1048576,
+          "siblings": 24,
+          "branch_hashes": 24
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 7,
+          "splits": 13
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 10,
+          "splits": 20
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 20,
+          "old_prefix_nodes": 17,
+          "splits": 35
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1048576,
+      "retained_mountain_hashes": 2097132,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 22.99997329711914,
+      "current_all_positions_mean_branch_hashes": 22.99997329711914,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 23.548177083333332,
+      "historical_mean_branch_hashes": 23.548177083333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 6,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1048576,
+          "siblings": 24,
+          "branch_hashes": 24
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 8,
+          "splits": 15
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 11,
+          "splits": 22
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 20,
+          "old_prefix_nodes": 17,
+          "splits": 35
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1048576,
+      "retained_mountain_hashes": 1747608,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 28.2500057220459,
+      "current_all_positions_mean_branch_hashes": 27.250006675720215,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.774739583333332,
+      "historical_mean_branch_hashes": 23.774739583333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 6,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 1048576,
+          "siblings": 29,
+          "branch_hashes": 28
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 12
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 14,
+          "old_prefix_nodes": 10,
+          "splits": 22
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 26,
+          "old_prefix_nodes": 18,
+          "splits": 42
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1048576,
+      "retained_mountain_hashes": 1747608,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 23.33330726623535,
+      "current_all_positions_mean_branch_hashes": 22.333308219909668,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 22.118489583333332,
+      "historical_mean_branch_hashes": 21.118489583333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 6,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 1048576,
+          "siblings": 24,
+          "branch_hashes": 23
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 8,
+          "splits": 15
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 11,
+          "splits": 22
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 21,
+          "old_prefix_nodes": 18,
+          "splits": 37
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1048576,
+      "retained_mountain_hashes": 1747608,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 23.33330726623535,
+      "current_all_positions_mean_branch_hashes": 22.333308219909668,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.118489583333332,
+      "historical_mean_branch_hashes": 23.118489583333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 6,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 1048576,
+          "siblings": 24,
+          "branch_hashes": 23
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 11,
+          "splits": 21
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 13,
+          "splits": 26
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 21,
+          "old_prefix_nodes": 18,
+          "splits": 37
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1048576,
+      "retained_mountain_hashes": 1631101,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 26.297094345092773,
+      "current_all_positions_mean_branch_hashes": 24.297099113464355,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.709635416666668,
+      "historical_mean_branch_hashes": 22.709635416666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1048576,
+          "siblings": 27,
+          "branch_hashes": 25
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 11
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 6,
+          "splits": 12
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 10,
+          "splits": 20
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 24,
+          "old_prefix_nodes": 10,
+          "splits": 31
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1048576,
+      "retained_mountain_hashes": 1631101,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 24.22593116760254,
+      "current_all_positions_mean_branch_hashes": 22.22593593597412,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 22.30859375,
+      "historical_mean_branch_hashes": 20.30859375,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1048576,
+          "siblings": 25,
+          "branch_hashes": 23
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 6,
+          "splits": 11
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 7,
+          "splits": 13
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 5,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 14,
+          "old_prefix_nodes": 12,
+          "splits": 23
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 21,
+          "old_prefix_nodes": 10,
+          "splits": 28
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1048576,
+      "retained_mountain_hashes": 1631101,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 26.297094345092773,
+      "current_all_positions_mean_branch_hashes": 24.297099113464355,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.221354166666668,
+      "historical_mean_branch_hashes": 22.221354166666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1048576,
+          "siblings": 27,
+          "branch_hashes": 25
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 11
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 6,
+          "splits": 12
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 14,
+          "old_prefix_nodes": 11,
+          "splits": 22
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 24,
+          "old_prefix_nodes": 10,
+          "splits": 31
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1048576,
+      "retained_mountain_hashes": 1592265,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 27.625229835510254,
+      "current_all_positions_mean_branch_hashes": 24.6252384185791,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.8046875,
+      "historical_mean_branch_hashes": 21.8046875,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1048576,
+          "siblings": 29,
+          "branch_hashes": 26
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 7,
+          "splits": 12
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 7,
+          "splits": 15
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 31,
+          "old_prefix_nodes": 18,
+          "splits": 45
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1048576,
+      "retained_mountain_hashes": 1592265,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 24.681172370910645,
+      "current_all_positions_mean_branch_hashes": 21.681180953979492,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 22.65625,
+      "historical_mean_branch_hashes": 19.65625,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1048576,
+          "siblings": 26,
+          "branch_hashes": 23
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 7,
+          "splits": 12
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 8,
+          "splits": 16
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 25,
+          "old_prefix_nodes": 15,
+          "splits": 36
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1048576,
+      "retained_mountain_hashes": 1592265,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 27.625229835510254,
+      "current_all_positions_mean_branch_hashes": 24.6252384185791,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.600260416666668,
+      "historical_mean_branch_hashes": 21.600260416666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1048576,
+          "siblings": 29,
+          "branch_hashes": 26
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 7,
+          "splits": 12
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 7,
+          "splits": 15
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 31,
+          "old_prefix_nodes": 18,
+          "splits": 45
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1048576,
+      "retained_mountain_hashes": 1579321,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 26.4727725982666,
+      "current_all_positions_mean_branch_hashes": 22.472810745239258,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 25.009114583333332,
+      "historical_mean_branch_hashes": 21.009114583333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 9
+        },
+        {
+          "recency": 1048576,
+          "siblings": 27,
+          "branch_hashes": 23
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 7,
+          "splits": 12
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 16,
+          "old_prefix_nodes": 10,
+          "splits": 21
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 27,
+          "old_prefix_nodes": 14,
+          "splits": 36
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1048576,
+      "retained_mountain_hashes": 1579321,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 24.534114837646484,
+      "current_all_positions_mean_branch_hashes": 20.53415298461914,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 22.938802083333332,
+      "historical_mean_branch_hashes": 18.938802083333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 10,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1048576,
+          "siblings": 25,
+          "branch_hashes": 21
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 7,
+          "splits": 12
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 8,
+          "splits": 14
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 6,
+          "splits": 11
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 7,
+          "splits": 15
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 24,
+          "old_prefix_nodes": 13,
+          "splits": 32
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1048576,
+      "retained_mountain_hashes": 1579321,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 26.4727725982666,
+      "current_all_positions_mean_branch_hashes": 22.472810745239258,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.8515625,
+      "historical_mean_branch_hashes": 20.8515625,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 9
+        },
+        {
+          "recency": 1048576,
+          "siblings": 27,
+          "branch_hashes": 23
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 6,
+          "splits": 10
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 7,
+          "splits": 12
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 16,
+          "old_prefix_nodes": 10,
+          "splits": 21
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 27,
+          "old_prefix_nodes": 14,
+          "splits": 36
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1594323,
+      "retained_mountain_hashes": 3188626,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 27.12097360447036,
+      "current_all_positions_mean_branch_hashes": 27.12097360447036,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 25.28125,
+      "historical_mean_branch_hashes": 25.28125,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 6,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 14
+        },
+        {
+          "recency": 1594323,
+          "siblings": 27,
+          "branch_hashes": 27
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 5,
+          "splits": 10
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 11,
+          "old_prefix_nodes": 7,
+          "splits": 16
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 7,
+          "splits": 20
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 28,
+          "old_prefix_nodes": 14,
+          "splits": 40
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1594323,
+      "retained_mountain_hashes": 3188626,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 23.91158817880693,
+      "current_all_positions_mean_branch_hashes": 23.91158817880693,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 22.341145833333332,
+      "historical_mean_branch_hashes": 22.341145833333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 6,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 13
+        },
+        {
+          "recency": 1594323,
+          "siblings": 24,
+          "branch_hashes": 24
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 5,
+          "splits": 10
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 11,
+          "old_prefix_nodes": 7,
+          "splits": 16
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 14,
+          "old_prefix_nodes": 7,
+          "splits": 19
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 25,
+          "old_prefix_nodes": 14,
+          "splits": 37
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1594323,
+      "retained_mountain_hashes": 3188626,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 27.12097360447036,
+      "current_all_positions_mean_branch_hashes": 27.12097360447036,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.213541666666668,
+      "historical_mean_branch_hashes": 24.213541666666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 6,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 14
+        },
+        {
+          "recency": 1594323,
+          "siblings": 27,
+          "branch_hashes": 27
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 5,
+          "splits": 10
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 11,
+          "old_prefix_nodes": 7,
+          "splits": 16
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 9,
+          "splits": 24
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 28,
+          "old_prefix_nodes": 14,
+          "splits": 40
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1594323,
+      "retained_mountain_hashes": 2657185,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 29.392781136570193,
+      "current_all_positions_mean_branch_hashes": 28.392781136570193,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 25.638020833333332,
+      "historical_mean_branch_hashes": 24.638020833333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 3,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 8
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1594323,
+          "siblings": 31,
+          "branch_hashes": 30
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 4
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 8,
+          "splits": 17
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 11,
+          "splits": 25
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 29,
+          "old_prefix_nodes": 16,
+          "splits": 42
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1594323,
+      "retained_mountain_hashes": 2657185,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 25.811376991989704,
+      "current_all_positions_mean_branch_hashes": 24.811376991989704,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 22.794270833333332,
+      "historical_mean_branch_hashes": 21.794270833333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 13
+        },
+        {
+          "recency": 1594323,
+          "siblings": 27,
+          "branch_hashes": 26
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 9,
+          "splits": 18
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 12,
+          "splits": 26
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 26,
+          "old_prefix_nodes": 15,
+          "splits": 38
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1594323,
+      "retained_mountain_hashes": 2657185,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 29.392781136570193,
+      "current_all_positions_mean_branch_hashes": 28.392781136570193,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 24.735677083333332,
+      "historical_mean_branch_hashes": 23.735677083333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 3,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 8
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1594323,
+          "siblings": 31,
+          "branch_hashes": 30
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 4
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 8,
+          "splits": 17
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 11,
+          "splits": 25
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 29,
+          "old_prefix_nodes": 16,
+          "splits": 42
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1594323,
+      "retained_mountain_hashes": 2480039,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 27.199933764989904,
+      "current_all_positions_mean_branch_hashes": 25.199939410019173,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 25.744791666666668,
+      "historical_mean_branch_hashes": 23.744791666666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 15,
+          "branch_hashes": 13
+        },
+        {
+          "recency": 1594323,
+          "siblings": 28,
+          "branch_hashes": 26
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 11,
+          "old_prefix_nodes": 7,
+          "splits": 14
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 10,
+          "splits": 23
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 32,
+          "old_prefix_nodes": 18,
+          "splits": 46
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1594323,
+      "retained_mountain_hashes": 2480039,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 24.294691226307343,
+      "current_all_positions_mean_branch_hashes": 22.294696871336612,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 23.135416666666668,
+      "historical_mean_branch_hashes": 21.135416666666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1594323,
+          "siblings": 25,
+          "branch_hashes": 23
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 8
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 8,
+          "splits": 16
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 11,
+          "splits": 24
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 29,
+          "old_prefix_nodes": 17,
+          "splits": 42
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1594323,
+      "retained_mountain_hashes": 2480039,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 27.199933764989904,
+      "current_all_positions_mean_branch_hashes": 25.199939410019173,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 25.071614583333332,
+      "historical_mean_branch_hashes": 23.071614583333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 15,
+          "branch_hashes": 13
+        },
+        {
+          "recency": 1594323,
+          "siblings": 28,
+          "branch_hashes": 26
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 11,
+          "old_prefix_nodes": 7,
+          "splits": 14
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 10,
+          "splits": 23
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 32,
+          "old_prefix_nodes": 18,
+          "splits": 46
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1594323,
+      "retained_mountain_hashes": 2420991,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 28.10468706780245,
+      "current_all_positions_mean_branch_hashes": 25.104709647919524,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 25.618489583333332,
+      "historical_mean_branch_hashes": 22.618489583333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 1594323,
+          "siblings": 29,
+          "branch_hashes": 26
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 7,
+          "splits": 16
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 10,
+          "splits": 20
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 28,
+          "old_prefix_nodes": 14,
+          "splits": 37
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1594323,
+      "retained_mountain_hashes": 2420991,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 25.1457960526192,
+      "current_all_positions_mean_branch_hashes": 22.145818632736276,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 23.274739583333332,
+      "historical_mean_branch_hashes": 20.274739583333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 1594323,
+          "siblings": 26,
+          "branch_hashes": 23
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 8
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 11,
+          "old_prefix_nodes": 6,
+          "splits": 13
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 11,
+          "splits": 21
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 25,
+          "old_prefix_nodes": 14,
+          "splits": 34
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1594323,
+      "retained_mountain_hashes": 2420991,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 28.10468706780245,
+      "current_all_positions_mean_branch_hashes": 25.104709647919524,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 25.153645833333332,
+      "historical_mean_branch_hashes": 22.153645833333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 1594323,
+          "siblings": 29,
+          "branch_hashes": 26
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 11,
+          "splits": 24
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 10,
+          "splits": 20
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 28,
+          "old_prefix_nodes": 14,
+          "splits": 37
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1594323,
+      "retained_mountain_hashes": 2401308,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 27.546884790597638,
+      "current_all_positions_mean_branch_hashes": 23.546958175978144,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 25.963541666666668,
+      "historical_mean_branch_hashes": 21.963541666666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1594323,
+          "siblings": 29,
+          "branch_hashes": 25
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 4,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 10,
+          "splits": 19
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 28,
+          "old_prefix_nodes": 16,
+          "splits": 38
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1594323,
+      "retained_mountain_hashes": 2401308,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 25.620988971494484,
+      "current_all_positions_mean_branch_hashes": 21.621062356874987,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 23.75,
+      "historical_mean_branch_hashes": 19.75,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 15,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 1594323,
+          "siblings": 27,
+          "branch_hashes": 23
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 5,
+          "splits": 11
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 16,
+          "old_prefix_nodes": 11,
+          "splits": 21
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 27,
+          "old_prefix_nodes": 16,
+          "splits": 37
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1594323,
+      "retained_mountain_hashes": 2401308,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 27.546884790597638,
+      "current_all_positions_mean_branch_hashes": 23.546958175978144,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 25.7421875,
+      "historical_mean_branch_hashes": 21.7421875,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1594323,
+          "siblings": 29,
+          "branch_hashes": 25
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 6
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 4,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 16,
+          "old_prefix_nodes": 11,
+          "splits": 21
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 28,
+          "old_prefix_nodes": 16,
+          "splits": 38
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1000000007,
+      "retained_mountain_hashes": 1999999985,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 39.96209003826537,
+      "current_all_positions_mean_branch_hashes": 39.96209003826537,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 38.059895833333336,
+      "historical_mean_branch_hashes": 38.059895833333336,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 14
+        },
+        {
+          "recency": 1000000007,
+          "siblings": 41,
+          "branch_hashes": 41
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 12
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 11,
+          "old_prefix_nodes": 8,
+          "splits": 17
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 22,
+          "old_prefix_nodes": 12,
+          "splits": 32
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 34,
+          "old_prefix_nodes": 19,
+          "splits": 51
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1000000007,
+      "retained_mountain_hashes": 1999999985,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 33.03540973275213,
+      "current_all_positions_mean_branch_hashes": 33.03540973275213,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 32.079427083333336,
+      "historical_mean_branch_hashes": 32.079427083333336,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 2,
+          "siblings": 6,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 9
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 13
+        },
+        {
+          "recency": 1000000007,
+          "siblings": 34,
+          "branch_hashes": 34
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 7,
+          "splits": 13
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 8,
+          "splits": 16
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 10,
+          "splits": 21
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 21,
+          "old_prefix_nodes": 13,
+          "splits": 32
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 31,
+          "old_prefix_nodes": 19,
+          "splits": 48
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1000000007,
+      "retained_mountain_hashes": 1999999985,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 33.035410548752125,
+      "current_all_positions_mean_branch_hashes": 33.035410548752125,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 32.44140625,
+      "historical_mean_branch_hashes": 32.44140625,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 2,
+          "siblings": 6,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 8
+        },
+        {
+          "recency": 256,
+          "siblings": 15,
+          "branch_hashes": 15
+        },
+        {
+          "recency": 1000000007,
+          "siblings": 34,
+          "branch_hashes": 34
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 6,
+          "splits": 11
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 7,
+          "splits": 14
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 9,
+          "splits": 19
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 23,
+          "old_prefix_nodes": 13,
+          "splits": 34
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 32,
+          "old_prefix_nodes": 20,
+          "splits": 50
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1000000007,
+      "retained_mountain_hashes": 1666666649,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 39.757010780700924,
+      "current_all_positions_mean_branch_hashes": 38.757010782700924,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 38.356770833333336,
+      "historical_mean_branch_hashes": 37.356770833333336,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 8
+        },
+        {
+          "recency": 256,
+          "siblings": 11,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1000000007,
+          "siblings": 41,
+          "branch_hashes": 40
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 2,
+          "splits": 4
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 6,
+          "splits": 16
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 19,
+          "old_prefix_nodes": 10,
+          "splits": 26
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 35,
+          "old_prefix_nodes": 18,
+          "splits": 50
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1000000007,
+      "retained_mountain_hashes": 1666666649,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 33.78196012452628,
+      "current_all_positions_mean_branch_hashes": 32.78196012652628,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 32.623697916666664,
+      "historical_mean_branch_hashes": 31.623697916666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 8
+        },
+        {
+          "recency": 256,
+          "siblings": 11,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1000000007,
+          "siblings": 35,
+          "branch_hashes": 34
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 8
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 7,
+          "splits": 17
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 21,
+          "old_prefix_nodes": 12,
+          "splits": 30
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 32,
+          "old_prefix_nodes": 18,
+          "splits": 47
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1000000007,
+      "retained_mountain_hashes": 1666666649,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 33.781993933526046,
+      "current_all_positions_mean_branch_hashes": 32.781993935526046,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 33.15625,
+      "historical_mean_branch_hashes": 32.15625,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 10,
+          "branch_hashes": 9
+        },
+        {
+          "recency": 256,
+          "siblings": 11,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1000000007,
+          "siblings": 35,
+          "branch_hashes": 34
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 6
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 14,
+          "old_prefix_nodes": 7,
+          "splits": 18
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 21,
+          "old_prefix_nodes": 12,
+          "splits": 30
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 33,
+          "old_prefix_nodes": 19,
+          "splits": 49
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1000000007,
+      "retained_mountain_hashes": 1555555538,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 39.296783918922515,
+      "current_all_positions_mean_branch_hashes": 37.296783928922515,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 38.46484375,
+      "historical_mean_branch_hashes": 36.46484375,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 10,
+          "branch_hashes": 8
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1000000007,
+          "siblings": 40,
+          "branch_hashes": 38
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 2,
+          "splits": 4
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 7,
+          "splits": 18
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 9,
+          "splits": 20
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 26,
+          "old_prefix_nodes": 13,
+          "splits": 35
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1000000007,
+      "retained_mountain_hashes": 1555555538,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 33.397586027216896,
+      "current_all_positions_mean_branch_hashes": 31.397586037216897,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 32.84375,
+      "historical_mean_branch_hashes": 30.84375,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 16,
+          "siblings": 10,
+          "branch_hashes": 8
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 1000000007,
+          "siblings": 34,
+          "branch_hashes": 32
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 8
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 11,
+          "old_prefix_nodes": 4,
+          "splits": 11
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 14,
+          "old_prefix_nodes": 8,
+          "splits": 18
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 25,
+          "old_prefix_nodes": 14,
+          "splits": 35
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1000000007,
+      "retained_mountain_hashes": 1555555538,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 33.41056227112606,
+      "current_all_positions_mean_branch_hashes": 31.410562281126065,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 33.34765625,
+      "historical_mean_branch_hashes": 31.34765625,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 11,
+          "branch_hashes": 9
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 1000000007,
+          "siblings": 34,
+          "branch_hashes": 32
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 6
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 7,
+          "splits": 18
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 14,
+          "old_prefix_nodes": 8,
+          "splits": 18
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 25,
+          "old_prefix_nodes": 14,
+          "splits": 35
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1000000007,
+      "retained_mountain_hashes": 1518518501,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 42.30799826084401,
+      "current_all_positions_mean_branch_hashes": 39.30799827884401,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 38.583333333333336,
+      "historical_mean_branch_hashes": 35.583333333333336,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1000000007,
+          "siblings": 44,
+          "branch_hashes": 41
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 2,
+          "splits": 4
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 4,
+          "splits": 8
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 10,
+          "splits": 22
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 37,
+          "old_prefix_nodes": 19,
+          "splits": 50
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1000000007,
+      "retained_mountain_hashes": 1518518501,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 34.79040757546715,
+      "current_all_positions_mean_branch_hashes": 31.790407593467148,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 33.295572916666664,
+      "historical_mean_branch_hashes": 30.295572916666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 5,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 9
+        },
+        {
+          "recency": 1000000007,
+          "siblings": 36,
+          "branch_hashes": 33
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 5,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 18,
+          "old_prefix_nodes": 12,
+          "splits": 25
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 31,
+          "old_prefix_nodes": 17,
+          "splits": 42
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1000000007,
+      "retained_mountain_hashes": 1518518501,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 35.35679586450243,
+      "current_all_positions_mean_branch_hashes": 32.35679588250243,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 33.981770833333336,
+      "historical_mean_branch_hashes": 30.981770833333332,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 9
+        },
+        {
+          "recency": 1000000007,
+          "siblings": 37,
+          "branch_hashes": 34
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 8
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 5,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 18,
+          "old_prefix_nodes": 12,
+          "splits": 25
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 33,
+          "old_prefix_nodes": 19,
+          "splits": 46
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1000000007,
+      "retained_mountain_hashes": 1506172823,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 39.65619876040661,
+      "current_all_positions_mean_branch_hashes": 35.65619886740661,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 38.643229166666664,
+      "historical_mean_branch_hashes": 34.643229166666664,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 15,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 1000000007,
+          "siblings": 40,
+          "branch_hashes": 36
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 2,
+          "splits": 4
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 5,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 16,
+          "old_prefix_nodes": 10,
+          "splits": 20
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 36,
+          "old_prefix_nodes": 17,
+          "splits": 45
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1000000007,
+      "retained_mountain_hashes": 1506172823,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 34.668466172320734,
+      "current_all_positions_mean_branch_hashes": 30.668466279320736,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 33.619791666666664,
+      "historical_mean_branch_hashes": 29.619791666666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 16,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1000000007,
+          "siblings": 35,
+          "branch_hashes": 31
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 5,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 12,
+          "splits": 23
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 34,
+          "old_prefix_nodes": 17,
+          "splits": 43
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1000000007,
+      "retained_mountain_hashes": 1506172823,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 34.682193409224645,
+      "current_all_positions_mean_branch_hashes": 30.682193516224647,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 34.412760416666664,
+      "historical_mean_branch_hashes": 30.412760416666668,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 16,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1000000007,
+          "siblings": 35,
+          "branch_hashes": 31
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 6
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 5,
+          "splits": 10
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 12,
+          "splits": 23
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 34,
+          "old_prefix_nodes": 17,
+          "splits": 43
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1099511627776,
+      "retained_mountain_hashes": 2199023255512,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 76.50000000000546,
+      "current_all_positions_mean_branch_hashes": 76.50000000000546,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 51.998697916666664,
+      "historical_mean_branch_hashes": 51.998697916666664,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 15,
+          "branch_hashes": 15
+        },
+        {
+          "recency": 1099511627776,
+          "siblings": 78,
+          "branch_hashes": 78
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 2,
+          "old_prefix_nodes": 1,
+          "splits": 1
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 5,
+          "splits": 12
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 9,
+          "splits": 24
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 33,
+          "old_prefix_nodes": 17,
+          "splits": 48
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1099511627776,
+      "retained_mountain_hashes": 2199023255512,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 43.99999999975262,
+      "current_all_positions_mean_branch_hashes": 43.99999999975262,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 43.34375,
+      "historical_mean_branch_hashes": 43.34375,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1099511627776,
+          "siblings": 45,
+          "branch_hashes": 45
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 8,
+          "splits": 16
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 12,
+          "splits": 23
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 21,
+          "old_prefix_nodes": 19,
+          "splits": 38
+        }
+      ]
+    },
+    {
+      "ternary_levels": 0,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1099511627776,
+      "retained_mountain_hashes": 2199023255512,
+      "leading_mountain_hashes_per_record": "2",
+      "current_all_positions_mean_siblings": 43.99999999975262,
+      "current_all_positions_mean_branch_hashes": 43.99999999975262,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 43.549479166666664,
+      "historical_mean_branch_hashes": 43.549479166666664,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1099511627776,
+          "siblings": 45,
+          "branch_hashes": 45
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 11,
+          "old_prefix_nodes": 9,
+          "splits": 18
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 14,
+          "old_prefix_nodes": 13,
+          "splits": 25
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 21,
+          "old_prefix_nodes": 19,
+          "splits": 38
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1099511627776,
+      "retained_mountain_hashes": 1832519379588,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 58.25000000000546,
+      "current_all_positions_mean_branch_hashes": 57.25000000000637,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 52.111979166666664,
+      "historical_mean_branch_hashes": 51.111979166666664,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 4,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 16,
+          "siblings": 6,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 12,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 1099511627776,
+          "siblings": 59,
+          "branch_hashes": 58
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 6,
+          "splits": 12
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 14,
+          "old_prefix_nodes": 10,
+          "splits": 22
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 26,
+          "old_prefix_nodes": 18,
+          "splits": 42
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1099511627776,
+      "retained_mountain_hashes": 1832519379588,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 44.333333332871916,
+      "current_all_positions_mean_branch_hashes": 43.333333332872826,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 43.7421875,
+      "historical_mean_branch_hashes": 42.7421875,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 2,
+          "siblings": 6,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 11,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1099511627776,
+          "siblings": 45,
+          "branch_hashes": 44
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 9,
+          "splits": 17
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 14,
+          "old_prefix_nodes": 13,
+          "splits": 25
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 22,
+          "old_prefix_nodes": 20,
+          "splits": 40
+        }
+      ]
+    },
+    {
+      "ternary_levels": 1,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1099511627776,
+      "retained_mountain_hashes": 1832519379588,
+      "leading_mountain_hashes_per_record": "5/3",
+      "current_all_positions_mean_siblings": 44.333333332871916,
+      "current_all_positions_mean_branch_hashes": 43.333333332872826,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 43.977864583333336,
+      "historical_mean_branch_hashes": 42.977864583333336,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 2,
+          "siblings": 6,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 11,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1099511627776,
+          "siblings": 45,
+          "branch_hashes": 44
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 9,
+          "splits": 17
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 14,
+          "old_prefix_nodes": 13,
+          "splits": 25
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 22,
+          "old_prefix_nodes": 20,
+          "splits": 40
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1099511627776,
+      "retained_mountain_hashes": 1710351420947,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 52.29712301581367,
+      "current_all_positions_mean_branch_hashes": 50.297123015820944,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 52.303385416666664,
+      "historical_mean_branch_hashes": 50.303385416666664,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 13,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 1099511627776,
+          "siblings": 53,
+          "branch_hashes": 51
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 8,
+          "old_prefix_nodes": 7,
+          "splits": 12
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 6,
+          "splits": 15
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 23,
+          "old_prefix_nodes": 18,
+          "splits": 38
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1099511627776,
+      "retained_mountain_hashes": 1710351420947,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 45.226190416553436,
+      "current_all_positions_mean_branch_hashes": 43.22619041656071,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 44.04296875,
+      "historical_mean_branch_hashes": 42.04296875,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1099511627776,
+          "siblings": 46,
+          "branch_hashes": 44
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 9,
+          "splits": 16
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 7,
+          "splits": 17
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 23,
+          "old_prefix_nodes": 21,
+          "splits": 41
+        }
+      ]
+    },
+    {
+      "ternary_levels": 2,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1099511627776,
+      "retained_mountain_hashes": 1710351420947,
+      "leading_mountain_hashes_per_record": "14/9",
+      "current_all_positions_mean_siblings": 45.315476130766,
+      "current_all_positions_mean_branch_hashes": 43.31547613077328,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 44.23828125,
+      "historical_mean_branch_hashes": 42.23828125,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1099511627776,
+          "siblings": 46,
+          "branch_hashes": 44
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 9,
+          "splits": 16
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 13,
+          "old_prefix_nodes": 7,
+          "splits": 17
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 26,
+          "old_prefix_nodes": 24,
+          "splits": 47
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1099511627776,
+      "retained_mountain_hashes": 1669628768067,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 54.62537777537818,
+      "current_all_positions_mean_branch_hashes": 51.62537777540001,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 52.341145833333336,
+      "historical_mean_branch_hashes": 49.341145833333336,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 1099511627776,
+          "siblings": 56,
+          "branch_hashes": 53
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 9,
+          "old_prefix_nodes": 8,
+          "splits": 13
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 19,
+          "old_prefix_nodes": 11,
+          "splits": 25
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 24,
+          "old_prefix_nodes": 11,
+          "splits": 31
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1099511627776,
+      "retained_mountain_hashes": 1669628768067,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 46.68269930011229,
+      "current_all_positions_mean_branch_hashes": 43.68269930013412,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 44.3671875,
+      "historical_mean_branch_hashes": 41.3671875,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 7,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 1099511627776,
+          "siblings": 48,
+          "branch_hashes": 45
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 11,
+          "old_prefix_nodes": 10,
+          "splits": 17
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 17,
+          "old_prefix_nodes": 10,
+          "splits": 22
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 23,
+          "old_prefix_nodes": 12,
+          "splits": 31
+        }
+      ]
+    },
+    {
+      "ternary_levels": 3,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1099511627776,
+      "retained_mountain_hashes": 1669628768067,
+      "leading_mountain_hashes_per_record": "41/27",
+      "current_all_positions_mean_siblings": 46.68277011068585,
+      "current_all_positions_mean_branch_hashes": 43.68277011070768,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 44.627604166666664,
+      "historical_mean_branch_hashes": 41.627604166666664,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 8,
+          "branch_hashes": 6
+        },
+        {
+          "recency": 256,
+          "siblings": 15,
+          "branch_hashes": 12
+        },
+        {
+          "recency": 1099511627776,
+          "siblings": 48,
+          "branch_hashes": 45
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 11,
+          "old_prefix_nodes": 10,
+          "splits": 17
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 19,
+          "old_prefix_nodes": 11,
+          "splits": 25
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 23,
+          "old_prefix_nodes": 12,
+          "splits": 31
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "flat",
+      "flat_limit": 8,
+      "n": 1099511627776,
+      "retained_mountain_hashes": 1656054550441,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 53.47265098232492,
+      "current_all_positions_mean_branch_hashes": 49.472650982410414,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 52.397135416666664,
+      "historical_mean_branch_hashes": 48.397135416666664,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 2,
+          "branch_hashes": 2
+        },
+        {
+          "recency": 2,
+          "siblings": 5,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 14,
+          "branch_hashes": 10
+        },
+        {
+          "recency": 1099511627776,
+          "siblings": 54,
+          "branch_hashes": 50
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 3,
+          "old_prefix_nodes": 2,
+          "splits": 3
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 6,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 11,
+          "old_prefix_nodes": 7,
+          "splits": 14
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 15,
+          "old_prefix_nodes": 9,
+          "splits": 18
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 30,
+          "old_prefix_nodes": 17,
+          "splits": 42
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "nested",
+      "flat_limit": 0,
+      "n": 1099511627776,
+      "retained_mountain_hashes": 1656054550441,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 45.53537258630604,
+      "current_all_positions_mean_branch_hashes": 41.53537258639153,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 44.669270833333336,
+      "historical_mean_branch_hashes": 40.669270833333336,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 4,
+          "branch_hashes": 4
+        },
+        {
+          "recency": 2,
+          "siblings": 6,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 16,
+          "siblings": 9,
+          "branch_hashes": 7
+        },
+        {
+          "recency": 256,
+          "siblings": 15,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 1099511627776,
+          "siblings": 46,
+          "branch_hashes": 42
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 5,
+          "old_prefix_nodes": 4,
+          "splits": 7
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 10,
+          "old_prefix_nodes": 8,
+          "splits": 14
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 16,
+          "old_prefix_nodes": 11,
+          "splits": 21
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 27,
+          "old_prefix_nodes": 16,
+          "splits": 38
+        }
+      ]
+    },
+    {
+      "ternary_levels": 4,
+      "mode": "nested",
+      "flat_limit": 8,
+      "n": 1099511627776,
+      "retained_mountain_hashes": 1656054550441,
+      "leading_mountain_hashes_per_record": "122/81",
+      "current_all_positions_mean_siblings": 45.53615211597935,
+      "current_all_positions_mean_branch_hashes": 41.53615211606484,
+      "historical_sample_size": 768,
+      "historical_mean_siblings": 44.940104166666664,
+      "historical_mean_branch_hashes": 40.940104166666664,
+      "fixed_recencies": [
+        {
+          "recency": 1,
+          "siblings": 3,
+          "branch_hashes": 3
+        },
+        {
+          "recency": 2,
+          "siblings": 6,
+          "branch_hashes": 5
+        },
+        {
+          "recency": 16,
+          "siblings": 10,
+          "branch_hashes": 8
+        },
+        {
+          "recency": 256,
+          "siblings": 15,
+          "branch_hashes": 11
+        },
+        {
+          "recency": 1099511627776,
+          "siblings": 46,
+          "branch_hashes": 42
+        }
+      ],
+      "historical_consistency": [
+        {
+          "increment": 1,
+          "cut_nodes": 4,
+          "old_prefix_nodes": 3,
+          "splits": 5
+        },
+        {
+          "increment": 2,
+          "cut_nodes": 7,
+          "old_prefix_nodes": 5,
+          "splits": 9
+        },
+        {
+          "increment": 16,
+          "cut_nodes": 12,
+          "old_prefix_nodes": 8,
+          "splits": 16
+        },
+        {
+          "increment": 256,
+          "cut_nodes": 16,
+          "old_prefix_nodes": 11,
+          "splits": 21
+        },
+        {
+          "increment": 65536,
+          "cut_nodes": 28,
+          "old_prefix_nodes": 17,
+          "splits": 40
+        }
+      ]
+    }
+  ]
+}
