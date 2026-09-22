@@ -1,0 +1,41 @@
+{
+  "recorded_utc": "2026-09-22T20:17:00.833410+00:00",
+  "parent_git_head": "ac44d751c6d8457c4bf10fa160f015620db31e68",
+  "python": "3.12.3",
+  "tests": [
+    {
+      "command": "python3 -u -m unittest discover -s research/boundary_lca -p test_model.py -v",
+      "output": "test_detached_histories_and_symbolic_closing (test_model.Tests.test_detached_histories_and_symbolic_closing) ... ok\ntest_every_small_boundary_and_sampled_large_boundaries (test_model.Tests.test_every_small_boundary_and_sampled_large_boundaries) ... ok\ntest_large_histories_with_exact_coarsest_cuts (test_model.Tests.test_large_histories_with_exact_coarsest_cuts) ... ok\ntest_larger_hash_roots_and_mutations (test_model.Tests.test_larger_hash_roots_and_mutations) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 247.256s\n\nOK\n"
+    },
+    {
+      "command": "python3 -m unittest discover -s research/boundary_lca -p test_model.py -k malformed_shared -v",
+      "output": "test_malformed_shared_subtree_cannot_equivocate (test_model.Tests.test_malformed_shared_subtree_cannot_equivocate) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nOK\n"
+    }
+  ],
+  "test_note": "The final malformed-shared-subtree test was added after the first suite loaded and was run separately; the four earlier tests were unchanged.",
+  "boundaries": {
+    "small_boundaries": 330240,
+    "large_boundaries": 58624,
+    "max_bits": 2049
+  },
+  "small_queries": {
+    "histories": 35672,
+    "inclusions": 34300
+  },
+  "large_history_profiles": 4482,
+  "maximum_history_endpoint_bits": 2054,
+  "preserved_257_bit_cut": 199,
+  "source_sha256": {
+    "research/boundary_lca/model.py": "fc5f40be0f17b1bf17e6d09802faea8784f3f3c7022f4172272ac8a500f5bb48",
+    "research/boundary_lca/test_model.py": "4c18d286b190abbd2e3e583b827b83fd6d2f46756535d620bfe4b8f6e718678e",
+    "research/boundary_lca/boundary-results.json": "6cba80b93383511471e4c2f8ae3d7707e96eabbeb637fd53915bb20835260b45",
+    "research/boundary_lca/small-results.json": "27c0b63a7e7111eb318ac5baf78b7a1a9584370682024336bb5b97ac13d0177f",
+    "research/boundary_lca/history-results.json": "83e08faffc5a911d6e7b5e42c0030b553bf880df7fb5d236a410f4ab9ac82320",
+    "research/syntactic_prefix/model.py": "c8235e8dd3107302968078c7b5ec5b126d704176ecd768f07c42d7d841f2b3f6",
+    "research/lazy_consistency_shapes/model.py": "a93f41e4cd826b88ada7b9b9e88698d815ce0fb303a3b4379570e4d8f063ac7c",
+    "research/radix_four/model.py": "badd62cca594ae7e70e8a77472dccabc8f9e86fc44bd24ae8112423901c191fc",
+    "research/radix_delayed/model.py": "dc41c605332ad3e458ac142d2ee868f3c355e30de38963f585367de4825d9adb",
+    "research/radix_delayed/mmb_reference.py": "85684c82d399e165f3b4f0b3f918b84d5b0aebfef1ecfa27c11ebf18f882a1af",
+    "research/prefix_sizes/model.py": "1557a82e1662a857d09ce07a539735adce84527b550208a70fb3e4bf02a3f1b6"
+  }
+}
