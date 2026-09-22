@@ -1,0 +1,11 @@
+{
+  "research/implicit_archive/archive.py": "1f4488227a87c4c68ac3aea468a3d317b30b774a09b03b0b78347902d0e7d225",
+  "research/implicit_archive/lifecycle.py": "18f3b35ccf79c61ad082abf6e4c63a30d5dc6f062281deab7f2730ccaab11f7c",
+  "research/implicit_archive/reference.py": "e1bb30fa91fd7a264c1c4e190b700fe4b050d3ee07466c905041a274c7dda9c7",
+  "research/prefix_sizes/model.py": "1557a82e1662a857d09ce07a539735adce84527b550208a70fb3e4bf02a3f1b6",
+  "research/radix_delayed/mmb_reference.py": "85684c82d399e165f3b4f0b3f918b84d5b0aebfef1ecfa27c11ebf18f882a1af",
+  "research/radix_delayed/model.py": "dc41c605332ad3e458ac142d2ee868f3c355e30de38963f585367de4825d9adb",
+  "research/radix_four/model.py": "badd62cca594ae7e70e8a77472dccabc8f9e86fc44bd24ae8112423901c191fc",
+  "research/radix_four/stream.py": "41b4a4b5201778d98cfd492091ab6a8c7ad24504d4ad41313448cd78cecee6c8",
+  "research/range_lifecycle/compiler.py": "5adeedba68e0ee6c1d7adba2c654a922b4207cc1c260ede4ede5dd0948b31390"
+}

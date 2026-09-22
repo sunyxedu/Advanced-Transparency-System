@@ -1,0 +1,26 @@
+[
+  {
+    "kind": "flat",
+    "maximum_loaded_height": 13,
+    "activation_entries": 21632,
+    "actual_maximum_activation_bits": 15
+  },
+  {
+    "kind": "nested",
+    "maximum_loaded_height": 13,
+    "activation_entries": 17024,
+    "actual_maximum_activation_bits": 15
+  },
+  {
+    "kind": "nested8",
+    "maximum_loaded_height": 13,
+    "activation_entries": 20480,
+    "actual_maximum_activation_bits": 15
+  },
+  {
+    "kind": "buffered",
+    "maximum_loaded_height": 13,
+    "activation_entries": 17024,
+    "actual_maximum_activation_bits": 15
+  }
+]

@@ -1,0 +1,44 @@
+{
+  "passed": true,
+  "tests": 5,
+  "seconds": 62.82802676409483,
+  "checks": {
+    "stored_oracles": {
+      "profiles": 4,
+      "endpoints_per_profile": 16384,
+      "historical_root_comparisons": 131072,
+      "decoded_child_pairs": 217745
+    },
+    "thresholds": {
+      "exhaustive_words": 262143,
+      "closed_form_values_checked": 65,
+      "digit_table_cache": {
+        "hits": 598660,
+        "misses": 47915,
+        "maxsize": null,
+        "currsize": 47915
+      }
+    },
+    "value_births": {
+      "profiles": 4,
+      "endpoints_per_profile": 4096,
+      "first_occurrence_checks": 193544
+    },
+    "large_geometry": {
+      "root_comparisons": 232,
+      "max_endpoint_bits": 128,
+      "checks_storage_availability": false
+    },
+    "geometry": {
+      "endpoints": 65536,
+      "state_checks": 376834,
+      "distinct_states": 98288
+    }
+  },
+  "source_sha256": {
+    "geometry.py": "89f0be7cd5f055bc0fdf82cec23b6f2e5eb66a8eba4a5e082f48b3bf1b82e838",
+    "address.py": "01aafa25d14b775cbf7ed7ec2aa91c3632ee36e9834af4985f73df245863cd77",
+    "canonical.py": "59f577453dd905e5a28a2de78bf5fc80cf7bd78422c14da0fe825b00c7ac501b",
+    "test_address.py": "846114a3a7dcc6bb052886b661d8a24aa105436163e776bb0379b8c6c8e70de7"
+  }
+}

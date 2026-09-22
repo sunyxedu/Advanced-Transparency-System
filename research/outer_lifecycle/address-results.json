@@ -1,0 +1,54 @@
+[
+  {
+    "kind": "flat",
+    "n": 16384,
+    "raw_state_outer_nodes": 24378,
+    "canonical_value_outer_nodes": 22342,
+    "raw_max_outer_hashes_per_append": 2,
+    "canonical_max_outer_hashes_per_append": 2,
+    "public_max_joins": 1,
+    "canonical_reused_outer_operations": 2036,
+    "activation_table_entries_loaded": 21632,
+    "activation_table_max_word_bits_for_this_run": 15,
+    "oracle_is_measured_archive": false
+  },
+  {
+    "kind": "nested",
+    "n": 16384,
+    "raw_state_outer_nodes": 35693,
+    "canonical_value_outer_nodes": 30867,
+    "raw_max_outer_hashes_per_append": 5,
+    "canonical_max_outer_hashes_per_append": 5,
+    "public_max_joins": 5,
+    "canonical_reused_outer_operations": 4828,
+    "activation_table_entries_loaded": 17024,
+    "activation_table_max_word_bits_for_this_run": 15,
+    "oracle_is_measured_archive": false
+  },
+  {
+    "kind": "nested8",
+    "n": 16384,
+    "raw_state_outer_nodes": 24403,
+    "canonical_value_outer_nodes": 22355,
+    "raw_max_outer_hashes_per_append": 8,
+    "canonical_max_outer_hashes_per_append": 7,
+    "public_max_joins": 7,
+    "canonical_reused_outer_operations": 2059,
+    "activation_table_entries_loaded": 20480,
+    "activation_table_max_word_bits_for_this_run": 15,
+    "oracle_is_measured_archive": false
+  },
+  {
+    "kind": "buffered",
+    "n": 16384,
+    "raw_state_outer_nodes": 31206,
+    "canonical_value_outer_nodes": 26501,
+    "raw_max_outer_hashes_per_append": 4,
+    "canonical_max_outer_hashes_per_append": 4,
+    "public_max_joins": 6,
+    "canonical_reused_outer_operations": 15881,
+    "activation_table_entries_loaded": 17024,
+    "activation_table_max_word_bits_for_this_run": 15,
+    "oracle_is_measured_archive": false
+  }
+]
