@@ -1,0 +1,17 @@
+[package]
+name = "ats-calendar-archive-experiment"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[dependencies]
+serde_json = "1"
+sha2 = "0.10.9"
+ats-boundary-lca-experiment = { path = "../../boundary_lca/native" }
+
+[dev-dependencies]
+ats-prefix-size-experiment = { path = "../../prefix_sizes/native" }
+
+[profile.release]
+debug = 1

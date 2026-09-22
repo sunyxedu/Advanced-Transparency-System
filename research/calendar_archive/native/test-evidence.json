@@ -1,0 +1,30 @@
+{
+  "passed": true,
+  "tests": 6,
+  "release_test_seconds": 0.45,
+  "append_root_comparisons": 16384,
+  "detached_histories": 22084,
+  "detached_inclusions": 11392,
+  "complete_inner_templates": 244,
+  "native_outer_address_checks": 1316,
+  "explicit_u64_overflow_rejections": 14,
+  "selector_checks_per_implementation": 1045914,
+  "historical_rank_bits": 197471,
+  "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.98.1\nLLVM version: 22.1.8\n",
+  "source_sha256": {
+    "Cargo.lock": "76d394ea333659db991eb10638d6dd8d052b889a8670787d213bfdbb34b14a48",
+    "Cargo.toml": "d613c6d34b35af3043efe2fd9989d7f734b9b86a1809c899257a60c6d83a7888",
+    "blueprint-fixtures.json": "795cda5ec832a681ae180611ec8f14b40aacd32a06875803d62467e99bafdc65",
+    "generate_blueprint_fixtures.py": "f0dd1e2164e0d09039ce016009ffc913b4bef7c176a1151543a2816c1b711a73",
+    "src/archive.rs": "28d8fe55c74caedf15a7ea5e1f400181d8c517af21039ace20442e304c213484",
+    "src/archive_tests.rs": "c4b1580d3be9b140b901ecd17ba72e961e9aa2623872ac2046b2cb55dd0dc4b6",
+    "src/bin/compare.rs": "b90d21de12401e9265c9bf370a433e80aef0bfb174e6288f51c4bd5b2cfa34a8",
+    "src/blueprint.rs": "f7422b2565cfe6c5a4aa60ce4693854da5c80cfcbc49a6311c60c40da3e1af7b",
+    "src/blueprint_tests.rs": "fb822d799f8b8fc2af1684fd597a9b1acb625e184ad5143f43186b05e7973d76",
+    "src/geometry.rs": "11277f8bf0fac01293eecc7e17873347aa9d9fd11f030b4bc29018c42f23f777",
+    "src/lib.rs": "4f11706a036e301f940b76fc6ecfe9765df0be013bca48b7a4b9c7f79f83f794",
+    "src/meta.rs": "1a3c91e5f0502c8f0897a4e779018a3692c731b76d6bdfe098429338a7fbc58a",
+    "src/query.rs": "9db0fb9f5a1ee0b0bdf337ebc426c49d5d6e8d99d8bb6308b464da6f6edeb04d",
+    "src/rank.rs": "ac66d333fb2f8d3dbd79ee79f41445c2a4c4bc1173a60eec67f094172aa37d08"
+  }
+}
