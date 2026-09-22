@@ -1,0 +1,14 @@
+[package]
+name = "ats-canonical-hash-cost-screen"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[dependencies]
+ats-delayed-radix-experiment = { path = "../../radix_delayed/native" }
+sha2 = "=0.10.9"
+serde_json = "1"
+
+[profile.release]
+debug = 1

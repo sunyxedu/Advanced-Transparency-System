@@ -1,0 +1,12 @@
+{
+  "parent_git_head": "b0a33c0472404fa64948586b616bfbced204aa46",
+  "command": "cargo test --offline --release --manifest-path research/canonical_hash_screen/native/Cargo.toml",
+  "output": "     Locking 23 packages to latest Rust 1.85 compatible versions\n   Compiling version_check v0.9.5\n   Compiling typenum v1.20.1\n   Compiling zmij v1.0.23\n   Compiling serde_core v1.0.229\n   Compiling cfg-if v1.0.5\n   Compiling serde_json v1.0.151\n   Compiling cpufeatures v0.2.17\n   Compiling itoa v1.0.18\n   Compiling memchr v2.8.3\n   Compiling generic-array v0.14.7\n   Compiling crypto-common v0.1.7\n   Compiling block-buffer v0.10.4\n   Compiling digest v0.10.7\n   Compiling sha2 v0.10.9\n   Compiling ats-binary-mmb-reference v0.0.0 (/home/hemlix/Advanced-Transparency-System/research/radix_delayed/binary_reference)\n   Compiling ats-delayed-radix-experiment v0.0.0 (/home/hemlix/Advanced-Transparency-System/research/radix_delayed/native)\n   Compiling ats-canonical-hash-cost-screen v0.0.0 (/home/hemlix/Advanced-Transparency-System/research/canonical_hash_screen/native)\n    Finished `release` profile [optimized + debuginfo] target(s) in 4.65s\n     Running unittests src/main.rs (research/canonical_hash_screen/native/target/release/deps/ats_canonical_hash_cost_screen-35a6451f2e8eb4fd)\n\nrunning 1 test\ntest tests::formats_match_independent_python_vectors ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+  "source_sha256": {
+    "research/canonical_hash_screen/native/src/main.rs": "ede1551febfc132798e278014603fe346a1918b8db5e1e1073d3f98f720836ac",
+    "research/canonical_hash_screen/native/Cargo.toml": "eb81b85cbe438eb8c2da3cb855dcd3da1c9f4179f32609aacf63326980ddda27",
+    "research/canonical_hash_screen/native/Cargo.lock": "9cab5d86ce700c52bceb1fdb4dbc5bf9248d646b2ce89dc1d127c685bbf34467",
+    "research/canonical_hash_screen/native/vectors.json": "c981127b401246efea82f112c8d1c27bfe19caf6df4cc765cbb2962f5fddbff3",
+    "research/canonical_hash_screen/model.py": "c6021d7323890186eafaf8723207ceaa3184d082a14adf03fec10d6145ee89d6"
+  }
+}
