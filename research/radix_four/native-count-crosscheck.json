@@ -1,0 +1,196 @@
+[
+  {
+    "low_radix": 3,
+    "low_levels": 0,
+    "kind": "flat",
+    "n": 65536,
+    "emitted_node_counts": {
+      "0": 65536,
+      "2": 229086
+    },
+    "emitted_nodes": 294622,
+    "emitted_packed_payload_bytes": 20164208,
+    "branch_compression_blocks": 229086,
+    "checkpoint_wrapper_blocks": 65536,
+    "max_append_branch_hashes": 5,
+    "max_append_branch_blocks": 5,
+    "max_stack_ops": 8,
+    "program_max_joins": [
+      1,
+      1
+    ]
+  },
+  {
+    "low_radix": 3,
+    "low_levels": 0,
+    "kind": "nested",
+    "n": 65536,
+    "emitted_node_counts": {
+      "0": 65536,
+      "2": 288929
+    },
+    "emitted_nodes": 354465,
+    "emitted_packed_payload_bytes": 24472904,
+    "branch_compression_blocks": 288929,
+    "checkpoint_wrapper_blocks": 65536,
+    "max_append_branch_hashes": 8,
+    "max_append_branch_blocks": 8,
+    "max_stack_ops": 8,
+    "program_max_joins": [
+      5,
+      5
+    ]
+  },
+  {
+    "low_radix": 3,
+    "low_levels": 0,
+    "kind": "nested8",
+    "n": 65536,
+    "emitted_node_counts": {
+      "0": 65536,
+      "2": 232041
+    },
+    "emitted_nodes": 297577,
+    "emitted_packed_payload_bytes": 20376968,
+    "branch_compression_blocks": 232041,
+    "checkpoint_wrapper_blocks": 65536,
+    "max_append_branch_hashes": 11,
+    "max_append_branch_blocks": 11,
+    "max_stack_ops": 8,
+    "program_max_joins": [
+      7,
+      7
+    ]
+  },
+  {
+    "low_radix": 3,
+    "low_levels": 0,
+    "kind": "buffered",
+    "n": 65536,
+    "emitted_node_counts": {
+      "0": 65536,
+      "2": 270848
+    },
+    "emitted_nodes": 336384,
+    "emitted_packed_payload_bytes": 23171072,
+    "branch_compression_blocks": 270848,
+    "checkpoint_wrapper_blocks": 65536,
+    "max_append_branch_hashes": 9,
+    "max_append_branch_blocks": 9,
+    "max_stack_ops": 8,
+    "program_max_joins": [
+      5,
+      6
+    ]
+  },
+  {
+    "low_radix": 3,
+    "low_levels": 1,
+    "kind": "flat",
+    "n": 65536,
+    "emitted_node_counts": {
+      "0": 65536,
+      "2": 174478,
+      "3": 21845
+    },
+    "emitted_nodes": 261859,
+    "emitted_packed_payload_bytes": 17980032,
+    "branch_compression_blocks": 218168,
+    "checkpoint_wrapper_blocks": 65536,
+    "max_append_branch_hashes": 5,
+    "max_append_branch_blocks": 5,
+    "max_stack_ops": 8,
+    "program_max_joins": [
+      1,
+      1
+    ]
+  },
+  {
+    "low_radix": 3,
+    "low_levels": 1,
+    "kind": "nested",
+    "n": 65536,
+    "emitted_node_counts": {
+      "0": 65536,
+      "2": 228189,
+      "3": 21845
+    },
+    "emitted_nodes": 315570,
+    "emitted_packed_payload_bytes": 21847224,
+    "branch_compression_blocks": 271879,
+    "checkpoint_wrapper_blocks": 65536,
+    "max_append_branch_hashes": 8,
+    "max_append_branch_blocks": 8,
+    "max_stack_ops": 8,
+    "program_max_joins": [
+      5,
+      5
+    ]
+  },
+  {
+    "low_radix": 3,
+    "low_levels": 1,
+    "kind": "buffered",
+    "n": 65536,
+    "emitted_node_counts": {
+      "0": 65536,
+      "2": 205670,
+      "3": 21845
+    },
+    "emitted_nodes": 293051,
+    "emitted_packed_payload_bytes": 20225856,
+    "branch_compression_blocks": 249360,
+    "checkpoint_wrapper_blocks": 65536,
+    "max_append_branch_hashes": 9,
+    "max_append_branch_blocks": 9,
+    "max_stack_ops": 8,
+    "program_max_joins": [
+      5,
+      6
+    ]
+  },
+  {
+    "low_radix": 3,
+    "low_levels": 2,
+    "kind": "buffered",
+    "n": 65536,
+    "emitted_node_counts": {
+      "0": 65536,
+      "2": 183269,
+      "3": 29126
+    },
+    "emitted_nodes": 277931,
+    "emitted_packed_payload_bytes": 19195464,
+    "branch_compression_blocks": 241521,
+    "checkpoint_wrapper_blocks": 65536,
+    "max_append_branch_hashes": 9,
+    "max_append_branch_blocks": 9,
+    "max_stack_ops": 8,
+    "program_max_joins": [
+      5,
+      6
+    ]
+  },
+  {
+    "low_radix": 3,
+    "low_levels": 3,
+    "kind": "buffered",
+    "n": 65536,
+    "emitted_node_counts": {
+      "0": 65536,
+      "2": 177272,
+      "3": 31553
+    },
+    "emitted_nodes": 274361,
+    "emitted_packed_payload_bytes": 18957840,
+    "branch_compression_blocks": 240378,
+    "checkpoint_wrapper_blocks": 65536,
+    "max_append_branch_hashes": 9,
+    "max_append_branch_blocks": 9,
+    "max_stack_ops": 9,
+    "program_max_joins": [
+      5,
+      6
+    ]
+  }
+]

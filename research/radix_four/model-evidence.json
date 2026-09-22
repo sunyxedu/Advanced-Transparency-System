@@ -1,0 +1,25 @@
+{
+  "recorded_utc": "2026-09-22T18:09:02Z",
+  "parent_git_head": "e3555d225585d31e0878715dee16e6868b488678",
+  "command": "python3 -m unittest discover -s research/radix_four -p test_model.py -v",
+  "test_output": "test_all_small_history_pairs_and_streaming_roots (test_model.Tests.test_all_small_history_pairs_and_streaming_roots) ... ok\ntest_binary_and_ternary_topologies_match_frozen_models (test_model.Tests.test_binary_and_ternary_topologies_match_frozen_models) ... ok\ntest_emitted_counts_reproduce_the_frozen_native_benchmark (test_model.Tests.test_emitted_counts_reproduce_the_frozen_native_benchmark) ... ok\ntest_large_endpoints_and_carry_boundaries (test_model.Tests.test_large_endpoints_and_carry_boundaries) ... ok\ntest_source_events_and_range_coherence (test_model.Tests.test_source_events_and_range_coherence) ... ok\n\n----------------------------------------------------------------------\nRan 5 tests in 113.479s\n\nOK\n",
+  "small_historical_pairs": 66560,
+  "small_stream_roots": 4128,
+  "heap_schedule_appends": 262144,
+  "native_count_crosscheck_appends": 589824,
+  "large_history_profiles": 1388,
+  "maximum_endpoint_bits": 1030,
+  "source_sha256": {
+    "research/radix_four/model.py": "badd62cca594ae7e70e8a77472dccabc8f9e86fc44bd24ae8112423901c191fc",
+    "research/radix_four/stream.py": "41b4a4b5201778d98cfd492091ab6a8c7ad24504d4ad41313448cd78cecee6c8",
+    "research/radix_four/test_model.py": "18e8004bd42eb8c59c395ed1b5f6d0c1df67b3d98004812e02f387b05357adee",
+    "research/radix_four/calendar-results.json": "95f300055b2286368cb23ec5d216ae37fe3c4b0e4e45955ca94f72cf3550649f",
+    "research/radix_four/history-results.json": "7cf1a7a2adec23b409788112e064dbf13a182e3ad096859b0bc960f54b438170",
+    "research/radix_four/native-count-crosscheck.json": "6356dbd16a75b8f2669dfb038fb4a9bc53d52303c006ef3ab66ad079bd99bd93",
+    "research/buffered_bagging/model.py": "527384c7072a75e4e3c8188d08e93918891187e48eaef5fc881f1d8c1f099d91",
+    "research/hybrid_radix/model.py": "3fa69a93df36070514158b7396b3d112a4d8220de5d5d5db75179f416baa56f6",
+    "research/radix_delayed/model.py": "dc41c605332ad3e458ac142d2ee868f3c355e30de38963f585367de4825d9adb",
+    "research/radix_delayed/mmb_reference.py": "85684c82d399e165f3b4f0b3f918b84d5b0aebfef1ecfa27c11ebf18f882a1af",
+    "research/buffered_bagging/native/measurements-2026-09-22.json": "c8b34d6017f6f21d19edaa06cd7a19da77ea16f20958eb6959dfd66e695e2005"
+  }
+}

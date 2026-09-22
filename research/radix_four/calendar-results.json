@@ -1,0 +1,58 @@
+[
+  {
+    "low_radix": 2,
+    "low_levels": 0,
+    "appends": 32768,
+    "mountain_merges": 32753,
+    "maximum_changed_range_suffix": 3
+  },
+  {
+    "low_radix": 3,
+    "low_levels": 1,
+    "appends": 32768,
+    "mountain_merges": 21831,
+    "maximum_changed_range_suffix": 3
+  },
+  {
+    "low_radix": 3,
+    "low_levels": 2,
+    "appends": 32768,
+    "mountain_merges": 18191,
+    "maximum_changed_range_suffix": 3
+  },
+  {
+    "low_radix": 3,
+    "low_levels": 3,
+    "appends": 32768,
+    "mountain_merges": 16978,
+    "maximum_changed_range_suffix": 3
+  },
+  {
+    "low_radix": 4,
+    "low_levels": 1,
+    "appends": 32768,
+    "mountain_merges": 16370,
+    "maximum_changed_range_suffix": 3
+  },
+  {
+    "low_radix": 4,
+    "low_levels": 2,
+    "appends": 32768,
+    "mountain_merges": 12275,
+    "maximum_changed_range_suffix": 3
+  },
+  {
+    "low_radix": 4,
+    "low_levels": 3,
+    "appends": 32768,
+    "mountain_merges": 11252,
+    "maximum_changed_range_suffix": 3
+  },
+  {
+    "low_radix": 7,
+    "low_levels": 1,
+    "appends": 32768,
+    "mountain_merges": 9350,
+    "maximum_changed_range_suffix": 3
+  }
+]
