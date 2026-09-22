@@ -1,0 +1,61 @@
+{
+  "scope": "Deliberately broken unsized hash variant that trusts supplied subtree sizes; not an attack on the frozen sized encoding or standard canonical Merkle proofs",
+  "claimed_checkpoint_size": 6,
+  "raw_inner_root": "e986692cc7fdf3d3ecf01f195b4a8734ccccf34ff006fca04a4562214ab7c03cd507d7ad205ea42d7557748ffe66b180",
+  "wrapped_checkpoint_digest": "9e33ae225d1b2bb122ba55878675eb4bce2b69477857b5ea3d79ed7db2e8a81ca63bd273673dfcef2207bc311409f551",
+  "context": "4343434343434343434343434343434343434343434343434343434343434343",
+  "proofs": [
+    {
+      "record_hex": "42",
+      "index": 2,
+      "unchecked_variant_accepts": true,
+      "canonical_variant_accepts": false,
+      "steps": [
+        {
+          "slot": 1,
+          "siblings": [
+            {
+              "claimed_size": 2,
+              "digest": "d1f81deb45110e07e14fa0ee66f28a53b9221930bcb23c14a209f0ece9439103538a7bbd87b133694d618786fb744194"
+            }
+          ]
+        },
+        {
+          "slot": 0,
+          "siblings": [
+            {
+              "claimed_size": 3,
+              "digest": "cde4dbb4d87fcda91403f19c9430d7150c0186653e5ec5d4c4015c13ec432767d6971add90aceaff7be3df5f1c8ac59f"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "record_hex": "43",
+      "index": 2,
+      "unchecked_variant_accepts": true,
+      "canonical_variant_accepts": false,
+      "steps": [
+        {
+          "slot": 0,
+          "siblings": [
+            {
+              "claimed_size": 3,
+              "digest": "0520c2fa44c7e224801351f72e0292bd417aaa458d4b545732c9801a71e222c178829f5b82b898feea4813ff8e45ed95"
+            }
+          ]
+        },
+        {
+          "slot": 1,
+          "siblings": [
+            {
+              "claimed_size": 2,
+              "digest": "7e2b2935c0c8f38c5daabfb4f356d9a09a4f748556fd6773cd25a625c957854d7558f03f4bb9ec60badd09afa952a9e9"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

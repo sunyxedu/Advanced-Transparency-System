@@ -1,0 +1,19 @@
+{
+  "recorded_utc": "2026-09-22T17:45:53Z",
+  "parent_git_head": "97f8526f9fc3f60a2f7b1ba29b8e7c7878757bcb",
+  "command": "python3 -m unittest discover -s research/canonical_hash_screen -p test_model.py -v",
+  "test_output": "test_detached_small_histories_and_positions (test_model.Tests.test_detached_small_histories_and_positions) ... ok\ntest_high_merges_and_changed_transcripts (test_model.Tests.test_high_merges_and_changed_transcripts) ... ok\ntest_omitting_hash_sizes_without_canonical_checks_allows_position_equivocation (test_model.Tests.test_omitting_hash_sizes_without_canonical_checks_allows_position_equivocation) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 10.938s\n\nOK\n",
+  "configurations": 20,
+  "small_inclusion_queries": 24500,
+  "small_consistency_pairs": 25480,
+  "source_sha256": {
+    "research/canonical_hash_screen/model.py": "c6021d7323890186eafaf8723207ceaa3184d082a14adf03fec10d6145ee89d6",
+    "research/canonical_hash_screen/test_model.py": "206fa4352dfd4f228cd600f8b6a87a218145270e1b3747d2ff1e65b3b52c6ca3",
+    "research/canonical_hash_screen/account.py": "43b703b5c296ebb0de35c67636abf45cb03b55760e369ce10e6da53371c5055e",
+    "research/canonical_hash_screen/position-equivocation.json": "0f13f11b673d42fd0842188b12e47b97e954fef46df1581ac2fdb3befa1e0803",
+    "research/buffered_bagging/model.py": "527384c7072a75e4e3c8188d08e93918891187e48eaef5fc881f1d8c1f099d91",
+    "research/hybrid_radix/model.py": "3fa69a93df36070514158b7396b3d112a4d8220de5d5d5db75179f416baa56f6",
+    "research/radix_delayed/model.py": "dc41c605332ad3e458ac142d2ee868f3c355e30de38963f585367de4825d9adb",
+    "research/radix_delayed/mmb_reference.py": "85684c82d399e165f3b4f0b3f918b84d5b0aebfef1ecfa27c11ebf18f882a1af"
+  }
+}
