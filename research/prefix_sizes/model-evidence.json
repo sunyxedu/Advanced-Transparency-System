@@ -1,0 +1,15 @@
+{
+  "recorded_utc": "2026-09-22T18:24:45Z",
+  "parent_git_head": "ba3bce056ffaece895b323937ebbaadf0c0859a8",
+  "command": "python3 -m unittest discover -s research/prefix_sizes -p test_model.py -v",
+  "test_output": "test_arbitrary_root_does_not_allow_the_size_equivocation_family (test_model.Tests.test_arbitrary_root_does_not_allow_the_size_equivocation_family) ... ok\ntest_every_small_query_after_deleting_the_prover (test_model.Tests.test_every_small_query_after_deleting_the_prover) ... ok\ntest_larger_histories_and_mutations (test_model.Tests.test_larger_histories_and_mutations) ... ok\ntest_total_is_part_of_the_commitment_and_wrapper (test_model.Tests.test_total_is_part_of_the_commitment_and_wrapper) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 3.484s\n\nOK\n",
+  "small_inclusion_queries": 11025,
+  "small_consistency_queries": 11466,
+  "source_sha256": {
+    "research/prefix_sizes/model.py": "1557a82e1662a857d09ce07a539735adce84527b550208a70fb3e4bf02a3f1b6",
+    "research/prefix_sizes/test_model.py": "beb7ddfcf017431d1cec8f47ea6a7fcaa183fc561909b09f0a417419e25393ea",
+    "research/radix_four/model.py": "badd62cca594ae7e70e8a77472dccabc8f9e86fc44bd24ae8112423901c191fc",
+    "research/radix_delayed/model.py": "dc41c605332ad3e458ac142d2ee868f3c355e30de38963f585367de4825d9adb",
+    "research/radix_delayed/mmb_reference.py": "85684c82d399e165f3b4f0b3f918b84d5b0aebfef1ecfa27c11ebf18f882a1af"
+  }
+}
