@@ -1,4 +1,4 @@
-"""Run the packed-rank unit checks; no timing benchmark is performed."""
+"""Run the packed-routing unit checks; no timing benchmark is performed."""
 
 import argparse
 import hashlib
@@ -43,8 +43,8 @@ def main():
     raw.write_text(result.stdout)
     summaries = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", result.stdout)
     evidence = {
-        "kind": "packed-partial-rank-correctness",
-        "scope": "balanced alphabets, packed fields, fixed-layout planes and logical operation budgets",
+        "kind": "packed-catalog-routing-correctness",
+        "scope": "balanced alphabets, packed fields, chronological merges, historical decoding and logical operation budgets",
         "not_validated": ["complete authenticated archive", "worst-case arena growth",
                           "publication scheduler", "protocol security", "performance", "novelty"],
         "exit_code": result.returncode,

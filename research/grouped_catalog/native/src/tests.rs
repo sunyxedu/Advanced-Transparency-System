@@ -1,5 +1,5 @@
 use crate::bits::{BitBuffer, mask};
-use crate::{BuildError, RankKind, RankLayout, RankPlane};
+use crate::{BuildError, RankKind, RankLayout, RankPlane, RoutingArchive};
 
 fn shuffled(values: &mut [u64], state: &mut u64) {
     for i in (1..values.len()).rev() {
@@ -214,4 +214,96 @@ fn constant_and_one_occurrence_alphabets_have_no_rank_payload() {
         plane.push(&input).unwrap();
         assert_sequence(&plane, 0, &input);
     }
+}
+
+fn assert_all_routes<K: Ord>(archive: &RoutingArchive<K>, keys: &[K]) {
+    assert_eq!(archive.len(), keys.len());
+    assert_eq!(archive.cover_records(), keys.len());
+    assert!(archive.cover_capacity_words() <= 2 * keys.len());
+    let mut total_merged = 0;
+    for height in 0..(usize::BITS - keys.len().leading_zeros()) {
+        let size = 1usize << height;
+        if height != 0 { total_merged += keys.len() / size * size; }
+        for interval in 0..keys.len() / size {
+            let mut expected: Vec<_> = (interval * size..(interval + 1) * size).collect();
+            expected.sort_by(|a, b| keys[*a].cmp(&keys[*b]).then(a.cmp(b)));
+            for (rank, position) in expected.into_iter().enumerate() {
+                let decoded = archive.decode(height, interval, rank).unwrap();
+                assert_eq!(decoded.position, position);
+                assert_eq!(decoded.jumps, height.count_ones());
+            }
+            assert_eq!(archive.decode(height, interval, size), None);
+        }
+        assert_eq!(archive.decode(height, keys.len() / size, 0), None);
+    }
+    let work = archive.work();
+    assert_eq!(work.merged_records, total_merged);
+    assert_eq!(work.projected_labels, total_merged);
+    assert_eq!(work.rank.symbol_visits, 2 * total_merged);
+    assert!(work.key_comparisons <= total_merged);
+}
+
+#[test]
+fn historical_routing_exhaustive_repeated_keys() {
+    let mut streams = 0;
+    for len in 0..=8 {
+        for mut code in 0..3usize.pow(len) {
+            let mut archive = RoutingArchive::new();
+            let mut keys = Vec::new();
+            for _ in 0..len {
+                let key = code % 3;
+                code /= 3;
+                keys.push(key);
+                archive.append(key).unwrap();
+            }
+            assert_all_routes(&archive, &keys);
+            assert_eq!(archive.decode(63, usize::MAX, 0), None);
+            streams += 1;
+        }
+    }
+    assert_eq!(streams, 9841);
+}
+
+#[test]
+fn historical_routes_survive_future_appends_and_stopped_streams() {
+    let mut seed = 893451u64;
+    let len = 4093;
+    let mut random: Vec<_> = (0..len).map(|i| i as u64 % 31).collect();
+    shuffled(&mut random, &mut seed);
+    let profiles = [vec![0u64; len], (0..len as u64).collect(),
+                    (0..len).map(|i| (i as u64).reverse_bits()).collect(), random];
+    for keys in profiles {
+        let mut archive = RoutingArchive::new();
+        let mut frozen = Vec::new();
+        for (position, &key) in keys.iter().enumerate() {
+            archive.append(key).unwrap();
+            let count = position + 1;
+            if count == 1 || count.is_power_of_two() || (count - 1).is_power_of_two() {
+                assert_all_routes(&archive, &keys[..count]);
+                for height in 0..(usize::BITS - count.leading_zeros()) {
+                    let size = 1usize << height;
+                    if size > count { break; }
+                    for rank in [0, size / 2, size - 1] {
+                        frozen.push((height, 0, rank, archive.decode(height, 0, rank)));
+                    }
+                }
+            }
+        }
+        let before = (archive.work(), archive.routing_payload_bits(), archive.routing_heap_bytes());
+        assert_all_routes(&archive, &keys);
+        for (height, interval, rank, expected) in frozen {
+            assert_eq!(archive.decode(height, interval, rank), expected);
+        }
+        assert_eq!((archive.work(), archive.routing_payload_bits(), archive.routing_heap_bytes()), before);
+    }
+}
+
+#[test]
+fn routing_uses_total_key_order_with_chronological_ties() {
+    let keys = [b"".to_vec(), b"z".to_vec(), b"a".to_vec(), b"a\0".to_vec(),
+                b"a".to_vec(), vec![255], b"".to_vec(), b"aa".to_vec(),
+                b"a\0\0".to_vec(), b"a".to_vec(), b"".to_vec()];
+    let mut archive = RoutingArchive::new();
+    for key in &keys { archive.append(key.clone()).unwrap(); }
+    assert_all_routes(&archive, &keys);
 }

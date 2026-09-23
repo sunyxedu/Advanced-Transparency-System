@@ -1,6 +1,6 @@
 {
-  "kind": "packed-partial-rank-correctness",
-  "scope": "balanced alphabets, packed fields, fixed-layout planes and logical operation budgets",
+  "kind": "packed-catalog-routing-correctness",
+  "scope": "balanced alphabets, packed fields, chronological merges, historical decoding and logical operation budgets",
   "not_validated": [
     "complete authenticated archive",
     "worst-case arena growth",
@@ -13,7 +13,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 8,
+      "passed": 11,
       "failed": 0,
       "ignored": 0
     },
@@ -35,14 +35,15 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/grouped-catalog-2026-09-23/native-target"
   ],
   "raw_log": "tmp/grouped-catalog-2026-09-23/native-tests.log",
-  "raw_log_sha256": "891278dce9a6a96df5260ed84c83f89005f89bc99d6c4f8c8d4305670cc7a7fb",
+  "raw_log_sha256": "576ea45530fc57e047a047237ece0dd62588a86c327d60f1e0f41c74da534e16",
   "sources_sha256": {
     "Cargo.lock": "d052851952d5e99a3fb3618c5a08e014eb1e2c7d7e731b530082509f79cfbe28",
     "Cargo.toml": "b7df4fbf1f7c021d0335540bc0539c3cd7564be22d92524060673d133fb89033",
-    "check.py": "d07bea74a9f853380f58b7012b47883618e4c2cb319be05d8bfc53581686ae50",
+    "check.py": "6ef12ecfd56397ef58b1e58dceb2e467739f10969126b185bbe864d74431c93a",
     "src/bits.rs": "27bf9720e31749ad928f6703327fe7dc5249eb6b946725e76b23d903e7ffd4fe",
-    "src/lib.rs": "bcfa21de21369202a138c15e3bf741fcca136bccd394d61bc39a1312be7bca6f",
+    "src/lib.rs": "dd7471a64f8e774917ebbad8ed1de2bcbd5dfedd86fd9e2ee2c2fb2eaf4918e0",
     "src/rank.rs": "42e28c81bc0b7a6986a5727ff507cb4986116b93de74b5f3befc439651c0c21d",
-    "src/tests.rs": "1f1a539bd2d70395358863fbd2c4cea77ac369b405c862bcc74778e1f8184158"
+    "src/routes.rs": "eb886590cb951dda5bce88cd3c26f0470511fcd258d529576403d4e86578ea50",
+    "src/tests.rs": "0c2b5a6a70d8367f782026c39f9568d8bd3b5817ff983dfd1bdf26b1af181b7a"
   }
 }
