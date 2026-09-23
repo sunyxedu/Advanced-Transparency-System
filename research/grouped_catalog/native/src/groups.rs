@@ -177,6 +177,13 @@ impl<K: Ord> GroupedRoutingArchive<K> {
         self.state.directories.iter().flatten().map(|entry| entry.marks.payload_bits()).sum()
     }
 
+    pub fn summary(&self, reference: GroupRef) -> Option<GroupSummary> { self.state.summary(reference) }
+
+    pub fn branch_range(&self, height: u32, interval: usize) -> Option<std::ops::Range<usize>> {
+        let directory = self.state.directories.get(height as usize)?.get(interval)?;
+        Some(directory.base..directory.base.checked_add(directory.marks.ones())?)
+    }
+
     pub fn append(&mut self, key: K) -> Result<(), BuildError> {
         let Self { routing, state } = self;
         let mut pending = Vec::new();

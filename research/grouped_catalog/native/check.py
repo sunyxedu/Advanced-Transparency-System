@@ -24,6 +24,9 @@ def main():
         if candidate.is_dir():
             toolchain = candidate
     environment = os.environ.copy()
+    cached_cargo = repo / "tmp/research-toolchain/cargo"
+    if cached_cargo.is_dir():
+        environment.setdefault("CARGO_HOME", str(cached_cargo))
     if toolchain is not None:
         toolchain = toolchain.resolve()
         cargo, rustc = str(toolchain / "cargo"), str(toolchain / "rustc")
@@ -44,7 +47,7 @@ def main():
     summaries = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", result.stdout)
     evidence = {
         "kind": "packed-catalog-routing-correctness",
-        "scope": "packed rank/select, clipped routes, shared occurrence groups, historical enumeration and logical budgets",
+        "scope": "packed routing, shared historical groups, cached list hashes, serialization and logical budgets",
         "not_validated": ["complete authenticated archive", "worst-case arena growth",
                           "publication scheduler", "protocol security", "performance", "novelty"],
         "exit_code": result.returncode,
@@ -53,6 +56,7 @@ def main():
         "machine": platform.machine(),
         "rustc": subprocess.check_output([rustc, "-Vv"], text=True, env=environment),
         "cargo_arguments": command[1:],
+        "cargo_home": environment.get("CARGO_HOME"),
         "raw_log": str(raw.relative_to(repo)),
         "raw_log_sha256": hashlib.sha256(raw.read_bytes()).hexdigest(),
         "sources_sha256": {

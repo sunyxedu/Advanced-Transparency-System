@@ -1,6 +1,8 @@
 use crate::bits::{BitBuffer, mask};
 use crate::{BuildError, RankKind, RankLayout, RankPlane, RoutingArchive,
             SelectError, SelectIndex, SelectKind, GroupRef, GroupedRoutingArchive};
+use crate::{HashedGroupArchive, SourceRecord, record_digest};
+use sha2::{Digest, Sha256};
 
 fn shuffled(values: &mut [u64], state: &mut u64) {
     for i in (1..values.len()).rev() {
@@ -587,5 +589,109 @@ fn direct_groups_cover_hot_fresh_and_interleaved_keys() {
         let mut archive = GroupedRoutingArchive::new();
         for &key in &keys { archive.append(key).unwrap(); }
         assert_occurrence_groups(&archive, &keys);
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[test]
+fn cached_value_hashes_match_independent_python_fixtures() {
+    let records = [
+        SourceRecord { key: [0; 32], payload: vec![] },
+        SourceRecord { key: [255; 32], payload: (0..80).collect() },
+        SourceRecord { key: [0; 32], payload: b"a\0b".to_vec() },
+        SourceRecord { key: [1; 32], payload: vec![255] },
+        SourceRecord { key: [0; 32], payload: b"a\0b".to_vec() },
+    ];
+    let expected = [
+        "abfb8fa653b9f30c77059915be393b110a640502877359279ed645520604083f",
+        "51d142c1202e785d583f9751102662f85218c7a8908c5e59a83154893fe7b80f",
+        "5164f6471ecb8af615839922d96663fdf2a5c18c2ece188829b04da82c4b7baf",
+        "194ce106290243e6807510c04f79554d59e8d8909ffbffbe45bbafd43f707f8b",
+        "a6cc3ac9378b2dc874970b5a4928c9e5f9ea898658c1b00b5f97a1a38f2f02f3",
+    ];
+    let mut archive = HashedGroupArchive::new();
+    for (position, record) in records.iter().enumerate() {
+        assert_eq!(hex(&record_digest(position, record)), expected[position]);
+        archive.append(record.clone()).unwrap();
+    }
+    assert_eq!(hex(&archive.value(GroupRef::Leaf(0)).unwrap().digest),
+        "363833f30c790f6bbb0ab566ae4a09596d0d8e56ad8344d26697ac630f17f7d3");
+    assert_eq!(hex(&archive.value(GroupRef::Leaf(1)).unwrap().digest),
+        "d48ede7ddee204494ce0ee8ceefcdb8479c36fb994cc9e2c376818db390793d2");
+    let old = archive.historical_value(2, 0, 0).unwrap();
+    assert_eq!((old.count, old.first, old.last), (2, 0, 2));
+    assert_eq!(hex(&old.digest), "21b79e46d188a29fa3fdfaf7a5e60d67739d410dcf0b63abd734b4f5ef3d0913");
+    for key in 3..=5 { archive.append(SourceRecord { key: [key; 32], payload: vec![] }).unwrap(); }
+    assert_eq!(archive.historical_value(2, 0, 0), Some(old));
+    assert_eq!(hex(&archive.historical_value(3, 0, 0).unwrap().digest),
+        "12915bda99c3f912870606bac11c015a834f95f2555d8e1739adaf87cf14ad1c");
+    assert_eq!(&old.encode()[0..8], &2u64.to_be_bytes());
+    assert_eq!(&old.encode()[40..48], &0u64.to_be_bytes());
+    assert_eq!(&old.encode()[80..88], &2u64.to_be_bytes());
+    assert_eq!(hex(&Sha256::digest(old.encode())),
+        "dc75a5a027458490d9d90fb971b1b51c39bdc090dedc9c96cd566b65b464a7a1");
+}
+
+#[test]
+fn historical_cached_values_match_raw_source_reconstruction_and_work_counts() {
+    use std::collections::BTreeMap;
+    let len = 257;
+    let mut seed = 780531;
+    let mut repeated: Vec<_> = (0..len).map(|i| i as u64 % 19).collect();
+    shuffled(&mut repeated, &mut seed);
+    for labels in [vec![0u64; len], (0..len as u64).collect(), repeated] {
+        let mut archive = HashedGroupArchive::new();
+        let mut references = Vec::new();
+        for (position, &label) in labels.iter().enumerate() {
+            let mut key = [0u8; 32];
+            key[..8].copy_from_slice(&label.to_be_bytes());
+            let payload: Vec<_> = (0..position % 129).map(|i| (i ^ position) as u8).collect();
+            let mut encoded = b"record\0".to_vec();
+            encoded.extend_from_slice(&key);
+            encoded.extend_from_slice(&(position as u64).to_be_bytes());
+            encoded.extend_from_slice(&(payload.len() as u64).to_be_bytes());
+            encoded.extend_from_slice(&payload);
+            references.push(Sha256::digest(encoded));
+            archive.append(SourceRecord { key, payload }).unwrap();
+        }
+        let mut born = 0;
+        let mut membership = 0;
+        for height in 0..=len.ilog2() {
+            let size = 1usize << height;
+            for interval in 0..len / size {
+                let start = interval * size;
+                let mut grouped = BTreeMap::<u64, Vec<usize>>::new();
+                for (position, &key) in labels.iter().enumerate().skip(start).take(size) {
+                    grouped.entry(key).or_default().push(position);
+                }
+                for (rank, positions) in grouped.values().enumerate() {
+                    let mut bytes = b"values\0".to_vec();
+                    bytes.extend_from_slice(&(positions.len() as u64).to_be_bytes());
+                    for &position in positions { bytes.extend_from_slice(&references[position]); }
+                    let expected: [u8; 32] = Sha256::digest(bytes).into();
+                    let value = archive.historical_value(height, interval, rank).unwrap();
+                    assert_eq!(value.digest, expected);
+                    assert_eq!((value.count, value.first, value.last), (positions.len(), positions[0], *positions.last().unwrap()));
+                    assert_eq!(value.first_digest.as_slice(), references[value.first].as_slice());
+                    assert_eq!(value.last_digest.as_slice(), references[value.last].as_slice());
+                    if height != 0 && positions[0] < start + size / 2 && *positions.last().unwrap() >= start + size / 2 {
+                        born += 1;
+                        membership += positions.len();
+                    }
+                }
+                assert_eq!(archive.historical_value(height, interval, grouped.len()), None);
+            }
+        }
+        assert_eq!(archive.cached_list_hashes(), len + born);
+        assert_eq!(archive.cached_list_hashes(), archive.groups().retained_groups());
+        let work = archive.work();
+        assert_eq!(work.list_hashes, len + born);
+        assert_eq!(work.list_references, len + membership);
+        assert_eq!(work.group_node_visits, len + 2 * membership - born);
+        assert_eq!(work.list_bytes, 15 * (len + born) + 32 * (len + membership));
+        assert_eq!(work.record_bytes, 55 * len + (0..len).map(|i| i % 129).sum::<usize>());
     }
 }
