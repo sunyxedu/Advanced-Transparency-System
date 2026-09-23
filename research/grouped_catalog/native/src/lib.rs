@@ -2,6 +2,7 @@
 //! This crate does not yet implement the complete authenticated archive.
 
 mod archive;
+mod arena;
 mod bits;
 mod catalog;
 mod chronicle;
@@ -13,6 +14,7 @@ mod select;
 mod values;
 
 pub use rank::{BuildError, BuildStats, RankKind, RankLayout, RankPlane};
+pub use arena::WordArenaWork;
 pub use archive::{ArchiveCatalogWork, ArchiveError, CatalogArchive, CatalogLookup, online_cutoff};
 pub use catalog::{CatalogBuilder, CatalogBuildWork, CatalogEntry, CatalogError, CatalogProof, CatalogProofWork,
                   CatalogStep, CompactCatalog, GeneratedCatalogProof, catalog_branch_hash,

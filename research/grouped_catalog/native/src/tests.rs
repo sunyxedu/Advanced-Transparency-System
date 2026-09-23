@@ -27,7 +27,7 @@ fn packed_fields_round_trip_overwrite_and_cross_word_boundaries() {
     let mut state = 91746u64;
     for width in 0..=64 {
         for offset in 0..64 {
-            let mut buffer = BitBuffer::default();
+            let mut buffer: BitBuffer = BitBuffer::default();
             buffer.extend_zeroed(offset + 79 * width as usize + 64).unwrap();
             let mut values = Vec::new();
             for i in 0..79 {
@@ -56,7 +56,7 @@ fn packed_fields_round_trip_overwrite_and_cross_word_boundaries() {
 
 #[test]
 fn packed_windows_match_independent_bit_oracle() {
-    let mut buffer = BitBuffer::default();
+    let mut buffer: BitBuffer = BitBuffer::default();
     buffer.extend_zeroed(333).unwrap();
     let mut bits = vec![false; 333];
     for (i, bit) in bits.iter_mut().enumerate() {

@@ -1,4 +1,5 @@
-use crate::bits::{BitBuffer, mask};
+use crate::bits::{BitBuffer, WordStorage, mask};
+use crate::arena::{WordArena, WordArenaWork};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BuildError {
@@ -41,12 +42,12 @@ impl Fields {
         Ok(Self { offset, len, width })
     }
 
-    fn read(self, buffer: &BitBuffer, base: usize, index: usize) -> u64 {
+    fn read<W: WordStorage>(self, buffer: &BitBuffer<W>, base: usize, index: usize) -> u64 {
         assert!(index < self.len);
         buffer.read(base + self.offset + index * self.width as usize, self.width)
     }
 
-    fn write(self, buffer: &mut BitBuffer, base: usize, index: usize, value: usize) {
+    fn write<W: WordStorage>(self, buffer: &mut BitBuffer<W>, base: usize, index: usize, value: usize) {
         assert!(index < self.len);
         buffer.write(base + self.offset + index * self.width as usize, self.width, value as u64);
     }
@@ -187,7 +188,7 @@ impl RankLayout {
     pub fn slot_bits(&self) -> usize { self.slot_bits }
     pub fn kind(&self) -> RankKind { self.kind }
 
-    fn chunk_rank(&self, buffer: &BitBuffer, base: usize, position: usize, symbol: u64) -> usize {
+    fn chunk_rank<W: WordStorage>(&self, buffer: &BitBuffer<W>, base: usize, position: usize, symbol: u64) -> usize {
         let first = position / self.chunk * self.chunk;
         let lanes = self.chunk.min(self.len - first);
         let width = self.symbols.width;
@@ -199,7 +200,7 @@ impl RankLayout {
         (matches & mask(before)).count_ones() as usize
     }
 
-    fn query(&self, buffer: &BitBuffer, base: usize, position: usize) -> (u64, usize) {
+    fn query<W: WordStorage>(&self, buffer: &BitBuffer<W>, base: usize, position: usize) -> (u64, usize) {
         if self.kind == RankKind::Constant {
             return (0, position);
         }
@@ -241,7 +242,7 @@ impl RankLayout {
 #[derive(Clone, Debug)]
 pub struct RankPlane {
     layout: RankLayout,
-    data: BitBuffer,
+    data: BitBuffer<WordArena>,
     intervals: usize,
 }
 
@@ -253,7 +254,9 @@ impl RankPlane {
     pub fn layout(&self) -> &RankLayout { &self.layout }
     pub fn intervals(&self) -> usize { self.intervals }
     pub fn payload_bits(&self) -> usize { self.data.len }
-    pub fn allocated_heap_bytes(&self) -> usize { self.data.words.capacity() * 8 }
+    pub fn allocated_heap_bytes(&self) -> usize { self.data.words.allocated_heap_bytes() }
+    pub fn arena_work(&self) -> WordArenaWork { self.data.words.work() }
+    pub fn initialized_words(&self) -> usize { self.data.words.len() }
 
     pub fn query(&self, interval: usize, position: usize) -> Option<(u64, usize)> {
         if interval >= self.intervals || position >= self.layout.len {

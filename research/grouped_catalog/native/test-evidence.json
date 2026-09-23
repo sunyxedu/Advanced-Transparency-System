@@ -16,7 +16,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 34,
+      "passed": 36,
       "failed": 0,
       "ignored": 0
     },
@@ -39,24 +39,25 @@
   ],
   "cargo_home": "/home/hemlix/Advanced-Transparency-System/tmp/research-toolchain/cargo",
   "raw_log": "tmp/grouped-catalog-2026-09-23/native-tests.log",
-  "raw_log_sha256": "ba42c6b4a73bca132f29bafb3d242bb19b65aa76a0708fd34109e915bd0a8c9d",
+  "raw_log_sha256": "6c11487d98a24d06d9be28d02ab0221ba718b26594b0ee18c0e41bb645894b61",
   "sources_sha256": {
     "Cargo.lock": "026c0af1355d9a47bc2b6a07352f31bc966f009b5f8094f8c8bfc25f3b9c64ec",
     "Cargo.toml": "384f17555898f757fb4d1531917d4e35226b95d3e8752101062e988b0e8c6f5c",
     "check.py": "2a750fec166699c5d07ae0e69ddeb0a9cedd158026e095ac6e98beee598019fb",
     "src/archive.rs": "695762b6d230b256c2b60806752702192d4d62b2a3c4f36016fd8eda42f881b4",
-    "src/bits.rs": "27bf9720e31749ad928f6703327fe7dc5249eb6b946725e76b23d903e7ffd4fe",
+    "src/arena.rs": "7e1fccfaaa214fbf7dd89423b6cce0456d51cf5daa0684c5e56d8fe3de28586e",
+    "src/bits.rs": "4e8a9efc139c4e288af59c77477439a4189fe8727d6672342d9f74b719243b35",
     "src/catalog.rs": "39db2557f6e37876f6d253b0d13b73126487e56b97a073b19b0c8d9fcc0a2cc4",
     "src/catalog_tests.rs": "305feef066a212f0357c3f5f31d627c2eeb6a1e1ada597d4d8559855d1eda39f",
     "src/chronicle.rs": "37797728076f210942e8065498f64f6a07920ea4854725f1bf4adcdca747d3d7",
     "src/chronicle_tests.rs": "3da071074292ee82561d2c026e2ccae0e315beed3aec5425a61e4e28b97f2375",
     "src/geometry.rs": "786b194ad6efdab2f824310bf102e41579604b4d89e69221ecf367d3fd5e517a",
     "src/groups.rs": "2be8666e62f2ae9d56c4978b3aa58f5eada650e75ef807dbe8b60bf46beb42df",
-    "src/lib.rs": "eb937b2ece6e88e2fcb2151412abd4135d7454e42b8f27af0bf25758dc817813",
-    "src/rank.rs": "42e28c81bc0b7a6986a5727ff507cb4986116b93de74b5f3befc439651c0c21d",
+    "src/lib.rs": "b24607d9d9addc5841fbfbb0287fa948af55d9fef4d7105b584440b83e417a16",
+    "src/rank.rs": "981b16509ad2e6b846bb875cfbf5dd1791c19f964a00d4da35b00bb9d0b7c4fa",
     "src/routes.rs": "1c43012f992dcadd7b77de57c9638e6ff5bd6f8195ae218c655cbe79cde87913",
     "src/select.rs": "8e662fb54e4e8f7fcff36b20a00c7ca33e1971759fd1783b4998107167923493",
-    "src/tests.rs": "b00a5169f4c53978096c9859ef9ee1dc5205d8bd093db73763a8d5e006581e78",
+    "src/tests.rs": "1460333395d741e7e44afd642699864b933a85713ccb8c419928bf8182c0e54a",
     "src/values.rs": "3a08af9e1f82ea01e60a67f17079b57e177789fa7922dfda66043ddf51adbfe7"
   }
 }
