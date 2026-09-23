@@ -1,4 +1,4 @@
-use crate::{BuildError, BuildStats, RankLayout, RankPlane};
+use crate::{BuildError, BuildStats, RankLayout, RankPlane, SelectIndex};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DecodedPosition {
@@ -11,6 +11,8 @@ pub struct RoutingWork {
     pub merged_records: usize,
     pub key_comparisons: usize,
     pub projected_labels: usize,
+    pub group_key_comparisons: usize,
+    pub group_boundaries: usize,
     pub rank: BuildStats,
 }
 
@@ -31,6 +33,7 @@ pub struct RoutingArchive<K> {
     keys: Vec<K>,
     cover: Vec<Option<Vec<usize>>>,
     planes: Vec<Option<RankPlane>>,
+    groups: Vec<Vec<SelectIndex>>,
     work: RoutingWork,
 }
 
@@ -40,7 +43,8 @@ impl<K: Ord> Default for RoutingArchive<K> {
 
 impl<K: Ord> RoutingArchive<K> {
     pub fn new() -> Self {
-        Self { keys: Vec::new(), cover: Vec::new(), planes: Vec::new(), work: RoutingWork::default() }
+        Self { keys: Vec::new(), cover: Vec::new(), planes: Vec::new(),
+               groups: Vec::new(), work: RoutingWork::default() }
     }
 
     pub fn len(&self) -> usize { self.keys.len() }
@@ -49,11 +53,20 @@ impl<K: Ord> RoutingArchive<K> {
     pub fn key(&self, position: usize) -> Option<&K> { self.keys.get(position) }
 
     pub fn routing_payload_bits(&self) -> usize {
-        self.planes.iter().flatten().map(RankPlane::payload_bits).sum()
+        self.planes.iter().flatten().map(RankPlane::payload_bits).sum::<usize>()
+            + self.group_payload_bits()
+    }
+
+    pub fn group_payload_bits(&self) -> usize {
+        self.groups.iter().flatten().map(SelectIndex::payload_bits).sum()
     }
 
     pub fn routing_heap_bytes(&self) -> usize {
-        self.planes.iter().flatten().map(RankPlane::allocated_heap_bytes).sum()
+        self.planes.iter().flatten().map(RankPlane::allocated_heap_bytes).sum::<usize>()
+            + self.planes.capacity() * std::mem::size_of::<Option<RankPlane>>()
+            + self.groups.capacity() * std::mem::size_of::<Vec<SelectIndex>>()
+            + self.groups.iter().map(|plane| plane.capacity() * std::mem::size_of::<SelectIndex>()
+                + plane.iter().map(SelectIndex::allocated_heap_bytes).sum::<usize>()).sum::<usize>()
     }
 
     pub fn cover_records(&self) -> usize {
@@ -69,6 +82,7 @@ impl<K: Ord> RoutingArchive<K> {
     fn ensure_height(&mut self, height: usize) {
         self.cover.resize_with(self.cover.len().max(height + 1), || None);
         self.planes.resize_with(self.planes.len().max(height + 1), || None);
+        self.groups.resize_with(self.groups.len().max(height + 1), Vec::new);
     }
 
     pub fn append(&mut self, key: K) -> Result<(), BuildError> {
@@ -125,8 +139,35 @@ impl<K: Ord> RoutingArchive<K> {
             self.work.projected_labels += labels.len();
             let rank_work = plane.push(&labels)?;
             self.work.add_rank(rank_work);
+            let mut starts = vec![0];
+            for rank in 1..sorted.len() {
+                self.work.group_key_comparisons += 1;
+                if self.keys[sorted[rank - 1]] != self.keys[sorted[rank]] {
+                    starts.push(rank);
+                }
+            }
+            self.work.group_boundaries += starts.len();
+            assert_eq!(self.groups[height].len(), interval);
+            // Every index is increasing and lies in an already allocated position run.
+            let groups = SelectIndex::new(sorted.len(), &starts).expect("valid in-memory group starts");
+            self.groups[height].push(groups);
         }
         Ok(())
+    }
+
+    pub fn group_count(&self, height: u32, interval: usize) -> Option<usize> {
+        if height == 0 { return (interval < self.keys.len()).then_some(1); }
+        Some(self.groups.get(height as usize)?.get(interval)?.ones())
+    }
+
+    pub fn decode_group(&self, height: u32, interval: usize, group_rank: usize) -> Option<DecodedPosition> {
+        let rank = if height == 0 {
+            if group_rank != 0 { return None; }
+            0
+        } else {
+            self.groups.get(height as usize)?.get(interval)?.select(group_rank)?
+        };
+        self.decode(height, interval, rank)
     }
 
     pub fn decode(&self, mut height: u32, mut interval: usize, mut rank: usize) -> Option<DecodedPosition> {

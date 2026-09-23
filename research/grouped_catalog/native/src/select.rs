@@ -243,7 +243,7 @@ impl SelectIndex {
         }
         let storage = if positions.is_empty() {
             Storage::Empty
-        } else if positions.len() == length {
+        } else if positions[0] == 0 && positions.last().copied() == Some(positions.len() - 1) {
             Storage::Identity
         } else if length <= 64 {
             Storage::Word(positions.iter().fold(0u64, |bits, &p| bits | (1 << p)))

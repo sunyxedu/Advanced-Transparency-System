@@ -222,24 +222,42 @@ fn assert_all_routes<K: Ord>(archive: &RoutingArchive<K>, keys: &[K]) {
     assert_eq!(archive.cover_records(), keys.len());
     assert!(archive.cover_capacity_words() <= 2 * keys.len());
     let mut total_merged = 0;
+    let mut total_group_comparisons = 0;
+    let mut total_group_boundaries = 0;
     for height in 0..(usize::BITS - keys.len().leading_zeros()) {
         let size = 1usize << height;
         if height != 0 { total_merged += keys.len() / size * size; }
+        if height != 0 { total_group_comparisons += keys.len() / size * (size - 1); }
         for interval in 0..keys.len() / size {
             let mut expected: Vec<_> = (interval * size..(interval + 1) * size).collect();
             expected.sort_by(|a, b| keys[*a].cmp(&keys[*b]).then(a.cmp(b)));
-            for (rank, position) in expected.into_iter().enumerate() {
+            for (rank, position) in expected.iter().copied().enumerate() {
                 let decoded = archive.decode(height, interval, rank).unwrap();
                 assert_eq!(decoded.position, position);
                 assert_eq!(decoded.jumps, height.count_ones());
             }
+            let starts: Vec<_> = expected.iter().copied().enumerate()
+                .filter(|(rank, position)| *rank == 0 || keys[expected[rank - 1]] != keys[*position])
+                .map(|(_, position)| position).collect();
+            if height != 0 { total_group_boundaries += starts.len(); }
+            assert_eq!(archive.group_count(height, interval), Some(starts.len()));
+            for (group_rank, &position) in starts.iter().enumerate() {
+                let decoded = archive.decode_group(height, interval, group_rank).unwrap();
+                assert_eq!(decoded.position, position);
+                assert_eq!(decoded.jumps, height.count_ones());
+            }
+            assert_eq!(archive.decode_group(height, interval, starts.len()), None);
             assert_eq!(archive.decode(height, interval, size), None);
         }
         assert_eq!(archive.decode(height, keys.len() / size, 0), None);
+        assert_eq!(archive.group_count(height, keys.len() / size), None);
+        assert_eq!(archive.decode_group(height, keys.len() / size, 0), None);
     }
     let work = archive.work();
     assert_eq!(work.merged_records, total_merged);
     assert_eq!(work.projected_labels, total_merged);
+    assert_eq!(work.group_key_comparisons, total_group_comparisons);
+    assert_eq!(work.group_boundaries, total_group_boundaries);
     assert_eq!(work.rank.symbol_visits, 2 * total_merged);
     assert!(work.key_comparisons <= total_merged);
 }
@@ -259,6 +277,7 @@ fn historical_routing_exhaustive_repeated_keys() {
             }
             assert_all_routes(&archive, &keys);
             assert_eq!(archive.decode(63, usize::MAX, 0), None);
+            assert_eq!(archive.decode_group(63, usize::MAX, 0), None);
             streams += 1;
         }
     }
@@ -382,5 +401,19 @@ fn select_rejects_duplicate_unsorted_and_outside_positions() {
     for (length, positions) in [(0, vec![0]), (64, vec![64]), (65, vec![65]),
                                 (65, vec![1, 1]), (65, vec![3, 2]), (65, vec![65, 2])] {
         assert!(matches!(SelectIndex::new(length, &positions), Err(SelectError::InvalidPositions)));
+    }
+}
+
+#[test]
+fn select_dense_prefixes_and_single_group_are_implicit() {
+    for length in [1, 65, 1024, 100003] {
+        for count in [1, length / 2, length] {
+            if count == 0 { continue; }
+            let positions: Vec<_> = (0..count).collect();
+            let index = assert_select(length, &positions);
+            assert_eq!(index.kind(), SelectKind::Identity);
+            assert_eq!(index.payload_bits(), 0);
+            assert_eq!(index.allocated_heap_bytes(), 0);
+        }
     }
 }
