@@ -88,6 +88,7 @@ impl WordStorage for WordArena {
         self.blocks[block][offset] = value;
     }
 
+    #[cfg(test)]
     fn grow_zeroed(&mut self, words: usize) {
         while self.len < words { self.push(0); }
     }

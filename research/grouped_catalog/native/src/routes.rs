@@ -1,4 +1,5 @@
-use crate::{BuildError, BuildStats, RankAppendWork, RankLayout, RankPlane, SelectIndex};
+use crate::{BuildError, BuildStats, RankLayout, RankPlane, SelectIndex};
+use crate::route_build::RoutingBuilder;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DecodedPosition {
@@ -15,6 +16,9 @@ pub struct RoutedRank {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RoutingWork {
+    pub interval_body_steps: usize,
+    pub run_allocations: usize,
+    pub label_allocations: usize,
     pub merged_records: usize,
     pub key_comparisons: usize,
     pub projected_labels: usize,
@@ -28,10 +32,20 @@ pub struct RoutingWork {
 }
 
 impl RoutingWork {
-    fn add_rank(&mut self, work: RankAppendWork) {
-        self.rank_body_steps += work.steps;
-        self.rank_zeroed_words += work.zeroed_words;
-        let stats = work.stats;
+    fn add_interval(&mut self, work: Self) {
+        self.interval_body_steps += work.interval_body_steps;
+        self.run_allocations += work.run_allocations;
+        self.label_allocations += work.label_allocations;
+        self.merged_records += work.merged_records;
+        self.key_comparisons += work.key_comparisons;
+        self.projected_labels += work.projected_labels;
+        self.group_key_comparisons += work.group_key_comparisons;
+        self.group_boundaries += work.group_boundaries;
+        self.rank_body_steps += work.rank_body_steps;
+        self.rank_zeroed_words += work.rank_zeroed_words;
+        self.select_body_steps += work.select_body_steps;
+        self.select_zeroed_words += work.select_zeroed_words;
+        let stats = work.rank;
         self.rank.symbol_visits += stats.symbol_visits;
         self.rank.histogram_cells_written += stats.histogram_cells_written;
         self.rank.counter_reset_cells += stats.counter_reset_cells;
@@ -129,63 +143,34 @@ impl<K: Ord> RoutingArchive<K> {
                 self.cover[height] = Some(sorted);
                 break;
             };
-            let mut merged = Vec::with_capacity(left.len() + sorted.len());
-            let (mut i, mut j) = (0, 0);
-            while i < left.len() && j < sorted.len() {
-                self.work.key_comparisons += 1;
-                // All left positions precede all right positions, resolving equal keys.
-                if self.keys[left[i]] <= self.keys[sorted[j]] {
-                    merged.push(left[i]);
-                    i += 1;
-                } else {
-                    merged.push(sorted[j]);
-                    j += 1;
-                }
-            }
-            merged.extend_from_slice(&left[i..]);
-            merged.extend_from_slice(&sorted[j..]);
-            self.work.merged_records += merged.len();
-            sorted = merged;
+            let length = left.len() + sorted.len();
             height += 1;
             self.ensure_height(height);
-            let start = self.keys.len() - sorted.len();
+            let start = self.keys.len() - length;
             let interval = start >> height;
             let max_level = (height as u32).trailing_zeros();
             if self.planes[height].is_empty() {
                 for level in 0..=max_level {
                     self.planes[height].push(RankPlane::new(
-                        RankLayout::new(sorted.len(), 1u32 << level).expect("prechecked layout")));
+                        RankLayout::new(length, 1u32 << level).expect("prechecked layout")));
                 }
             }
             for level in 0..=max_level {
                 let jump = 1u32 << level;
                 let target_height = height - jump as usize;
                 if target_height != 0 {
-                    let children = self.planes[target_height].first().expect("closed descendants");
-                    assert!(children.intervals() >= ((interval + 1) << jump));
-                }
-                let plane = &mut self.planes[height][level as usize];
-                assert_eq!(plane.intervals(), interval);
-                let labels: Vec<u64> = sorted.iter()
-                    .map(|&position| ((position - start) >> target_height) as u64).collect();
-                self.work.projected_labels += labels.len();
-                let rank_work = plane.push_owned(labels)?;
-                self.work.add_rank(rank_work);
-            }
-            let mut starts = vec![0];
-            for rank in 1..sorted.len() {
-                self.work.group_key_comparisons += 1;
-                if self.keys[sorted[rank - 1]] != self.keys[sorted[rank]] {
-                    starts.push(rank);
+                    assert!(self.groups[target_height].len() >= ((interval + 1) << jump),
+                        "descendant helpers must be completely published");
                 }
             }
-            self.work.group_boundaries += starts.len();
+            let mut build = RoutingBuilder::new(height as u32, interval, left, sorted)?;
+            build.advance(&self.keys, &mut self.planes[height], usize::MAX)?;
+            let product = build.finish()?;
+            self.work.add_interval(product.work);
+            sorted = product.sorted;
             assert_eq!(self.groups[height].len(), interval);
-            // Every index is increasing and lies in an already allocated position run.
-            let (groups, select_work) = SelectIndex::new_owned(sorted.len(), starts).expect("valid in-memory group starts");
-            self.work.select_body_steps += select_work.steps;
-            self.work.select_zeroed_words += select_work.zeroed_words;
-            self.groups[height].push(groups);
+            // This header growth is still a separately charged amortized operation.
+            self.groups[height].push(product.groups);
             observe(height as u32, interval, &sorted, &self.keys);
         }
         Ok(())
@@ -213,7 +198,7 @@ impl<K: Ord> RoutingArchive<K> {
         if target > height || rank >= 1usize.checked_shl(height)? { return None; }
         if height == 0 {
             if interval >= self.keys.len() { return None; }
-        } else if interval >= self.planes.get(height as usize)?.first()?.intervals() {
+        } else if interval >= self.groups.get(height as usize)?.len() {
             return None;
         }
         let mut jumps = 0;
@@ -236,3 +221,7 @@ impl<K: Ord> RoutingArchive<K> {
             .then_some(DecodedPosition { position: routed.interval, jumps: routed.jumps })
     }
 }
+
+#[cfg(test)]
+#[path = "routing_build_tests.rs"]
+mod routing_build_tests;

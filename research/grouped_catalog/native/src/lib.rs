@@ -9,6 +9,7 @@ mod chronicle;
 mod geometry;
 mod groups;
 mod rank;
+mod route_build;
 mod routes;
 mod select;
 mod values;

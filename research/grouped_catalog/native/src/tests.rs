@@ -229,11 +229,17 @@ fn assert_all_routes<K: Ord>(archive: &RoutingArchive<K>, keys: &[K]) {
     let mut total_projected = 0;
     let mut total_group_comparisons = 0;
     let mut total_group_boundaries = 0;
+    let mut total_intervals = 0;
+    let mut total_slots = 0;
     for height in 0..(usize::BITS - keys.len().leading_zeros()) {
         let size = 1usize << height;
         if height != 0 { total_merged += keys.len() / size * size; }
         if height != 0 { total_projected += keys.len() / size * size * (1 + height.trailing_zeros() as usize); }
         if height != 0 { total_group_comparisons += keys.len() / size * (size - 1); }
+        if height != 0 {
+            total_intervals += keys.len() / size;
+            total_slots += keys.len() / size * (1 + height.trailing_zeros() as usize);
+        }
         for interval in 0..keys.len() / size {
             let mut expected: Vec<_> = (interval * size..(interval + 1) * size).collect();
             expected.sort_by(|a, b| keys[*a].cmp(&keys[*b]).then(a.cmp(b)));
@@ -264,6 +270,10 @@ fn assert_all_routes<K: Ord>(archive: &RoutingArchive<K>, keys: &[K]) {
     assert_eq!(work.projected_labels, total_projected);
     assert_eq!(work.group_key_comparisons, total_group_comparisons);
     assert_eq!(work.group_boundaries, total_group_boundaries);
+    assert_eq!(work.run_allocations, 2 * total_intervals);
+    assert_eq!(work.label_allocations, total_slots);
+    assert_eq!(work.interval_body_steps, total_merged + total_projected
+        + work.rank_body_steps + work.select_body_steps + 3 * total_slots + 4 * total_intervals);
     assert_eq!(work.rank.symbol_visits, 2 * total_projected);
     assert!(work.rank_body_steps <= 7 * total_projected);
     assert!(work.key_comparisons <= total_merged);

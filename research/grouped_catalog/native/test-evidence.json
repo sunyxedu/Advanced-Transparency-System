@@ -1,6 +1,6 @@
 {
   "kind": "packed-catalog-routing-correctness",
-  "scope": "segmented rank arenas, resumable select/rank/catalog bodies, shared groups, compact catalogs, contextual historical checkpoints, chronology and whole-list proofs, logical budgets",
+  "scope": "segmented rank arenas, resumable complete routing intervals and select/rank/catalog bodies, shared groups, compact catalogs, contextual historical checkpoints, chronology and whole-list proofs, logical budgets",
   "not_validated": [
     "complete transparency-log protocol",
     "worst-case arena growth",
@@ -16,7 +16,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 42,
+      "passed": 44,
       "failed": 0,
       "ignored": 0
     },
@@ -39,27 +39,29 @@
   ],
   "cargo_home": "/home/hemlix/Advanced-Transparency-System/tmp/research-toolchain/cargo",
   "raw_log": "tmp/grouped-catalog-2026-09-23/native-tests.log",
-  "raw_log_sha256": "2dcccf9521f1a601f85d5a72890869413beaf1dc08105704245825368d309f0f",
+  "raw_log_sha256": "d8eb3d39ec2141b34b7ee5b3905e8d6f436461e9d2b317931de8e30c96f59e83",
   "sources_sha256": {
     "Cargo.lock": "026c0af1355d9a47bc2b6a07352f31bc966f009b5f8094f8c8bfc25f3b9c64ec",
     "Cargo.toml": "384f17555898f757fb4d1531917d4e35226b95d3e8752101062e988b0e8c6f5c",
-    "check.py": "d542f18a8663c322a4a331faee0c893378c72c32a796bdc274e45461d5d13cf1",
+    "check.py": "6016b6bb7c6f1bca6842b5d13ecb542fc96c60a604b75db653030f18d6f5cbf8",
     "src/archive.rs": "695762b6d230b256c2b60806752702192d4d62b2a3c4f36016fd8eda42f881b4",
-    "src/arena.rs": "7e1fccfaaa214fbf7dd89423b6cce0456d51cf5daa0684c5e56d8fe3de28586e",
-    "src/bits.rs": "4e8a9efc139c4e288af59c77477439a4189fe8727d6672342d9f74b719243b35",
+    "src/arena.rs": "7e2f0dbf9a5430556d11be8159f5a6ff2292ce43e437c1fd52aca0016309d158",
+    "src/bits.rs": "e192dfec1ca1299053b4aa59de9a7c2c1192bdc6c6e17442d3349851444b5759",
     "src/catalog.rs": "39db2557f6e37876f6d253b0d13b73126487e56b97a073b19b0c8d9fcc0a2cc4",
     "src/catalog_tests.rs": "305feef066a212f0357c3f5f31d627c2eeb6a1e1ada597d4d8559855d1eda39f",
     "src/chronicle.rs": "37797728076f210942e8065498f64f6a07920ea4854725f1bf4adcdca747d3d7",
     "src/chronicle_tests.rs": "3da071074292ee82561d2c026e2ccae0e315beed3aec5425a61e4e28b97f2375",
     "src/geometry.rs": "786b194ad6efdab2f824310bf102e41579604b4d89e69221ecf367d3fd5e517a",
     "src/groups.rs": "c63a4f1ef1d74684da9f510bc1b36ae3ddda80ff30110e1eb24c9ed173fa7df1",
-    "src/lib.rs": "b53d1af616b9d50c1cc1542a4d1180afbf2b477080a7a6b41db54a07a1fc1cdd",
+    "src/lib.rs": "5ccdb28529b2b8248558a145887fe7dbad37636087e5526e2184c5b8bf20d311",
     "src/rank.rs": "c462aab23681318c7079bac7339b689d21d8bdee891d7319d19627b5c3662e33",
     "src/rank_append_tests.rs": "4aa9703edba683fe71e9596948bdf9e69e152b3c97c942e96010faca7b2bf937",
-    "src/routes.rs": "cb48d6e7140530175ad6520efbb8957ba07ca82050d8da119d11373bd64b037f",
+    "src/route_build.rs": "e8cc289342051321c7f259c5e0cee6a27bf0655410a260d92d158fa4b7c17468",
+    "src/routes.rs": "7ccb0e02ec266b8027f79a36a901fe4dcf568fda2dc198eb6c6f684c2e65ef3a",
+    "src/routing_build_tests.rs": "6968d2080ad3aa936a1b786284752f20c5cb0a18d193a338153efbdc50708dd5",
     "src/select.rs": "a12e0ec1afc8e5e131108513abcbc3a5fae6fd30127fcb09084a333cab6e2d01",
     "src/select_builder_tests.rs": "0b669b7032b9eee1177e22deb39f8ede3ca7e58d12a57e2f45ca7149a7a55af4",
-    "src/tests.rs": "51e89bfc4cbdc7789f3182067c537da9659847b92469a28b9e312f51cc7ee1f0",
+    "src/tests.rs": "652513fc559b1d71a1247ebe4bc5e543033aa01fb46ff8d8d67ee649a3867a6d",
     "src/values.rs": "3a08af9e1f82ea01e60a67f17079b57e177789fa7922dfda66043ddf51adbfe7"
   }
 }

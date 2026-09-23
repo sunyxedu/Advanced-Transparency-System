@@ -1,12 +1,14 @@
 pub(crate) trait WordStorage {
     fn read_word(&self, index: usize) -> u64;
     fn write_word(&mut self, index: usize, value: u64);
+    #[cfg(test)]
     fn grow_zeroed(&mut self, words: usize);
 }
 
 impl WordStorage for Vec<u64> {
     fn read_word(&self, index: usize) -> u64 { self[index] }
     fn write_word(&mut self, index: usize, value: u64) { self[index] = value; }
+    #[cfg(test)]
     fn grow_zeroed(&mut self, words: usize) {
         if self.len() < words { self.resize(words, 0); }
     }
@@ -23,6 +25,7 @@ pub(crate) const fn mask(width: u32) -> u64 {
 }
 
 impl<W: WordStorage> BitBuffer<W> {
+    #[cfg(test)]
     pub(crate) fn extend_zeroed(&mut self, bits: usize) -> Option<usize> {
         let start = self.len;
         let end = start.checked_add(bits)?;
