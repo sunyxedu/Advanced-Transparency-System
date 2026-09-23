@@ -9,18 +9,19 @@
     "novelty"
   ],
   "python": "3.12.3",
-  "tests": 8,
+  "tests": 9,
   "failures": 0,
   "errors": 0,
   "counts": {
     "streams": 3285,
     "selections": 78748,
     "historical_roots": 3072,
-    "native_proofs": 61440
+    "native_proofs": 61440,
+    "materialized_forest_cases": 24
   },
   "sources_sha256": {
     "model.py": "6dd7fb8a9b6b4f8c797c775fe4067f34d20dc626a8d8363ab984c278fb802c19",
-    "test_model.py": "886066d3093d05bfb7b4f914aa4c43abb20dc82b521dec18a3f36d7ae6166f8a",
+    "test_model.py": "29be3b49a31229fe7104d20fc4f9e0b2d6290b7d1ca809fb429fe576e7b64908",
     "check.py": "5d6f88795985d65824b030aad5d58e56d9a36962a375587097553208b54b735a"
   }
 }

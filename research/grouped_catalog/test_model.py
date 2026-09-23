@@ -5,11 +5,11 @@ from dataclasses import replace
 from hashlib import sha256
 
 from model import (Catalog, GroupArchive, Proof, Record, Value, branch_address,
-                   verify)
+                   internal_hash, verify)
 
 
 COUNTS = {"streams": 0, "selections": 0, "historical_roots": 0,
-          "native_proofs": 0}
+          "native_proofs": 0, "materialized_forest_cases": 0}
 
 
 def reference_value(records, positions):
@@ -150,6 +150,34 @@ class GroupArchiveTests(unittest.TestCase):
 
 
 class NativeProofTests(unittest.TestCase):
+    def test_bit_reversal_materialized_hash_count(self):
+        for height in range(1, 9):
+            n = 1 << height
+            records = [Record(int(f"{i:0{height}b}"[::-1], 2), b"v")
+                       for i in range(n)]
+            leaves = [(record.key, reference_value(records, [i]))
+                      for i, record in enumerate(records)]
+            for shape in ["median", "comb", "quarter"]:
+                hashes = set()
+
+                def build(entries):
+                    if len(entries) == 1:
+                        tree = Catalog.build(entries)
+                    else:
+                        split = (len(entries) // 2 if shape == "median" else
+                                 1 if shape == "comb" else max(1, len(entries) // 4))
+                        left, right = build(entries[:split]), build(entries[split:])
+                        separator = entries[split][0]
+                        tree = Catalog(internal_hash(separator, left.digest, right.digest),
+                                       separator=separator, left=left, right=right)
+                    hashes.add(tree.digest)
+                    return tree
+
+                for start, interval_height in closed_intervals(n):
+                    build(sorted(leaves[start:start + (1 << interval_height)]))
+                self.assertEqual(len(hashes), n * height + 1)
+                COUNTS["materialized_forest_cases"] += 1
+
     def test_whole_list_monitor_rejects_extra_and_missing_values(self):
         records = [Record(7, b"fabricated first"), Record(7, b"owner first"),
                    Record(2, b"unrelated"), Record(7, b"owner second")]
