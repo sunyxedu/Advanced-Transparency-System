@@ -304,3 +304,75 @@ fn online_cutoffs_cover_word_boundaries_without_capacity_predictions() {
         assert_eq!(online_cutoff(1usize << (height - 1)), expected);
     }
 }
+
+#[test]
+fn resumable_catalog_hashing_matches_full_builds_with_bounded_actual_steps() {
+    for count in (0..=33).chain([63, 64, 65, 127, 128, 129, 511]) {
+        let entries = distinct_entries(count);
+        let reference = ReferenceTree::build(&entries, 0);
+        for cutoff in [1, 2, 3, 4, 7, 16, 31, 513] {
+            let full = CompactCatalog::build(&entries, cutoff).unwrap();
+            for single_step in [true, false] {
+                let mut builder = CatalogBuilder::new(entries.clone(), cutoff).unwrap();
+                let reserved = (builder.reserved_node_slots(), builder.reserved_stack_slots(), builder.reserved_heap_bytes());
+                let mut round = 0;
+                while !builder.is_complete() {
+                    let budget = if single_step { 1 } else { [0, 7, 1, 2, 31][round % 5] };
+                    let before = builder.work();
+                    let steps = builder.steps();
+                    let consumed = builder.advance(budget).unwrap();
+                    assert!(consumed <= budget);
+                    assert_eq!(builder.steps(), steps + consumed);
+                    let after = builder.work();
+                    assert!(after.leaf_hashes - before.leaf_hashes + after.branch_hashes - before.branch_hashes
+                        + after.empty_hashes - before.empty_hashes <= consumed);
+                    assert!(after.entries_checked - before.entries_checked <= consumed);
+                    assert_eq!(reserved, (builder.reserved_node_slots(), builder.reserved_stack_slots(), builder.reserved_heap_bytes()));
+                    round += 1;
+                }
+                assert_eq!(builder.steps(), if count == 0 { 1 } else { 5 * count - 3 });
+                assert_eq!(builder.work(), full.work());
+                assert!(builder.stack_peak() <= full.depth_bound() as usize + usize::from(count != 0));
+                assert_eq!(builder.advance(usize::MAX).unwrap(), 0);
+                let resumed = builder.finish().unwrap();
+                assert_eq!(resumed.root(), reference.digest);
+                assert_eq!(resumed.retained_nodes(), full.retained_nodes());
+                let queries: Vec<_> = if count <= 33 { (0..=2 * count + 2).collect() }
+                    else { [0, 1, count / 2, count, count + 1, 2 * count - 1, 2 * count, 2 * count + 2].to_vec() };
+                for label in queries {
+                    let query = key(label);
+                    let proof = resumed.prove(&query, |rank| Some(entries[rank])).unwrap();
+                    assert_eq!(proof.proof, reference.prove(&query).0);
+                    assert_eq!(proof, full.prove(&query, |rank| Some(entries[rank])).unwrap());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn resumable_catalogs_do_not_publish_incomplete_or_invalid_builds() {
+    let entries = distinct_entries(9);
+    assert_eq!(CatalogBuilder::new(entries.clone(), 0).unwrap_err(), CatalogError::ZeroCutoff);
+    let mut incomplete = CatalogBuilder::new(entries.clone(), 3).unwrap();
+    assert_eq!(incomplete.advance(0).unwrap(), 0);
+    assert_eq!(incomplete.work().entries_checked, 0);
+    assert_eq!(incomplete.advance(5).unwrap(), 5);
+    assert_eq!(incomplete.finish().unwrap_err(), CatalogError::IncompleteBuild);
+    for invalid_value in [false, true] {
+        let mut bad = entries.clone();
+        let expected = if invalid_value {
+            bad[6].value.count = 0;
+            CatalogError::InvalidValue
+        } else {
+            bad[6].key = bad[5].key;
+            CatalogError::UnsortedKeys
+        };
+        let mut builder = CatalogBuilder::new(bad, 3).unwrap();
+        assert_eq!(builder.advance(6).unwrap(), 6);
+        assert_eq!(builder.advance(1).unwrap_err(), expected);
+        assert_eq!(builder.advance(100).unwrap_err(), expected);
+        assert_eq!(builder.work().leaf_hashes + builder.work().branch_hashes + builder.work().empty_hashes, 0);
+        assert_eq!(builder.finish().unwrap_err(), expected);
+    }
+}

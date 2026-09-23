@@ -34,6 +34,7 @@ pub enum CatalogError {
     RootMismatch,
     UnknownInterval,
     SizeOverflow,
+    IncompleteBuild,
 }
 
 pub fn empty_catalog_hash() -> DigestBytes { Sha256::digest(b"empty\0").into() }
@@ -135,9 +136,10 @@ impl CompactCatalog {
     fn kept_count(distinct: usize, cutoff: usize) -> Option<usize> {
         if distinct == 0 { return Some(0); }
         if distinct <= cutoff { return Some(1); }
-        let left = Self::kept_count(distinct / 2, cutoff)?;
-        let right = Self::kept_count(distinct - distinct / 2, cutoff)?;
-        left.checked_add(right)?.checked_add(1)
+        let blocks = 1usize << (distinct / cutoff).ilog2();
+        let cuts = if distinct / blocks > cutoff { blocks.checked_mul(2)? }
+            else { blocks.checked_add(distinct % blocks)? };
+        cuts.checked_mul(2)?.checked_sub(1)
     }
 
     pub fn build(entries: &[CatalogEntry], cutoff: usize) -> Result<Self, CatalogError> {
@@ -244,6 +246,182 @@ impl CompactCatalog {
                     return Ok(result);
                 }
             }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct SubtreeResult {
+    digest: DigestBytes,
+    retained: Option<usize>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum FrameState {
+    Enter,
+    LeftPending,
+    RightPending(SubtreeResult),
+}
+
+#[derive(Clone, Copy, Debug)]
+struct BuildFrame {
+    lo: usize,
+    hi: usize,
+    keep: bool,
+    state: FrameState,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum BuilderPhase {
+    Validate(usize),
+    Tree,
+    Done,
+    Failed(CatalogError),
+}
+
+/// Actual resumable validation and tree hashing, with preallocated workspace.
+/// Each body step uses constant fixed-width work and at most one catalog hash.
+/// Entry preparation and constructor allocations are explicitly outside that
+/// step count. This component alone is not a deamortized archive allocator.
+#[derive(Debug)]
+pub struct CatalogBuilder {
+    entries: Vec<CatalogEntry>,
+    catalog: CompactCatalog,
+    stack: Vec<BuildFrame>,
+    returned: Option<SubtreeResult>,
+    phase: BuilderPhase,
+    steps: usize,
+    stack_peak: usize,
+}
+
+impl CatalogBuilder {
+    pub fn new(entries: Vec<CatalogEntry>, cutoff: usize) -> Result<Self, CatalogError> {
+        if cutoff == 0 { return Err(CatalogError::ZeroCutoff); }
+        let distinct = entries.len();
+        let planned_nodes = CompactCatalog::kept_count(distinct, cutoff).ok_or(CatalogError::SizeOverflow)?;
+        let catalog = CompactCatalog { distinct, cutoff, nodes: Vec::with_capacity(planned_nodes),
+            digest: [0; 32], work: CatalogBuildWork { planned_nodes, ..Default::default() } };
+        let stack_slots = if distinct == 0 { 0 } else { catalog.depth_bound() as usize + 1 };
+        Ok(Self { entries, catalog, stack: Vec::with_capacity(stack_slots), returned: None,
+            phase: BuilderPhase::Validate(0), steps: 0, stack_peak: 0 })
+    }
+
+    pub fn is_complete(&self) -> bool { matches!(self.phase, BuilderPhase::Done) }
+    pub fn steps(&self) -> usize { self.steps }
+    pub fn work(&self) -> CatalogBuildWork { self.catalog.work }
+    pub fn stack_peak(&self) -> usize { self.stack_peak }
+    pub fn reserved_node_slots(&self) -> usize { self.catalog.nodes.capacity() }
+    pub fn reserved_stack_slots(&self) -> usize { self.stack.capacity() }
+    pub fn reserved_heap_bytes(&self) -> usize {
+        self.entries.capacity() * std::mem::size_of::<CatalogEntry>()
+            + self.catalog.allocated_heap_bytes() + self.stack.capacity() * std::mem::size_of::<BuildFrame>()
+    }
+
+    fn push_frame(&mut self, lo: usize, hi: usize, keep: bool) {
+        assert!(self.stack.len() < self.stack.capacity());
+        self.stack.push(BuildFrame { lo, hi, keep, state: FrameState::Enter });
+        self.stack_peak = self.stack_peak.max(self.stack.len());
+    }
+
+    fn complete_frame(&mut self, digest: DigestBytes, keep: Option<NodeKind>) {
+        let retained = keep.map(|kind| {
+            assert!(self.catalog.nodes.len() < self.catalog.work.planned_nodes);
+            let index = self.catalog.nodes.len();
+            self.catalog.nodes.push(StoredNode { digest, kind });
+            index
+        });
+        self.stack.pop().expect("completed frame");
+        self.returned = Some(SubtreeResult { digest, retained });
+        if self.stack.is_empty() {
+            self.catalog.digest = digest;
+            assert_eq!(self.catalog.nodes.len(), self.catalog.work.planned_nodes);
+            self.phase = BuilderPhase::Done;
+        }
+    }
+
+    fn step(&mut self) -> Result<(), CatalogError> {
+        match self.phase {
+            BuilderPhase::Validate(index) => {
+                if self.entries.is_empty() {
+                    self.catalog.digest = empty_catalog_hash();
+                    self.catalog.work.empty_hashes += 1;
+                    self.phase = BuilderPhase::Done;
+                    return Ok(());
+                }
+                self.catalog.work.entries_checked += 1;
+                if index > 0 && self.entries[index - 1].key >= self.entries[index].key {
+                    return Err(CatalogError::UnsortedKeys);
+                }
+                if !valid_value(&self.entries[index].value) { return Err(CatalogError::InvalidValue); }
+                if index + 1 == self.entries.len() {
+                    self.phase = BuilderPhase::Tree;
+                    self.push_frame(0, self.entries.len(), true);
+                } else { self.phase = BuilderPhase::Validate(index + 1); }
+            }
+            BuilderPhase::Tree => {
+                let frame = *self.stack.last().expect("active tree frame");
+                let middle = frame.lo + (frame.hi - frame.lo) / 2;
+                let keep_children = frame.keep && frame.hi - frame.lo > self.catalog.cutoff;
+                match frame.state {
+                    FrameState::Enter if frame.hi - frame.lo == 1 => {
+                        let digest = catalog_leaf_hash(&self.entries[frame.lo]);
+                        self.catalog.work.leaf_hashes += 1;
+                        self.complete_frame(digest, frame.keep.then_some(NodeKind::Cut { lo: frame.lo, hi: frame.hi }));
+                    }
+                    FrameState::Enter => {
+                        self.stack.last_mut().unwrap().state = FrameState::LeftPending;
+                        self.push_frame(frame.lo, middle, keep_children);
+                    }
+                    FrameState::LeftPending => {
+                        let left = self.returned.take().expect("left child result");
+                        self.stack.last_mut().unwrap().state = FrameState::RightPending(left);
+                        self.push_frame(middle, frame.hi, keep_children);
+                    }
+                    FrameState::RightPending(left) => {
+                        let right = self.returned.take().expect("right child result");
+                        let separator = self.entries[middle].key;
+                        let digest = catalog_branch_hash(&separator, &left.digest, &right.digest);
+                        self.catalog.work.branch_hashes += 1;
+                        let keep = if keep_children {
+                            Some(NodeKind::Split { separator, left: left.retained.expect("retained left child"),
+                                right: right.retained.expect("retained right child") })
+                        } else if frame.keep { Some(NodeKind::Cut { lo: frame.lo, hi: frame.hi }) }
+                        else { None };
+                        self.complete_frame(digest, keep);
+                    }
+                }
+            }
+            BuilderPhase::Done => unreachable!("completed builder is not stepped"),
+            BuilderPhase::Failed(error) => return Err(error),
+        }
+        Ok(())
+    }
+
+    /// Returns the number of body steps actually consumed, at most `budget`.
+    /// No backing allocation, vector growth or whole-array scan occurs here.
+    pub fn advance(&mut self, budget: usize) -> Result<usize, CatalogError> {
+        if let BuilderPhase::Failed(error) = self.phase { return Err(error); }
+        let mut consumed = 0;
+        while consumed < budget && !self.is_complete() {
+            let Some(next) = self.steps.checked_add(1) else {
+                self.phase = BuilderPhase::Failed(CatalogError::SizeOverflow);
+                return Err(CatalogError::SizeOverflow);
+            };
+            self.steps = next;
+            if let Err(error) = self.step() {
+                self.phase = BuilderPhase::Failed(error);
+                return Err(error);
+            }
+            consumed += 1;
+        }
+        Ok(consumed)
+    }
+
+    pub fn finish(self) -> Result<CompactCatalog, CatalogError> {
+        match self.phase {
+            BuilderPhase::Done => Ok(self.catalog),
+            BuilderPhase::Failed(error) => Err(error),
+            _ => Err(CatalogError::IncompleteBuild),
         }
     }
 }
