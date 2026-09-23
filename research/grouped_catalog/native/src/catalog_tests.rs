@@ -2,13 +2,13 @@ use crate::*;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
-fn key(label: usize) -> CatalogKey {
+pub(crate) fn key(label: usize) -> CatalogKey {
     let mut result = [0; 32];
     result[..8].copy_from_slice(&(label as u64).to_be_bytes());
     result
 }
 
-fn source_hash(position: usize, record: &SourceRecord) -> DigestBytes {
+pub(crate) fn source_hash(position: usize, record: &SourceRecord) -> DigestBytes {
     let mut bytes = b"record\0".to_vec();
     bytes.extend_from_slice(&record.key);
     bytes.extend_from_slice(&(position as u64).to_be_bytes());
@@ -17,7 +17,7 @@ fn source_hash(position: usize, record: &SourceRecord) -> DigestBytes {
     Sha256::digest(bytes).into()
 }
 
-fn entries_from_source(records: &[SourceRecord], start: usize, end: usize)
+pub(crate) fn entries_from_source(records: &[SourceRecord], start: usize, end: usize)
     -> (Vec<CatalogEntry>, BTreeMap<CatalogKey, Vec<usize>>) {
     let mut positions = BTreeMap::<CatalogKey, Vec<usize>>::new();
     for (position, record) in records.iter().enumerate().take(end).skip(start) {
@@ -40,8 +40,8 @@ fn entries_from_source(records: &[SourceRecord], start: usize, end: usize)
 
 // A fully materialized tree and one-shot encodings form an independent oracle.
 // It does not call the compact builder, recovery path or archive value cache.
-struct ReferenceTree {
-    digest: DigestBytes,
+pub(crate) struct ReferenceTree {
+    pub(crate) digest: DigestBytes,
     kind: ReferenceKind,
 }
 
@@ -52,7 +52,7 @@ enum ReferenceKind {
 }
 
 impl ReferenceTree {
-    fn build(entries: &[CatalogEntry], rank: usize) -> Self {
+    pub(crate) fn build(entries: &[CatalogEntry], rank: usize) -> Self {
         if entries.is_empty() {
             return Self { digest: Sha256::digest(b"empty\0").into(), kind: ReferenceKind::Empty };
         }

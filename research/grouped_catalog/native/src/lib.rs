@@ -4,6 +4,8 @@
 mod archive;
 mod bits;
 mod catalog;
+mod chronicle;
+mod geometry;
 mod groups;
 mod rank;
 mod routes;
@@ -15,7 +17,13 @@ pub use archive::{ArchiveCatalogWork, ArchiveError, CatalogArchive, CatalogLooku
 pub use catalog::{CatalogBuildWork, CatalogEntry, CatalogError, CatalogProof, CatalogProofWork,
                   CatalogStep, CompactCatalog, GeneratedCatalogProof, catalog_branch_hash,
                   catalog_leaf_hash, empty_catalog_hash, verify_catalog};
+pub use chronicle::{Checkpoint, ChronicleArchive, ChronicleBody, ChronicleError, ChronicleExtension,
+                    ChronicleOpening, ChronicleStep, GeneratedHistoryProof, HistoryProof, HistoryWork,
+                    IntervalHistory, IntervalProof, LogContext, PositionedRecord, checkpoint_digest,
+                    chronicle_hash, verify_checkpoint_vector, verify_extension, verify_history, verify_interval};
 pub use groups::{GroupLocation, GroupMembers, GroupRef, GroupSummary, GroupWork, GroupedRoutingArchive};
+pub use geometry::{ExtensionPlan, GeometryError, Interval, canonical_range, extension_plan,
+                   pending_prefix, ready_cover, ready_range};
 pub use routes::{DecodedPosition, RoutedRank, RoutingArchive, RoutingWork};
 pub use select::{SelectError, SelectIndex, SelectKind, SelectLayout};
 pub use values::{CatalogKey, CommittedValue, DigestBytes, HashedGroupArchive, SourceRecord, ValueHashWork, record_digest};
@@ -25,3 +33,6 @@ mod tests;
 
 #[cfg(test)]
 mod catalog_tests;
+
+#[cfg(test)]
+mod chronicle_tests;

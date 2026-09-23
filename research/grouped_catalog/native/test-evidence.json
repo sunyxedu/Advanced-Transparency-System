@@ -1,10 +1,13 @@
 {
   "kind": "packed-catalog-routing-correctness",
-  "scope": "packed routing, shared historical groups, cached list hashes, compact native catalogs, historical proofs and logical budgets",
+  "scope": "packed routing, shared groups, compact native catalogs, contextual historical checkpoints, chronology and whole-list proofs, logical budgets",
   "not_validated": [
-    "complete authenticated archive",
+    "complete transparency-log protocol",
     "worst-case arena growth",
     "publication scheduler",
+    "semantic audit and owner protocol",
+    "checkpoint signatures",
+    "general CT incidence parsing",
     "protocol security",
     "performance",
     "novelty"
@@ -13,7 +16,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 27,
+      "passed": 32,
       "failed": 0,
       "ignored": 0
     },
@@ -36,17 +39,20 @@
   ],
   "cargo_home": "/home/hemlix/Advanced-Transparency-System/tmp/research-toolchain/cargo",
   "raw_log": "tmp/grouped-catalog-2026-09-23/native-tests.log",
-  "raw_log_sha256": "62326c0729b7fb7ddb3d9856d4b27af2a5e10b9a6e99c0b2660c4307ec1d3d49",
+  "raw_log_sha256": "a52f6d2ecb6204aa36bc71ef90ae908fcc0ceea9ead894fbb1a515093a238659",
   "sources_sha256": {
     "Cargo.lock": "026c0af1355d9a47bc2b6a07352f31bc966f009b5f8094f8c8bfc25f3b9c64ec",
     "Cargo.toml": "384f17555898f757fb4d1531917d4e35226b95d3e8752101062e988b0e8c6f5c",
-    "check.py": "c869a3f596e9befac869ec8f7775a6d8db875b92b39ace60d810037cdc6700b2",
+    "check.py": "90c9c0a4f75b6b8389bc9d709c5474d056e0969edd53f8edd55ecf08e0ce38d2",
     "src/archive.rs": "695762b6d230b256c2b60806752702192d4d62b2a3c4f36016fd8eda42f881b4",
     "src/bits.rs": "27bf9720e31749ad928f6703327fe7dc5249eb6b946725e76b23d903e7ffd4fe",
     "src/catalog.rs": "aba85ff2ade4457d68e49740890a4a02f6301fa8fc67d0ae425b3d939181e84e",
-    "src/catalog_tests.rs": "3099410e9aebe204ee8b8516bfc967440b1de5e97de6fa75703d4be41354127b",
+    "src/catalog_tests.rs": "496101f68e92be87f37040e5daa5511059a591178bcbddaf323dc1600c5ad766",
+    "src/chronicle.rs": "37797728076f210942e8065498f64f6a07920ea4854725f1bf4adcdca747d3d7",
+    "src/chronicle_tests.rs": "3da071074292ee82561d2c026e2ccae0e315beed3aec5425a61e4e28b97f2375",
+    "src/geometry.rs": "786b194ad6efdab2f824310bf102e41579604b4d89e69221ecf367d3fd5e517a",
     "src/groups.rs": "2be8666e62f2ae9d56c4978b3aa58f5eada650e75ef807dbe8b60bf46beb42df",
-    "src/lib.rs": "f638c1023e3ad749cbc4cd380263af3dae3bc2abba6232bc18187be84527549a",
+    "src/lib.rs": "68de57a094b3119f583d2889cb2e20a6592b30f57193bb1331373530362e8313",
     "src/rank.rs": "42e28c81bc0b7a6986a5727ff507cb4986116b93de74b5f3befc439651c0c21d",
     "src/routes.rs": "1c43012f992dcadd7b77de57c9638e6ff5bd6f8195ae218c655cbe79cde87913",
     "src/select.rs": "8e662fb54e4e8f7fcff36b20a00c7ca33e1971759fd1783b4998107167923493",
