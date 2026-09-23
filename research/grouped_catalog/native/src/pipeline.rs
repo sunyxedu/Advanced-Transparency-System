@@ -188,9 +188,7 @@ impl IntervalJob {
         Ok(job)
     }
 
-    #[cfg(test)]
     pub(crate) fn interval(&self) -> Interval { self.interval }
-    #[cfg(test)]
     pub(crate) fn work(&self) -> IntervalWork { self.work }
     pub(crate) fn stage(&self) -> IntervalStage {
         match self.phase { Phase::Active(stage) => stage, Phase::Failed(_) => IntervalStage::Failed }
@@ -400,3 +398,6 @@ pub(crate) fn append_eager(core: &mut ChronicleArchive, record: SourceRecord) ->
 #[cfg(test)]
 #[path = "pipeline_tests.rs"]
 mod pipeline_tests;
+
+#[path = "scheduled.rs"]
+pub(crate) mod scheduled;
