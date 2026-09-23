@@ -52,6 +52,12 @@ pub struct ValueHashWork {
     pub list_hashes: usize,
 }
 
+pub(crate) struct ClosedGroups {
+    pub(crate) height: u32,
+    pub(crate) interval: usize,
+    pub(crate) groups: Vec<GroupRef>,
+}
+
 /// Cached flat group commitments. No catalog tree, signed checkpoint or scheduler.
 /// SHA-256 here is a research codec, not a concrete post-quantum security claim.
 #[derive(Clone, Debug, Default)]
@@ -93,9 +99,22 @@ impl HashedGroupArchive {
     }
 
     pub fn append(&mut self, record: SourceRecord) -> Result<(), BuildError> {
+        self.append_observed(record, |_, _, _| {})
+    }
+
+    pub(crate) fn append_collect(&mut self, record: SourceRecord) -> Result<Vec<ClosedGroups>, BuildError> {
+        let mut closed = Vec::new();
+        self.append_observed(record, |height, interval, groups| {
+            closed.push(ClosedGroups { height, interval, groups: groups.to_vec() });
+        })?;
+        Ok(closed)
+    }
+
+    fn append_observed<F>(&mut self, record: SourceRecord, observe: F) -> Result<(), BuildError>
+    where F: FnMut(u32, usize, &[GroupRef]) {
         let position = self.records.len();
         let reference = record_digest(position, &record);
-        self.groups.append(record.key)?;
+        self.groups.append_observed(record.key, observe)?;
         self.work.record_bytes += 55 + record.payload.len();
         self.records.push(record);
         self.references.push(reference);

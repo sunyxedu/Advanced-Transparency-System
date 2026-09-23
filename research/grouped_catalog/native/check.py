@@ -1,4 +1,4 @@
-"""Run the packed-routing unit checks; no timing benchmark is performed."""
+"""Run the grouped-catalog correctness checks; no timing benchmark is performed."""
 
 import argparse
 import hashlib
@@ -47,7 +47,7 @@ def main():
     summaries = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", result.stdout)
     evidence = {
         "kind": "packed-catalog-routing-correctness",
-        "scope": "packed routing, shared historical groups, cached list hashes, serialization and logical budgets",
+        "scope": "packed routing, shared historical groups, cached list hashes, compact native catalogs, historical proofs and logical budgets",
         "not_validated": ["complete authenticated archive", "worst-case arena growth",
                           "publication scheduler", "protocol security", "performance", "novelty"],
         "exit_code": result.returncode,

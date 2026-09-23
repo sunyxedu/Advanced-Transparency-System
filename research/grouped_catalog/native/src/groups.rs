@@ -185,10 +185,16 @@ impl<K: Ord> GroupedRoutingArchive<K> {
     }
 
     pub fn append(&mut self, key: K) -> Result<(), BuildError> {
+        self.append_observed(key, |_, _, _| {})
+    }
+
+    pub(crate) fn append_observed<F>(&mut self, key: K, mut observe: F) -> Result<(), BuildError>
+    where F: FnMut(u32, usize, &[GroupRef]) {
         let Self { routing, state } = self;
         let mut pending = Vec::new();
         routing.append_observed(key, |height, interval, sorted, keys| {
             state.closed(height, interval, sorted, keys, &mut pending);
+            observe(height, interval, &pending);
         })?;
         let height = routing.len().trailing_zeros() as usize;
         state.ensure_height(height);

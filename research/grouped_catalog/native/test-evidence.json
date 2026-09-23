@@ -1,6 +1,6 @@
 {
   "kind": "packed-catalog-routing-correctness",
-  "scope": "packed routing, shared historical groups, cached list hashes, serialization and logical budgets",
+  "scope": "packed routing, shared historical groups, cached list hashes, compact native catalogs, historical proofs and logical budgets",
   "not_validated": [
     "complete authenticated archive",
     "worst-case arena growth",
@@ -13,7 +13,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 22,
+      "passed": 27,
       "failed": 0,
       "ignored": 0
     },
@@ -36,18 +36,21 @@
   ],
   "cargo_home": "/home/hemlix/Advanced-Transparency-System/tmp/research-toolchain/cargo",
   "raw_log": "tmp/grouped-catalog-2026-09-23/native-tests.log",
-  "raw_log_sha256": "7bed9ebfcfa1e64ed0b46fb55e483390eb84d84e1dbc550afde4abfc8cdb39a4",
+  "raw_log_sha256": "62326c0729b7fb7ddb3d9856d4b27af2a5e10b9a6e99c0b2660c4307ec1d3d49",
   "sources_sha256": {
     "Cargo.lock": "026c0af1355d9a47bc2b6a07352f31bc966f009b5f8094f8c8bfc25f3b9c64ec",
     "Cargo.toml": "384f17555898f757fb4d1531917d4e35226b95d3e8752101062e988b0e8c6f5c",
-    "check.py": "676b3834682c8623117e3eac5b173184825830fed5d85e2e0fc1fc6d85a58f98",
+    "check.py": "c869a3f596e9befac869ec8f7775a6d8db875b92b39ace60d810037cdc6700b2",
+    "src/archive.rs": "695762b6d230b256c2b60806752702192d4d62b2a3c4f36016fd8eda42f881b4",
     "src/bits.rs": "27bf9720e31749ad928f6703327fe7dc5249eb6b946725e76b23d903e7ffd4fe",
-    "src/groups.rs": "29d6c742b047ba3b8153f794af175cbad397717f92e5bc2584f3f02fdce2ed04",
-    "src/lib.rs": "0961e9cf5b53c1e095767eec71fad97e6ffbcf5db0147a934b15a5bf7aea581d",
+    "src/catalog.rs": "aba85ff2ade4457d68e49740890a4a02f6301fa8fc67d0ae425b3d939181e84e",
+    "src/catalog_tests.rs": "3099410e9aebe204ee8b8516bfc967440b1de5e97de6fa75703d4be41354127b",
+    "src/groups.rs": "2be8666e62f2ae9d56c4978b3aa58f5eada650e75ef807dbe8b60bf46beb42df",
+    "src/lib.rs": "f638c1023e3ad749cbc4cd380263af3dae3bc2abba6232bc18187be84527549a",
     "src/rank.rs": "42e28c81bc0b7a6986a5727ff507cb4986116b93de74b5f3befc439651c0c21d",
     "src/routes.rs": "1c43012f992dcadd7b77de57c9638e6ff5bd6f8195ae218c655cbe79cde87913",
     "src/select.rs": "8e662fb54e4e8f7fcff36b20a00c7ca33e1971759fd1783b4998107167923493",
     "src/tests.rs": "b00a5169f4c53978096c9859ef9ee1dc5205d8bd093db73763a8d5e006581e78",
-    "src/values.rs": "ce685d360893390300df69662f37230c8aed0704af9cc4f1fedf9ec23f9c9648"
+    "src/values.rs": "3a08af9e1f82ea01e60a67f17079b57e177789fa7922dfda66043ddf51adbfe7"
   }
 }
