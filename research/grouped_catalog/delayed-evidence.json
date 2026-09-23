@@ -1,0 +1,31 @@
+{
+  "kind": "delayed-forest-exact-geometry",
+  "scope": "fractional readiness, negative-prefix obligations, extension refinement and linear-job quotas",
+  "not_validated": [
+    "resumable native builders",
+    "actual work constants",
+    "arena growth",
+    "complete protocol security",
+    "performance",
+    "novelty"
+  ],
+  "python": "3.12.3",
+  "tests": 8,
+  "failures": 0,
+  "errors": 0,
+  "counts": {
+    "linear_job_windows": 9455,
+    "registration_checkpoint_pairs": 198918,
+    "later_old_roots_checked": 173928,
+    "extension_pairs": 50310,
+    "chronology_merges": 238467,
+    "large_endpoint_cases": 930,
+    "scheduler_ticks": 2565,
+    "all_node_cover_cases": 3078
+  },
+  "sources_sha256": {
+    "delayed.py": "3bcf39cbddaaf82cb7a6a512419677fe077975307e02510bab933c428d9018fe",
+    "test_delayed.py": "56d57d28503dc6a6b956e5cbaea00a640a670dc1d64ba659d6fc12ead27ac2ff",
+    "check_delayed.py": "1e0e2e75d441cc4ce641fe543d90d1b21041f021ffa8a551de5118e9113c19da"
+  }
+}
