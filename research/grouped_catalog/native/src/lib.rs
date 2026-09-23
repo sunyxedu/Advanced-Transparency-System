@@ -4,9 +4,11 @@
 mod bits;
 mod rank;
 mod routes;
+mod select;
 
 pub use rank::{BuildError, BuildStats, RankKind, RankLayout, RankPlane};
 pub use routes::{DecodedPosition, RoutingArchive, RoutingWork};
+pub use select::{SelectError, SelectIndex, SelectKind, SelectLayout};
 
 #[cfg(test)]
 mod tests;

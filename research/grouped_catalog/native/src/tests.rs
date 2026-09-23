@@ -1,5 +1,6 @@
 use crate::bits::{BitBuffer, mask};
-use crate::{BuildError, RankKind, RankLayout, RankPlane, RoutingArchive};
+use crate::{BuildError, RankKind, RankLayout, RankPlane, RoutingArchive,
+            SelectError, SelectIndex, SelectKind};
 
 fn shuffled(values: &mut [u64], state: &mut u64) {
     for i in (1..values.len()).rev() {
@@ -306,4 +307,80 @@ fn routing_uses_total_key_order_with_chronological_ties() {
     let mut archive = RoutingArchive::new();
     for key in &keys { archive.append(key.clone()).unwrap(); }
     assert_all_routes(&archive, &keys);
+}
+
+fn assert_select(length: usize, positions: &[usize]) -> SelectIndex {
+    let index = SelectIndex::new(length, positions).unwrap();
+    assert_eq!(index.len(), length);
+    assert_eq!(index.ones(), positions.len());
+    for (rank, &expected) in positions.iter().enumerate() {
+        assert_eq!(index.select(rank), Some(expected));
+    }
+    assert_eq!(index.select(positions.len()), None);
+    assert_eq!(index.select(usize::MAX), None);
+    assert!(index.payload_bits() <= length * 64 + 4096);
+    index
+}
+
+#[test]
+fn select_exhaustive_word_patterns_and_full_width() {
+    for length in 0..=14 {
+        for bits in 0..(1u64 << length) {
+            let positions: Vec<_> = (0..length).filter(|&i| (bits >> i) & 1 == 1).collect();
+            assert_select(length, &positions);
+        }
+    }
+    for length in [15, 16, 31, 32, 63, 64] {
+        for bits in [u64::MAX, 1 << 63, 0xaaaaaaaaaaaaaaaa, 0x8000000100000001] {
+            let positions: Vec<_> = (0..length).filter(|&i| (bits >> i) & 1 == 1).collect();
+            assert_select(length, &positions);
+        }
+    }
+}
+
+#[test]
+fn select_directories_sparse_dense_and_clipped_last_windows() {
+    for height in 7..=18 {
+        for length in [(1usize << height) - 1, 1 << height, (1 << height) + 13] {
+            for modulus in [2, 3, 7, 53, 257] {
+                for residue in [0, modulus - 1] {
+                    let positions: Vec<_> = (0..length).filter(|i| i % modulus == residue).collect();
+                    assert_select(length, &positions);
+                }
+            }
+            assert_select(length, &[0, length - 1]);
+            assert_select(length, &[length - 1]);
+            assert_select(length, &[]);
+            let dense: Vec<_> = (0..length).collect();
+            let identity = assert_select(length, &dense);
+            assert_eq!(identity.kind(), SelectKind::Identity);
+            assert_eq!(identity.allocated_heap_bytes(), 0);
+        }
+    }
+}
+
+#[test]
+fn select_long_rows_and_flag_ranks_across_multiple_words() {
+    let length = 1 << 21;
+    let mut positions = Vec::new();
+    for start in [0, 500000, 1100000, 1700000] {
+        positions.extend(start..start + 30000);
+    }
+    let index = assert_select(length, &positions);
+    assert!(index.layout().superblocks > 128);
+    assert_eq!(index.layout().long_superblocks, 3);
+    let spread: Vec<_> = (0..20000).map(|i| i * 53).collect();
+    let spread_index = assert_select(length, &spread);
+    assert_eq!(spread_index.layout().long_superblocks, 0);
+    assert!(spread_index.layout().long_subblocks > 128);
+    let partial_long = assert_select(length, &[0, length - 1]);
+    assert_eq!(partial_long.layout().long_superblocks, 1);
+}
+
+#[test]
+fn select_rejects_duplicate_unsorted_and_outside_positions() {
+    for (length, positions) in [(0, vec![0]), (64, vec![64]), (65, vec![65]),
+                                (65, vec![1, 1]), (65, vec![3, 2]), (65, vec![65, 2])] {
+        assert!(matches!(SelectIndex::new(length, &positions), Err(SelectError::InvalidPositions)));
+    }
 }
