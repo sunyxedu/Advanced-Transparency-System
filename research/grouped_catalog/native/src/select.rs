@@ -4,6 +4,7 @@ use crate::bits::{BitBuffer, mask};
 pub enum SelectError {
     InvalidPositions,
     SizeOverflow,
+    IncompleteBuild,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -32,6 +33,12 @@ struct Packed {
 }
 
 impl Packed {
+    fn unallocated(count: usize, width: u32) -> Result<Self, SelectError> {
+        let bits = count.checked_mul(width as usize).ok_or(SelectError::SizeOverflow)?;
+        Ok(Self { data: BitBuffer { words: Vec::new(), len: bits }, width })
+    }
+
+    #[cfg(test)]
     fn new(count: usize, width: u32) -> Result<Self, SelectError> {
         let bits = count.checked_mul(width as usize).ok_or(SelectError::SizeOverflow)?;
         let mut data = BitBuffer::default();
@@ -57,6 +64,11 @@ struct Flags {
 }
 
 impl Flags {
+    fn unallocated(count: usize) -> Self {
+        Self { bits: BitBuffer { words: Vec::new(), len: count }, prefix: Vec::new() }
+    }
+
+    #[cfg(test)]
     fn new(count: usize) -> Result<Self, SelectError> {
         let mut bits = BitBuffer::default();
         bits.extend_zeroed(count).ok_or(SelectError::SizeOverflow)?;
@@ -66,6 +78,7 @@ impl Flags {
     fn set(&mut self, index: usize) { self.bits.write(index, 1, 1); }
     fn get(&self, index: usize) -> bool { self.bits.read(index, 1) != 0 }
 
+    #[cfg(test)]
     fn finish(&mut self) {
         self.prefix = Vec::with_capacity(self.bits.words.len() + 1);
         self.prefix.push(0);
@@ -115,6 +128,64 @@ struct Directory {
 }
 
 impl Directory {
+    fn unallocated(length: usize, plan: &DirectoryPlan) -> Result<Self, SelectError> {
+        let layout = plan.layout;
+        Ok(Self {
+            layout, slots_per_super: plan.slots_per_super, raw: Flags::unallocated(length),
+            bases: Packed::unallocated(layout.superblocks, plan.height)?,
+            sub_bases: Packed::unallocated(layout.subblock_slots, plan.offset_width)?,
+            long_super_positions: Packed::unallocated(layout.long_superblocks.checked_mul(layout.superblock_ones)
+                .ok_or(SelectError::SizeOverflow)?, plan.height)?,
+            long_sub_positions: Packed::unallocated(layout.long_subblocks.checked_mul(layout.subblock_ones)
+                .ok_or(SelectError::SizeOverflow)?, plan.offset_width)?,
+            super_flags: Flags::unallocated(layout.superblocks),
+            sub_flags: Flags::unallocated(layout.subblock_slots),
+        })
+    }
+
+    fn buffer_mut(&mut self, index: usize) -> &mut BitBuffer {
+        match index {
+            0 => &mut self.raw.bits,
+            1 => &mut self.bases.data,
+            2 => &mut self.sub_bases.data,
+            3 => &mut self.long_super_positions.data,
+            4 => &mut self.long_sub_positions.data,
+            5 => &mut self.super_flags.bits,
+            6 => &mut self.sub_flags.bits,
+            _ => unreachable!("seven packed buffers"),
+        }
+    }
+
+    fn flags_mut(&mut self, index: usize) -> &mut Flags {
+        match index {
+            0 => &mut self.raw,
+            1 => &mut self.super_flags,
+            2 => &mut self.sub_flags,
+            _ => unreachable!("three flag directories"),
+        }
+    }
+
+    fn reserve_one(&mut self, index: usize) -> bool {
+        let buffer = match index {
+            0 => Some(0), 2 => Some(1), 3 => Some(2), 4 => Some(3),
+            5 => Some(4), 6 => Some(5), 8 => Some(6),
+            1 | 7 | 9 => None,
+            _ => unreachable!("ten backing vectors"),
+        };
+        if let Some(buffer) = buffer {
+            let buffer = self.buffer_mut(buffer);
+            let words = buffer.len.div_ceil(64);
+            buffer.words = Vec::with_capacity(words);
+            words != 0
+        } else {
+            let flags = self.flags_mut(match index { 1 => 0, 7 => 1, 9 => 2, _ => unreachable!() });
+            let count = flags.bits.len.div_ceil(64) + 1;
+            flags.prefix = Vec::with_capacity(count);
+            true
+        }
+    }
+
+    #[cfg(test)]
     fn new(length: usize, positions: &[usize]) -> Result<Self, SelectError> {
         let h = usize::BITS - length.leading_zeros();
         let super_ones = (h as usize).pow(2);
@@ -226,7 +297,7 @@ enum Storage {
     Directory(Box<Directory>),
 }
 
-/// Static 64-bit select component. Construction and allocation are synchronous.
+/// Static 64-bit select component. The synchronous constructor drives SelectBuilder.
 /// `select(j)` returns the position of the zero-based j-th one.
 #[derive(Clone, Debug)]
 pub struct SelectIndex {
@@ -237,6 +308,19 @@ pub struct SelectIndex {
 
 impl SelectIndex {
     pub fn new(length: usize, positions: &[usize]) -> Result<Self, SelectError> {
+        Self::new_owned(length, positions.to_vec()).map(|(index, _)| index)
+    }
+
+    /// Ownership avoids copying the caller's prepared group-start positions.
+    pub fn new_owned(length: usize, positions: Vec<usize>) -> Result<(Self, SelectBuildWork), SelectError> {
+        let mut builder = SelectBuilder::new(length, positions)?;
+        builder.advance(usize::MAX)?;
+        let work = builder.work();
+        Ok((builder.finish()?, work))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn new_reference(length: usize, positions: &[usize]) -> Result<Self, SelectError> {
         if positions.last().is_some_and(|&p| p >= length)
             || positions.windows(2).any(|pair| pair[0] >= pair[1]) {
             return Err(SelectError::InvalidPositions);
@@ -316,6 +400,335 @@ impl SelectIndex {
         match &self.storage {
             Storage::Directory(directory) => directory.heap_bytes(),
             _ => 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct DirectoryPlan {
+    layout: SelectLayout,
+    slots_per_super: usize,
+    long_span: usize,
+    height: u32,
+    offset_width: u32,
+}
+
+impl DirectoryPlan {
+    fn new(length: usize, ones: usize) -> Result<Self, SelectError> {
+        let height = usize::BITS - length.leading_zeros();
+        let super_ones = (height as usize).checked_pow(2).ok_or(SelectError::SizeOverflow)?;
+        let log_height = usize::BITS - (height as usize).leading_zeros();
+        let sub_ones = (height / log_height).max(1) as usize;
+        let short_window = (height / 2).max(1) as usize;
+        let long_span = super_ones.checked_mul(super_ones).ok_or(SelectError::SizeOverflow)?;
+        let superblocks = ones.div_ceil(super_ones);
+        let slots_per_super = super_ones.div_ceil(sub_ones);
+        let subblock_slots = superblocks.checked_mul(slots_per_super).ok_or(SelectError::SizeOverflow)?;
+        let offset_width = usize::BITS - (length.min(long_span) - 1).leading_zeros();
+        Ok(Self { layout: SelectLayout { superblocks, subblock_slots, superblock_ones: super_ones,
+            subblock_ones: sub_ones, short_window, ..Default::default() }, slots_per_super,
+            long_span, height, offset_width })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SelectBuildStage {
+    Validate,
+    Plan,
+    Reserve,
+    Zero,
+    RawMarks,
+    DirectoryRows,
+    ExplicitPositions,
+    Prefix,
+    Complete,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct SelectBuildWork {
+    pub steps: usize,
+    pub positions_checked: usize,
+    pub planned_superblocks: usize,
+    pub planned_subblocks: usize,
+    pub reservation_steps: usize,
+    pub allocations: usize,
+    pub zero_steps: usize,
+    pub zeroed_words: usize,
+    pub raw_marks: usize,
+    pub directory_rows: usize,
+    pub explicit_positions: usize,
+    pub packed_fields: usize,
+    pub flag_marks: usize,
+    pub prefix_entries: usize,
+    pub prefix_word_reads: usize,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum SelectPhase {
+    Validate(usize),
+    PlanSuper(usize),
+    PlanSub { block: usize, first: usize },
+    Reserve(usize),
+    Zero(usize),
+    RawMarks(usize),
+    FillSuper(usize),
+    FillSub { block: usize, first: usize },
+    CopySuper { block: usize, offset: usize },
+    CopySub { block: usize, first: usize, offset: usize },
+    Prefix(usize),
+    Complete,
+    Failed(SelectError),
+}
+
+impl SelectPhase {
+    fn stage(self) -> SelectBuildStage {
+        match self {
+            Self::Validate(_) => SelectBuildStage::Validate,
+            Self::PlanSuper(_) | Self::PlanSub { .. } => SelectBuildStage::Plan,
+            Self::Reserve(_) => SelectBuildStage::Reserve,
+            Self::Zero(_) => SelectBuildStage::Zero,
+            Self::RawMarks(_) => SelectBuildStage::RawMarks,
+            Self::FillSuper(_) | Self::FillSub { .. } => SelectBuildStage::DirectoryRows,
+            Self::CopySuper { .. } | Self::CopySub { .. } => SelectBuildStage::ExplicitPositions,
+            Self::Prefix(_) => SelectBuildStage::Prefix,
+            Self::Complete => SelectBuildStage::Complete,
+            Self::Failed(_) => SelectBuildStage::Failed,
+        }
+    }
+}
+
+/// Bounded actual work for the existing static select representation.
+/// Prepared input storage is charged separately. Each nonempty reservation uses
+/// the explicit allocator premise; no whole-vector zeroing or row copy is hidden.
+#[derive(Debug)]
+pub struct SelectBuilder {
+    length: usize,
+    positions: Vec<usize>,
+    word: u64,
+    plan: Option<DirectoryPlan>,
+    directory: Option<Directory>,
+    result: Option<SelectIndex>,
+    phase: SelectPhase,
+    super_row: usize,
+    sub_row: usize,
+    work: SelectBuildWork,
+}
+
+impl SelectBuilder {
+    pub fn new(length: usize, positions: Vec<usize>) -> Result<Self, SelectError> {
+        if positions.len() > length { return Err(SelectError::InvalidPositions); }
+        Ok(Self { length, positions, word: 0, plan: None, directory: None, result: None,
+            phase: SelectPhase::Validate(0), super_row: 0, sub_row: 0, work: SelectBuildWork::default() })
+    }
+
+    pub fn work(&self) -> SelectBuildWork { self.work }
+    pub fn stage(&self) -> SelectBuildStage { self.phase.stage() }
+    pub fn is_complete(&self) -> bool { matches!(self.phase, SelectPhase::Complete) }
+    pub fn allocated_heap_bytes(&self) -> usize {
+        self.positions.capacity() * std::mem::size_of::<usize>()
+            + self.directory.as_ref().map_or(0, |d| d.heap_bytes() - std::mem::size_of::<Directory>())
+            + self.result.as_ref().map_or(0, SelectIndex::allocated_heap_bytes)
+    }
+
+    fn complete(&mut self, storage: Storage) {
+        self.result = Some(SelectIndex { length: self.length, ones: self.positions.len(), storage });
+        self.phase = SelectPhase::Complete;
+    }
+
+    fn super_bounds(&self, block: usize) -> (usize, usize) {
+        let size = self.plan.unwrap().layout.superblock_ones;
+        let first = block * size;
+        (first, first + size.min(self.positions.len() - first))
+    }
+
+    fn sub_end(&self, block: usize, first: usize) -> usize {
+        let (_, end) = self.super_bounds(block);
+        first + self.plan.unwrap().layout.subblock_ones.min(end - first)
+    }
+
+    fn plan_next_super(&mut self, next: usize) -> Result<(), SelectError> {
+        let plan = self.plan.unwrap();
+        if next == plan.layout.superblocks {
+            self.directory = Some(Directory::unallocated(self.length, &plan)?);
+            self.phase = SelectPhase::Reserve(0);
+        } else { self.phase = SelectPhase::PlanSuper(next); }
+        Ok(())
+    }
+
+    fn fill_next_super(&mut self, next: usize) {
+        let plan = self.plan.unwrap();
+        if next == plan.layout.superblocks {
+            assert_eq!((self.super_row, self.sub_row), (plan.layout.long_superblocks, plan.layout.long_subblocks));
+            self.phase = SelectPhase::Prefix(0);
+        } else { self.phase = SelectPhase::FillSuper(next); }
+    }
+
+    fn fill_next_sub(&mut self, block: usize, next: usize) {
+        if next == self.super_bounds(block).1 { self.fill_next_super(block + 1); }
+        else { self.phase = SelectPhase::FillSub { block, first: next }; }
+    }
+
+    fn step(&mut self) -> Result<(), SelectError> {
+        match self.phase {
+            SelectPhase::Validate(index) => {
+                if self.positions.is_empty() { self.complete(Storage::Empty); return Ok(()); }
+                let position = self.positions[index];
+                self.work.positions_checked += 1;
+                if position >= self.length || (index > 0 && self.positions[index - 1] >= position) {
+                    return Err(SelectError::InvalidPositions);
+                }
+                if self.length <= 64 {
+                    self.word |= 1u64 << position;
+                    self.work.raw_marks += 1;
+                }
+                if index + 1 < self.positions.len() { self.phase = SelectPhase::Validate(index + 1); }
+                else if self.positions[0] == 0 && position == self.positions.len() - 1 { self.complete(Storage::Identity); }
+                else if self.length <= 64 { self.complete(Storage::Word(self.word)); }
+                else {
+                    self.plan = Some(DirectoryPlan::new(self.length, self.positions.len())?);
+                    self.phase = SelectPhase::PlanSuper(0);
+                }
+            }
+            SelectPhase::PlanSuper(block) => {
+                let (first, end) = self.super_bounds(block);
+                self.work.planned_superblocks += 1;
+                if self.positions[end - 1] - self.positions[first] + 1 > self.plan.unwrap().long_span {
+                    self.plan.as_mut().unwrap().layout.long_superblocks += 1;
+                    self.plan_next_super(block + 1)?;
+                } else { self.phase = SelectPhase::PlanSub { block, first }; }
+            }
+            SelectPhase::PlanSub { block, first } => {
+                let end = self.sub_end(block, first);
+                self.work.planned_subblocks += 1;
+                if self.positions[end - 1] - self.positions[first] + 1 > self.plan.unwrap().layout.short_window {
+                    self.plan.as_mut().unwrap().layout.long_subblocks += 1;
+                }
+                if end == self.super_bounds(block).1 { self.plan_next_super(block + 1)?; }
+                else { self.phase = SelectPhase::PlanSub { block, first: end }; }
+            }
+            SelectPhase::Reserve(index) => {
+                self.work.reservation_steps += 1;
+                self.work.allocations += usize::from(self.directory.as_mut().unwrap().reserve_one(index));
+                self.phase = if index == 9 { SelectPhase::Zero(0) } else { SelectPhase::Reserve(index + 1) };
+            }
+            SelectPhase::Zero(index) => {
+                self.work.zero_steps += 1;
+                let buffer = self.directory.as_mut().unwrap().buffer_mut(index);
+                let words = buffer.len.div_ceil(64);
+                if buffer.words.len() < words {
+                    assert!(buffer.words.len() < buffer.words.capacity());
+                    buffer.words.push(0);
+                    self.work.zeroed_words += 1;
+                }
+                if buffer.words.len() == words {
+                    self.phase = if index == 6 { SelectPhase::RawMarks(0) } else { SelectPhase::Zero(index + 1) };
+                }
+            }
+            SelectPhase::RawMarks(index) => {
+                self.directory.as_mut().unwrap().raw.set(self.positions[index]);
+                self.work.raw_marks += 1;
+                self.phase = if index + 1 == self.positions.len() { SelectPhase::FillSuper(0) }
+                    else { SelectPhase::RawMarks(index + 1) };
+            }
+            SelectPhase::FillSuper(block) => {
+                let (first, end) = self.super_bounds(block);
+                let base = self.positions[first];
+                let directory = self.directory.as_mut().unwrap();
+                directory.bases.set(block, base);
+                self.work.directory_rows += 1;
+                self.work.packed_fields += 1;
+                if self.positions[end - 1] - base + 1 > self.plan.unwrap().long_span {
+                    directory.super_flags.set(block);
+                    self.work.flag_marks += 1;
+                    self.phase = SelectPhase::CopySuper { block, offset: 0 };
+                } else { self.phase = SelectPhase::FillSub { block, first }; }
+            }
+            SelectPhase::FillSub { block, first } => {
+                let (super_first, _) = self.super_bounds(block);
+                let end = self.sub_end(block, first);
+                let plan = self.plan.unwrap();
+                let slot = block * plan.slots_per_super + (first - super_first) / plan.layout.subblock_ones;
+                let directory = self.directory.as_mut().unwrap();
+                directory.sub_bases.set(slot, self.positions[first] - self.positions[super_first]);
+                self.work.directory_rows += 1;
+                self.work.packed_fields += 1;
+                if self.positions[end - 1] - self.positions[first] + 1 > plan.layout.short_window {
+                    directory.sub_flags.set(slot);
+                    self.work.flag_marks += 1;
+                    self.phase = SelectPhase::CopySub { block, first, offset: 0 };
+                } else { self.fill_next_sub(block, end); }
+            }
+            SelectPhase::CopySuper { block, offset } => {
+                let (first, end) = self.super_bounds(block);
+                let row = self.super_row * self.plan.unwrap().layout.superblock_ones;
+                self.directory.as_mut().unwrap().long_super_positions.set(row + offset, self.positions[first + offset]);
+                self.work.explicit_positions += 1;
+                self.work.packed_fields += 1;
+                if first + offset + 1 == end {
+                    self.super_row += 1;
+                    self.fill_next_super(block + 1);
+                } else { self.phase = SelectPhase::CopySuper { block, offset: offset + 1 }; }
+            }
+            SelectPhase::CopySub { block, first, offset } => {
+                let (super_first, _) = self.super_bounds(block);
+                let end = self.sub_end(block, first);
+                let row = self.sub_row * self.plan.unwrap().layout.subblock_ones;
+                self.directory.as_mut().unwrap().long_sub_positions.set(row + offset,
+                    self.positions[first + offset] - self.positions[super_first]);
+                self.work.explicit_positions += 1;
+                self.work.packed_fields += 1;
+                if first + offset + 1 == end {
+                    self.sub_row += 1;
+                    self.fill_next_sub(block, end);
+                } else { self.phase = SelectPhase::CopySub { block, first, offset: offset + 1 }; }
+            }
+            SelectPhase::Prefix(index) => {
+                let flags = self.directory.as_mut().unwrap().flags_mut(index);
+                assert!(flags.prefix.len() < flags.prefix.capacity());
+                let value = if let Some(&last) = flags.prefix.last() {
+                    self.work.prefix_word_reads += 1;
+                    last + flags.bits.words[flags.prefix.len() - 1].count_ones() as usize
+                } else { 0 };
+                flags.prefix.push(value);
+                self.work.prefix_entries += 1;
+                if flags.prefix.len() == flags.bits.words.len() + 1 {
+                    if index == 2 {
+                        let directory = self.directory.take().unwrap();
+                        self.work.allocations += 1;
+                        self.complete(Storage::Directory(Box::new(directory)));
+                    } else { self.phase = SelectPhase::Prefix(index + 1); }
+                }
+            }
+            SelectPhase::Complete => unreachable!("completed select builder is not stepped"),
+            SelectPhase::Failed(error) => return Err(error),
+        }
+        Ok(())
+    }
+
+    pub fn advance(&mut self, budget: usize) -> Result<usize, SelectError> {
+        if let SelectPhase::Failed(error) = self.phase { return Err(error); }
+        let mut consumed = 0;
+        while consumed < budget && !self.is_complete() {
+            let Some(next) = self.work.steps.checked_add(1) else {
+                self.phase = SelectPhase::Failed(SelectError::SizeOverflow);
+                return Err(SelectError::SizeOverflow);
+            };
+            self.work.steps = next;
+            if let Err(error) = self.step() {
+                self.phase = SelectPhase::Failed(error);
+                return Err(error);
+            }
+            consumed += 1;
+        }
+        Ok(consumed)
+    }
+
+    pub fn finish(self) -> Result<SelectIndex, SelectError> {
+        match self.phase {
+            SelectPhase::Complete => Ok(self.result.expect("completed index")),
+            SelectPhase::Failed(error) => Err(error),
+            _ => Err(SelectError::IncompleteBuild),
         }
     }
 }

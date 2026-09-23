@@ -22,6 +22,8 @@ pub struct RoutingWork {
     pub group_boundaries: usize,
     pub rank_body_steps: usize,
     pub rank_zeroed_words: usize,
+    pub select_body_steps: usize,
+    pub select_zeroed_words: usize,
     pub rank: BuildStats,
 }
 
@@ -180,7 +182,9 @@ impl<K: Ord> RoutingArchive<K> {
             self.work.group_boundaries += starts.len();
             assert_eq!(self.groups[height].len(), interval);
             // Every index is increasing and lies in an already allocated position run.
-            let groups = SelectIndex::new(sorted.len(), &starts).expect("valid in-memory group starts");
+            let (groups, select_work) = SelectIndex::new_owned(sorted.len(), starts).expect("valid in-memory group starts");
+            self.work.select_body_steps += select_work.steps;
+            self.work.select_zeroed_words += select_work.zeroed_words;
             self.groups[height].push(groups);
             observe(height as u32, interval, &sorted, &self.keys);
         }

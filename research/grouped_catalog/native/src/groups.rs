@@ -27,6 +27,8 @@ pub struct GroupWork {
     pub record_scans: usize,
     pub mask_updates: usize,
     pub branch_nodes: usize,
+    pub marker_body_steps: usize,
+    pub marker_zeroed_words: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -133,8 +135,11 @@ impl GroupState {
         assert_eq!(group + 1, groups.len());
         assert_eq!(marked.len(), self.branches[height as usize].len() - base);
         assert_eq!(self.directories[height as usize].len(), interval);
+        let (marks, select_work) = SelectIndex::new_owned(sorted.len(), marked).expect("valid in-memory branch marks");
+        self.work.marker_body_steps += select_work.steps;
+        self.work.marker_zeroed_words += select_work.zeroed_words;
         self.directories[height as usize].push(BranchDirectory {
-            base, marks: SelectIndex::new(sorted.len(), &marked).expect("valid in-memory branch marks"),
+            base, marks,
         });
         *pending = groups;
     }

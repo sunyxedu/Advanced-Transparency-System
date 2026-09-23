@@ -27,7 +27,7 @@ pub use groups::{GroupLocation, GroupMembers, GroupRef, GroupSummary, GroupWork,
 pub use geometry::{ExtensionPlan, GeometryError, Interval, canonical_range, extension_plan,
                    pending_prefix, ready_cover, ready_range};
 pub use routes::{DecodedPosition, RoutedRank, RoutingArchive, RoutingWork};
-pub use select::{SelectError, SelectIndex, SelectKind, SelectLayout};
+pub use select::{SelectBuilder, SelectBuildStage, SelectBuildWork, SelectError, SelectIndex, SelectKind, SelectLayout};
 pub use values::{CatalogKey, CommittedValue, DigestBytes, HashedGroupArchive, SourceRecord, ValueHashWork, record_digest};
 
 #[cfg(test)]
@@ -41,3 +41,6 @@ mod chronicle_tests;
 
 #[cfg(test)]
 mod rank_append_tests;
+
+#[cfg(test)]
+mod select_builder_tests;
