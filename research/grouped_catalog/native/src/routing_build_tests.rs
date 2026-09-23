@@ -108,6 +108,8 @@ fn routing_interval_steps_preserve_old_queries_and_hide_unfinished_publication()
                     assert!(work.rank_body_steps <= 7 * work.projected_labels);
                     assert_eq!(work.interval_body_steps, length + work.projected_labels
                         + work.rank_body_steps + work.select_body_steps + 3 * sequences + 4);
+                    assert!(work.select_body_steps <= 10 * length);
+                    assert!(work.interval_body_steps <= 24 * length * sequences);
                     for (level, plane) in archive.planes[height as usize].iter().enumerate() {
                         assert_eq!(plane.intervals(), interval + 1);
                         assert!(plane.pending_work().is_none());

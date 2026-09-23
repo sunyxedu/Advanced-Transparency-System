@@ -83,6 +83,15 @@ struct GroupState {
     work: GroupWork,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct GroupView<'a> {
+    state: &'a GroupState,
+}
+
+impl GroupView<'_> {
+    pub(crate) fn summary(&self, reference: GroupRef) -> Option<GroupSummary> { self.state.summary(reference) }
+}
+
 impl GroupState {
     fn ensure_height(&mut self, height: usize) {
         self.cover.resize_with(self.cover.len().max(height + 1), Vec::new);
@@ -236,6 +245,7 @@ impl<K: Ord> GroupedRoutingArchive<K> {
     }
 
     pub fn summary(&self, reference: GroupRef) -> Option<GroupSummary> { self.state.summary(reference) }
+    pub(crate) fn view(&self) -> GroupView<'_> { GroupView { state: &self.state } }
 
     pub fn branch_range(&self, height: u32, interval: usize) -> Option<std::ops::Range<usize>> {
         let directory = self.state.directories.get(height as usize)?.get(interval)?;
@@ -248,11 +258,16 @@ impl<K: Ord> GroupedRoutingArchive<K> {
 
     pub(crate) fn append_observed<F>(&mut self, key: K, mut observe: F) -> Result<(), BuildError>
     where F: FnMut(u32, usize, &[GroupRef]) {
+        self.append_detailed(key, |height, interval, _, groups, _| observe(height, interval, groups))
+    }
+
+    pub(crate) fn append_detailed<F>(&mut self, key: K, mut observe: F) -> Result<(), BuildError>
+    where F: FnMut(u32, usize, &[usize], &[GroupRef], GroupView<'_>) {
         let Self { routing, state } = self;
         let mut pending = Vec::new();
         routing.append_observed(key, |height, interval, sorted, keys| {
             state.closed(height, interval, sorted, keys, &mut pending);
-            observe(height, interval, &pending);
+            observe(height, interval, sorted, &pending, GroupView { state });
         })?;
         let height = routing.len().trailing_zeros() as usize;
         state.ensure_height(height);

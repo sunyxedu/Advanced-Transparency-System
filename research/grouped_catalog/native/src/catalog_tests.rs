@@ -257,8 +257,8 @@ fn archived_catalogs_match_source_history_and_exact_construction_counts() {
                     assert_eq!(catalog.cutoff(), fixed.unwrap_or_else(|| online_cutoff(end)));
                     retained += catalog.retained_nodes();
                     expected.catalogs += 1;
-                    expected.closed_reference_copies += entries.len();
-                    expected.entry_reads += entries.len();
+                    expected.transferred_entries += entries.len();
+                    expected.build_body_steps += 5 * entries.len() - 3;
                     expected.build.entries_checked += entries.len();
                     expected.build.leaf_hashes += entries.len();
                     expected.build.branch_hashes += entries.len() - 1;
@@ -282,6 +282,16 @@ fn archived_catalogs_match_source_history_and_exact_construction_counts() {
                 }
             }
             assert_eq!(archive.work(), expected);
+            assert_eq!(archive.values().work().entry_writes, expected.transferred_entries);
+            assert_eq!(archive.values().work().entry_allocations, expected.catalogs);
+            let grouped = archive.values().groups();
+            let body_steps = grouped.routing().work().interval_body_steps + grouped.work().interval_body_steps
+                + archive.values().work().interval_body_steps + archive.work().build_body_steps;
+            let budget = 4 * len + (1..=len.ilog2()).map(|height| {
+                let length = 1usize << height;
+                48 * (len / length) * length * (1 + height.trailing_zeros() as usize)
+            }).sum::<usize>();
+            assert!(body_steps <= budget);
             assert_eq!(archive.retained_catalog_nodes(), retained);
             assert_eq!(before, (archive.work(), archive.retained_catalog_nodes(), archive.catalog_heap_bytes()));
             for (height, interval, query, root, proof) in old {

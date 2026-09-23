@@ -679,6 +679,8 @@ fn historical_cached_values_match_raw_source_reconstruction_and_work_counts() {
         }
         let mut born = 0;
         let mut membership = 0;
+        let mut groups_visited = 0;
+        let mut intervals = 0;
         for height in 0..=len.ilog2() {
             let size = 1usize << height;
             for interval in 0..len / size {
@@ -687,6 +689,8 @@ fn historical_cached_values_match_raw_source_reconstruction_and_work_counts() {
                 for (position, &key) in labels.iter().enumerate().skip(start).take(size) {
                     grouped.entry(key).or_default().push(position);
                 }
+                groups_visited += grouped.len();
+                intervals += 1;
                 for (rank, positions) in grouped.values().enumerate() {
                     let mut bytes = b"values\0".to_vec();
                     bytes.extend_from_slice(&(positions.len() as u64).to_be_bytes());
@@ -710,7 +714,12 @@ fn historical_cached_values_match_raw_source_reconstruction_and_work_counts() {
         let work = archive.work();
         assert_eq!(work.list_hashes, len + born);
         assert_eq!(work.list_references, len + membership);
-        assert_eq!(work.group_node_visits, len + 2 * membership - born);
+        assert_eq!(work.group_node_visits, 0);
+        assert_eq!(work.groups_visited, groups_visited);
+        assert_eq!(work.joined_groups, born);
+        assert_eq!(work.interval_body_steps, intervals + groups_visited + membership + born);
+        assert_eq!(work.entry_writes, 0);
+        assert_eq!(work.entry_allocations, 0);
         assert_eq!(work.list_bytes, 15 * (len + born) + 32 * (len + membership));
         assert_eq!(work.record_bytes, 55 * len + (0..len).map(|i| i % 129).sum::<usize>());
     }

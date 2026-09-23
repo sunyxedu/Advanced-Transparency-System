@@ -76,6 +76,7 @@ fn check_work(index: &SelectIndex, work: SelectBuildWork, length: usize, positio
     assert_eq!(work.prefix_word_reads, prefix_entries - 3);
     assert_eq!(work.steps, 2 * positions.len() + 2 * (layout.superblocks + short_subblocks)
         + explicit + 10 + zero_steps + prefix_entries);
+    if length.is_power_of_two() { assert!(work.steps <= 10 * length); }
 }
 
 #[test]

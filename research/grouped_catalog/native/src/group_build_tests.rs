@@ -126,6 +126,8 @@ fn group_interval_steps_match_source_groups_and_preserve_partial_build_queries()
                     assert_eq!(work.marker_writes, joins.len());
                     assert_eq!(work.mask_updates, joins.iter().map(|positions| positions.len()).sum());
                     assert_eq!(work.interval_body_steps, length + expected.len() + work.marker_body_steps + 5);
+                    assert!(work.marker_body_steps <= 10 * length);
+                    assert!(work.interval_body_steps <= 15 * length);
                     let reference_directory = &reference.state.directories[height as usize][interval];
                     assert_eq!(product.directory.base, reference_directory.base);
                     assert_eq!(product.directory.marks.ones(), reference_directory.marks.ones());

@@ -1,4 +1,4 @@
-use crate::{BuildError, CatalogBuildWork, CatalogEntry, CatalogError, CatalogKey,
+use crate::{BuildError, CatalogBuilder, CatalogBuildWork, CatalogEntry, CatalogError, CatalogKey,
             CompactCatalog, GeneratedCatalogProof, GroupRef, HashedGroupArchive, SourceRecord};
 use crate::object_arena::ObjectArena;
 
@@ -26,8 +26,8 @@ pub fn online_cutoff(end: usize) -> usize {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ArchiveCatalogWork {
     pub catalogs: usize,
-    pub closed_reference_copies: usize,
-    pub entry_reads: usize,
+    pub transferred_entries: usize,
+    pub build_body_steps: usize,
     pub build: CatalogBuildWork,
 }
 
@@ -80,15 +80,11 @@ impl CatalogArchive {
         let closed = self.values.append_collect(record)?;
         let cutoff = self.fixed_cutoff.unwrap_or_else(|| online_cutoff(self.values.len()));
         for run in closed {
-            self.work.closed_reference_copies += run.groups.len();
-            let mut entries = Vec::with_capacity(run.groups.len());
-            for reference in run.groups {
-                let value = self.values.value(reference).expect("newly committed value");
-                let key = self.values.record(value.first).expect("source group representative").key;
-                entries.push(CatalogEntry { key, value });
-                self.work.entry_reads += 1;
-            }
-            let catalog = CompactCatalog::build(&entries, cutoff)?;
+            self.work.transferred_entries += run.entries.len();
+            let mut builder = CatalogBuilder::new(run.entries, cutoff)?;
+            builder.advance(usize::MAX)?;
+            self.work.build_body_steps += builder.steps();
+            let catalog = builder.finish()?;
             let counts = catalog.work();
             self.work.build.planned_nodes += counts.planned_nodes;
             self.work.build.entries_checked += counts.entries_checked;

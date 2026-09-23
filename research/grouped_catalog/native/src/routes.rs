@@ -128,17 +128,22 @@ impl<K: Ord> RoutingArchive<K> {
         self.append_observed(key, |_, _, _, _| {})
     }
 
-    pub(crate) fn append_observed<F>(&mut self, key: K, mut observe: F) -> Result<(), BuildError>
-    where F: FnMut(u32, usize, &[usize], &ObjectArena<K>) {
+    pub(crate) fn check_append(&self) -> Result<(), BuildError> {
         let position = self.keys.len();
         let new_len = position.checked_add(1).ok_or(BuildError::SizeOverflow)?;
-        // Check new layout sizes before publishing the source key or consuming a cover.
         for height in 1..=new_len.trailing_zeros() {
             for level in 0..=height.trailing_zeros() {
                 let layout = RankLayout::new(1usize << height, 1u32 << level)?;
                 layout.slot_bits().checked_mul(new_len >> height).ok_or(BuildError::SizeOverflow)?;
             }
         }
+        Ok(())
+    }
+
+    pub(crate) fn append_observed<F>(&mut self, key: K, mut observe: F) -> Result<(), BuildError>
+    where F: FnMut(u32, usize, &[usize], &ObjectArena<K>) {
+        self.check_append()?;
+        let position = self.keys.len();
         self.keys.push(key);
         let mut sorted = vec![position];
         observe(0, position, &sorted, &self.keys);

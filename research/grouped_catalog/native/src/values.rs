@@ -1,6 +1,10 @@
-use crate::{BuildError, GroupRef, GroupedRoutingArchive};
+use crate::{BuildError, CatalogEntry, GroupRef, GroupSummary, GroupedRoutingArchive};
 use crate::object_arena::ObjectArena;
 use sha2::{Digest, Sha256};
+
+#[path = "value_build.rs"]
+mod value_build;
+use value_build::{ValueBuilder, ValueInputs};
 
 pub type CatalogKey = [u8; 32];
 pub type DigestBytes = [u8; 32];
@@ -46,6 +50,12 @@ impl CommittedValue {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ValueHashWork {
+    pub interval_body_steps: usize,
+    pub groups_visited: usize,
+    pub joined_groups: usize,
+    pub entry_writes: usize,
+    pub entry_allocations: usize,
+    pub cache_allocations: usize,
     pub record_bytes: usize,
     pub list_references: usize,
     pub list_bytes: usize,
@@ -53,10 +63,40 @@ pub struct ValueHashWork {
     pub list_hashes: usize,
 }
 
-pub(crate) struct ClosedGroups {
+impl ValueHashWork {
+    fn add_interval(&mut self, work: Self) {
+        self.interval_body_steps += work.interval_body_steps;
+        self.groups_visited += work.groups_visited;
+        self.joined_groups += work.joined_groups;
+        self.entry_writes += work.entry_writes;
+        self.entry_allocations += work.entry_allocations;
+        self.cache_allocations += work.cache_allocations;
+        self.record_bytes += work.record_bytes;
+        self.list_references += work.list_references;
+        self.list_bytes += work.list_bytes;
+        self.group_node_visits += work.group_node_visits;
+        self.list_hashes += work.list_hashes;
+    }
+}
+
+pub(crate) struct ClosedEntries {
     pub(crate) height: u32,
     pub(crate) interval: usize,
-    pub(crate) groups: Vec<GroupRef>,
+    pub(crate) entries: Vec<CatalogEntry>,
+}
+
+fn cached_digest(reference: GroupRef, leaves: &ObjectArena<DigestBytes>,
+    branches: &[ObjectArena<DigestBytes>]) -> Option<DigestBytes> {
+    match reference {
+        GroupRef::Leaf(position) => leaves.get(position).copied(),
+        GroupRef::Branch { height, index } => branches.get(height as usize)?.get(index).copied(),
+    }
+}
+
+fn committed_value(summary: GroupSummary, digest: DigestBytes, references: &ObjectArena<DigestBytes>)
+    -> Option<CommittedValue> {
+    Some(CommittedValue { count: summary.count, digest, first: summary.first, last: summary.last,
+        first_digest: *references.get(summary.first)?, last_digest: *references.get(summary.last)? })
 }
 
 /// Cached flat group commitments. No catalog tree, signed checkpoint or scheduler.
@@ -94,71 +134,65 @@ impl HashedGroupArchive {
             + self.branch_hashes.iter().map(ObjectArena::allocated_heap_bytes).sum::<usize>()
     }
 
-    fn hash_group(&mut self, reference: GroupRef) -> DigestBytes {
-        let summary = self.groups.summary(reference).expect("created group");
-        let mut hash = Sha256::new();
-        hash.update(b"values\0");
-        hash.update((summary.count as u64).to_be_bytes());
-        let mut members = self.groups.members(reference).unwrap();
-        for position in members.by_ref() {
-            hash.update(self.references[position]);
-            self.work.list_references += 1;
-        }
-        self.work.group_node_visits += members.visits();
-        self.work.list_bytes += 15 + 32 * summary.count;
-        self.work.list_hashes += 1;
-        hash.finalize().into()
-    }
-
     pub fn append(&mut self, record: SourceRecord) -> Result<(), BuildError> {
-        self.append_observed(record, |_, _, _| {})
+        self.append_observed(record, false, |_, _, _| {})
     }
 
-    pub(crate) fn append_collect(&mut self, record: SourceRecord) -> Result<Vec<ClosedGroups>, BuildError> {
+    pub(crate) fn append_collect(&mut self, record: SourceRecord) -> Result<Vec<ClosedEntries>, BuildError> {
         let mut closed = Vec::new();
-        self.append_observed(record, |height, interval, groups| {
-            closed.push(ClosedGroups { height, interval, groups: groups.to_vec() });
+        self.append_observed(record, true, |height, interval, entries| {
+            closed.push(ClosedEntries { height, interval, entries });
         })?;
         Ok(closed)
     }
 
-    fn append_observed<F>(&mut self, record: SourceRecord, observe: F) -> Result<(), BuildError>
-    where F: FnMut(u32, usize, &[GroupRef]) {
+    fn append_observed<F>(&mut self, record: SourceRecord, collect_entries: bool, mut observe: F) -> Result<(), BuildError>
+    where F: FnMut(u32, usize, Vec<CatalogEntry>) {
+        // Complete layout checks before making the new source reference available
+        // to any interval. Routing repeats this cheap preflight at its own entry.
+        self.groups.routing().check_append()?;
         let position = self.records.len();
+        let key = record.key;
         let reference = record_digest(position, &record);
-        self.groups.append_observed(record.key, observe)?;
         self.work.record_bytes += 55 + record.payload.len();
         self.records.push(record);
         self.references.push(reference);
-        let leaf = self.hash_group(GroupRef::Leaf(position));
-        self.leaf_hashes.push(leaf);
-        let count = self.records.len();
-        for height in 1..=count.trailing_zeros() {
-            self.branch_hashes.resize_with(self.branch_hashes.len().max(height as usize + 1), ObjectArena::default);
-            let interval = (count >> height) - 1;
-            let range = self.groups.branch_range(height, interval).expect("closed interval");
-            assert_eq!(self.branch_hashes[height as usize].len(), range.start);
-            for index in range {
-                let digest = self.hash_group(GroupRef::Branch { height, index });
-                self.branch_hashes[height as usize].push(digest);
-            }
-        }
-        Ok(())
+        let mut hash = Sha256::new();
+        hash.update(b"values\0");
+        hash.update(1u64.to_be_bytes());
+        hash.update(reference);
+        let before = self.leaf_hashes.work();
+        self.leaf_hashes.push(hash.finalize().into());
+        let after = self.leaf_hashes.work();
+        self.work.cache_allocations += after.block_allocations - before.block_allocations
+            + after.directory_allocations - before.directory_allocations;
+        self.work.list_hashes += 1;
+        self.work.list_references += 1;
+        self.work.list_bytes += 47;
+        let Self { groups, records, references, leaf_hashes, branch_hashes, work } = self;
+        groups.append_detailed(key, |height, interval, sorted, groups, view| {
+            branch_hashes.resize_with(branch_hashes.len().max(height as usize + 1), ObjectArena::default);
+            let inputs = ValueInputs { sorted, groups, view, records, references, leaves: leaf_hashes };
+            let mut builder = ValueBuilder::new(height, sorted.len(), groups.len(), collect_entries)
+                .expect("valid completed group interval");
+            builder.advance(&inputs, branch_hashes, usize::MAX).expect("representable value work");
+            let product = builder.finish().expect("completed flat values");
+            work.add_interval(product.work);
+            observe(height, interval, product.entries);
+        })
     }
 
     pub fn value(&self, reference: GroupRef) -> Option<CommittedValue> {
-        let summary = self.groups.summary(reference)?;
-        let digest = match reference {
-            GroupRef::Leaf(position) => *self.leaf_hashes.get(position)?,
-            GroupRef::Branch { height, index } => *self.branch_hashes.get(height as usize)?.get(index)?,
-        };
-        Some(CommittedValue {
-            count: summary.count, digest, first: summary.first, last: summary.last,
-            first_digest: *self.references.get(summary.first)?, last_digest: *self.references.get(summary.last)?,
-        })
+        let summary = self.groups.view().summary(reference)?;
+        let digest = cached_digest(reference, &self.leaf_hashes, &self.branch_hashes)?;
+        committed_value(summary, digest, &self.references)
     }
 
     pub fn historical_value(&self, height: u32, interval: usize, group_rank: usize) -> Option<CommittedValue> {
         self.value(self.groups.locate_group(height, interval, group_rank)?.reference)
     }
 }
+
+#[cfg(test)]
+#[path = "value_build_tests.rs"]
+mod value_build_tests;
