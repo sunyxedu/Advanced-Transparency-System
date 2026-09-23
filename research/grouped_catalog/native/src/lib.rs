@@ -26,6 +26,7 @@ pub use chronicle::{Checkpoint, ChronicleArchive, ChronicleBody, ChronicleError,
                     ChronicleOpening, ChronicleStep, GeneratedHistoryProof, HistoryProof, HistoryWork,
                     IntervalHistory, IntervalProof, LogContext, PositionedRecord, checkpoint_digest,
                     chronicle_hash, verify_checkpoint_vector, verify_extension, verify_history, verify_interval};
+pub use chronicle::pipeline::{IntervalWork, SetupWork};
 pub use groups::{GroupLocation, GroupMembers, GroupRef, GroupSummary, GroupWork, GroupedRoutingArchive};
 pub use geometry::{ExtensionPlan, GeometryError, Interval, canonical_range, extension_plan,
                    pending_prefix, ready_cover, ready_range};

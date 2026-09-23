@@ -108,7 +108,6 @@ impl RoutingBuilder {
     #[cfg(test)]
     pub(crate) fn work(&self) -> RoutingWork { self.work }
 
-    #[cfg(test)]
     pub(crate) fn allocated_heap_bytes(&self) -> usize {
         (self.left.capacity() + self.right.capacity() + self.sorted.capacity() + self.starts.capacity())
             * std::mem::size_of::<usize>() + self.labels.capacity() * 8

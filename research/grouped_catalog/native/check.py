@@ -47,7 +47,7 @@ def main():
     summaries = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", result.stdout)
     evidence = {
         "kind": "packed-catalog-routing-correctness",
-        "scope": "segmented retained-object and rank arenas, resumable routing/group/value intervals and select/rank/catalog bodies, owned catalog-entry transfer, contextual historical checkpoints, chronology and whole-list proofs, logical budgets",
+        "scope": "segmented retained-object and rank arenas, complete resumable interval controller with routing/groups/values/catalogs/chronology, owned run and entry transfers, historical checkpoints and whole-list proofs, logical budgets",
         "not_validated": ["complete transparency-log protocol", "worst-case complete append and retirement",
                           "publication scheduler", "semantic audit and owner protocol", "checkpoint signatures",
                           "general CT incidence parsing", "protocol security", "performance", "novelty"],

@@ -3,7 +3,7 @@ use crate::object_arena::ObjectArena;
 use crate::{BuildError, RoutingArchive, SelectIndex};
 
 #[path = "group_build.rs"]
-mod group_build;
+pub(crate) mod group_build;
 use group_build::GroupBuilder;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -44,7 +44,7 @@ pub struct GroupWork {
 }
 
 impl GroupWork {
-    fn add_interval(&mut self, work: Self) {
+    pub(crate) fn add_interval(&mut self, work: Self) {
         self.interval_body_steps += work.interval_body_steps;
         self.temporary_allocations += work.temporary_allocations;
         self.groups_emitted += work.groups_emitted;
@@ -62,25 +62,25 @@ impl GroupWork {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Branch {
+pub(crate) struct Branch {
     left: GroupRef,
     right: GroupRef,
     summary: GroupSummary,
 }
 
 #[derive(Clone, Debug)]
-struct BranchDirectory {
+pub(crate) struct BranchDirectory {
     base: usize,
     marks: SelectIndex,
 }
 
 #[derive(Clone, Debug, Default)]
-struct GroupState {
-    masks: ObjectArena<u64>,
-    cover: Vec<Vec<GroupRef>>,
-    branches: Vec<ObjectArena<Branch>>,
-    directories: Vec<ObjectArena<BranchDirectory>>,
-    work: GroupWork,
+pub(crate) struct GroupState {
+    pub(crate) masks: ObjectArena<u64>,
+    pub(crate) cover: Vec<Vec<GroupRef>>,
+    pub(crate) branches: Vec<ObjectArena<Branch>>,
+    pub(crate) directories: Vec<ObjectArena<BranchDirectory>>,
+    pub(crate) work: GroupWork,
 }
 
 #[derive(Clone, Copy)]
@@ -93,7 +93,7 @@ impl GroupView<'_> {
 }
 
 impl GroupState {
-    fn ensure_height(&mut self, height: usize) {
+    pub(crate) fn ensure_height(&mut self, height: usize) {
         self.cover.resize_with(self.cover.len().max(height + 1), Vec::new);
         self.branches.resize_with(self.branches.len().max(height + 1), ObjectArena::default);
         self.directories.resize_with(self.directories.len().max(height + 1), ObjectArena::default);
@@ -222,8 +222,8 @@ impl GroupState {
 /// Appends and allocation are synchronous; no publication scheduler is included.
 #[derive(Clone, Debug)]
 pub struct GroupedRoutingArchive<K> {
-    routing: RoutingArchive<K>,
-    state: GroupState,
+    pub(crate) routing: RoutingArchive<K>,
+    pub(crate) state: GroupState,
 }
 
 impl<K: Ord> Default for GroupedRoutingArchive<K> {

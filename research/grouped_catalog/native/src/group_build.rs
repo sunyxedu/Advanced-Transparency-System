@@ -4,7 +4,7 @@ use crate::object_arena::ObjectArena;
 
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum GroupBuildStage {
+pub(crate) enum GroupBuildStage {
     ReserveGroups,
     ReserveJoins,
     ReserveMarks,
@@ -49,17 +49,17 @@ impl Phase {
     }
 }
 
-pub(super) struct GroupProduct {
-    pub(super) groups: Vec<GroupRef>,
-    pub(super) directory: BranchDirectory,
-    pub(super) work: GroupWork,
+pub(crate) struct GroupProduct {
+    pub(crate) groups: Vec<GroupRef>,
+    pub(crate) directory: BranchDirectory,
+    pub(crate) work: GroupWork,
 }
 
 /// Internal bounded body over valid child references and an immutable sorted run.
 /// The caller supplies the same source/state on every advance and publishes only
 /// the completed directory. Cancellation/rollback is not part of this interface.
 #[derive(Debug)]
-pub(super) struct GroupBuilder {
+pub(crate) struct GroupBuilder {
     height: u32,
     interval: usize,
     length: usize,
@@ -81,7 +81,7 @@ pub(super) struct GroupBuilder {
 }
 
 impl GroupBuilder {
-    pub(super) fn new(height: u32, interval: usize, length: usize, base: usize,
+    pub(crate) fn new(height: u32, interval: usize, length: usize, base: usize,
         left: Vec<GroupRef>, right: Vec<GroupRef>) -> Result<Self, BuildError> {
         if height == 0 || length != 1usize.checked_shl(height).ok_or(BuildError::SizeOverflow)?
             || left.is_empty() || right.is_empty() { return Err(BuildError::InvalidLength); }
@@ -94,16 +94,15 @@ impl GroupBuilder {
             group: 0, select: None, directory: None, phase: Phase::ReserveGroups, work: GroupWork::default() })
     }
 
-    pub(super) fn is_complete(&self) -> bool { matches!(self.phase, Phase::Complete) }
+    pub(crate) fn is_complete(&self) -> bool { matches!(self.phase, Phase::Complete) }
 
     #[cfg(test)]
-    pub(super) fn stage(&self) -> GroupBuildStage { self.phase.stage() }
+    pub(crate) fn stage(&self) -> GroupBuildStage { self.phase.stage() }
 
     #[cfg(test)]
-    pub(super) fn work(&self) -> GroupWork { self.work }
+    pub(crate) fn work(&self) -> GroupWork { self.work }
 
-    #[cfg(test)]
-    pub(super) fn allocated_heap_bytes(&self) -> usize {
+    pub(crate) fn allocated_heap_bytes(&self) -> usize {
         (self.left.capacity() + self.right.capacity() + self.groups.capacity()) * std::mem::size_of::<GroupRef>()
             + self.joins.capacity() + self.marked.capacity() * std::mem::size_of::<usize>()
             + self.select.as_ref().map_or(0, SelectBuilder::allocated_heap_bytes)
@@ -223,7 +222,7 @@ impl GroupBuilder {
         }
     }
 
-    pub(super) fn advance<K: Ord>(&mut self, state: &mut GroupState, sorted: &[usize],
+    pub(crate) fn advance<K: Ord>(&mut self, state: &mut GroupState, sorted: &[usize],
         keys: &ObjectArena<K>, budget: usize) -> Result<usize, BuildError> {
         if let Phase::Failed(error) = self.phase { return Err(error); }
         assert_eq!(sorted.len(), self.length);
@@ -241,7 +240,7 @@ impl GroupBuilder {
         Ok(consumed)
     }
 
-    pub(super) fn finish(self) -> Result<GroupProduct, BuildError> {
+    pub(crate) fn finish(self) -> Result<GroupProduct, BuildError> {
         match self.phase {
             Phase::Complete => Ok(GroupProduct { groups: self.groups,
                 directory: self.directory.expect("completed branch directory"), work: self.work }),

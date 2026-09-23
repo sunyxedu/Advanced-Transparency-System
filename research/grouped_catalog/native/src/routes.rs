@@ -33,7 +33,7 @@ pub struct RoutingWork {
 }
 
 impl RoutingWork {
-    fn add_interval(&mut self, work: Self) {
+    pub(crate) fn add_interval(&mut self, work: Self) {
         self.interval_body_steps += work.interval_body_steps;
         self.run_allocations += work.run_allocations;
         self.label_allocations += work.label_allocations;
@@ -59,11 +59,11 @@ impl RoutingWork {
 /// Key comparisons have the cost of K::cmp. Keys represent immutable source data.
 #[derive(Clone, Debug)]
 pub struct RoutingArchive<K> {
-    keys: ObjectArena<K>,
-    cover: Vec<Option<Vec<usize>>>,
-    planes: Vec<Vec<RankPlane>>,
-    groups: Vec<ObjectArena<SelectIndex>>,
-    work: RoutingWork,
+    pub(crate) keys: ObjectArena<K>,
+    pub(crate) cover: Vec<Option<Vec<usize>>>,
+    pub(crate) planes: Vec<Vec<RankPlane>>,
+    pub(crate) groups: Vec<ObjectArena<SelectIndex>>,
+    pub(crate) work: RoutingWork,
 }
 
 impl<K: Ord> Default for RoutingArchive<K> {
@@ -118,7 +118,7 @@ impl<K: Ord> RoutingArchive<K> {
         Some(self.groups.get(height as usize)?.work())
     }
 
-    fn ensure_height(&mut self, height: usize) {
+    pub(crate) fn ensure_height(&mut self, height: usize) {
         self.cover.resize_with(self.cover.len().max(height + 1), || None);
         self.planes.resize_with(self.planes.len().max(height + 1), Vec::new);
         self.groups.resize_with(self.groups.len().max(height + 1), ObjectArena::default);

@@ -3,7 +3,7 @@ use crate::object_arena::ObjectArena;
 use sha2::{Digest, Sha256};
 
 #[path = "value_build.rs"]
-mod value_build;
+pub(crate) mod value_build;
 use value_build::{ValueBuilder, ValueInputs};
 
 pub type CatalogKey = [u8; 32];
@@ -64,7 +64,7 @@ pub struct ValueHashWork {
 }
 
 impl ValueHashWork {
-    fn add_interval(&mut self, work: Self) {
+    pub(crate) fn add_interval(&mut self, work: Self) {
         self.interval_body_steps += work.interval_body_steps;
         self.groups_visited += work.groups_visited;
         self.joined_groups += work.joined_groups;
@@ -103,12 +103,12 @@ fn committed_value(summary: GroupSummary, digest: DigestBytes, references: &Obje
 /// SHA-256 here is a research codec, not a concrete post-quantum security claim.
 #[derive(Clone, Debug, Default)]
 pub struct HashedGroupArchive {
-    groups: GroupedRoutingArchive<CatalogKey>,
-    records: ObjectArena<SourceRecord>,
-    references: ObjectArena<DigestBytes>,
-    leaf_hashes: ObjectArena<DigestBytes>,
-    branch_hashes: Vec<ObjectArena<DigestBytes>>,
-    work: ValueHashWork,
+    pub(crate) groups: GroupedRoutingArchive<CatalogKey>,
+    pub(crate) records: ObjectArena<SourceRecord>,
+    pub(crate) references: ObjectArena<DigestBytes>,
+    pub(crate) leaf_hashes: ObjectArena<DigestBytes>,
+    pub(crate) branch_hashes: Vec<ObjectArena<DigestBytes>>,
+    pub(crate) work: ValueHashWork,
 }
 
 impl HashedGroupArchive {
@@ -146,8 +146,7 @@ impl HashedGroupArchive {
         Ok(closed)
     }
 
-    fn append_observed<F>(&mut self, record: SourceRecord, collect_entries: bool, mut observe: F) -> Result<(), BuildError>
-    where F: FnMut(u32, usize, Vec<CatalogEntry>) {
+    pub(crate) fn ingest_record(&mut self, record: SourceRecord) -> Result<(usize, CatalogKey), BuildError> {
         // Complete layout checks before making the new source reference available
         // to any interval. Routing repeats this cheap preflight at its own entry.
         self.groups.routing().check_append()?;
@@ -169,6 +168,12 @@ impl HashedGroupArchive {
         self.work.list_hashes += 1;
         self.work.list_references += 1;
         self.work.list_bytes += 47;
+        Ok((position, key))
+    }
+
+    fn append_observed<F>(&mut self, record: SourceRecord, collect_entries: bool, mut observe: F) -> Result<(), BuildError>
+    where F: FnMut(u32, usize, Vec<CatalogEntry>) {
+        let (_, key) = self.ingest_record(record)?;
         let Self { groups, records, references, leaf_hashes, branch_hashes, work } = self;
         groups.append_detailed(key, |height, interval, sorted, groups, view| {
             branch_hashes.resize_with(branch_hashes.len().max(height as usize + 1), ObjectArena::default);

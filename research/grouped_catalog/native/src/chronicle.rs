@@ -5,6 +5,10 @@ use crate::geometry::ready_parent;
 use crate::object_arena::ObjectArena;
 use sha2::{Digest, Sha256};
 
+#[path = "pipeline.rs"]
+pub(crate) mod pipeline;
+use pipeline::{IntervalWork, SetupWork};
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LogContext {
     pub log_id: DigestBytes,
@@ -254,18 +258,23 @@ pub struct ChronicleArchive {
     context: LogContext,
     catalogs: CatalogArchive,
     nodes: Vec<ObjectArena<ChronicleNode>>,
+    interval_work: IntervalWork,
+    setup_work: SetupWork,
 }
 
 impl ChronicleArchive {
     pub fn new(context: LogContext) -> Result<Self, GeometryError> {
         if !context.valid() { return Err(GeometryError::InvalidBaseHeight); }
-        Ok(Self { context, catalogs: CatalogArchive::new(), nodes: Vec::new() })
+        Ok(Self { context, catalogs: CatalogArchive::new(), nodes: Vec::new(),
+            interval_work: IntervalWork::default(), setup_work: SetupWork::default() })
     }
 
     pub fn len(&self) -> usize { self.catalogs.len() }
     pub fn is_empty(&self) -> bool { self.catalogs.is_empty() }
     pub fn context(&self) -> LogContext { self.context }
     pub fn catalogs(&self) -> &CatalogArchive { &self.catalogs }
+    pub fn construction_work(&self) -> IntervalWork { self.interval_work }
+    pub fn setup_work(&self) -> SetupWork { self.setup_work }
     pub fn retained_chronicle_nodes(&self) -> usize { self.nodes.iter().map(ObjectArena::len).sum() }
     pub fn chronicle_heap_bytes(&self) -> usize {
         self.nodes.capacity() * std::mem::size_of::<ObjectArena<ChronicleNode>>()
@@ -283,6 +292,11 @@ impl ChronicleArchive {
     }
 
     pub fn append(&mut self, record: SourceRecord) -> Result<(), ChronicleError> {
+        pipeline::append_eager(self, record)
+    }
+
+    #[cfg(test)]
+    fn append_reference(&mut self, record: SourceRecord) -> Result<(), ChronicleError> {
         self.catalogs.append(record)?;
         let count = self.len();
         for height in 0..=count.trailing_zeros() {

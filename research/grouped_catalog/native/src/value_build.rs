@@ -4,18 +4,18 @@ use crate::groups::GroupView;
 use crate::object_arena::ObjectArena;
 use sha2::{Digest, Sha256};
 
-pub(super) struct ValueInputs<'a> {
-    pub(super) sorted: &'a [usize],
-    pub(super) groups: &'a [GroupRef],
-    pub(super) view: GroupView<'a>,
-    pub(super) records: &'a ObjectArena<SourceRecord>,
-    pub(super) references: &'a ObjectArena<DigestBytes>,
-    pub(super) leaves: &'a ObjectArena<DigestBytes>,
+pub(crate) struct ValueInputs<'a> {
+    pub(crate) sorted: &'a [usize],
+    pub(crate) groups: &'a [GroupRef],
+    pub(crate) view: GroupView<'a>,
+    pub(crate) records: &'a ObjectArena<SourceRecord>,
+    pub(crate) references: &'a ObjectArena<DigestBytes>,
+    pub(crate) leaves: &'a ObjectArena<DigestBytes>,
 }
 
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum ValueBuildStage { Reserve, Groups, Members, Finalize, Complete, Failed }
+pub(crate) enum ValueBuildStage { Reserve, Groups, Members, Finalize, Complete, Failed }
 
 #[derive(Clone, Copy, Debug)]
 enum Phase {
@@ -27,14 +27,14 @@ enum Phase {
     Failed(BuildError),
 }
 
-pub(super) struct ValueProduct {
-    pub(super) entries: Vec<CatalogEntry>,
-    pub(super) work: ValueHashWork,
+pub(crate) struct ValueProduct {
+    pub(crate) entries: Vec<CatalogEntry>,
+    pub(crate) work: ValueHashWork,
 }
 
 /// Each list-member step feeds one already computed source digest. The sorted
 /// run and ordered group summaries are trusted internal construction inputs.
-pub(super) struct ValueBuilder {
+pub(crate) struct ValueBuilder {
     height: u32,
     length: usize,
     distinct: usize,
@@ -48,7 +48,7 @@ pub(super) struct ValueBuilder {
 }
 
 impl ValueBuilder {
-    pub(super) fn new(height: u32, length: usize, distinct: usize, collect_entries: bool)
+    pub(crate) fn new(height: u32, length: usize, distinct: usize, collect_entries: bool)
         -> Result<Self, BuildError> {
         if length != 1usize.checked_shl(height).ok_or(BuildError::SizeOverflow)?
             || distinct == 0 || distinct > length { return Err(BuildError::InvalidLength); }
@@ -56,16 +56,15 @@ impl ValueBuilder {
             summary: None, hash: None, phase: Phase::Reserve, work: ValueHashWork::default() })
     }
 
-    pub(super) fn is_complete(&self) -> bool { matches!(self.phase, Phase::Complete) }
+    pub(crate) fn is_complete(&self) -> bool { matches!(self.phase, Phase::Complete) }
 
     #[cfg(test)]
-    pub(super) fn work(&self) -> ValueHashWork { self.work }
+    pub(crate) fn work(&self) -> ValueHashWork { self.work }
+
+    pub(crate) fn allocated_heap_bytes(&self) -> usize { self.entries.capacity() * std::mem::size_of::<CatalogEntry>() }
 
     #[cfg(test)]
-    pub(super) fn allocated_heap_bytes(&self) -> usize { self.entries.capacity() * std::mem::size_of::<CatalogEntry>() }
-
-    #[cfg(test)]
-    pub(super) fn stage(&self) -> ValueBuildStage {
+    pub(crate) fn stage(&self) -> ValueBuildStage {
         match self.phase {
             Phase::Reserve => ValueBuildStage::Reserve,
             Phase::Group(_) => ValueBuildStage::Groups,
@@ -152,7 +151,7 @@ impl ValueBuilder {
         }
     }
 
-    pub(super) fn advance(&mut self, inputs: &ValueInputs<'_>, branches: &mut [ObjectArena<DigestBytes>], budget: usize)
+    pub(crate) fn advance(&mut self, inputs: &ValueInputs<'_>, branches: &mut [ObjectArena<DigestBytes>], budget: usize)
         -> Result<usize, BuildError> {
         if let Phase::Failed(error) = self.phase { return Err(error); }
         assert_eq!(inputs.sorted.len(), self.length);
@@ -171,7 +170,7 @@ impl ValueBuilder {
         Ok(consumed)
     }
 
-    pub(super) fn finish(self) -> Result<ValueProduct, BuildError> {
+    pub(crate) fn finish(self) -> Result<ValueProduct, BuildError> {
         match self.phase {
             Phase::Complete => Ok(ValueProduct { entries: self.entries, work: self.work }),
             Phase::Failed(error) => Err(error),

@@ -42,10 +42,10 @@ pub struct CatalogLookup {
 /// This component has no signed checkpoints, chronology proof or semantic auditor.
 #[derive(Clone, Debug, Default)]
 pub struct CatalogArchive {
-    values: HashedGroupArchive,
-    catalogs: Vec<ObjectArena<CompactCatalog>>,
-    fixed_cutoff: Option<usize>,
-    work: ArchiveCatalogWork,
+    pub(crate) values: HashedGroupArchive,
+    pub(crate) catalogs: Vec<ObjectArena<CompactCatalog>>,
+    pub(crate) fixed_cutoff: Option<usize>,
+    pub(crate) work: ArchiveCatalogWork,
 }
 
 impl CatalogArchive {
