@@ -6,6 +6,13 @@ pub struct DecodedPosition {
     pub jumps: u32,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RoutedRank {
+    pub interval: usize,
+    pub rank: usize,
+    pub jumps: u32,
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RoutingWork {
     pub merged_records: usize,
@@ -32,7 +39,7 @@ impl RoutingWork {
 pub struct RoutingArchive<K> {
     keys: Vec<K>,
     cover: Vec<Option<Vec<usize>>>,
-    planes: Vec<Option<RankPlane>>,
+    planes: Vec<Vec<RankPlane>>,
     groups: Vec<Vec<SelectIndex>>,
     work: RoutingWork,
 }
@@ -61,9 +68,14 @@ impl<K: Ord> RoutingArchive<K> {
         self.groups.iter().flatten().map(SelectIndex::payload_bits).sum()
     }
 
+    pub fn routing_sequences(&self) -> usize {
+        self.planes.iter().map(Vec::len).sum()
+    }
+
     pub fn routing_heap_bytes(&self) -> usize {
         self.planes.iter().flatten().map(RankPlane::allocated_heap_bytes).sum::<usize>()
-            + self.planes.capacity() * std::mem::size_of::<Option<RankPlane>>()
+            + self.planes.capacity() * std::mem::size_of::<Vec<RankPlane>>()
+            + self.planes.iter().map(|plane| plane.capacity() * std::mem::size_of::<RankPlane>()).sum::<usize>()
             + self.groups.capacity() * std::mem::size_of::<Vec<SelectIndex>>()
             + self.groups.iter().map(|plane| plane.capacity() * std::mem::size_of::<SelectIndex>()
                 + plane.iter().map(SelectIndex::allocated_heap_bytes).sum::<usize>()).sum::<usize>()
@@ -81,7 +93,7 @@ impl<K: Ord> RoutingArchive<K> {
 
     fn ensure_height(&mut self, height: usize) {
         self.cover.resize_with(self.cover.len().max(height + 1), || None);
-        self.planes.resize_with(self.planes.len().max(height + 1), || None);
+        self.planes.resize_with(self.planes.len().max(height + 1), Vec::new);
         self.groups.resize_with(self.groups.len().max(height + 1), Vec::new);
     }
 
@@ -90,9 +102,10 @@ impl<K: Ord> RoutingArchive<K> {
         let new_len = position.checked_add(1).ok_or(BuildError::SizeOverflow)?;
         // Check new layout sizes before publishing the source key or consuming a cover.
         for height in 1..=new_len.trailing_zeros() {
-            let jump = 1u32 << height.trailing_zeros();
-            let layout = RankLayout::new(1usize << height, jump)?;
-            layout.slot_bits().checked_mul(new_len >> height).ok_or(BuildError::SizeOverflow)?;
+            for level in 0..=height.trailing_zeros() {
+                let layout = RankLayout::new(1usize << height, 1u32 << level)?;
+                layout.slot_bits().checked_mul(new_len >> height).ok_or(BuildError::SizeOverflow)?;
+            }
         }
         self.keys.push(key);
         let mut sorted = vec![position];
@@ -122,23 +135,30 @@ impl<K: Ord> RoutingArchive<K> {
             sorted = merged;
             height += 1;
             self.ensure_height(height);
-            let jump = 1u32 << (height as u32).trailing_zeros();
-            let target_height = height - jump as usize;
             let start = self.keys.len() - sorted.len();
             let interval = start >> height;
-            if target_height != 0 {
-                let children = self.planes[target_height].as_ref().expect("closed descendants");
-                assert!(children.intervals() >= ((interval + 1) << jump));
+            let max_level = (height as u32).trailing_zeros();
+            if self.planes[height].is_empty() {
+                for level in 0..=max_level {
+                    self.planes[height].push(RankPlane::new(
+                        RankLayout::new(sorted.len(), 1u32 << level).expect("prechecked layout")));
+                }
             }
-            let plane = self.planes[height].get_or_insert_with(|| {
-                RankPlane::new(RankLayout::new(sorted.len(), jump).expect("prechecked layout"))
-            });
-            assert_eq!(plane.intervals(), interval);
-            let labels: Vec<u64> = sorted.iter()
-                .map(|&position| ((position - start) >> target_height) as u64).collect();
-            self.work.projected_labels += labels.len();
-            let rank_work = plane.push(&labels)?;
-            self.work.add_rank(rank_work);
+            for level in 0..=max_level {
+                let jump = 1u32 << level;
+                let target_height = height - jump as usize;
+                if target_height != 0 {
+                    let children = self.planes[target_height].first().expect("closed descendants");
+                    assert!(children.intervals() >= ((interval + 1) << jump));
+                }
+                let plane = &mut self.planes[height][level as usize];
+                assert_eq!(plane.intervals(), interval);
+                let labels: Vec<u64> = sorted.iter()
+                    .map(|&position| ((position - start) >> target_height) as u64).collect();
+                self.work.projected_labels += labels.len();
+                let rank_work = plane.push(&labels)?;
+                self.work.add_rank(rank_work);
+            }
             let mut starts = vec![0];
             for rank in 1..sorted.len() {
                 self.work.group_key_comparisons += 1;
@@ -170,17 +190,31 @@ impl<K: Ord> RoutingArchive<K> {
         self.decode(height, interval, rank)
     }
 
-    pub fn decode(&self, mut height: u32, mut interval: usize, mut rank: usize) -> Option<DecodedPosition> {
+    pub fn route_to_height(&self, mut height: u32, mut interval: usize, mut rank: usize,
+                           target: u32) -> Option<RoutedRank> {
+        if target > height || rank >= 1usize.checked_shl(height)? { return None; }
+        if height == 0 {
+            if interval >= self.keys.len() { return None; }
+        } else if interval >= self.planes.get(height as usize)?.first()?.intervals() {
+            return None;
+        }
         let mut jumps = 0;
-        while height != 0 {
-            let plane = self.planes.get(height as usize)?.as_ref()?;
+        while height != target {
+            let level = height.trailing_zeros().min((height - target).ilog2());
+            let plane = self.planes.get(height as usize)?.get(level as usize)?;
             let (symbol, next_rank) = plane.query(interval, rank)?;
-            let span = 1u32 << height.trailing_zeros();
+            let span = 1u32 << level;
             interval = interval.checked_mul(1usize.checked_shl(span)?)?.checked_add(symbol as usize)?;
             rank = next_rank;
             height -= span;
             jumps += 1;
         }
-        (rank == 0 && interval < self.keys.len()).then_some(DecodedPosition { position: interval, jumps })
+        Some(RoutedRank { interval, rank, jumps })
+    }
+
+    pub fn decode(&self, height: u32, interval: usize, rank: usize) -> Option<DecodedPosition> {
+        let routed = self.route_to_height(height, interval, rank, 0)?;
+        (routed.rank == 0 && routed.interval < self.keys.len())
+            .then_some(DecodedPosition { position: routed.interval, jumps: routed.jumps })
     }
 }

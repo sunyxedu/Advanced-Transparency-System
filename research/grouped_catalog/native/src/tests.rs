@@ -222,11 +222,13 @@ fn assert_all_routes<K: Ord>(archive: &RoutingArchive<K>, keys: &[K]) {
     assert_eq!(archive.cover_records(), keys.len());
     assert!(archive.cover_capacity_words() <= 2 * keys.len());
     let mut total_merged = 0;
+    let mut total_projected = 0;
     let mut total_group_comparisons = 0;
     let mut total_group_boundaries = 0;
     for height in 0..(usize::BITS - keys.len().leading_zeros()) {
         let size = 1usize << height;
         if height != 0 { total_merged += keys.len() / size * size; }
+        if height != 0 { total_projected += keys.len() / size * size * (1 + height.trailing_zeros() as usize); }
         if height != 0 { total_group_comparisons += keys.len() / size * (size - 1); }
         for interval in 0..keys.len() / size {
             let mut expected: Vec<_> = (interval * size..(interval + 1) * size).collect();
@@ -255,11 +257,13 @@ fn assert_all_routes<K: Ord>(archive: &RoutingArchive<K>, keys: &[K]) {
     }
     let work = archive.work();
     assert_eq!(work.merged_records, total_merged);
-    assert_eq!(work.projected_labels, total_merged);
+    assert_eq!(work.projected_labels, total_projected);
     assert_eq!(work.group_key_comparisons, total_group_comparisons);
     assert_eq!(work.group_boundaries, total_group_boundaries);
-    assert_eq!(work.rank.symbol_visits, 2 * total_merged);
+    assert_eq!(work.rank.symbol_visits, 2 * total_projected);
     assert!(work.key_comparisons <= total_merged);
+    let top = keys.len().checked_ilog2().unwrap_or(0);
+    assert_eq!(archive.routing_sequences(), (2 * top - top.count_ones()) as usize);
 }
 
 #[test]
@@ -414,6 +418,43 @@ fn select_dense_prefixes_and_single_group_are_implicit() {
             assert_eq!(index.kind(), SelectKind::Identity);
             assert_eq!(index.payload_bits(), 0);
             assert_eq!(index.allocated_heap_bytes(), 0);
+        }
+    }
+}
+
+#[test]
+fn clipped_routes_match_independently_sorted_descendants() {
+    let len = 1027usize;
+    let mut seed = 93208921;
+    let mut mixed: Vec<_> = (0..len).map(|i| i as u64 % 23).collect();
+    shuffled(&mut mixed, &mut seed);
+    for keys in [vec![0u64; len], (0..len).map(|i| (i as u64).reverse_bits()).collect(), mixed] {
+        let mut archive = RoutingArchive::new();
+        for &key in &keys { archive.append(key).unwrap(); }
+        for height in 0..=len.ilog2() {
+            let size = 1usize << height;
+            for interval in 0..len / size {
+                let start = interval * size;
+                let mut parent: Vec<_> = (start..start + size).collect();
+                parent.sort_by_key(|&i| (keys[i], i));
+                let mut parent_rank = vec![0; size];
+                for (rank, &position) in parent.iter().enumerate() { parent_rank[position - start] = rank; }
+                for target in 0..=height {
+                    let child_size = 1usize << target;
+                    for child_start in (start..start + size).step_by(child_size) {
+                        let mut child: Vec<_> = (child_start..child_start + child_size).collect();
+                        child.sort_by_key(|&i| (keys[i], i));
+                        for (rank, position) in child.into_iter().enumerate() {
+                            let got = archive.route_to_height(height, interval, parent_rank[position - start], target).unwrap();
+                            assert_eq!((got.interval, got.rank), (child_start / child_size, rank));
+                            assert!(got.jumps <= 2 * (height.max(1).ilog2() + 1));
+                            if target == 0 { assert_eq!(got.jumps, height.count_ones()); }
+                        }
+                    }
+                }
+                assert_eq!(archive.route_to_height(height, interval, 0, height + 1), None);
+                assert_eq!(archive.route_to_height(height, interval, size, height), None);
+            }
         }
     }
 }

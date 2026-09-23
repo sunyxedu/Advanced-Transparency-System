@@ -13,7 +13,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 16,
+      "passed": 17,
       "failed": 0,
       "ignored": 0
     },
@@ -35,16 +35,16 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/grouped-catalog-2026-09-23/native-target"
   ],
   "raw_log": "tmp/grouped-catalog-2026-09-23/native-tests.log",
-  "raw_log_sha256": "8bc24a75a6c6bafdd9aeb4cbdc32ec0002c1a1da0013292bcf203480b8f5e331",
+  "raw_log_sha256": "0bb08e2d1e4e1d59998f04d1a35f1cbc1e2c09b5ca59d991b0e12bea0cd547b2",
   "sources_sha256": {
     "Cargo.lock": "d052851952d5e99a3fb3618c5a08e014eb1e2c7d7e731b530082509f79cfbe28",
     "Cargo.toml": "b7df4fbf1f7c021d0335540bc0539c3cd7564be22d92524060673d133fb89033",
     "check.py": "433c0a1fc3f701295dc9047d7dbe4de86063a21e1ed00db5265de2e32e5e2faf",
     "src/bits.rs": "27bf9720e31749ad928f6703327fe7dc5249eb6b946725e76b23d903e7ffd4fe",
-    "src/lib.rs": "b4a366ab34515d224e6a9fc1ad74c8d26e1bc4457103b8a8077f8f62ce838494",
+    "src/lib.rs": "fe2a9f19ebabbf5e80774658e1b8142bf799d0cedd45ddb26fb0fd3411d01719",
     "src/rank.rs": "42e28c81bc0b7a6986a5727ff507cb4986116b93de74b5f3befc439651c0c21d",
-    "src/routes.rs": "974781eaf1c86a48f7eea3db873bd80ab4b64cb97d7f3a62744e01b75dd39b4b",
+    "src/routes.rs": "e81b2e863bf9f4d06e0acf9c4364400231dd4e4da7c5f9152878138a0046ae31",
     "src/select.rs": "59dced9b9908e29a3f53349af6e617d2734e2b9e365afffbe377a2e45792cd8e",
-    "src/tests.rs": "d34c6a292e32aa26fe67ac83b44b56f0966141069c630e9052870fae49dae7f5"
+    "src/tests.rs": "113f8b8829224f45a0159dc6f0fd5dee253a1a31dc34a3ee043694baad2c9d4a"
   }
 }
