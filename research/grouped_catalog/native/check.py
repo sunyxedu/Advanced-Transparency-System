@@ -44,7 +44,7 @@ def main():
     summaries = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", result.stdout)
     evidence = {
         "kind": "packed-catalog-routing-correctness",
-        "scope": "packed partial rank, group-start select, chronological merges, historical decoding and logical budgets",
+        "scope": "packed rank/select, clipped routes, shared occurrence groups, historical enumeration and logical budgets",
         "not_validated": ["complete authenticated archive", "worst-case arena growth",
                           "publication scheduler", "protocol security", "performance", "novelty"],
         "exit_code": result.returncode,

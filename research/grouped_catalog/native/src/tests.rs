@@ -1,6 +1,6 @@
 use crate::bits::{BitBuffer, mask};
 use crate::{BuildError, RankKind, RankLayout, RankPlane, RoutingArchive,
-            SelectError, SelectIndex, SelectKind};
+            SelectError, SelectIndex, SelectKind, GroupRef, GroupedRoutingArchive};
 
 fn shuffled(values: &mut [u64], state: &mut u64) {
     for i in (1..values.len()).rev() {
@@ -466,5 +466,126 @@ fn clipped_routes_match_independently_sorted_descendants() {
                 assert_eq!(archive.route_to_height(height, interval, size, height), None);
             }
         }
+    }
+}
+
+fn assert_occurrence_groups(archive: &GroupedRoutingArchive<u64>, keys: &[u64]) {
+    use std::collections::{BTreeMap, BTreeSet};
+    let mut identities = BTreeMap::new();
+    let (mut scans, mut mask_updates, mut branches) = (0, 0, 0);
+    let top = keys.len().checked_ilog2().unwrap_or(0);
+    for height in 0..=top {
+        let size = 1usize << height;
+        if height != 0 { scans += keys.len() / size * size; }
+        for interval in 0..keys.len() / size {
+            let start = interval * size;
+            let mut expected: BTreeMap<u64, Vec<usize>> = BTreeMap::new();
+            for (position, &key) in keys.iter().enumerate().skip(start).take(size) {
+                expected.entry(key).or_default().push(position);
+            }
+            assert_eq!(archive.routing().group_count(height, interval), Some(expected.len()));
+            for (rank, positions) in expected.values().enumerate() {
+                let located = archive.locate_group(height, interval, rank).unwrap();
+                assert_eq!(located.summary.count, positions.len());
+                assert_eq!((located.summary.first, located.summary.last), (positions[0], *positions.last().unwrap()));
+                let mut members = archive.members(located.reference).unwrap();
+                assert_eq!(members.by_ref().collect::<Vec<_>>(), *positions);
+                assert_eq!(members.visits(), 2 * positions.len() - 1);
+                let canonical_height = usize::BITS - (positions[0] ^ positions.last().unwrap()).leading_zeros();
+                match located.reference {
+                    GroupRef::Leaf(position) => { assert_eq!(positions, &[position]); }
+                    GroupRef::Branch { height: born, .. } => assert_eq!(born, canonical_height),
+                }
+                if let Some(previous) = identities.insert(positions.clone(), located.reference) {
+                    assert_eq!(previous, located.reference);
+                }
+                assert!(located.jumps <= 3 * (height.max(1).ilog2() + 1));
+                if height != 0 && positions[0] < start + size / 2 && *positions.last().unwrap() >= start + size / 2 {
+                    mask_updates += positions.len();
+                    branches += 1;
+                }
+            }
+            assert_eq!(archive.locate_group(height, interval, expected.len()), None);
+        }
+    }
+    let mut offset = 0;
+    let mut live = 0;
+    for height in (0..=top).rev() {
+        let size = 1usize << height;
+        if keys.len() & size != 0 {
+            live += keys[offset..offset + size].iter().collect::<BTreeSet<_>>().len();
+            offset += size;
+        }
+    }
+    assert_eq!(archive.cover_groups(), live);
+    assert_eq!(archive.retained_groups(), 2 * keys.len() - live);
+    assert_eq!(identities.len(), archive.retained_groups());
+    assert_eq!(identities.values().collect::<BTreeSet<_>>().len(), archive.retained_groups());
+    let work = archive.work();
+    assert_eq!(work.record_scans, scans);
+    assert_eq!(work.mask_updates, mask_updates);
+    assert_eq!(work.branch_nodes, branches);
+    assert!(work.key_comparisons <= scans);
+    assert!(archive.members(GroupRef::Leaf(keys.len())).is_none());
+    assert!(archive.members(GroupRef::Branch { height: 64, index: 0 }).is_none());
+    assert_eq!(archive.locate_group(64, 0, 0), None);
+}
+
+#[test]
+fn direct_group_locations_exhaustive_and_shared_identically() {
+    let mut streams = 0;
+    for len in 0..=8 {
+        for mut code in 0..3usize.pow(len) {
+            let mut archive = GroupedRoutingArchive::new();
+            let mut keys = Vec::new();
+            for _ in 0..len {
+                let key = (code % 3) as u64;
+                code /= 3;
+                keys.push(key);
+                archive.append(key).unwrap();
+                assert_eq!(archive.retained_groups(), 2 * keys.len() - archive.cover_groups());
+            }
+            assert_occurrence_groups(&archive, &keys);
+            streams += 1;
+        }
+    }
+    assert_eq!(streams, 9841);
+}
+
+#[test]
+fn direct_group_masks_survive_future_branches_and_stopped_input() {
+    for born in 1..=8 {
+        let mut keys: Vec<_> = (1000..1256).collect();
+        keys[0] = 0;
+        keys[1 << (born - 1)] = 0;
+        let mut archive = GroupedRoutingArchive::new();
+        for &key in &keys { archive.append(key).unwrap(); }
+        let old = archive.locate_group(8, 0, 0).unwrap();
+        assert!(matches!(old.reference, GroupRef::Branch { height, .. } if height == born));
+        for position in 256..512 {
+            let key = if position == 256 { 0 } else { 1000 + position as u64 };
+            keys.push(key);
+            archive.append(key).unwrap();
+        }
+        assert_eq!(archive.locate_group(8, 0, 0), Some(old));
+        let new = archive.locate_group(9, 0, 0).unwrap();
+        assert_eq!(new.summary.count, 3);
+        assert!(matches!(new.reference, GroupRef::Branch { height: 9, .. }));
+        let before = (archive.work(), archive.helper_heap_bytes(), archive.marker_payload_bits(), archive.routing().work());
+        assert_occurrence_groups(&archive, &keys);
+        assert_eq!(before, (archive.work(), archive.helper_heap_bytes(), archive.marker_payload_bits(), archive.routing().work()));
+    }
+}
+
+#[test]
+fn direct_groups_cover_hot_fresh_and_interleaved_keys() {
+    let len = 1027;
+    let mut seed = 12083479;
+    let mut mixed: Vec<_> = (0..len).map(|i| i as u64 % 23).collect();
+    shuffled(&mut mixed, &mut seed);
+    for keys in [vec![0u64; len], (0..len).map(|i| (i as u64).reverse_bits()).collect(), mixed] {
+        let mut archive = GroupedRoutingArchive::new();
+        for &key in &keys { archive.append(key).unwrap(); }
+        assert_occurrence_groups(&archive, &keys);
     }
 }
