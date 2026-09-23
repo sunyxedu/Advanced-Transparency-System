@@ -1,4 +1,5 @@
 use crate::{BuildError, RankAppendWork, RankPlane, RoutingWork, SelectBuilder, SelectIndex};
+use crate::object_arena::ObjectArena;
 
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -124,7 +125,7 @@ impl RoutingBuilder {
         self.work.rank.packed_fields_written += after.stats.packed_fields_written - before.stats.packed_fields_written;
     }
 
-    fn step<K: Ord>(&mut self, keys: &[K], planes: &mut [RankPlane]) -> Result<(), BuildError> {
+    fn step<K: Ord>(&mut self, keys: &ObjectArena<K>, planes: &mut [RankPlane]) -> Result<(), BuildError> {
         match self.phase {
             Phase::ReserveMerged => {
                 self.sorted = Vec::with_capacity(self.length);
@@ -228,7 +229,7 @@ impl RoutingBuilder {
         Ok(())
     }
 
-    pub(crate) fn advance<K: Ord>(&mut self, keys: &[K], planes: &mut [RankPlane], budget: usize)
+    pub(crate) fn advance<K: Ord>(&mut self, keys: &ObjectArena<K>, planes: &mut [RankPlane], budget: usize)
         -> Result<usize, BuildError> {
         if let Phase::Failed(error) = self.phase { return Err(error); }
         assert!(keys.len() >= self.start + self.length);

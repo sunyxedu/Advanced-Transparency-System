@@ -1,4 +1,5 @@
-use crate::{BuildError, BuildStats, RankLayout, RankPlane, SelectIndex};
+use crate::{BuildError, BuildStats, ObjectArenaWork, RankLayout, RankPlane, SelectIndex};
+use crate::object_arena::ObjectArena;
 use crate::route_build::RoutingBuilder;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -54,14 +55,14 @@ impl RoutingWork {
     }
 }
 
-/// Synchronous routing component with amortized buffer growth.
+/// Synchronous routing component with segmented retained source/helper arrays.
 /// Key comparisons have the cost of K::cmp. Keys represent immutable source data.
 #[derive(Clone, Debug)]
 pub struct RoutingArchive<K> {
-    keys: Vec<K>,
+    keys: ObjectArena<K>,
     cover: Vec<Option<Vec<usize>>>,
     planes: Vec<Vec<RankPlane>>,
-    groups: Vec<Vec<SelectIndex>>,
+    groups: Vec<ObjectArena<SelectIndex>>,
     work: RoutingWork,
 }
 
@@ -71,12 +72,12 @@ impl<K: Ord> Default for RoutingArchive<K> {
 
 impl<K: Ord> RoutingArchive<K> {
     pub fn new() -> Self {
-        Self { keys: Vec::new(), cover: Vec::new(), planes: Vec::new(),
+        Self { keys: ObjectArena::default(), cover: Vec::new(), planes: Vec::new(),
                groups: Vec::new(), work: RoutingWork::default() }
     }
 
     pub fn len(&self) -> usize { self.keys.len() }
-    pub fn is_empty(&self) -> bool { self.keys.is_empty() }
+    pub fn is_empty(&self) -> bool { self.keys.len() == 0 }
     pub fn work(&self) -> RoutingWork { self.work }
     pub fn key(&self, position: usize) -> Option<&K> { self.keys.get(position) }
 
@@ -86,7 +87,7 @@ impl<K: Ord> RoutingArchive<K> {
     }
 
     pub fn group_payload_bits(&self) -> usize {
-        self.groups.iter().flatten().map(SelectIndex::payload_bits).sum()
+        self.groups.iter().flat_map(ObjectArena::iter).map(SelectIndex::payload_bits).sum()
     }
 
     pub fn routing_sequences(&self) -> usize {
@@ -97,8 +98,8 @@ impl<K: Ord> RoutingArchive<K> {
         self.planes.iter().flatten().map(RankPlane::allocated_heap_bytes).sum::<usize>()
             + self.planes.capacity() * std::mem::size_of::<Vec<RankPlane>>()
             + self.planes.iter().map(|plane| plane.capacity() * std::mem::size_of::<RankPlane>()).sum::<usize>()
-            + self.groups.capacity() * std::mem::size_of::<Vec<SelectIndex>>()
-            + self.groups.iter().map(|plane| plane.capacity() * std::mem::size_of::<SelectIndex>()
+            + self.groups.capacity() * std::mem::size_of::<ObjectArena<SelectIndex>>()
+            + self.groups.iter().map(|plane| plane.allocated_heap_bytes()
                 + plane.iter().map(SelectIndex::allocated_heap_bytes).sum::<usize>()).sum::<usize>()
     }
 
@@ -111,11 +112,16 @@ impl<K: Ord> RoutingArchive<K> {
     }
 
     pub fn source_key_capacity(&self) -> usize { self.keys.capacity() }
+    pub fn source_key_heap_bytes(&self) -> usize { self.keys.allocated_heap_bytes() }
+    pub fn source_arena_work(&self) -> ObjectArenaWork { self.keys.work() }
+    pub fn group_arena_work(&self, height: u32) -> Option<ObjectArenaWork> {
+        Some(self.groups.get(height as usize)?.work())
+    }
 
     fn ensure_height(&mut self, height: usize) {
         self.cover.resize_with(self.cover.len().max(height + 1), || None);
         self.planes.resize_with(self.planes.len().max(height + 1), Vec::new);
-        self.groups.resize_with(self.groups.len().max(height + 1), Vec::new);
+        self.groups.resize_with(self.groups.len().max(height + 1), ObjectArena::default);
     }
 
     pub fn append(&mut self, key: K) -> Result<(), BuildError> {
@@ -123,7 +129,7 @@ impl<K: Ord> RoutingArchive<K> {
     }
 
     pub(crate) fn append_observed<F>(&mut self, key: K, mut observe: F) -> Result<(), BuildError>
-    where F: FnMut(u32, usize, &[usize], &[K]) {
+    where F: FnMut(u32, usize, &[usize], &ObjectArena<K>) {
         let position = self.keys.len();
         let new_len = position.checked_add(1).ok_or(BuildError::SizeOverflow)?;
         // Check new layout sizes before publishing the source key or consuming a cover.
@@ -169,7 +175,7 @@ impl<K: Ord> RoutingArchive<K> {
             self.work.add_interval(product.work);
             sorted = product.sorted;
             assert_eq!(self.groups[height].len(), interval);
-            // This header growth is still a separately charged amortized operation.
+            // One retained header append, without moving earlier headers.
             self.groups[height].push(product.groups);
             observe(height as u32, interval, &sorted, &self.keys);
         }

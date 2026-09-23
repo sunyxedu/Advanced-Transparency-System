@@ -1,5 +1,6 @@
 use crate::{BuildError, CatalogBuildWork, CatalogEntry, CatalogError, CatalogKey,
             CompactCatalog, GeneratedCatalogProof, GroupRef, HashedGroupArchive, SourceRecord};
+use crate::object_arena::ObjectArena;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ArchiveError {
@@ -42,7 +43,7 @@ pub struct CatalogLookup {
 #[derive(Clone, Debug, Default)]
 pub struct CatalogArchive {
     values: HashedGroupArchive,
-    catalogs: Vec<Vec<CompactCatalog>>,
+    catalogs: Vec<ObjectArena<CompactCatalog>>,
     fixed_cutoff: Option<usize>,
     work: ArchiveCatalogWork,
 }
@@ -66,12 +67,12 @@ impl CatalogArchive {
     }
 
     pub fn retained_catalog_nodes(&self) -> usize {
-        self.catalogs.iter().flatten().map(CompactCatalog::retained_nodes).sum()
+        self.catalogs.iter().flat_map(ObjectArena::iter).map(CompactCatalog::retained_nodes).sum()
     }
 
     pub fn catalog_heap_bytes(&self) -> usize {
-        self.catalogs.capacity() * std::mem::size_of::<Vec<CompactCatalog>>()
-            + self.catalogs.iter().map(|plane| plane.capacity() * std::mem::size_of::<CompactCatalog>()
+        self.catalogs.capacity() * std::mem::size_of::<ObjectArena<CompactCatalog>>()
+            + self.catalogs.iter().map(|plane| plane.allocated_heap_bytes()
                 + plane.iter().map(CompactCatalog::allocated_heap_bytes).sum::<usize>()).sum::<usize>()
     }
 
@@ -95,7 +96,7 @@ impl CatalogArchive {
             self.work.build.branch_hashes += counts.branch_hashes;
             self.work.build.empty_hashes += counts.empty_hashes;
             self.work.catalogs += 1;
-            self.catalogs.resize_with(self.catalogs.len().max(run.height as usize + 1), Vec::new);
+            self.catalogs.resize_with(self.catalogs.len().max(run.height as usize + 1), ObjectArena::default);
             let plane = &mut self.catalogs[run.height as usize];
             assert_eq!(plane.len(), run.interval);
             plane.push(catalog);

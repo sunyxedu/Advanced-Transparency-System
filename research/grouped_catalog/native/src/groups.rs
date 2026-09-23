@@ -1,4 +1,5 @@
 use crate::bits::mask;
+use crate::object_arena::ObjectArena;
 use crate::{BuildError, RoutingArchive, SelectIndex};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -46,18 +47,18 @@ struct BranchDirectory {
 
 #[derive(Clone, Debug, Default)]
 struct GroupState {
-    masks: Vec<u64>,
+    masks: ObjectArena<u64>,
     cover: Vec<Vec<GroupRef>>,
-    branches: Vec<Vec<Branch>>,
-    directories: Vec<Vec<BranchDirectory>>,
+    branches: Vec<ObjectArena<Branch>>,
+    directories: Vec<ObjectArena<BranchDirectory>>,
     work: GroupWork,
 }
 
 impl GroupState {
     fn ensure_height(&mut self, height: usize) {
         self.cover.resize_with(self.cover.len().max(height + 1), Vec::new);
-        self.branches.resize_with(self.branches.len().max(height + 1), Vec::new);
-        self.directories.resize_with(self.directories.len().max(height + 1), Vec::new);
+        self.branches.resize_with(self.branches.len().max(height + 1), ObjectArena::default);
+        self.directories.resize_with(self.directories.len().max(height + 1), ObjectArena::default);
     }
 
     fn summary(&self, reference: GroupRef) -> Option<GroupSummary> {
@@ -69,7 +70,7 @@ impl GroupState {
     }
 
     fn closed<K: Ord>(&mut self, height: u32, interval: usize, sorted: &[usize],
-                      keys: &[K], pending: &mut Vec<GroupRef>) {
+                      keys: &ObjectArena<K>, pending: &mut Vec<GroupRef>) {
         if height == 0 {
             assert_eq!(interval, self.masks.len());
             assert_eq!(sorted, &[interval]);
@@ -145,13 +146,13 @@ impl GroupState {
     }
 
     fn heap_bytes(&self) -> usize {
-        self.masks.capacity() * 8
+        self.masks.allocated_heap_bytes()
             + self.cover.capacity() * std::mem::size_of::<Vec<GroupRef>>()
             + self.cover.iter().map(|row| row.capacity() * std::mem::size_of::<GroupRef>()).sum::<usize>()
-            + self.branches.capacity() * std::mem::size_of::<Vec<Branch>>()
-            + self.branches.iter().map(|row| row.capacity() * std::mem::size_of::<Branch>()).sum::<usize>()
-            + self.directories.capacity() * std::mem::size_of::<Vec<BranchDirectory>>()
-            + self.directories.iter().map(|row| row.capacity() * std::mem::size_of::<BranchDirectory>()
+            + self.branches.capacity() * std::mem::size_of::<ObjectArena<Branch>>()
+            + self.branches.iter().map(ObjectArena::allocated_heap_bytes).sum::<usize>()
+            + self.directories.capacity() * std::mem::size_of::<ObjectArena<BranchDirectory>>()
+            + self.directories.iter().map(|row| row.allocated_heap_bytes()
                 + row.iter().map(|entry| entry.marks.allocated_heap_bytes()).sum::<usize>()).sum::<usize>()
     }
 }
@@ -175,11 +176,11 @@ impl<K: Ord> GroupedRoutingArchive<K> {
     pub fn helper_heap_bytes(&self) -> usize { self.state.heap_bytes() }
     pub fn cover_groups(&self) -> usize { self.state.cover.iter().map(Vec::len).sum() }
     pub fn retained_groups(&self) -> usize {
-        self.state.masks.len() + self.state.branches.iter().map(Vec::len).sum::<usize>()
+        self.state.masks.len() + self.state.branches.iter().map(ObjectArena::len).sum::<usize>()
     }
 
     pub fn marker_payload_bits(&self) -> usize {
-        self.state.directories.iter().flatten().map(|entry| entry.marks.payload_bits()).sum()
+        self.state.directories.iter().flat_map(ObjectArena::iter).map(|entry| entry.marks.payload_bits()).sum()
     }
 
     pub fn summary(&self, reference: GroupRef) -> Option<GroupSummary> { self.state.summary(reference) }

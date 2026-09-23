@@ -1,4 +1,5 @@
 use crate::{BuildError, GroupRef, GroupedRoutingArchive};
+use crate::object_arena::ObjectArena;
 use sha2::{Digest, Sha256};
 
 pub type CatalogKey = [u8; 32];
@@ -63,23 +64,34 @@ pub(crate) struct ClosedGroups {
 #[derive(Clone, Debug, Default)]
 pub struct HashedGroupArchive {
     groups: GroupedRoutingArchive<CatalogKey>,
-    records: Vec<SourceRecord>,
-    references: Vec<DigestBytes>,
-    leaf_hashes: Vec<DigestBytes>,
-    branch_hashes: Vec<Vec<DigestBytes>>,
+    records: ObjectArena<SourceRecord>,
+    references: ObjectArena<DigestBytes>,
+    leaf_hashes: ObjectArena<DigestBytes>,
+    branch_hashes: Vec<ObjectArena<DigestBytes>>,
     work: ValueHashWork,
 }
 
 impl HashedGroupArchive {
     pub fn new() -> Self { Self::default() }
     pub fn len(&self) -> usize { self.records.len() }
-    pub fn is_empty(&self) -> bool { self.records.is_empty() }
+    pub fn is_empty(&self) -> bool { self.records.len() == 0 }
     pub fn groups(&self) -> &GroupedRoutingArchive<CatalogKey> { &self.groups }
     pub fn work(&self) -> ValueHashWork { self.work }
     pub fn record(&self, position: usize) -> Option<&SourceRecord> { self.records.get(position) }
     pub fn reference(&self, position: usize) -> Option<DigestBytes> { self.references.get(position).copied() }
     pub fn cached_list_hashes(&self) -> usize {
-        self.leaf_hashes.len() + self.branch_hashes.iter().map(Vec::len).sum::<usize>()
+        self.leaf_hashes.len() + self.branch_hashes.iter().map(ObjectArena::len).sum::<usize>()
+    }
+
+    pub fn source_heap_bytes(&self) -> usize {
+        self.records.allocated_heap_bytes() + self.records.iter().map(|record| record.payload.capacity()).sum::<usize>()
+            + self.references.allocated_heap_bytes() + self.groups.routing().source_key_heap_bytes()
+    }
+
+    pub fn cached_value_heap_bytes(&self) -> usize {
+        self.leaf_hashes.allocated_heap_bytes()
+            + self.branch_hashes.capacity() * std::mem::size_of::<ObjectArena<DigestBytes>>()
+            + self.branch_hashes.iter().map(ObjectArena::allocated_heap_bytes).sum::<usize>()
     }
 
     fn hash_group(&mut self, reference: GroupRef) -> DigestBytes {
@@ -122,7 +134,7 @@ impl HashedGroupArchive {
         self.leaf_hashes.push(leaf);
         let count = self.records.len();
         for height in 1..=count.trailing_zeros() {
-            self.branch_hashes.resize_with(self.branch_hashes.len().max(height as usize + 1), Vec::new);
+            self.branch_hashes.resize_with(self.branch_hashes.len().max(height as usize + 1), ObjectArena::default);
             let interval = (count >> height) - 1;
             let range = self.groups.branch_range(height, interval).expect("closed interval");
             assert_eq!(self.branch_hashes[height as usize].len(), range.start);

@@ -50,7 +50,7 @@ fn routing_interval_steps_preserve_old_queries_and_hide_unfinished_publication()
                     // Keep all descendant helpers, but only the earlier slots at
                     // this height. Ancestor lookups are outside this fixture.
                     archive.planes[height as usize] = prepared_planes(&keys, height, interval);
-                    archive.groups[height as usize].truncate(interval);
+                    archive.groups[height as usize] = full.groups[height as usize].iter().take(interval).cloned().collect();
                     let mut builder = RoutingBuilder::new(height, interval,
                         sorted_positions(&keys, start, start + length / 2),
                         sorted_positions(&keys, start + length / 2, start + length)).unwrap();
@@ -141,6 +141,7 @@ fn routing_interval_rejects_invalid_shapes_and_unfinished_results() {
     assert_eq!(RoutingBuilder::new(usize::BITS, 0, vec![], vec![]).unwrap_err(), BuildError::SizeOverflow);
     assert_eq!(RoutingBuilder::new(1, usize::MAX, vec![0], vec![1]).unwrap_err(), BuildError::SizeOverflow);
     let keys: Vec<_> = (0..64).map(|position| position % 7).collect();
+    let source: ObjectArena<_> = keys.iter().copied().collect();
     for stage in [RoutingBuildStage::ReserveMerged, RoutingBuildStage::ReserveStarts,
         RoutingBuildStage::Merge, RoutingBuildStage::ReserveLabels, RoutingBuildStage::Project,
         RoutingBuildStage::BeginRank, RoutingBuildStage::Rank, RoutingBuildStage::FinishRank,
@@ -150,10 +151,10 @@ fn routing_interval_rejects_invalid_shapes_and_unfinished_results() {
             sorted_positions(&keys, 32, 64)).unwrap();
         while builder.stage() != stage {
             assert!(!builder.is_complete());
-            builder.advance(&keys, &mut planes, 1).unwrap();
+            builder.advance(&source, &mut planes, 1).unwrap();
         }
         let before = builder.work();
-        assert_eq!(builder.advance(&keys, &mut planes, 0).unwrap(), 0);
+        assert_eq!(builder.advance(&source, &mut planes, 0).unwrap(), 0);
         assert_eq!(builder.work(), before);
         assert!(matches!(builder.finish(), Err(BuildError::IncompleteBuild)));
     }
@@ -161,8 +162,8 @@ fn routing_interval_rejects_invalid_shapes_and_unfinished_results() {
     planes[0].begin_push(vec![0; 64]).unwrap();
     let mut builder = RoutingBuilder::new(6, 0, sorted_positions(&keys, 0, 32),
         sorted_positions(&keys, 32, 64)).unwrap();
-    assert_eq!(builder.advance(&keys, &mut planes, usize::MAX), Err(BuildError::BuildPending));
+    assert_eq!(builder.advance(&source, &mut planes, usize::MAX), Err(BuildError::BuildPending));
     assert_eq!(builder.stage(), RoutingBuildStage::Failed);
-    assert_eq!(builder.advance(&keys, &mut planes, 0), Err(BuildError::BuildPending));
+    assert_eq!(builder.advance(&source, &mut planes, 0), Err(BuildError::BuildPending));
     assert!(matches!(builder.finish(), Err(BuildError::BuildPending)));
 }

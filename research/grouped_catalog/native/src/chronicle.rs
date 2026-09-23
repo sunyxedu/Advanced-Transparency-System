@@ -2,6 +2,7 @@ use crate::{ArchiveError, CatalogArchive, CatalogError, CatalogKey, CatalogProof
             DigestBytes, GeometryError, Interval, SourceRecord, extension_plan, ready_cover,
             record_digest, verify_catalog};
 use crate::geometry::ready_parent;
+use crate::object_arena::ObjectArena;
 use sha2::{Digest, Sha256};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -252,7 +253,7 @@ struct ChronicleNode {
 pub struct ChronicleArchive {
     context: LogContext,
     catalogs: CatalogArchive,
-    nodes: Vec<Vec<ChronicleNode>>,
+    nodes: Vec<ObjectArena<ChronicleNode>>,
 }
 
 impl ChronicleArchive {
@@ -265,10 +266,10 @@ impl ChronicleArchive {
     pub fn is_empty(&self) -> bool { self.catalogs.is_empty() }
     pub fn context(&self) -> LogContext { self.context }
     pub fn catalogs(&self) -> &CatalogArchive { &self.catalogs }
-    pub fn retained_chronicle_nodes(&self) -> usize { self.nodes.iter().map(Vec::len).sum() }
+    pub fn retained_chronicle_nodes(&self) -> usize { self.nodes.iter().map(ObjectArena::len).sum() }
     pub fn chronicle_heap_bytes(&self) -> usize {
-        self.nodes.capacity() * std::mem::size_of::<Vec<ChronicleNode>>()
-            + self.nodes.iter().map(|level| level.capacity() * std::mem::size_of::<ChronicleNode>()).sum::<usize>()
+        self.nodes.capacity() * std::mem::size_of::<ObjectArena<ChronicleNode>>()
+            + self.nodes.iter().map(ObjectArena::allocated_heap_bytes).sum::<usize>()
     }
 
     fn node(&self, interval: Interval) -> Result<&ChronicleNode, ChronicleError> {
@@ -296,7 +297,7 @@ impl ChronicleArchive {
             };
             let opening = ChronicleOpening { catalog, body };
             let digest = chronicle_hash(interval, &opening).expect("matching node kind");
-            self.nodes.resize_with(self.nodes.len().max(height as usize + 1), Vec::new);
+            self.nodes.resize_with(self.nodes.len().max(height as usize + 1), ObjectArena::default);
             assert_eq!(self.nodes[height as usize].len(), index);
             self.nodes[height as usize].push(ChronicleNode { opening, digest });
         }
