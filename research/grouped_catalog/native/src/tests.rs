@@ -187,7 +187,9 @@ fn rank_results_and_logical_budgets_at_larger_sizes() {
             for profile in 0..3 {
                 if profile == 1 { input.sort_unstable(); }
                 if profile == 2 { shuffled(&mut input, &mut seed); }
-                let stats = plane.push(&input).unwrap();
+                let resumed = plane.push_owned(input.clone()).unwrap();
+                assert!(resumed.steps <= 7 * len);
+                let stats = resumed.stats;
                 assert_sequence(&plane, profile, &input);
                 assert_eq!(stats.symbol_visits, 2 * len);
                 assert!(stats.scratch_words <= 2 * len);
@@ -263,6 +265,7 @@ fn assert_all_routes<K: Ord>(archive: &RoutingArchive<K>, keys: &[K]) {
     assert_eq!(work.group_key_comparisons, total_group_comparisons);
     assert_eq!(work.group_boundaries, total_group_boundaries);
     assert_eq!(work.rank.symbol_visits, 2 * total_projected);
+    assert!(work.rank_body_steps <= 7 * total_projected);
     assert!(work.key_comparisons <= total_merged);
     let top = keys.len().checked_ilog2().unwrap_or(0);
     assert_eq!(archive.routing_sequences(), (2 * top - top.count_ones()) as usize);

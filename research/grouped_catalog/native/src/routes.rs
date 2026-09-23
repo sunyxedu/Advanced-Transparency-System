@@ -1,4 +1,4 @@
-use crate::{BuildError, BuildStats, RankLayout, RankPlane, SelectIndex};
+use crate::{BuildError, BuildStats, RankAppendWork, RankLayout, RankPlane, SelectIndex};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DecodedPosition {
@@ -20,11 +20,16 @@ pub struct RoutingWork {
     pub projected_labels: usize,
     pub group_key_comparisons: usize,
     pub group_boundaries: usize,
+    pub rank_body_steps: usize,
+    pub rank_zeroed_words: usize,
     pub rank: BuildStats,
 }
 
 impl RoutingWork {
-    fn add_rank(&mut self, stats: BuildStats) {
+    fn add_rank(&mut self, work: RankAppendWork) {
+        self.rank_body_steps += work.steps;
+        self.rank_zeroed_words += work.zeroed_words;
+        let stats = work.stats;
         self.rank.symbol_visits += stats.symbol_visits;
         self.rank.histogram_cells_written += stats.histogram_cells_written;
         self.rank.counter_reset_cells += stats.counter_reset_cells;
@@ -162,7 +167,7 @@ impl<K: Ord> RoutingArchive<K> {
                 let labels: Vec<u64> = sorted.iter()
                     .map(|&position| ((position - start) >> target_height) as u64).collect();
                 self.work.projected_labels += labels.len();
-                let rank_work = plane.push(&labels)?;
+                let rank_work = plane.push_owned(labels)?;
                 self.work.add_rank(rank_work);
             }
             let mut starts = vec![0];

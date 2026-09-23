@@ -13,7 +13,7 @@ mod routes;
 mod select;
 mod values;
 
-pub use rank::{BuildError, BuildStats, RankKind, RankLayout, RankPlane};
+pub use rank::{BuildError, BuildStats, RankAppendStage, RankAppendWork, RankKind, RankLayout, RankPlane};
 pub use arena::WordArenaWork;
 pub use archive::{ArchiveCatalogWork, ArchiveError, CatalogArchive, CatalogLookup, online_cutoff};
 pub use catalog::{CatalogBuilder, CatalogBuildWork, CatalogEntry, CatalogError, CatalogProof, CatalogProofWork,
@@ -38,3 +38,6 @@ mod catalog_tests;
 
 #[cfg(test)]
 mod chronicle_tests;
+
+#[cfg(test)]
+mod rank_append_tests;
