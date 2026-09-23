@@ -2,6 +2,10 @@ use crate::bits::mask;
 use crate::object_arena::ObjectArena;
 use crate::{BuildError, RoutingArchive, SelectIndex};
 
+#[path = "group_build.rs"]
+mod group_build;
+use group_build::GroupBuilder;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum GroupRef {
     Leaf(usize),
@@ -24,12 +28,37 @@ pub struct GroupLocation {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct GroupWork {
+    pub interval_body_steps: usize,
+    pub temporary_allocations: usize,
+    pub groups_emitted: usize,
     pub key_comparisons: usize,
+    pub record_key_comparisons: usize,
     pub record_scans: usize,
     pub mask_updates: usize,
     pub branch_nodes: usize,
+    pub branch_allocations: usize,
+    pub marker_writes: usize,
     pub marker_body_steps: usize,
     pub marker_zeroed_words: usize,
+    pub marker_allocations: usize,
+}
+
+impl GroupWork {
+    fn add_interval(&mut self, work: Self) {
+        self.interval_body_steps += work.interval_body_steps;
+        self.temporary_allocations += work.temporary_allocations;
+        self.groups_emitted += work.groups_emitted;
+        self.key_comparisons += work.key_comparisons;
+        self.record_key_comparisons += work.record_key_comparisons;
+        self.record_scans += work.record_scans;
+        self.mask_updates += work.mask_updates;
+        self.branch_nodes += work.branch_nodes;
+        self.branch_allocations += work.branch_allocations;
+        self.marker_writes += work.marker_writes;
+        self.marker_body_steps += work.marker_body_steps;
+        self.marker_zeroed_words += work.marker_zeroed_words;
+        self.marker_allocations += work.marker_allocations;
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -70,6 +99,29 @@ impl GroupState {
     }
 
     fn closed<K: Ord>(&mut self, height: u32, interval: usize, sorted: &[usize],
+                      keys: &ObjectArena<K>, pending: &mut Vec<GroupRef>) {
+        if height == 0 {
+            assert_eq!(interval, self.masks.len());
+            assert_eq!(sorted, &[interval]);
+            self.masks.push(0);
+            *pending = vec![GroupRef::Leaf(interval)];
+            return;
+        }
+        self.ensure_height(height as usize);
+        let left = std::mem::take(&mut self.cover[height as usize - 1]);
+        let right = std::mem::take(pending);
+        let base = self.branches[height as usize].len();
+        let mut build = GroupBuilder::new(height, interval, sorted.len(), base, left, right)
+            .expect("valid adjacent child groups");
+        build.advance(self, sorted, keys, usize::MAX).expect("representable group work");
+        let product = build.finish().expect("completed group interval");
+        self.work.add_interval(product.work);
+        self.directories[height as usize].push(product.directory);
+        *pending = product.groups;
+    }
+
+    #[cfg(test)]
+    fn closed_reference<K: Ord>(&mut self, height: u32, interval: usize, sorted: &[usize],
                       keys: &ObjectArena<K>, pending: &mut Vec<GroupRef>) {
         if height == 0 {
             assert_eq!(interval, self.masks.len());
@@ -210,6 +262,7 @@ impl<K: Ord> GroupedRoutingArchive<K> {
     }
 
     pub fn locate_group(&self, height: u32, interval: usize, group_rank: usize) -> Option<GroupLocation> {
+        if height != 0 { self.state.directories.get(height as usize)?.get(interval)?; }
         let rank = self.routing.group_start(height, interval, group_rank)?;
         let source = self.routing.decode(height, interval, rank)?;
         let below = self.state.masks[source.position] & mask(height + 1);
@@ -231,6 +284,10 @@ impl<K: Ord> GroupedRoutingArchive<K> {
         Some(GroupMembers { state: &self.state, stack: vec![reference], visits: 0 })
     }
 }
+
+#[cfg(test)]
+#[path = "group_build_tests.rs"]
+mod group_build_tests;
 
 pub struct GroupMembers<'a> {
     state: &'a GroupState,

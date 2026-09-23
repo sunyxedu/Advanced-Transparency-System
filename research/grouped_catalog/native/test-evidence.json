@@ -1,6 +1,6 @@
 {
   "kind": "packed-catalog-routing-correctness",
-  "scope": "segmented retained-object and rank arenas, resumable complete routing intervals and select/rank/catalog bodies, shared groups, compact catalogs, contextual historical checkpoints, chronology and whole-list proofs, logical budgets",
+  "scope": "segmented retained-object and rank arenas, resumable routing/group intervals and select/rank/catalog bodies, shared groups, compact catalogs, contextual historical checkpoints, chronology and whole-list proofs, logical budgets",
   "not_validated": [
     "complete transparency-log protocol",
     "worst-case complete append and retirement",
@@ -16,7 +16,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 48,
+      "passed": 50,
       "failed": 0,
       "ignored": 0
     },
@@ -39,11 +39,11 @@
   ],
   "cargo_home": "/home/hemlix/Advanced-Transparency-System/tmp/research-toolchain/cargo",
   "raw_log": "tmp/grouped-catalog-2026-09-23/native-tests.log",
-  "raw_log_sha256": "7b8b182c4377067896c5a531085bd4f2018560919927fb1ce9102eb6694a8066",
+  "raw_log_sha256": "eb05f95b246ef1375609bcc4c95ebe2a5069ee5d501d0b4d2b51093a6b6f4b3f",
   "sources_sha256": {
     "Cargo.lock": "026c0af1355d9a47bc2b6a07352f31bc966f009b5f8094f8c8bfc25f3b9c64ec",
     "Cargo.toml": "384f17555898f757fb4d1531917d4e35226b95d3e8752101062e988b0e8c6f5c",
-    "check.py": "7bb78263df75fc8c5bd37708c2c00189f5866d23c118bec523f92ebd32066aaf",
+    "check.py": "a4201b5d8e2276655769d66e3b60362ae6b3436017efaa3b45e57f75540728a7",
     "src/archive.rs": "9ef7f7294d91cf9f0fc02f23726ce3b7c9943e58a945c714c5423c68f87ef050",
     "src/arena.rs": "7e2f0dbf9a5430556d11be8159f5a6ff2292ce43e437c1fd52aca0016309d158",
     "src/bits.rs": "e192dfec1ca1299053b4aa59de9a7c2c1192bdc6c6e17442d3349851444b5759",
@@ -52,7 +52,9 @@
     "src/chronicle.rs": "80baef42b1a11df4d7b4bdb9466ae88c6a20096a8c3466518b22fba152e6dde7",
     "src/chronicle_tests.rs": "3da071074292ee82561d2c026e2ccae0e315beed3aec5425a61e4e28b97f2375",
     "src/geometry.rs": "786b194ad6efdab2f824310bf102e41579604b4d89e69221ecf367d3fd5e517a",
-    "src/groups.rs": "2bb8113cd1e5f415cb6b014d5a6d95707e26af943ae0e1e6e2feab452b32f321",
+    "src/group_build.rs": "fd32bed00a26cf9e900e35aa41347997db1387ee7e488ffb7a6250238c855ef9",
+    "src/group_build_tests.rs": "48edf45ee716b3eb7cf78d1ff2d311ec0bce4dedb62330c1bd69695c0a6d0f3f",
+    "src/groups.rs": "103d4b286de3aa3f25ef9e673b53ccb3974e3d06c5ea9f22296c51e6d76fc098",
     "src/lib.rs": "0175ecb797f84390a8bdfcf8739dcd1141f2b4f74fac6d0c40305dab03f8b600",
     "src/object_arena.rs": "12c12fe7138ae6df5ffefd54b87b1395b301b8ea556bea74a609957cf049b55d",
     "src/object_arena_tests.rs": "1a1926725e1493e4445b97d6c78fa5f7e1f44b1180a5bca7696f913b8f31789a",
@@ -63,7 +65,7 @@
     "src/routing_build_tests.rs": "45f10c1e413fb14ab6ad4be0a3130a5fe594c07ba3673a4b174f1bc8c4f8fa70",
     "src/select.rs": "a12e0ec1afc8e5e131108513abcbc3a5fae6fd30127fcb09084a333cab6e2d01",
     "src/select_builder_tests.rs": "0b669b7032b9eee1177e22deb39f8ede3ca7e58d12a57e2f45ca7149a7a55af4",
-    "src/tests.rs": "652513fc559b1d71a1247ebe4bc5e543033aa01fb46ff8d8d67ee649a3867a6d",
+    "src/tests.rs": "9b19b76004dc236e607b30813ff1c61ff8eb2a915eddc51ef2c149f1252c1200",
     "src/values.rs": "fef8a1e6521c4d817721a0a55cd4fe050c62258859f3057292ca7a5fdb1b6fe9"
   }
 }

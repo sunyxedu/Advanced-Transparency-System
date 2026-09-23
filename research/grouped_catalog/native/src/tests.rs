@@ -488,6 +488,7 @@ fn assert_occurrence_groups(archive: &GroupedRoutingArchive<u64>, keys: &[u64]) 
     use std::collections::{BTreeMap, BTreeSet};
     let mut identities = BTreeMap::new();
     let (mut scans, mut mask_updates, mut branches) = (0, 0, 0);
+    let (mut groups_emitted, mut intervals) = (0, 0);
     let top = keys.len().checked_ilog2().unwrap_or(0);
     for height in 0..=top {
         let size = 1usize << height;
@@ -498,6 +499,7 @@ fn assert_occurrence_groups(archive: &GroupedRoutingArchive<u64>, keys: &[u64]) 
             for (position, &key) in keys.iter().enumerate().skip(start).take(size) {
                 expected.entry(key).or_default().push(position);
             }
+            if height != 0 { groups_emitted += expected.len(); intervals += 1; }
             assert_eq!(archive.routing().group_count(height, interval), Some(expected.len()));
             for (rank, positions) in expected.values().enumerate() {
                 let located = archive.locate_group(height, interval, rank).unwrap();
@@ -540,6 +542,11 @@ fn assert_occurrence_groups(archive: &GroupedRoutingArchive<u64>, keys: &[u64]) 
     assert_eq!(work.record_scans, scans);
     assert_eq!(work.mask_updates, mask_updates);
     assert_eq!(work.branch_nodes, branches);
+    assert_eq!(work.groups_emitted, groups_emitted);
+    assert_eq!(work.temporary_allocations, 3 * intervals);
+    assert_eq!(work.record_key_comparisons, scans - intervals + groups_emitted);
+    assert_eq!(work.marker_writes, branches);
+    assert_eq!(work.interval_body_steps, scans + groups_emitted + work.marker_body_steps + 5 * intervals);
     assert!(work.key_comparisons <= scans);
     assert!(archive.members(GroupRef::Leaf(keys.len())).is_none());
     assert!(archive.members(GroupRef::Branch { height: 64, index: 0 }).is_none());
