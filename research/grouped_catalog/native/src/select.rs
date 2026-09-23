@@ -105,7 +105,7 @@ fn select_word(mut word: u64, mut rank: usize) -> usize {
 struct Directory {
     layout: SelectLayout,
     slots_per_super: usize,
-    raw: BitBuffer,
+    raw: Flags,
     bases: Packed,
     sub_bases: Packed,
     long_super_positions: Packed,
@@ -141,8 +141,7 @@ impl Directory {
         }
         let layout = SelectLayout { superblocks, long_superblocks, subblock_slots,
             long_subblocks, superblock_ones: super_ones, subblock_ones: sub_ones, short_window };
-        let mut raw = BitBuffer::default();
-        raw.extend_zeroed(length).ok_or(SelectError::SizeOverflow)?;
+        let raw = Flags::new(length)?;
         let mut result = Self {
             layout, slots_per_super, raw,
             bases: Packed::new(superblocks, h)?,
@@ -154,7 +153,8 @@ impl Directory {
             super_flags: Flags::new(superblocks)?,
             sub_flags: Flags::new(subblock_slots)?,
         };
-        for &position in positions { result.raw.write(position, 1, 1); }
+        for &position in positions { result.raw.set(position); }
+        result.raw.finish();
         let (mut super_row, mut sub_row) = (0, 0);
         for (i, block) in positions.chunks(super_ones).enumerate() {
             let base = block[0];
@@ -200,18 +200,18 @@ impl Directory {
             return base + self.long_sub_positions.get(row * self.layout.subblock_ones + local_rank);
         }
         let start = base + self.sub_bases.get(subblock);
-        let bits = self.layout.short_window.min(self.raw.len - start) as u32;
-        start + select_word(self.raw.read(start, bits), local_rank)
+        let bits = self.layout.short_window.min(self.raw.bits.len - start) as u32;
+        start + select_word(self.raw.bits.read(start, bits), local_rank)
     }
 
     fn payload_bits(&self) -> usize {
-        self.raw.len + self.bases.data.len + self.sub_bases.data.len
+        self.raw.payload_bits() + self.bases.data.len + self.sub_bases.data.len
             + self.long_super_positions.data.len + self.long_sub_positions.data.len
             + self.super_flags.payload_bits() + self.sub_flags.payload_bits()
     }
 
     fn heap_bytes(&self) -> usize {
-        std::mem::size_of::<Self>() + self.raw.words.capacity() * 8
+        std::mem::size_of::<Self>() + self.raw.heap_bytes()
             + self.bases.heap_bytes() + self.sub_bases.heap_bytes()
             + self.long_super_positions.heap_bytes() + self.long_sub_positions.heap_bytes()
             + self.super_flags.heap_bytes() + self.sub_flags.heap_bytes()
@@ -280,6 +280,26 @@ impl SelectIndex {
             Storage::Identity => rank,
             Storage::Word(word) => select_word(*word, rank),
             Storage::Directory(directory) => directory.select(rank),
+        })
+    }
+
+    pub fn bit(&self, position: usize) -> Option<bool> {
+        if position >= self.length { return None; }
+        Some(match &self.storage {
+            Storage::Empty => false,
+            Storage::Identity => position < self.ones,
+            Storage::Word(word) => (word >> position) & 1 != 0,
+            Storage::Directory(directory) => directory.raw.get(position),
+        })
+    }
+
+    pub fn rank_before(&self, end: usize) -> Option<usize> {
+        if end > self.length { return None; }
+        Some(match &self.storage {
+            Storage::Empty => 0,
+            Storage::Identity => end.min(self.ones),
+            Storage::Word(word) => (word & mask(end as u32)).count_ones() as usize,
+            Storage::Directory(directory) => directory.raw.rank_before(end),
         })
     }
 

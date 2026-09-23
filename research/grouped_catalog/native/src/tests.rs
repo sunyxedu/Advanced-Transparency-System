@@ -338,7 +338,17 @@ fn assert_select(length: usize, positions: &[usize]) -> SelectIndex {
     assert_eq!(index.ones(), positions.len());
     for (rank, &expected) in positions.iter().enumerate() {
         assert_eq!(index.select(rank), Some(expected));
+        assert_eq!(index.rank_before(expected), Some(rank));
+        assert_eq!(index.rank_before(expected + 1), Some(rank + 1));
+        assert_eq!(index.bit(expected), Some(true));
     }
+    for end in (0..=length).step_by(if length <= 64 { 1 } else { 64 }) {
+        assert_eq!(index.rank_before(end), Some(positions.partition_point(|&p| p < end)));
+        if end < length { assert_eq!(index.bit(end), Some(positions.binary_search(&end).is_ok())); }
+    }
+    assert_eq!(index.rank_before(length), Some(positions.len()));
+    assert_eq!(index.rank_before(length + 1), None);
+    assert_eq!(index.bit(length), None);
     assert_eq!(index.select(positions.len()), None);
     assert_eq!(index.select(usize::MAX), None);
     assert!(index.payload_bits() <= length * 64 + 4096);

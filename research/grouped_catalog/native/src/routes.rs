@@ -98,6 +98,11 @@ impl<K: Ord> RoutingArchive<K> {
     }
 
     pub fn append(&mut self, key: K) -> Result<(), BuildError> {
+        self.append_observed(key, |_, _, _, _| {})
+    }
+
+    pub(crate) fn append_observed<F>(&mut self, key: K, mut observe: F) -> Result<(), BuildError>
+    where F: FnMut(u32, usize, &[usize], &[K]) {
         let position = self.keys.len();
         let new_len = position.checked_add(1).ok_or(BuildError::SizeOverflow)?;
         // Check new layout sizes before publishing the source key or consuming a cover.
@@ -109,6 +114,7 @@ impl<K: Ord> RoutingArchive<K> {
         }
         self.keys.push(key);
         let mut sorted = vec![position];
+        observe(0, position, &sorted, &self.keys);
         let mut height = 0;
         loop {
             self.ensure_height(height);
@@ -171,6 +177,7 @@ impl<K: Ord> RoutingArchive<K> {
             // Every index is increasing and lies in an already allocated position run.
             let groups = SelectIndex::new(sorted.len(), &starts).expect("valid in-memory group starts");
             self.groups[height].push(groups);
+            observe(height as u32, interval, &sorted, &self.keys);
         }
         Ok(())
     }
@@ -181,13 +188,15 @@ impl<K: Ord> RoutingArchive<K> {
     }
 
     pub fn decode_group(&self, height: u32, interval: usize, group_rank: usize) -> Option<DecodedPosition> {
-        let rank = if height == 0 {
-            if group_rank != 0 { return None; }
-            0
-        } else {
-            self.groups.get(height as usize)?.get(interval)?.select(group_rank)?
-        };
+        let rank = self.group_start(height, interval, group_rank)?;
         self.decode(height, interval, rank)
+    }
+
+    pub fn group_start(&self, height: u32, interval: usize, group_rank: usize) -> Option<usize> {
+        if height == 0 {
+            return (group_rank == 0 && interval < self.keys.len()).then_some(0);
+        }
+        self.groups.get(height as usize)?.get(interval)?.select(group_rank)
     }
 
     pub fn route_to_height(&self, mut height: u32, mut interval: usize, mut rank: usize,
