@@ -1,0 +1,217 @@
+use crate::bits::{BitBuffer, mask};
+use crate::{BuildError, RankKind, RankLayout, RankPlane};
+
+fn shuffled(values: &mut [u64], state: &mut u64) {
+    for i in (1..values.len()).rev() {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        values.swap(i, *state as usize % (i + 1));
+    }
+}
+
+fn assert_sequence(plane: &RankPlane, interval: usize, input: &[u64]) {
+    let mut seen = vec![0; 1usize << plane.layout().alphabet_bits()];
+    for (position, &symbol) in input.iter().enumerate() {
+        assert_eq!(plane.query(interval, position), Some((symbol, seen[symbol as usize])));
+        seen[symbol as usize] += 1;
+    }
+    assert_eq!(plane.query(interval, input.len()), None);
+}
+
+#[test]
+fn packed_fields_round_trip_overwrite_and_cross_word_boundaries() {
+    let mut state = 91746u64;
+    for width in 0..=64 {
+        for offset in 0..64 {
+            let mut buffer = BitBuffer::default();
+            buffer.extend_zeroed(offset + 79 * width as usize + 64).unwrap();
+            let mut values = Vec::new();
+            for i in 0..79 {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                let value = state & mask(width);
+                buffer.write(offset + i * width as usize, width, value);
+                values.push(value);
+            }
+            for (i, &value) in values.iter().enumerate() {
+                assert_eq!(buffer.read(offset + i * width as usize, width), value);
+            }
+            for i in (0..79).step_by(2) {
+                values[i] ^= mask(width);
+                buffer.write(offset + i * width as usize, width, values[i]);
+            }
+            for (i, &value) in values.iter().enumerate() {
+                assert_eq!(buffer.read(offset + i * width as usize, width), value);
+            }
+            assert_eq!(buffer.read(0, offset as u32), 0);
+            assert_eq!(buffer.read(offset + 79 * width as usize, 64), 0);
+        }
+    }
+}
+
+#[test]
+fn packed_windows_match_independent_bit_oracle() {
+    let mut buffer = BitBuffer::default();
+    buffer.extend_zeroed(333).unwrap();
+    let mut bits = vec![false; 333];
+    for (i, bit) in bits.iter_mut().enumerate() {
+        *bit = (i * i + i / 7) % 11 < 5;
+        buffer.write(i, 1, u64::from(*bit));
+    }
+    for start in 0..=333 {
+        for width in 0..=64.min(333 - start) {
+            let expected = (0..width).fold(0, |word, bit| word | (u64::from(bits[start + bit]) << bit));
+            assert_eq!(buffer.read(start, width as u32), expected);
+        }
+    }
+}
+
+#[test]
+fn invalid_inputs_leave_published_intervals_unchanged() {
+    assert!(matches!(RankLayout::new(0, 0), Err(BuildError::InvalidLength)));
+    assert!(matches!(RankLayout::new(3, 1), Err(BuildError::InvalidLength)));
+    assert!(matches!(RankLayout::new(8, 4), Err(BuildError::InvalidAlphabet)));
+    assert!(matches!(RankLayout::with_kind(8, 1, RankKind::TwoLevel, Some(0)),
+                     Err(BuildError::InvalidAlphabet)));
+    let good = [0, 1, 2, 3, 0, 1, 2, 3];
+    let mut plane = RankPlane::new(RankLayout::new(8, 2).unwrap());
+    plane.push(&good).unwrap();
+    let bits = plane.payload_bits();
+    let heap = plane.allocated_heap_bytes();
+    assert_eq!(plane.push(&[0; 8]), Err(BuildError::UnbalancedFrequency));
+    assert_eq!(plane.push(&[4; 8]), Err(BuildError::SymbolOutOfRange));
+    assert_eq!(plane.push(&[0; 4]), Err(BuildError::InvalidLength));
+    assert_eq!(plane.intervals(), 1);
+    assert_eq!(plane.payload_bits(), bits);
+    assert_eq!(plane.allocated_heap_bytes(), heap);
+    assert_sequence(&plane, 0, &good);
+    assert_eq!(plane.query(1, 0), None);
+}
+
+fn enumerate_balanced(
+    prefix: &mut Vec<u64>, counts: &mut [usize], remaining: usize,
+    planes: &mut [RankPlane], total: &mut usize,
+) {
+    if remaining == 0 {
+        for plane in planes {
+            let interval = plane.intervals();
+            plane.push(prefix).unwrap();
+            assert_sequence(plane, interval, prefix);
+        }
+        *total += 1;
+        return;
+    }
+    for symbol in 0..counts.len() {
+        if counts[symbol] == 0 { continue; }
+        counts[symbol] -= 1;
+        prefix.push(symbol as u64);
+        enumerate_balanced(prefix, counts, remaining - 1, planes, total);
+        prefix.pop();
+        counts[symbol] += 1;
+    }
+}
+
+#[test]
+fn exhaustive_small_balanced_sequences_all_three_layouts() {
+    for (len, bits, expected) in [(2, 1, 2), (4, 1, 6), (4, 2, 24), (8, 1, 70), (8, 2, 2520)] {
+        let mut planes: Vec<_> = [RankKind::WordHistograms, RankKind::LocalRanks, RankKind::TwoLevel]
+            .into_iter().map(|kind| RankPlane::new(RankLayout::with_kind(len, bits, kind, None).unwrap())).collect();
+        let mut total = 0;
+        enumerate_balanced(&mut Vec::new(), &mut vec![len >> bits; 1 << bits], len, &mut planes, &mut total);
+        assert_eq!(total, expected);
+        for plane in &planes {
+            assert_eq!(plane.payload_bits(), total * plane.layout().slot_bits());
+        }
+    }
+}
+
+#[test]
+fn stable_old_slots_survive_unaligned_plane_growth() {
+    let mut seed = 0x735ab291u64;
+    for height in 1..=10 {
+        for bits in 1..=height {
+            let len = 1usize << height;
+            let layout = RankLayout::new(len, bits).unwrap();
+            let mut plane = RankPlane::new(layout);
+            let mut old = Vec::new();
+            for _ in 0..19 {
+                let mut input: Vec<_> = (0..len).map(|i| (i % (1 << bits)) as u64).collect();
+                shuffled(&mut input, &mut seed);
+                plane.push(&input).unwrap();
+                old.push(input);
+            }
+            for (interval, input) in old.iter().enumerate() {
+                assert_sequence(&plane, interval, input);
+            }
+            assert_eq!(plane.payload_bits(), 19 * plane.layout().slot_bits());
+        }
+    }
+}
+
+#[test]
+fn general_two_level_minor_rows_and_last_partial_chunks() {
+    let mut seed = 37488u64;
+    for height in 3..=12 {
+        for bits in 1..=3.min(height) {
+            let len = 1usize << height;
+            for chunk in [1, 2, 3, 5, 7] {
+                let layout = RankLayout::with_kind(len, bits, RankKind::TwoLevel, Some(chunk)).unwrap();
+                let mut plane = RankPlane::new(layout);
+                let mut input: Vec<_> = (0..len).map(|i| (i >> (height - bits)) as u64).collect();
+                for _ in 0..3 {
+                    let interval = plane.intervals();
+                    plane.push(&input).unwrap();
+                    assert_sequence(&plane, interval, &input);
+                    shuffled(&mut input, &mut seed);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn rank_results_and_logical_budgets_at_larger_sizes() {
+    let mut seed = 0x2390620u64;
+    for height in 1..=16 {
+        let len = 1usize << height;
+        for bits in 1..=height {
+            let layout = RankLayout::new(len, bits).unwrap();
+            assert!(layout.slot_bits() <= 16 * len * bits as usize);
+            let mut plane = RankPlane::new(layout);
+            let mut input: Vec<_> = (0..len).map(|i| (i % (1 << bits)) as u64).collect();
+            for profile in 0..3 {
+                if profile == 1 { input.sort_unstable(); }
+                if profile == 2 { shuffled(&mut input, &mut seed); }
+                let stats = plane.push(&input).unwrap();
+                assert_sequence(&plane, profile, &input);
+                assert_eq!(stats.symbol_visits, 2 * len);
+                assert!(stats.scratch_words <= 2 * len);
+                assert!(stats.histogram_cells_written <= 4 * len);
+                assert!(stats.counter_reset_cells <= 4 * len);
+            }
+        }
+    }
+}
+
+#[test]
+fn constant_and_one_occurrence_alphabets_have_no_rank_payload() {
+    let mut constant = RankPlane::new(RankLayout::new(32, 0).unwrap());
+    for interval in 0..9 {
+        constant.push(&[0; 32]).unwrap();
+        assert_sequence(&constant, interval, &[0; 32]);
+    }
+    assert_eq!(constant.payload_bits(), 0);
+    assert_eq!(constant.allocated_heap_bytes(), 0);
+    assert_eq!(constant.push(&[1; 32]), Err(BuildError::SymbolOutOfRange));
+    for height in 1..=16 {
+        let len = 1usize << height;
+        let layout = RankLayout::new(len, height).unwrap();
+        assert_eq!(layout.slot_bits(), len * height as usize);
+        let mut plane = RankPlane::new(layout);
+        let input: Vec<_> = (0..len as u64).rev().collect();
+        plane.push(&input).unwrap();
+        assert_sequence(&plane, 0, &input);
+    }
+}

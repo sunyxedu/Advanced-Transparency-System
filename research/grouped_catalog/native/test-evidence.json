@@ -1,0 +1,48 @@
+{
+  "kind": "packed-partial-rank-correctness",
+  "scope": "balanced alphabets, packed fields, fixed-layout planes and logical operation budgets",
+  "not_validated": [
+    "complete authenticated archive",
+    "worst-case arena growth",
+    "publication scheduler",
+    "protocol security",
+    "performance",
+    "novelty"
+  ],
+  "exit_code": 0,
+  "test_runs": [
+    {
+      "status": "ok",
+      "passed": 8,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 0,
+      "failed": 0,
+      "ignored": 0
+    }
+  ],
+  "machine": "x86_64",
+  "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.98.1\nLLVM version: 22.1.8\n",
+  "cargo_arguments": [
+    "test",
+    "--offline",
+    "--manifest-path",
+    "/home/hemlix/Advanced-Transparency-System/research/grouped_catalog/native/Cargo.toml",
+    "--target-dir",
+    "/home/hemlix/Advanced-Transparency-System/tmp/grouped-catalog-2026-09-23/native-target"
+  ],
+  "raw_log": "tmp/grouped-catalog-2026-09-23/native-tests.log",
+  "raw_log_sha256": "891278dce9a6a96df5260ed84c83f89005f89bc99d6c4f8c8d4305670cc7a7fb",
+  "sources_sha256": {
+    "Cargo.lock": "d052851952d5e99a3fb3618c5a08e014eb1e2c7d7e731b530082509f79cfbe28",
+    "Cargo.toml": "b7df4fbf1f7c021d0335540bc0539c3cd7564be22d92524060673d133fb89033",
+    "check.py": "d07bea74a9f853380f58b7012b47883618e4c2cb319be05d8bfc53581686ae50",
+    "src/bits.rs": "27bf9720e31749ad928f6703327fe7dc5249eb6b946725e76b23d903e7ffd4fe",
+    "src/lib.rs": "bcfa21de21369202a138c15e3bf741fcca136bccd394d61bc39a1312be7bca6f",
+    "src/rank.rs": "42e28c81bc0b7a6986a5727ff507cb4986116b93de74b5f3befc439651c0c21d",
+    "src/tests.rs": "1f1a539bd2d70395358863fbd2c4cea77ac369b405c862bcc74778e1f8184158"
+  }
+}
