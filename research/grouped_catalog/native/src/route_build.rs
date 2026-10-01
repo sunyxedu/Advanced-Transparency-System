@@ -177,7 +177,7 @@ impl RoutingBuilder {
                 self.phase = Phase::Project { level, index: 0 };
             }
             Phase::Project { level, index } => {
-                let target = self.height - (1u32 << level);
+                let target = self.height - planes[level as usize].layout().alphabet_bits();
                 let position = self.sorted[index];
                 assert!((self.start..self.start + self.length).contains(&position));
                 assert!(self.labels.len() < self.labels.capacity());
@@ -202,7 +202,7 @@ impl RoutingBuilder {
             }
             Phase::FinishRank(level) => {
                 planes[level as usize].finish_push()?;
-                self.phase = if level == self.height.trailing_zeros() { Phase::BeginSelect }
+                self.phase = if level as usize + 1 == planes.len() { Phase::BeginSelect }
                     else { Phase::ReserveLabels(level + 1) };
             }
             Phase::BeginSelect => {
@@ -232,7 +232,7 @@ impl RoutingBuilder {
         -> Result<usize, BuildError> {
         if let Phase::Failed(error) = self.phase { return Err(error); }
         assert!(keys.len() >= self.start + self.length);
-        assert_eq!(planes.len(), 1 + self.height.trailing_zeros() as usize);
+        assert!(!planes.is_empty());
         let mut consumed = 0;
         while consumed < budget && !self.is_complete() {
             let Some(next) = self.work.interval_body_steps.checked_add(1) else {

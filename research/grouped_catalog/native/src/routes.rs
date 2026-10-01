@@ -1,4 +1,4 @@
-use crate::{BuildError, BuildStats, ObjectArenaWork, RankLayout, RankPlane, SelectIndex};
+use crate::{ArchiveLayout, BuildError, BuildStats, ObjectArenaWork, RankLayout, RankPlane, SelectIndex};
 use crate::object_arena::ObjectArena;
 use crate::route_build::RoutingBuilder;
 
@@ -59,6 +59,7 @@ impl RoutingWork {
 /// Key comparisons have the cost of K::cmp. Keys represent immutable source data.
 #[derive(Clone, Debug)]
 pub struct RoutingArchive<K> {
+    pub(crate) layout: ArchiveLayout,
     pub(crate) keys: ObjectArena<K>,
     pub(crate) cover: Vec<Option<Vec<usize>>>,
     pub(crate) planes: Vec<Vec<RankPlane>>,
@@ -72,10 +73,15 @@ impl<K: Ord> Default for RoutingArchive<K> {
 
 impl<K: Ord> RoutingArchive<K> {
     pub fn new() -> Self {
-        Self { keys: ObjectArena::default(), cover: Vec::new(), planes: Vec::new(),
+        Self::with_layout(ArchiveLayout::default())
+    }
+
+    pub fn with_layout(layout: ArchiveLayout) -> Self {
+        Self { layout, keys: ObjectArena::default(), cover: Vec::new(), planes: Vec::new(),
                groups: Vec::new(), work: RoutingWork::default() }
     }
 
+    pub fn layout(&self) -> ArchiveLayout { self.layout }
     pub fn len(&self) -> usize { self.keys.len() }
     pub fn is_empty(&self) -> bool { self.keys.len() == 0 }
     pub fn work(&self) -> RoutingWork { self.work }
@@ -132,8 +138,8 @@ impl<K: Ord> RoutingArchive<K> {
         let position = self.keys.len();
         let new_len = position.checked_add(1).ok_or(BuildError::SizeOverflow)?;
         for height in 1..=new_len.trailing_zeros() {
-            for level in 0..=height.trailing_zeros() {
-                let layout = RankLayout::new(1usize << height, 1u32 << level)?;
+            for row in 0..self.layout.rows(height) {
+                let layout = RankLayout::new(1usize << height, self.layout.jump_bits(height, row).unwrap())?;
                 layout.slot_bits().checked_mul(new_len >> height).ok_or(BuildError::SizeOverflow)?;
             }
         }
@@ -159,15 +165,15 @@ impl<K: Ord> RoutingArchive<K> {
             self.ensure_height(height);
             let start = self.keys.len() - length;
             let interval = start >> height;
-            let max_level = (height as u32).trailing_zeros();
+            let rows = self.layout.rows(height as u32);
             if self.planes[height].is_empty() {
-                for level in 0..=max_level {
+                for row in 0..rows {
                     self.planes[height].push(RankPlane::new(
-                        RankLayout::new(length, 1u32 << level).expect("prechecked layout")));
+                        RankLayout::new(length, self.layout.jump_bits(height as u32, row).unwrap()).expect("prechecked layout")));
                 }
             }
-            for level in 0..=max_level {
-                let jump = 1u32 << level;
+            for row in 0..rows {
+                let jump = self.layout.jump_bits(height as u32, row).unwrap();
                 let target_height = height - jump as usize;
                 if target_height != 0 {
                     assert!(self.groups[target_height].len() >= ((interval + 1) << jump),
@@ -214,10 +220,9 @@ impl<K: Ord> RoutingArchive<K> {
         }
         let mut jumps = 0;
         while height != target {
-            let level = height.trailing_zeros().min((height - target).ilog2());
-            let plane = self.planes.get(height as usize)?.get(level as usize)?;
+            let (row, span) = self.layout.step(height, target)?;
+            let plane = self.planes.get(height as usize)?.get(row as usize)?;
             let (symbol, next_rank) = plane.query(interval, rank)?;
-            let span = 1u32 << level;
             interval = interval.checked_mul(1usize.checked_shl(span)?)?.checked_add(symbol as usize)?;
             rank = next_rank;
             height -= span;

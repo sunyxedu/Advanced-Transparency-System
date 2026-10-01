@@ -9,6 +9,7 @@ mod certification;
 mod chronicle;
 mod geometry;
 mod groups;
+mod layout;
 mod object_arena;
 mod projection;
 mod rank;
@@ -22,6 +23,7 @@ mod values;
 pub use rank::{BuildError, BuildStats, RankAppendStage, RankAppendWork, RankKind, RankLayout, RankPlane};
 pub use arena::WordArenaWork;
 pub use object_arena::ObjectArenaWork;
+pub use layout::ArchiveLayout;
 pub use archive::{ArchiveCatalogWork, ArchiveError, CatalogArchive, CatalogLookup, online_cutoff};
 pub use catalog::{CatalogBuilder, CatalogBuildWork, CatalogEntry, CatalogError, CatalogProof, CatalogProofWork,
                   CatalogStep, CompactCatalog, GeneratedCatalogProof, catalog_branch_hash,
