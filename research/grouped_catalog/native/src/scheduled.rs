@@ -93,7 +93,7 @@ fn quota(base: u32, height: u32) -> usize {
 
 /// Returns an interval exactly on its first service tick. A deadline beyond
 /// the source-count range is never a required published node.
-fn released(count: usize, base: u32, height: u32) -> Option<Interval> {
+pub(crate) fn released(count: usize, base: u32, height: u32) -> Option<Interval> {
     if height == 0 { return None; }
     let size = 1usize.checked_shl(height)?;
     let end = if height <= base { count }
