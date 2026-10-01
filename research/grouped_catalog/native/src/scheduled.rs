@@ -1,5 +1,5 @@
 use super::{INTERVAL_STEP_FACTOR, IntervalJob, RunPair, ingest};
-use crate::{CatalogKey, Checkpoint, ChronicleArchive, ChronicleError, ChronicleExtension, DigestBytes,
+use crate::{ArchiveLayout, CatalogKey, Checkpoint, ChronicleArchive, ChronicleError, ChronicleExtension, DigestBytes,
     GeneratedHistoryProof, GeometryError, Interval, IntervalProof, LogContext, SetupWork, SourceRecord};
 
 #[derive(Default)]
@@ -84,10 +84,8 @@ impl ScheduledMemory {
     }
 }
 
-fn weight(height: u32) -> usize { if height == 0 { 1 } else { 1 + height.trailing_zeros() as usize } }
-
-fn quota(base: u32, height: u32) -> usize {
-    let amount = (((2 * INTERVAL_STEP_FACTOR) as u128) << base) * weight(height) as u128;
+fn quota(base: u32, height: u32, layout: ArchiveLayout) -> usize {
+    let amount = (((2 * INTERVAL_STEP_FACTOR) as u128) << base) * layout.weight(height) as u128;
     amount.min(usize::MAX as u128) as usize
 }
 
@@ -118,9 +116,14 @@ pub struct ScheduledArchive {
 
 impl ScheduledArchive {
     pub fn new(context: LogContext) -> Result<Self, GeometryError> {
-        Ok(Self { core: ChronicleArchive::new(context)?, levels: Vec::new(), live_jobs: 0, work: SchedulerWork::default() })
+        Self::with_layout(context, ArchiveLayout::default())
     }
 
+    pub fn with_layout(context: LogContext, layout: ArchiveLayout) -> Result<Self, GeometryError> {
+        Ok(Self { core: ChronicleArchive::with_layout(context, layout)?, levels: Vec::new(), live_jobs: 0, work: SchedulerWork::default() })
+    }
+
+    pub fn layout(&self) -> ArchiveLayout { self.core.layout() }
     pub fn len(&self) -> usize { self.core.len() }
     pub fn is_empty(&self) -> bool { self.core.is_empty() }
     pub fn context(&self) -> LogContext { self.core.context() }
@@ -177,6 +180,7 @@ impl ScheduledArchive {
     }
 
     pub fn append(&mut self, record: SourceRecord) -> Result<AppendWork, ChronicleError> {
+        let layout = self.layout();
         let before = self.work;
         let setup_before = self.core.setup_work();
         let bytes_before = self.core.catalogs.values.work.record_bytes;
@@ -194,9 +198,11 @@ impl ScheduledArchive {
         }
         self.work.source_appends += 1;
         self.work.source_record_bytes += self.core.catalogs.values.work.record_bytes - bytes_before;
-        self.start(0, IntervalJob::leaf(leaf)?);
+        self.start(0, IntervalJob::leaf(leaf, layout)?);
         let base = self.context().base_height;
+        let mut weight_sum = 0usize;
         for height in 0..=top {
+            weight_sum += layout.weight(height);
             self.work.height_visits += 1;
             let level = height as usize;
             if let Some(interval) = released(count, base, height) {
@@ -207,10 +213,10 @@ impl ScheduledArchive {
                 let right = self.levels[level - 1].ready.pop().expect("completed right child by release");
                 self.work.queue_pops += 2;
                 assert_eq!([left.interval, right.interval], children);
-                self.start(level, IntervalJob::parent(left, right)?);
+                self.start(level, IntervalJob::parent(left, right, layout)?);
             }
             if let Some(job) = self.levels[level].active.as_mut() {
-                let granted = quota(base, height);
+                let granted = quota(base, height, layout);
                 let consumed = job.advance(&mut self.core, granted)?;
                 assert!(consumed <= granted);
                 self.work.job_steps += consumed;
@@ -228,7 +234,7 @@ impl ScheduledArchive {
         }
         let setup = self.core.setup_work();
         let job_steps_bound = (((2 * INTERVAL_STEP_FACTOR) as u128) << base)
-            * (1 + 2 * top - top.count_ones()) as u128;
+            * weight_sum as u128;
         let job_steps = self.work.job_steps - before.job_steps;
         assert!(job_steps as u128 <= job_steps_bound);
         Ok(AppendWork { count, source_record_bytes: self.work.source_record_bytes - before.source_record_bytes,

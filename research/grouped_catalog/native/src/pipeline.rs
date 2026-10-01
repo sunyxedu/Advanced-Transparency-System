@@ -1,6 +1,6 @@
 use super::{ChronicleArchive, ChronicleBody, ChronicleError, ChronicleNode, ChronicleOpening, chronicle_hash};
-use crate::{ArchiveError, BuildError, CatalogBuilder, CatalogEntry, GeometryError, GroupRef,
-    Interval, RankLayout, RankPlane, SourceRecord, online_cutoff};
+use crate::{ArchiveError, ArchiveLayout, BuildError, CatalogBuilder, CatalogEntry, GeometryError, GroupRef,
+    Interval, RankLayout, RankPlane, SourceRecord};
 use crate::groups::group_build::GroupBuilder;
 use crate::object_arena::ObjectArena;
 use crate::route_build::RoutingBuilder;
@@ -77,11 +77,12 @@ pub(crate) fn prepare_through(core: &mut ChronicleArchive, top: u32) -> Result<(
         extend_descriptors(&mut core.catalogs.catalogs, length, ObjectArena::default, work);
         extend_descriptors(&mut core.nodes, length, ObjectArena::default, work);
         if height != 0 && routing.planes[height].is_empty() {
-            let sequences = 1 + (height as u32).trailing_zeros() as usize;
+            let sequences = routing.layout.rows(height as u32) as usize;
             let mut planes = Vec::with_capacity(sequences);
             work.backing_growths += 1;
             for level in 0..sequences {
-                let layout = RankLayout::new(1usize << height, 1u32 << level).map_err(ArchiveError::from)?;
+                let bits = routing.layout.jump_bits(height as u32, level as u32).unwrap();
+                let layout = RankLayout::new(1usize << height, bits).map_err(ArchiveError::from)?;
                 planes.push(RankPlane::new(layout));
                 work.rank_layouts += 1;
                 work.descriptor_bytes_bound += std::mem::size_of::<RankPlane>();
@@ -137,6 +138,7 @@ enum Phase {
 }
 
 pub(crate) struct IntervalJob {
+    layout: ArchiveLayout,
     interval: Interval,
     left_sorted: Vec<usize>,
     right_sorted: Vec<usize>,
@@ -155,24 +157,24 @@ pub(crate) struct IntervalJob {
 }
 
 impl IntervalJob {
-    fn empty(interval: Interval, stage: IntervalStage) -> Self {
-        Self { interval, left_sorted: Vec::new(), right_sorted: Vec::new(), left_groups: Vec::new(), right_groups: Vec::new(),
+    fn empty(interval: Interval, stage: IntervalStage, layout: ArchiveLayout) -> Self {
+        Self { layout, interval, left_sorted: Vec::new(), right_sorted: Vec::new(), left_groups: Vec::new(), right_groups: Vec::new(),
             sorted: Vec::new(), groups: Vec::new(), entries: Vec::new(), routing: None, grouping: None,
             values: None, catalog: None, result: None, phase: Phase::Active(stage), work: IntervalWork::default() }
     }
 
-    pub(crate) fn leaf(run: RunPair) -> Result<Self, ChronicleError> {
+    pub(crate) fn leaf(run: RunPair, layout: ArchiveLayout) -> Result<Self, ChronicleError> {
         if run.interval.height() != 0 || run.sorted != [run.interval.start()]
             || run.groups != [GroupRef::Leaf(run.interval.start())] {
             return Err(GeometryError::InvalidInterval.into());
         }
-        let mut job = Self::empty(run.interval, IntervalStage::BeginValues);
+        let mut job = Self::empty(run.interval, IntervalStage::BeginValues, layout);
         job.sorted = run.sorted;
         job.groups = run.groups;
         Ok(job)
     }
 
-    pub(crate) fn parent(left: RunPair, right: RunPair) -> Result<Self, ChronicleError> {
+    pub(crate) fn parent(left: RunPair, right: RunPair, layout: ArchiveLayout) -> Result<Self, ChronicleError> {
         let parent = left.interval.parent().ok_or(GeometryError::InvalidInterval)?;
         if parent.children() != Some([left.interval, right.interval])
             || left.sorted.len() != left.interval.size() || right.sorted.len() != right.interval.size()
@@ -180,7 +182,7 @@ impl IntervalJob {
             || left.groups.len() > left.sorted.len() || right.groups.len() > right.sorted.len() {
             return Err(GeometryError::InvalidInterval.into());
         }
-        let mut job = Self::empty(parent, IntervalStage::BeginRouting);
+        let mut job = Self::empty(parent, IntervalStage::BeginRouting, layout);
         job.left_sorted = left.sorted;
         job.right_sorted = right.sorted;
         job.left_groups = left.groups;
@@ -195,7 +197,7 @@ impl IntervalJob {
     }
     pub(crate) fn is_complete(&self) -> bool { self.stage() == IntervalStage::Complete }
     pub(crate) fn weight(&self) -> usize {
-        if self.interval.height() == 0 { 1 } else { 1 + self.interval.height().trailing_zeros() as usize }
+        self.layout.weight(self.interval.height())
     }
 
     pub(crate) fn heap_bytes(&self) -> usize {
@@ -286,7 +288,7 @@ impl IntervalJob {
                 IntervalStage::BeginCatalog
             }
             IntervalStage::BeginCatalog => {
-                let cutoff = core.catalogs.fixed_cutoff.unwrap_or_else(|| online_cutoff(self.interval.end()));
+                let cutoff = core.catalogs.cutoff_for(self.interval.end());
                 core.catalogs.work.transferred_entries += self.entries.len();
                 self.catalog = Some(CatalogBuilder::new(std::mem::take(&mut self.entries), cutoff).map_err(ArchiveError::from)?);
                 IntervalStage::Catalog
@@ -343,6 +345,7 @@ impl IntervalJob {
     }
 
     pub(crate) fn advance(&mut self, core: &mut ChronicleArchive, budget: usize) -> Result<usize, ChronicleError> {
+        assert_eq!(self.layout, core.layout(), "immutable helper layout during interval construction");
         if let Phase::Failed(error) = self.phase { return Err(error); }
         let mut consumed = 0;
         while consumed < budget && !self.is_complete() {
@@ -376,8 +379,9 @@ impl IntervalJob {
 }
 
 pub(crate) fn append_eager(core: &mut ChronicleArchive, record: SourceRecord) -> Result<(), ChronicleError> {
+    let layout = core.layout();
     let leaf = ingest(core, record)?;
-    let mut job = IntervalJob::leaf(leaf)?;
+    let mut job = IntervalJob::leaf(leaf, layout)?;
     loop {
         job.advance(core, usize::MAX)?;
         let run = job.finish()?;
@@ -391,7 +395,7 @@ pub(crate) fn append_eager(core: &mut ChronicleArchive, record: SourceRecord) ->
         };
         let left = RunPair { interval: Interval::new(run.interval.start() - run.interval.size(), height as u32)?,
             sorted: left_sorted, groups: std::mem::take(&mut grouped.state.cover[height]) };
-        job = IntervalJob::parent(left, run)?;
+        job = IntervalJob::parent(left, run, layout)?;
     }
 }
 

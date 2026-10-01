@@ -47,7 +47,7 @@ def main():
     summaries = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", result.stdout)
     evidence = {
         "kind": "packed-catalog-routing-correctness",
-        "scope": "bounded historical index and independent semantic replay; capacity-independent banded routing and arbitrary-target transport; raw-source Merkle paths; native ML-DSA-44 source/replay certificates under a pinned distinct-key quorum; original historical results/extensions, omission and certificate-splicing rejection; native work/memory accounting",
+        "scope": "bounded historical index and independent semantic replay; capacity-independent linear-space helper layout with banded routing, arbitrary-target transport, complete interval quotas and stopped-stream historical queries; raw-source Merkle paths; native ML-DSA-44 source/replay certificates under a pinned distinct-key quorum; original historical results/extensions, omission and certificate-splicing rejection; native work/memory accounting",
         "not_validated": ["complete transparency-log protocol", "OS allocator latency or growing-word RAM implementation",
                           "owner protocol", "durable anti-rollback signing state, key rotation and deployment trust",
                           "CT STH authentication and concrete general CT incidence parser", "wire transport and freshness policy",

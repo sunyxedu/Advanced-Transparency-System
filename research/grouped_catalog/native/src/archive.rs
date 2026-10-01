@@ -1,4 +1,4 @@
-use crate::{BuildError, CatalogBuilder, CatalogBuildWork, CatalogEntry, CatalogError, CatalogKey,
+use crate::{ArchiveLayout, BuildError, CatalogBuilder, CatalogBuildWork, CatalogEntry, CatalogError, CatalogKey,
             CompactCatalog, GeneratedCatalogProof, GroupRef, HashedGroupArchive, SourceRecord};
 use crate::object_arena::ObjectArena;
 
@@ -51,6 +51,18 @@ pub struct CatalogArchive {
 impl CatalogArchive {
     pub fn new() -> Self { Self::default() }
 
+    pub fn with_layout(layout: ArchiveLayout) -> Self {
+        let mut archive = Self::default();
+        archive.values.groups.routing = crate::RoutingArchive::with_layout(layout);
+        archive
+    }
+
+    pub fn layout(&self) -> ArchiveLayout { self.values.groups.routing.layout() }
+
+    pub(crate) fn cutoff_for(&self, end: usize) -> usize {
+        self.fixed_cutoff.unwrap_or_else(|| self.layout().cutoff(end))
+    }
+
     /// A fixed threshold is useful for exact representation comparisons.
     /// The default constructor uses the growing online threshold.
     pub fn with_cutoff(cutoff: usize) -> Result<Self, CatalogError> {
@@ -78,7 +90,7 @@ impl CatalogArchive {
 
     pub fn append(&mut self, record: SourceRecord) -> Result<(), ArchiveError> {
         let closed = self.values.append_collect(record)?;
-        let cutoff = self.fixed_cutoff.unwrap_or_else(|| online_cutoff(self.values.len()));
+        let cutoff = self.cutoff_for(self.values.len());
         for run in closed {
             self.work.transferred_entries += run.entries.len();
             let mut builder = CatalogBuilder::new(run.entries, cutoff)?;

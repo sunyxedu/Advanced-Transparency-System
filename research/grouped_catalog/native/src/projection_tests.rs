@@ -71,6 +71,47 @@ fn source_oracle(inputs: &[Vec<u8>]) -> DigestBytes {
 }
 
 #[test]
+fn linear_projection_helpers_preserve_multilabel_replay_roots_and_original_raw_queries() {
+    let mut checked = 0;
+    for k in [1, 2, 4] {
+        let layout = crate::ArchiveLayout::linear(k).unwrap();
+        for base in [0, 2] {
+            let ctx = context(base);
+            let mapper = FixtureMapper { mutation: 0 };
+            let mut server = ProjectionArchive::with_layout(ctx, mapper, layout).unwrap();
+            let mut reference = ProjectionArchive::new(ctx, mapper).unwrap();
+            let mut replay = ProjectionReplay::new(ctx, mapper).unwrap();
+            assert_eq!(server.layout(), layout);
+            for position in 0..65 {
+                let raw = fixture(position);
+                server.append(raw.clone()).unwrap();
+                reference.append(raw.clone()).unwrap();
+                replay.append(&raw).unwrap();
+                let checkpoint = server.checkpoint(position + 1).unwrap();
+                assert_eq!(checkpoint, reference.checkpoint(position + 1).unwrap());
+                assert!(replay.matches(&checkpoint));
+            }
+            let before = server.heap_bytes();
+            for old in 0..=65 {
+                let checkpoint = server.checkpoint(old).unwrap();
+                assert!(replay.matches(&checkpoint));
+                for label in [b"watched".as_slice(), b"name-256", b"absent"] {
+                    let proof = server.prove_history(old, label).unwrap();
+                    assert_eq!(proof, reference.prove_history(old, label).unwrap());
+                    assert!(verify_projection_history(&ctx, &checkpoint, label, &proof));
+                    checked += 1;
+                }
+                let extension = server.prove_extension(old, 65).unwrap();
+                assert_eq!(extension, reference.prove_extension(old, 65).unwrap());
+                assert!(verify_projection_extension(&ctx, &checkpoint, &server.checkpoint(65).unwrap(), &extension));
+            }
+            assert_eq!(server.heap_bytes(), before);
+        }
+    }
+    assert_eq!(checked, 1_188);
+}
+
+#[test]
 fn raw_projection_preserves_all_historical_boundaries_and_multilabel_results() {
     for base in [0, 1, 4] {
         let mapper = FixtureMapper { mutation: 0 };

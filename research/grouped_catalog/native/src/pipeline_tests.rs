@@ -94,13 +94,13 @@ fn complete_interval_controller_preserves_old_proofs_at_every_pause() {
                     let layouts = after_setup.rank_layouts - before_setup.rank_layouts;
                     assert!(after_setup.descriptor_bytes_bound - before_setup.descriptor_bytes_bound
                         <= descriptor_width(&core) * (top as usize + 1) + layouts * std::mem::size_of::<RankPlane>());
-                    let mut job = IntervalJob::leaf(leaf).unwrap();
+                    let mut job = IntervalJob::leaf(leaf, core.layout()).unwrap();
                     loop {
                         let run = drive(&mut core, &reference, job, position, &query, single_step, &mut stages);
                         completed += 1;
                         let height = run.interval.height() as usize;
                         cover.resize_with(cover.len().max(height + 1), || None);
-                        if let Some(left) = cover[height].take() { job = IntervalJob::parent(left, run).unwrap(); }
+                        if let Some(left) = cover[height].take() { job = IntervalJob::parent(left, run, core.layout()).unwrap(); }
                         else { cover[height] = Some(run); break; }
                     }
                     assert_eq!(core.checkpoint(position + 1).unwrap(), reference.checkpoint(position + 1).unwrap());
@@ -133,7 +133,7 @@ fn prepared_parent() -> (ChronicleArchive, RunPair, RunPair) {
     let mut leaves = Vec::new();
     for position in 0..2 {
         let run = ingest(&mut core, record(position, 0)).unwrap();
-        let mut leaf = IntervalJob::leaf(run).unwrap();
+        let mut leaf = IntervalJob::leaf(run, core.layout()).unwrap();
         leaf.advance(&mut core, usize::MAX).unwrap();
         leaves.push(leaf.finish().unwrap());
     }
@@ -143,19 +143,49 @@ fn prepared_parent() -> (ChronicleArchive, RunPair, RunPair) {
 }
 
 #[test]
+fn linear_interval_controllers_keep_old_proofs_at_every_paused_stage() {
+    let mut stages = [false; 16];
+    let mut completed = 0;
+    for k in [1, 2] {
+        let mut core = ChronicleArchive::with_layout(context(1), ArchiveLayout::linear(k).unwrap()).unwrap();
+        let mut reference = ChronicleArchive::new(context(1)).unwrap();
+        let mut cover: Vec<Option<RunPair>> = Vec::new();
+        for position in 0..65 {
+            let input = record(position, 2);
+            let query = input.key;
+            reference.append_reference(input.clone()).unwrap();
+            let leaf = ingest(&mut core, input).unwrap();
+            let mut job = IntervalJob::leaf(leaf, core.layout()).unwrap();
+            loop {
+                let run = drive(&mut core, &reference, job, position, &query, true, &mut stages);
+                completed += 1;
+                let height = run.interval.height() as usize;
+                cover.resize_with(cover.len().max(height + 1), || None);
+                if let Some(left) = cover[height].take() {
+                    job = IntervalJob::parent(left, run, core.layout()).unwrap();
+                } else { cover[height] = Some(run); break; }
+            }
+            assert_eq!(core.checkpoint(position + 1).unwrap(), reference.checkpoint(position + 1).unwrap());
+        }
+    }
+    assert_eq!(completed, 256);
+    assert!(stages[..IntervalStage::Failed as usize].iter().all(|&seen| seen));
+}
+
+#[test]
 fn interval_controller_rejects_incomplete_children_shapes_and_results() {
     let (core, left, right) = prepared_parent();
-    assert!(matches!(IntervalJob::parent(right.clone(), left.clone()), Err(ChronicleError::Geometry(_))));
+    assert!(matches!(IntervalJob::parent(right.clone(), left.clone(), core.layout()), Err(ChronicleError::Geometry(_))));
     let mut malformed = left.clone();
     malformed.groups.clear();
-    assert!(matches!(IntervalJob::leaf(malformed), Err(ChronicleError::Geometry(_))));
+    assert!(matches!(IntervalJob::leaf(malformed, core.layout()), Err(ChronicleError::Geometry(_))));
     for stage in [IntervalStage::BeginRouting, IntervalStage::Routing, IntervalStage::FinishRouting,
         IntervalStage::BeginGroups, IntervalStage::Groups, IntervalStage::FinishGroups,
         IntervalStage::BeginValues, IntervalStage::Values, IntervalStage::FinishValues,
         IntervalStage::BeginCatalog, IntervalStage::Catalog, IntervalStage::FinishCatalog,
         IntervalStage::Chronicle, IntervalStage::Return] {
         let mut current = core.clone();
-        let mut job = IntervalJob::parent(left.clone(), right.clone()).unwrap();
+        let mut job = IntervalJob::parent(left.clone(), right.clone(), core.layout()).unwrap();
         while job.stage() != stage {
             assert!(!job.is_complete());
             job.advance(&mut current, 1).unwrap();
@@ -168,7 +198,7 @@ fn interval_controller_rejects_incomplete_children_shapes_and_results() {
     let mut unpublished = ChronicleArchive::new(context(0)).unwrap();
     let left = ingest(&mut unpublished, record(0, 0)).unwrap();
     let right = ingest(&mut unpublished, record(1, 0)).unwrap();
-    let mut job = IntervalJob::parent(left, right).unwrap();
+    let mut job = IntervalJob::parent(left, right, core.layout()).unwrap();
     assert_eq!(job.advance(&mut unpublished, 1), Err(ChronicleError::UnknownInterval));
     assert_eq!(job.stage(), IntervalStage::Failed);
     assert_eq!(job.advance(&mut unpublished, 0), Err(ChronicleError::UnknownInterval));

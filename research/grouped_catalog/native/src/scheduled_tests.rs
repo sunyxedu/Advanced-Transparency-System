@@ -29,6 +29,92 @@ fn check_queries(archive: &ScheduledArchive, reference: &ChronicleArchive, count
 }
 
 #[test]
+fn linear_scheduled_archives_preserve_original_roots_with_linear_helper_budgets() {
+    let mut historical_checks = 0;
+    let mut stopped_with_pending = 0;
+    for k in [1, 2, 4] {
+        let layout = ArchiveLayout::linear(k).unwrap();
+        for base in [0, 2] {
+            for pattern in 0..3 {
+                let mut archive = ScheduledArchive::with_layout(context(base), layout).unwrap();
+                let mut reference = ChronicleArchive::new(context(base)).unwrap();
+                assert_eq!(archive.layout(), layout);
+                for position in 0..513 {
+                    let input = record(position, pattern);
+                    reference.append_reference(input.clone()).unwrap();
+                    let tick = archive.append(input).unwrap();
+                    let count = position + 1;
+                    let top = count.ilog2();
+                    assert!(tick.job_steps as u128 <= tick.job_steps_bound);
+                    let unit = ((2 * INTERVAL_STEP_FACTOR) as u128) << base;
+                    assert_eq!(tick.job_steps_bound,
+                        unit * (0..=top).map(|h| layout.weight(h) as u128).sum::<u128>());
+                    assert!(tick.job_steps_bound <= unit * (1 + 3 * top) as u128);
+                    assert_eq!(archive.checkpoint(count).unwrap(), reference.checkpoint(count).unwrap());
+                    assert!(archive.work().peak_queue_len <= 4);
+                    assert_eq!(archive.work().job_steps, archive.core.construction_work().steps + archive.pending_steps());
+                    if count % 61 == 0 || count == 513 {
+                        let before = archive.work();
+                        let pending = archive.pending_steps();
+                        let memory = archive.memory();
+                        let active_size: usize = archive.levels.iter().filter_map(|level| level.active.as_ref())
+                            .map(|job| job.interval().size()).sum();
+                        let queued: usize = archive.levels.iter().flat_map(|level| level.ready.slots.iter().flatten())
+                            .map(|run| run.sorted.len()).sum();
+                        assert!(active_size < 2 * count);
+                        assert!(queued < 8 * count);
+                        assert!(memory.active_job_heap_bytes <= 512 * active_size + 4096 * archive.pending_jobs());
+                        for old in [0, count / 3, count.saturating_sub(1), count] {
+                            let key = record(old.saturating_sub(1), pattern).key;
+                            let proof = archive.prove_history(old, &key).unwrap();
+                            assert_eq!(proof.proof, reference.prove_history(old, &key).unwrap().proof);
+                            assert!(verify_history(&context(base), &archive.checkpoint(old).unwrap(), &key, &proof.proof));
+                        }
+                        assert_eq!(archive.work(), before);
+                        assert_eq!(archive.pending_steps(), pending);
+                        assert_eq!(archive.memory(), memory);
+                        stopped_with_pending += usize::from(archive.pending_jobs() != 0);
+                    }
+                }
+                let count = archive.len();
+                let mut catalog_budget = 0;
+                for height in 0..=count.ilog2() {
+                    let size = 1usize << height;
+                    for index in 0..count / size {
+                        let end = (index + 1) * size;
+                        let cutoff = (usize::BITS - end.leading_zeros()) as usize;
+                        catalog_budget += 1 + 4 * size / cutoff;
+                        if let Some(catalog) = archive.core.catalogs.catalog(height, index) {
+                            assert_eq!(catalog.cutoff(), cutoff);
+                            assert!(catalog.retained_nodes() <= 1 + 4 * catalog.distinct() / cutoff);
+                            assert_eq!(catalog.root(), reference.catalogs().catalog(height, index).unwrap().root());
+                        }
+                    }
+                }
+                assert!(archive.core.catalogs.retained_catalog_nodes() <= catalog_budget);
+                let routing = &archive.core.catalogs.values.groups.routing;
+                assert!(routing.routing_payload_bits() <= 48 * count * (k as usize + 3) * count.ilog2() as usize);
+                for old in 0..=count {
+                    assert_eq!(archive.checkpoint(old).unwrap(), reference.checkpoint(old).unwrap());
+                    for key in [record(old.saturating_sub(1), pattern).key, [255; 32]] {
+                        let proof = archive.prove_history(old, &key).unwrap();
+                        assert_eq!(proof.proof, reference.prove_history(old, &key).unwrap().proof);
+                        assert!(verify_history(&context(base), &archive.checkpoint(old).unwrap(), &key, &proof.proof));
+                        historical_checks += 1;
+                    }
+                    let extension = archive.prove_extension(old, count).unwrap();
+                    assert_eq!(extension, reference.prove_extension(old, count).unwrap());
+                    assert!(verify_extension(&context(base), &archive.checkpoint(old).unwrap(),
+                        &archive.checkpoint(count).unwrap(), &extension));
+                }
+            }
+        }
+    }
+    assert_eq!(historical_checks, 18_504);
+    assert!(stopped_with_pending > 0);
+}
+
+#[test]
 fn scheduled_append_meets_deadlines_and_preserves_stopped_stream_queries() {
     let mut pending_stops = 0;
     let mut completed_checks = 0;
@@ -149,15 +235,18 @@ fn scheduler_releases_and_quotas_cover_native_boundary_intervals() {
                 assert_ne!(released(first as usize - 1, base, height), Some(interval));
                 if first < usize::MAX as u128 { assert_ne!(released(first as usize + 1, base, height), Some(interval)); }
                 let ticks = deadline - first + 1;
-                let raw_quota = (((2 * INTERVAL_STEP_FACTOR) as u128) << base) * weight(height) as u128;
-                assert!(ticks * raw_quota >= INTERVAL_STEP_FACTOR as u128 * size as u128 * weight(height) as u128);
-                assert_eq!(quota(base, height), raw_quota.min(usize::MAX as u128) as usize);
+                for layout in [ArchiveLayout::Fast, ArchiveLayout::linear(1).unwrap(),
+                    ArchiveLayout::linear(2).unwrap(), ArchiveLayout::linear(4).unwrap()] {
+                    let raw_quota = (((2 * INTERVAL_STEP_FACTOR) as u128) << base) * layout.weight(height) as u128;
+                    assert!(ticks * raw_quota >= INTERVAL_STEP_FACTOR as u128 * size as u128 * layout.weight(height) as u128);
+                    assert_eq!(quota(base, height, layout), raw_quota.min(usize::MAX as u128) as usize);
+                }
                 let child_count = if height <= base { first } else { first - 1 };
                 for child in interval.children().unwrap() { assert!(child.ready(child_count as usize, base)); }
             }
         }
         for top in 0..usize::BITS {
-            assert_eq!((0..=top).map(weight).sum::<usize>(), (1 + 2 * top - top.count_ones()) as usize);
+            assert_eq!((0..=top).map(|h| ArchiveLayout::Fast.weight(h)).sum::<usize>(), (1 + 2 * top - top.count_ones()) as usize);
         }
     }
 }

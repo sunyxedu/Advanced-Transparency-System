@@ -302,10 +302,14 @@ pub struct ProjectionArchive<M> {
 
 impl<M: ProjectionMapper> ProjectionArchive<M> {
     pub fn new(context: ProjectionContext, mapper: M) -> Result<Self, ProjectionError> {
+        Self::with_layout(context, mapper, crate::ArchiveLayout::default())
+    }
+    pub fn with_layout(context: ProjectionContext, mapper: M, layout: crate::ArchiveLayout) -> Result<Self, ProjectionError> {
         let state = ProjectionState::new(context, mapper)?;
-        let index = ScheduledArchive::new(context.index_context()).map_err(ChronicleError::from)?;
+        let index = ScheduledArchive::with_layout(context.index_context(), layout).map_err(ChronicleError::from)?;
         Ok(Self { state, index, records: ObjectArena::default() })
     }
+    pub fn layout(&self) -> crate::ArchiveLayout { self.index.layout() }
     pub fn len(&self) -> usize { self.records.len() }
     pub fn is_empty(&self) -> bool { self.records.len() == 0 }
     pub fn event_count(&self) -> usize { self.index.len() }

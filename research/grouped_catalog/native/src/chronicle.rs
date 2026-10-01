@@ -1,4 +1,4 @@
-use crate::{ArchiveError, CatalogArchive, CatalogError, CatalogKey, CatalogProof, CommittedValue,
+use crate::{ArchiveError, ArchiveLayout, CatalogArchive, CatalogError, CatalogKey, CatalogProof, CommittedValue,
             DigestBytes, GeometryError, Interval, SourceRecord, extension_plan, ready_cover,
             record_digest, verify_catalog};
 use crate::geometry::ready_parent;
@@ -264,11 +264,16 @@ pub struct ChronicleArchive {
 
 impl ChronicleArchive {
     pub fn new(context: LogContext) -> Result<Self, GeometryError> {
+        Self::with_layout(context, ArchiveLayout::default())
+    }
+
+    pub fn with_layout(context: LogContext, layout: ArchiveLayout) -> Result<Self, GeometryError> {
         if !context.valid() { return Err(GeometryError::InvalidBaseHeight); }
-        Ok(Self { context, catalogs: CatalogArchive::new(), nodes: Vec::new(),
+        Ok(Self { context, catalogs: CatalogArchive::with_layout(layout), nodes: Vec::new(),
             interval_work: IntervalWork::default(), setup_work: SetupWork::default() })
     }
 
+    pub fn layout(&self) -> ArchiveLayout { self.catalogs.layout() }
     pub fn len(&self) -> usize { self.catalogs.len() }
     pub fn is_empty(&self) -> bool { self.catalogs.is_empty() }
     pub fn context(&self) -> LogContext { self.context }
