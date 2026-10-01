@@ -47,10 +47,10 @@ def main():
     summaries = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", result.stdout)
     evidence = {
         "kind": "packed-catalog-routing-correctness",
-        "scope": "segmented retained arenas, complete bounded interval and append-clock scheduling, stopped-stream historical proofs, independent root replay from all event records with linear workspace and exact work counts, source and temporary memory accounting, native deadline boundaries",
+        "scope": "bounded event-index scheduling and independent linear-space root replay; deterministic multilabel raw-source projection with RFC source hashing, complete record boundaries, historical raw-record proofs, semantic omission detection and failed-append gating; native work/memory accounting",
         "not_validated": ["complete transparency-log protocol", "OS allocator latency or growing-word RAM implementation",
-                          "raw-source semantic mapping and owner protocol", "source/checkpoint/auditor signatures",
-                          "general CT incidence parsing", "protocol security", "performance", "novelty"],
+                          "owner protocol", "source/checkpoint/auditor signatures and deployment trust policy",
+                          "concrete general CT incidence parser", "full protocol security", "performance", "novelty"],
         "exit_code": result.returncode,
         "test_runs": [{"status": status, "passed": int(passed), "failed": int(failed),
                        "ignored": int(ignored)} for status, passed, failed, ignored in summaries],

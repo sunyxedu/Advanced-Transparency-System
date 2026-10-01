@@ -9,6 +9,7 @@ mod chronicle;
 mod geometry;
 mod groups;
 mod object_arena;
+mod projection;
 mod rank;
 mod replay;
 mod route_build;
@@ -30,6 +31,9 @@ pub use chronicle::{Checkpoint, ChronicleArchive, ChronicleBody, ChronicleError,
 pub use chronicle::pipeline::{IntervalWork, SetupWork};
 pub use chronicle::pipeline::scheduled::{AppendWork, ScheduledArchive, ScheduledMemory, SchedulerWork};
 pub use replay::{ReplayAppendWork, ReplayMemory, ReplayWork, RootReplay};
+pub use projection::{MappingError, ProjectionAppendWork, ProjectionArchive, ProjectionCheckpoint,
+    ProjectionContext, ProjectionError, ProjectionHistoryProof, ProjectionMapper, ProjectionReplay,
+    RawRecordResult, projection_key, source_leaf_digest, verify_projection_history};
 pub use groups::{GroupLocation, GroupMembers, GroupRef, GroupSummary, GroupWork, GroupedRoutingArchive};
 pub use geometry::{ExtensionPlan, GeometryError, Interval, canonical_range, extension_plan,
                    pending_prefix, ready_cover, ready_range};
