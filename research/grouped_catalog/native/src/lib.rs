@@ -8,8 +8,10 @@ mod catalog;
 mod certification;
 mod chronicle;
 mod geometry;
+mod full_catalog;
 mod groups;
 mod layout;
+mod materialized;
 mod object_arena;
 mod projection;
 mod rank;
@@ -24,6 +26,7 @@ pub use rank::{BuildError, BuildStats, RankAppendStage, RankAppendWork, RankKind
 pub use arena::WordArenaWork;
 pub use object_arena::ObjectArenaWork;
 pub use layout::ArchiveLayout;
+pub use materialized::{MaterializedArchive, MaterializedMemory, MaterializedWork};
 pub use archive::{ArchiveCatalogWork, ArchiveError, CatalogArchive, CatalogLookup, online_cutoff};
 pub use catalog::{CatalogBuilder, CatalogBuildWork, CatalogEntry, CatalogError, CatalogProof, CatalogProofWork,
                   CatalogStep, CompactCatalog, GeneratedCatalogProof, catalog_branch_hash,

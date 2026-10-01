@@ -1,6 +1,6 @@
 {
   "kind": "packed-catalog-routing-correctness",
-  "scope": "bounded historical index and independent semantic replay; capacity-independent linear-space helper layout with banded routing, arbitrary-target transport, complete interval quotas and stopped-stream historical queries; raw-source Merkle paths; native ML-DSA-44 source/replay certificates under a pinned distinct-key quorum; original historical results/extensions, omission and certificate-splicing rejection; native work/memory accounting",
+  "scope": "bounded historical index and independent semantic replay; capacity-independent linear-space helper layout; matched full-directory control with implicit canonical topology, shared immutable successor links and no routing helpers; original historical proofs, exact scheduled work and retained capacities; raw-source Merkle paths and native ML-DSA-44 replay certificates under a pinned distinct-key quorum",
   "not_validated": [
     "complete transparency-log protocol",
     "OS allocator latency or growing-word RAM implementation",
@@ -17,7 +17,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 79,
+      "passed": 82,
       "failed": 0,
       "ignored": 0
     },
@@ -40,11 +40,11 @@
   ],
   "cargo_home": "/home/hemlix/Advanced-Transparency-System/tmp/research-toolchain/cargo",
   "raw_log": "tmp/grouped-catalog-2026-09-23/native-tests.log",
-  "raw_log_sha256": "254248178fbabb664e28d6d0b7c09e82638d17d7926b54392f11e2ebe6acf917",
+  "raw_log_sha256": "81534a1f29d017c06bc790fc21b3bf5bcdecccb1cb4463e11a591fbeb6575778",
   "sources_sha256": {
     "Cargo.lock": "28d2ceafb45ec8bd722fb22c7ce94d7c113b8f642e3000b0b86f305f6a0750eb",
     "Cargo.toml": "e7072004e8e083814f5f68eef236e00941fa3a205be106112cf17dcb96b72eb8",
-    "check.py": "20e3d6dd770c95aeea04c9f329f4830a0916a28593e6623368832b6fa27fb0f0",
+    "check.py": "e8f2c23da30e7c1ff3f5248e1ce39c685dee7c959de33398571b37597fd55ee1",
     "src/archive.rs": "33d2c2d2b743daf922dcfe04d157d314a186f39150da6c2b2c0b4db69ab1b525",
     "src/arena.rs": "7e2f0dbf9a5430556d11be8159f5a6ff2292ce43e437c1fd52aca0016309d158",
     "src/bits.rs": "e192dfec1ca1299053b4aa59de9a7c2c1192bdc6c6e17442d3349851444b5759",
@@ -54,13 +54,17 @@
     "src/certification_tests.rs": "f7c7952a63c153822e231afa51eac383cc342481601501f26a244f6348e5c747",
     "src/chronicle.rs": "1d4f00adde5955fcd020b495382421c8653cebf54c73a49e9569bfd9a4817ed1",
     "src/chronicle_tests.rs": "3da071074292ee82561d2c026e2ccae0e315beed3aec5425a61e4e28b97f2375",
+    "src/full_catalog.rs": "4fe63898dc873437573d50121f9edc7c286998f2b25fb12419fee87f8f9af84a",
+    "src/full_catalog_tests.rs": "b687e5013337d57ce3caffa76dec795d2babae2fa1eecaae966a0f36401278a8",
     "src/geometry.rs": "786b194ad6efdab2f824310bf102e41579604b4d89e69221ecf367d3fd5e517a",
     "src/group_build.rs": "a4a91f86edadf2fda8711119471b362968bd0a18c856164ebaad41f478b26854",
     "src/group_build_tests.rs": "f6be88bac0b098eb9ef386bd33a6bffb0c81cbfbb32a0e42101b4d7027772288",
     "src/groups.rs": "d7c28a75b04db419f024c8fe2cc25981b0d06721878c86c6855bb8f772db7df2",
     "src/layout.rs": "d606b5e4a008f5402d7430a5a1210edf9ffe6361a1c5d64208bfcde51c077c07",
     "src/layout_tests.rs": "33bc02260383d7f91602f2e45fbfe702098c23e36952b92c268d94df8861fcf1",
-    "src/lib.rs": "00da6cd0a5143e678a529cc1278a34f389ed5c051409e69be54c95a7b26a2e85",
+    "src/lib.rs": "0daa2072705c93c00bb03f556376404a81034ef47a5695d06128e766aaddf177",
+    "src/materialized.rs": "c0210c4505c372cada01afce3e8e28b629506990d088e8b3f5c4b0beca92845e",
+    "src/materialized_tests.rs": "aad25ea976542df7dbbe4072dcbdd675dd367a6c11f0322805d778502e8d3454",
     "src/object_arena.rs": "12c12fe7138ae6df5ffefd54b87b1395b301b8ea556bea74a609957cf049b55d",
     "src/object_arena_tests.rs": "1a1926725e1493e4445b97d6c78fa5f7e1f44b1180a5bca7696f913b8f31789a",
     "src/pipeline.rs": "306f483b0eef288084013f81ac3b3b94a43d675d3273f0a8fe47797bf3d59325",
