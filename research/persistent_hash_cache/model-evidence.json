@@ -1,0 +1,98 @@
+{
+  "kind": "exact-finite-model-checks",
+  "scope": [
+    "fixed binary tree and fixed proper-internal cache subset",
+    "SHA-256 old-root membership paths versus independent byte oracle",
+    "contracted-tree terminal and parent-hash counts",
+    "integer forms of maximum and average cache-depth inequalities",
+    "balanced-layer optimum and fresh-update version retention"
+  ],
+  "not_validated": [
+    "adaptive cache layouts",
+    "all historical proof algorithms",
+    "general authenticated-data-structure lower bounds",
+    "succinct or native implementation",
+    "complete log protocol",
+    "cryptographic security level",
+    "performance",
+    "novelty"
+  ],
+  "version_lookup": "binary-search comparisons counted separately from digest reads",
+  "python": "3.12.3",
+  "tests": 5,
+  "failures": 0,
+  "errors": 0,
+  "counts": {
+    "perfect_layouts": 16453,
+    "nonperfect_and_perfect_shape_layouts": 5033,
+    "binary_shapes": 196,
+    "snapshot_path_checks": 296928,
+    "integer_bound_checks": 42972,
+    "gap_compositions": 65535,
+    "fresh_updates": 1024,
+    "archived_path_checks": 8704
+  },
+  "exact_layer_cost_examples_not_timings": [
+    {
+      "height_log2_leaves": 16,
+      "reads_plus_hashes_budget": 256,
+      "minimum_cached_layers": 2,
+      "terminal_reads": 125,
+      "recomputed_parent_hashes": 109
+    },
+    {
+      "height_log2_leaves": 32,
+      "reads_plus_hashes_budget": 1024,
+      "minimum_cached_layers": 4,
+      "terminal_reads": 443,
+      "recomputed_parent_hashes": 411
+    },
+    {
+      "height_log2_leaves": 64,
+      "reads_plus_hashes_budget": 4096,
+      "minimum_cached_layers": 7,
+      "terminal_reads": 2040,
+      "recomputed_parent_hashes": 1976
+    },
+    {
+      "height_log2_leaves": 128,
+      "reads_plus_hashes_budget": 16384,
+      "minimum_cached_layers": 13,
+      "terminal_reads": 8178,
+      "recomputed_parent_hashes": 8050
+    },
+    {
+      "height_log2_leaves": 256,
+      "reads_plus_hashes_budget": 65536,
+      "minimum_cached_layers": 24,
+      "terminal_reads": 31719,
+      "recomputed_parent_hashes": 31463
+    },
+    {
+      "height_log2_leaves": 512,
+      "reads_plus_hashes_budget": 262144,
+      "minimum_cached_layers": 44,
+      "terminal_reads": 126931,
+      "recomputed_parent_hashes": 126419
+    },
+    {
+      "height_log2_leaves": 1024,
+      "reads_plus_hashes_budget": 1048576,
+      "minimum_cached_layers": 81,
+      "terminal_reads": 499630,
+      "recomputed_parent_hashes": 498606
+    },
+    {
+      "height_log2_leaves": 4096,
+      "reads_plus_hashes_budget": 16777216,
+      "minimum_cached_layers": 275,
+      "terminal_reads": 8322796,
+      "recomputed_parent_hashes": 8318700
+    }
+  ],
+  "sources_sha256": {
+    "model.py": "0af2758226045587741cffd7a1271a643db4ae89b79b1a4dc0206280d5aa402c",
+    "test_model.py": "893aabac6fcc14e57b56bc9a3f1428d9de89e2f0da97c3dcbb70110b4a54c6b2",
+    "check.py": "740a5515a00c24e2edd56c0ee55428ebd1056392a45b908adcffff7000e291f6"
+  }
+}
