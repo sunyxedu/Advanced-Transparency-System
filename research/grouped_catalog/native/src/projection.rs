@@ -248,7 +248,7 @@ pub struct ProjectionHistoryProof { pub events: HistoryProof, pub records: Vec<R
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProjectionExtensionProof { pub source: Vec<DigestBytes>, pub index: ChronicleExtension }
 
-fn valid_checkpoint_shape(context: &ProjectionContext, checkpoint: &ProjectionCheckpoint) -> bool {
+pub(crate) fn valid_checkpoint_shape(context: &ProjectionContext, checkpoint: &ProjectionCheckpoint) -> bool {
     *context == checkpoint.context && context.index_context().valid()
         && checkpoint.index.count >= checkpoint.source_count
         && (checkpoint.source_count != 0 || (checkpoint.index.count == 0

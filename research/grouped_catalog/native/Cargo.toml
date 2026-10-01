@@ -10,3 +10,4 @@ path = "src/lib.rs"
 
 [dependencies]
 sha2 = "=0.10.9"
+ml-dsa = { version = "=0.1.1", default-features = false, features = ["alloc", "zeroize"] }

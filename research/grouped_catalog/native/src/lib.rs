@@ -5,6 +5,7 @@ mod archive;
 mod arena;
 mod bits;
 mod catalog;
+mod certification;
 mod chronicle;
 mod geometry;
 mod groups;
@@ -37,6 +38,9 @@ pub use projection::{MappingError, ProjectionAppendWork, ProjectionArchive, Proj
     RawRecordResult, projection_key, source_leaf_digest, verify_projection_extension, verify_projection_history};
 pub use source::{GeneratedSourceProof, SourceAppendWork, SourceArchive, SourceCheckpoint,
     SourceError, SourceProofWork, verify_source_consistency, verify_source_inclusion};
+pub use certification::{CertificateWork, CertificationError, CertifiedProjection, ReplayAttestation,
+    ReplayCertificate, ReplayPolicy, ReplayPublicKey, ReplaySigningKey, ReplaySigningSession,
+    REPLAY_PUBLIC_KEY_BYTES, REPLAY_SIGNATURE_BYTES, sign_native_source};
 pub use groups::{GroupLocation, GroupMembers, GroupRef, GroupSummary, GroupWork, GroupedRoutingArchive};
 pub use geometry::{ExtensionPlan, GeometryError, Interval, canonical_range, extension_plan,
                    pending_prefix, ready_cover, ready_range};
