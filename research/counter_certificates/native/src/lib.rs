@@ -1,0 +1,243 @@
+//! Authenticated packed unary counters for a proposed historical log relation.
+//! This primitive alone has no key binding, semantic replay or log scheduler.
+
+use sha2::{Digest, Sha256};
+
+pub type Hash = [u8; 32];
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Summary {
+    pub bit_len: usize,
+    pub ones: usize,
+    pub hash: Hash,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CounterRoot {
+    pub block_bits: u32,
+    pub summary: Summary,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SelectProof {
+    pub leaf_index: usize,
+    pub block: u64,
+    /// Bottom-up siblings. Directions and lengths follow canonical block ranges.
+    pub siblings: Vec<Summary>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CounterProof {
+    pub start: SelectProof,
+    pub end: SelectProof,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Error { InvalidBlockWidth, SizeOverflow, OutsideCounter, OutsideSelect }
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct BuildWork {
+    pub counters: usize,
+    pub initialized_words: usize,
+    pub marker_writes: usize,
+    pub leaf_hashes: usize,
+    pub branch_hashes: usize,
+}
+
+fn integer(hash: &mut Sha256, value: usize) { hash.update((value as u64).to_be_bytes()); }
+
+fn leaf_hash(bit_len: usize, block: u64) -> Summary {
+    let ones = block.count_ones() as usize;
+    let mut hash = Sha256::new();
+    hash.update(b"ats-counter/leaf/v1\0");
+    integer(&mut hash, bit_len);
+    integer(&mut hash, ones);
+    hash.update(block.to_le_bytes());
+    Summary { bit_len, ones, hash: hash.finalize().into() }
+}
+
+fn parent(left: Summary, right: Summary) -> Option<Summary> {
+    let bit_len = left.bit_len.checked_add(right.bit_len)?;
+    let ones = left.ones.checked_add(right.ones)?;
+    if left.ones > left.bit_len || right.ones > right.bit_len { return None; }
+    let mut hash = Sha256::new();
+    hash.update(b"ats-counter/branch/v1\0");
+    for child in [left, right] {
+        integer(&mut hash, child.bit_len);
+        integer(&mut hash, child.ones);
+        hash.update(child.hash);
+    }
+    Some(Summary { bit_len, ones, hash: hash.finalize().into() })
+}
+
+fn selected_bit(mut block: u64, ordinal: usize) -> Option<usize> {
+    if ordinal >= block.count_ones() as usize { return None; }
+    // At most 63 iterations for the native word, independent of array length.
+    for _ in 0..ordinal { block &= block - 1; }
+    Some(block.trailing_zeros() as usize)
+}
+
+impl CounterRoot {
+    fn blocks(self) -> Option<usize> {
+        if !(1..=64).contains(&self.block_bits) || self.summary.bit_len == 0
+            || self.summary.ones == 0 || self.summary.ones > self.summary.bit_len { return None; }
+        Some(self.summary.bit_len.div_ceil(self.block_bits as usize))
+    }
+
+    pub fn counters(self) -> Option<usize> { self.blocks()?; self.summary.ones.checked_sub(1) }
+    pub fn total(self) -> Option<usize> { self.blocks()?; self.summary.bit_len.checked_sub(self.summary.ones) }
+
+    fn range_bits(self, lo: usize, hi: usize) -> Option<usize> {
+        let width = self.block_bits as usize;
+        let start = lo.checked_mul(width)?;
+        // The final block may end at usize::MAX without hi*width fitting usize.
+        let end = if hi == self.blocks()? { self.summary.bit_len } else { hi.checked_mul(width)? };
+        end.checked_sub(start)
+    }
+}
+
+/// Complete postorder tree; counter values and a select directory are not retained.
+/// Building is synchronous. Its O(counter_count + packed_words) work is not a
+/// claim of bounded append latency for the eventual log controller.
+#[derive(Clone, Debug)]
+pub struct CounterTree {
+    root: CounterRoot,
+    blocks: Vec<u64>,
+    nodes: Vec<Summary>,
+    work: BuildWork,
+}
+
+impl CounterTree {
+    pub fn build(counters: &[usize], block_bits: u32) -> Result<Self, Error> {
+        if !(1..=64).contains(&block_bits) { return Err(Error::InvalidBlockWidth); }
+        let ones = counters.len().checked_add(1).ok_or(Error::SizeOverflow)?;
+        let total = counters.iter().try_fold(0usize, |sum, &value| sum.checked_add(value)).ok_or(Error::SizeOverflow)?;
+        let bit_len = total.checked_add(ones).ok_or(Error::SizeOverflow)?;
+        let words = bit_len.div_ceil(block_bits as usize);
+        let nodes = words.checked_mul(2).and_then(|v| v.checked_sub(1)).ok_or(Error::SizeOverflow)?;
+        words.checked_mul(std::mem::size_of::<u64>()).filter(|&bytes| bytes <= isize::MAX as usize).ok_or(Error::SizeOverflow)?;
+        nodes.checked_mul(std::mem::size_of::<Summary>()).filter(|&bytes| bytes <= isize::MAX as usize).ok_or(Error::SizeOverflow)?;
+        let mut result = Self { root: CounterRoot { block_bits, summary: Summary { bit_len, ones, hash: [0; 32] } },
+            blocks: vec![0; words], nodes: Vec::with_capacity(nodes),
+            work: BuildWork { counters: counters.len(), initialized_words: words, marker_writes: ones, ..Default::default() } };
+        let mut position = 0;
+        for value in counters.iter().copied().chain(std::iter::once(0)) {
+            result.blocks[position / block_bits as usize] |= 1 << (position % block_bits as usize);
+            if position + 1 == bit_len { break; }
+            position += value + 1;
+        }
+        assert_eq!(position + 1, bit_len);
+        let root = result.build_range(0, words);
+        assert_eq!(root + 1, nodes);
+        assert_eq!(result.nodes[root].bit_len, bit_len);
+        assert_eq!(result.nodes[root].ones, ones);
+        result.root.summary = result.nodes[root];
+        Ok(result)
+    }
+
+    fn build_range(&mut self, lo: usize, hi: usize) -> usize {
+        let summary = if hi - lo == 1 {
+            self.work.leaf_hashes += 1;
+            leaf_hash(self.root.range_bits(lo, hi).unwrap(), self.blocks[lo])
+        } else {
+            let mid = lo + (hi - lo) / 2;
+            let left = self.build_range(lo, mid);
+            let right = self.build_range(mid, hi);
+            self.work.branch_hashes += 1;
+            parent(self.nodes[left], self.nodes[right]).expect("representable counter tree")
+        };
+        let index = self.nodes.len();
+        self.nodes.push(summary);
+        index
+    }
+
+    pub fn root(&self) -> CounterRoot { self.root }
+    pub fn work(&self) -> BuildWork { self.work }
+    pub fn packed_words(&self) -> usize { self.blocks.len() }
+    pub fn retained_nodes(&self) -> usize { self.nodes.len() }
+    pub fn heap_bytes(&self) -> usize {
+        self.blocks.capacity() * std::mem::size_of::<u64>()
+            + self.nodes.capacity() * std::mem::size_of::<Summary>()
+    }
+
+    pub fn open_select(&self, ordinal: usize) -> Result<(usize, SelectProof), Error> {
+        if ordinal >= self.root.summary.ones { return Err(Error::OutsideSelect); }
+        let (mut lo, mut hi, mut node) = (0, self.blocks.len(), self.nodes.len() - 1);
+        let mut local = ordinal;
+        let mut siblings = Vec::new();
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            let left = node - 2 * (hi - mid);
+            let right = node - 1;
+            if local < self.nodes[left].ones {
+                siblings.push(self.nodes[right]);
+                node = left;
+                hi = mid;
+            } else {
+                local -= self.nodes[left].ones;
+                siblings.push(self.nodes[left]);
+                node = right;
+                lo = mid;
+            }
+        }
+        siblings.reverse();
+        let block = self.blocks[lo];
+        let position = lo * self.root.block_bits as usize + selected_bit(block, local).expect("nonempty selected block");
+        Ok((position, SelectProof { leaf_index: lo, block, siblings }))
+    }
+
+    pub fn open_counter(&self, counter: usize) -> Result<(usize, CounterProof), Error> {
+        if counter >= self.root.counters().unwrap() { return Err(Error::OutsideCounter); }
+        let (first, start) = self.open_select(counter)?;
+        let (last, end) = self.open_select(counter + 1)?;
+        Ok((last - first - 1, CounterProof { start, end }))
+    }
+}
+
+/// The root must be authenticated by the enclosing relation. No helper arrays,
+/// claimed counter value, branch directions or caller-supplied ranks are trusted.
+pub fn verify_select(root: CounterRoot, ordinal: usize, proof: &SelectProof) -> Option<usize> {
+    let blocks = root.blocks()?;
+    if ordinal >= root.summary.ones || proof.leaf_index >= blocks { return None; }
+    let depth = if blocks <= 1 { 0 } else { usize::BITS - (blocks - 1).leading_zeros() };
+    if proof.siblings.len() > depth as usize { return None; }
+    let mut ranges = Vec::new();
+    let (mut lo, mut hi) = (0, blocks);
+    while hi - lo > 1 {
+        let mid = lo + (hi - lo) / 2;
+        if proof.leaf_index < mid {
+            ranges.push((false, root.range_bits(mid, hi)?));
+            hi = mid;
+        } else {
+            ranges.push((true, root.range_bits(lo, mid)?));
+            lo = mid;
+        }
+    }
+    if proof.siblings.len() != ranges.len() { return None; }
+    let bit_len = root.range_bits(lo, hi)?;
+    if bit_len < 64 && proof.block >> bit_len != 0 { return None; }
+    let mut current = leaf_hash(bit_len, proof.block);
+    let mut preceding_ones = 0usize;
+    for (&sibling, &(right, sibling_len)) in proof.siblings.iter().zip(ranges.iter().rev()) {
+        if sibling.bit_len != sibling_len || sibling.ones > sibling.bit_len { return None; }
+        if right {
+            preceding_ones = preceding_ones.checked_add(sibling.ones)?;
+            current = parent(sibling, current)?;
+        } else { current = parent(current, sibling)?; }
+    }
+    if current != root.summary { return None; }
+    let local = ordinal.checked_sub(preceding_ones)?;
+    let bit = selected_bit(proof.block, local)?;
+    proof.leaf_index.checked_mul(root.block_bits as usize)?.checked_add(bit)
+}
+
+pub fn verify_counter(root: CounterRoot, counter: usize, value: usize, proof: &CounterProof) -> bool {
+    let Some(count) = root.counters() else { return false; };
+    if counter >= count { return false; }
+    let Some(first) = verify_select(root, counter, &proof.start) else { return false; };
+    let Some(last) = verify_select(root, counter + 1, &proof.end) else { return false; };
+    last.checked_sub(first).and_then(|span| span.checked_sub(1)) == Some(value)
+}
+
+#[cfg(test)]
+mod tests;
