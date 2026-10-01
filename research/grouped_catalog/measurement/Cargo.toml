@@ -1,0 +1,13 @@
+[package]
+name = "ats-grouped-measurement"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+allocation-counter = []
+
+[dependencies]
+ats-grouped-catalog-research = { path = "../native" }
+sha2 = "=0.10.9"
+serde_json = "=1.0.151"
