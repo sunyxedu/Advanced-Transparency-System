@@ -1,5 +1,7 @@
-use crate::{CatalogKey, Checkpoint, ChronicleError, DigestBytes, GeometryError, HistoryProof,
-    LogContext, RootReplay, ScheduledArchive, SourceRecord, checkpoint_digest, verify_history};
+use crate::{CatalogKey, Checkpoint, ChronicleError, ChronicleExtension, DigestBytes, GeometryError,
+    GeneratedSourceProof, HistoryProof, LogContext, RootReplay, ScheduledArchive, SourceArchive,
+    SourceCheckpoint, SourceError, SourceRecord, checkpoint_digest, verify_extension, verify_history,
+    verify_source_consistency};
 use crate::object_arena::ObjectArena;
 use sha2::{Digest, Sha256};
 
@@ -64,25 +66,21 @@ impl ProjectionCheckpoint {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProjectionError {
     Mapping(MappingError), MapperMismatch, ReservedKeyCollision, SizeOverflow,
-    UnknownCheckpoint, InvalidEvent, FailedAppend, Index(ChronicleError),
+    UnknownCheckpoint, InvalidEvent, FailedAppend, Index(ChronicleError), Source(SourceError),
 }
 
 impl From<ChronicleError> for ProjectionError {
     fn from(error: ChronicleError) -> Self { Self::Index(error) }
 }
 
+impl From<SourceError> for ProjectionError {
+    fn from(error: SourceError) -> Self { Self::Source(error) }
+}
+
 pub fn source_leaf_digest(input: &[u8]) -> DigestBytes {
     let mut hash = Sha256::new();
     hash.update([0]);
     hash.update(input);
-    hash.finalize().into()
-}
-
-fn source_branch(left: DigestBytes, right: DigestBytes) -> DigestBytes {
-    let mut hash = Sha256::new();
-    hash.update([1]);
-    hash.update(left);
-    hash.update(right);
     hash.finalize().into()
 }
 
@@ -114,39 +112,6 @@ fn incidence(record: &SourceRecord) -> Option<(usize, usize, DigestBytes)> {
     Some((source, ordinal, bytes[17..49].try_into().ok()?))
 }
 
-#[derive(Default)]
-struct SourceFrontier {
-    count: usize,
-    slots: Vec<Option<DigestBytes>>,
-}
-
-impl SourceFrontier {
-    fn append(&mut self, mut digest: DigestBytes) -> (DigestBytes, usize, usize) {
-        let new_count = self.count.checked_add(1).expect("prechecked source count");
-        let wanted = new_count.ilog2() as usize + 1;
-        let moved = if self.slots.capacity() < wanted { self.slots.len() } else { 0 };
-        let descriptor_bytes = (moved + wanted.saturating_sub(self.slots.len())) * std::mem::size_of::<Option<DigestBytes>>();
-        self.slots.resize(self.slots.len().max(wanted), None);
-        let mut height = 0;
-        let mut hashes = 0;
-        while let Some(left) = self.slots[height].take() {
-            digest = source_branch(left, digest);
-            hashes += 1;
-            height += 1;
-        }
-        self.slots[height] = Some(digest);
-        self.count = new_count;
-        let mut root = None;
-        for digest in self.slots.iter().flatten().copied() {
-            root = Some(match root { None => digest, Some(right) => {
-                hashes += 1;
-                source_branch(digest, right)
-            } });
-        }
-        (root.unwrap(), hashes, descriptor_bytes)
-    }
-}
-
 #[derive(Clone, Copy)]
 struct Boundary { source_root: DigestBytes, index: Checkpoint }
 
@@ -164,6 +129,7 @@ pub struct ProjectionAppendWork {
     pub event_height_visits: usize,
     pub event_descriptor_bytes_bound: usize,
     pub source_parent_hashes: usize,
+    pub source_retained_nodes: usize,
     pub source_descriptor_bytes_bound: usize,
     pub checkpoint_root_references: usize,
 }
@@ -196,7 +162,7 @@ impl EventBackend for RootReplay {
 struct ProjectionState<M> {
     context: ProjectionContext,
     mapper: M,
-    source: SourceFrontier,
+    source: SourceArchive,
     boundaries: ObjectArena<Boundary>,
     failed: bool,
 }
@@ -207,7 +173,7 @@ impl<M: ProjectionMapper> ProjectionState<M> {
         if !context.index_context().valid() {
             return Err(ChronicleError::Geometry(GeometryError::InvalidBaseHeight).into());
         }
-        Ok(Self { context, mapper, source: SourceFrontier::default(), boundaries: ObjectArena::default(), failed: false })
+        Ok(Self { context, mapper, source: SourceArchive::new(), boundaries: ObjectArena::default(), failed: false })
     }
 
     fn checkpoint(&self, count: usize) -> Result<ProjectionCheckpoint, ProjectionError> {
@@ -223,7 +189,7 @@ impl<M: ProjectionMapper> ProjectionState<M> {
     fn append<B: EventBackend>(&mut self, backend: &mut B, input: &[u8]) -> Result<ProjectionAppendWork, ProjectionError> {
         if self.failed { return Err(ProjectionError::FailedAppend); }
         if self.mapper.id() != self.context.mapper_id { return Err(ProjectionError::MapperMismatch); }
-        self.source.count.checked_add(1).ok_or(ProjectionError::SizeOverflow)?;
+        self.source.len().checked_add(1).ok_or(ProjectionError::SizeOverflow)?;
         let source_hash_bytes = input.len().checked_add(1).ok_or(ProjectionError::SizeOverflow)?;
         let labels = self.mapper.labels(input).map_err(ProjectionError::Mapping)?;
         let mut work = ProjectionAppendWork { source_hash_bytes, mapper_output_labels: labels.len(), ..Default::default() };
@@ -241,7 +207,7 @@ impl<M: ProjectionMapper> ProjectionState<M> {
         work.distinct_labels = keys.len();
         work.events = keys.len().checked_add(1).ok_or(ProjectionError::SizeOverflow)?;
         let target = backend.len().checked_add(work.events).ok_or(ProjectionError::SizeOverflow)?;
-        let source = self.source.count;
+        let source = self.source.len();
         let digest = source_leaf_digest(input);
         // All fallible mapping/encoding work precedes mutation. If the index
         // then fails, no partial raw boundary is publishable or queryable.
@@ -257,18 +223,19 @@ impl<M: ProjectionMapper> ProjectionState<M> {
         }
         assert_eq!(backend.len(), target);
         let index = backend.checkpoint()?;
-        let (source_root, hashes, descriptor_bytes) = self.source.append(digest);
-        work.source_parent_hashes = hashes;
-        work.source_descriptor_bytes_bound = descriptor_bytes;
+        let (source, source_work) = self.source.append_digest(digest)?;
+        work.source_parent_hashes = source_work.parent_hashes + source_work.root_fold_hashes;
+        work.source_retained_nodes = source_work.retained_nodes;
+        work.source_descriptor_bytes_bound = source_work.descriptor_bytes_bound;
         work.checkpoint_root_references = crate::ready_cover(target, self.context.base_height)
             .expect("valid projection context").len();
-        self.boundaries.push(Boundary { source_root, index });
+        self.boundaries.push(Boundary { source_root: source.root, index });
         self.failed = false;
         Ok(work)
     }
 
     fn heap_bytes(&self) -> usize {
-        self.boundaries.allocated_heap_bytes() + self.source.slots.capacity() * std::mem::size_of::<Option<DigestBytes>>()
+        self.boundaries.allocated_heap_bytes() + self.source.heap_bytes()
     }
 }
 
@@ -278,15 +245,36 @@ pub struct RawRecordResult { pub position: usize, pub leaf_input: Vec<u8> }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProjectionHistoryProof { pub events: HistoryProof, pub records: Vec<RawRecordResult> }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProjectionExtensionProof { pub source: Vec<DigestBytes>, pub index: ChronicleExtension }
+
+fn valid_checkpoint_shape(context: &ProjectionContext, checkpoint: &ProjectionCheckpoint) -> bool {
+    *context == checkpoint.context && context.index_context().valid()
+        && checkpoint.index.count >= checkpoint.source_count
+        && (checkpoint.source_count != 0 || (checkpoint.index.count == 0
+            && checkpoint.source_root == DigestBytes::from(Sha256::digest([]))))
+}
+
+/// Checks both chronological extensions for already authenticated complete
+/// projection tuples. Semantic replay remains a separate authentication duty.
+pub fn verify_projection_extension(context: &ProjectionContext, old: &ProjectionCheckpoint,
+    new: &ProjectionCheckpoint, proof: &ProjectionExtensionProof) -> bool {
+    if !valid_checkpoint_shape(context, old) || !valid_checkpoint_shape(context, new)
+        || old.source_count > new.source_count || old.index.count > new.index.count { return false; }
+    if old.source_count == new.source_count && old != new { return false; }
+    if new.index.count - old.index.count < new.source_count - old.source_count { return false; }
+    let source_old = SourceCheckpoint { count: old.source_count, root: old.source_root };
+    let source_new = SourceCheckpoint { count: new.source_count, root: new.source_root };
+    verify_source_consistency(&source_old, &source_new, &proof.source)
+        && verify_extension(&context.index_context(), &old.index, &new.index, &proof.index)
+}
+
 /// The complete checkpoint must already be authenticated under the source
 /// and semantic-auditor policy. This checks the supplied history against that
 /// tuple; it neither verifies signatures nor infers semantics from chronology.
 pub fn verify_projection_history(context: &ProjectionContext, checkpoint: &ProjectionCheckpoint,
     label: &[u8], proof: &ProjectionHistoryProof) -> bool {
-    if *context != checkpoint.context || !context.index_context().valid()
-        || checkpoint.index.count < checkpoint.source_count { return false; }
-    if checkpoint.source_count == 0 && (checkpoint.index.count != 0
-        || checkpoint.source_root != DigestBytes::from(Sha256::digest([]))) { return false; }
+    if !valid_checkpoint_shape(context, checkpoint) { return false; }
     let key = projection_key(&context.mapper_id, label);
     if key == record_key() || !verify_history(&context.index_context(), &checkpoint.index, &key, &proof.events) {
         return false;
@@ -322,6 +310,17 @@ impl<M: ProjectionMapper> ProjectionArchive<M> {
     pub fn is_empty(&self) -> bool { self.records.len() == 0 }
     pub fn event_count(&self) -> usize { self.index.len() }
     pub fn checkpoint(&self, count: usize) -> Result<ProjectionCheckpoint, ProjectionError> { self.state.checkpoint(count) }
+    pub fn prove_extension(&self, old_count: usize, new_count: usize) -> Result<ProjectionExtensionProof, ProjectionError> {
+        let old = self.checkpoint(old_count)?;
+        let new = self.checkpoint(new_count)?;
+        let source = self.state.source.prove_consistency(old_count, new_count)?.hashes;
+        let index = self.index.prove_extension(old.index.count, new.index.count)?;
+        Ok(ProjectionExtensionProof { source, index })
+    }
+    pub fn prove_source_inclusion(&self, count: usize, position: usize) -> Result<GeneratedSourceProof, ProjectionError> {
+        self.checkpoint(count)?;
+        Ok(self.state.source.prove_inclusion(count, position)?)
+    }
     pub fn append(&mut self, leaf_input: Vec<u8>) -> Result<ProjectionAppendWork, ProjectionError> {
         let work = self.state.append(&mut self.index, &leaf_input)?;
         self.records.push(leaf_input);
@@ -357,7 +356,7 @@ impl<M: ProjectionMapper> ProjectionReplay<M> {
         let index = RootReplay::new(context.index_context()).map_err(ChronicleError::from)?;
         Ok(Self { state, index })
     }
-    pub fn len(&self) -> usize { self.state.source.count }
+    pub fn len(&self) -> usize { self.state.source.len() }
     pub fn is_empty(&self) -> bool { self.len() == 0 }
     pub fn event_count(&self) -> usize { self.index.len() }
     pub fn checkpoint(&self, count: usize) -> Result<ProjectionCheckpoint, ProjectionError> { self.state.checkpoint(count) }

@@ -47,7 +47,7 @@ def main():
     summaries = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", result.stdout)
     evidence = {
         "kind": "packed-catalog-routing-correctness",
-        "scope": "bounded event-index scheduling and independent linear-space root replay; deterministic multilabel raw-source projection with RFC source hashing, complete record boundaries, historical raw-record proofs, semantic omission detection and failed-append gating; native work/memory accounting",
+        "scope": "bounded event-index scheduling and independent linear-space replay; multilabel raw-source projection; retained RFC source inclusion/consistency paths combined with original event-history extensions; complete record boundaries, historical results, omission detection and failed-append gating; native work/memory accounting",
         "not_validated": ["complete transparency-log protocol", "OS allocator latency or growing-word RAM implementation",
                           "owner protocol", "source/checkpoint/auditor signatures and deployment trust policy",
                           "concrete general CT incidence parser", "full protocol security", "performance", "novelty"],

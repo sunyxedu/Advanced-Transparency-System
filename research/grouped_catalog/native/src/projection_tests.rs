@@ -103,7 +103,8 @@ fn raw_projection_preserves_all_historical_boundaries_and_multilabel_results() {
             assert!(work.event_steps as u128 <= work.event_steps_bound);
             assert!(replay_work.event_steps as u128 <= replay_work.event_steps_bound);
             assert_eq!(work.source_parent_hashes, position.trailing_ones() as usize + count.count_ones() as usize - 1);
-            assert!(work.source_descriptor_bytes_bound <= (count.ilog2() as usize + 1) * std::mem::size_of::<Option<DigestBytes>>());
+            assert!(work.source_descriptor_bytes_bound <= (count.ilog2() as usize + 1) * std::mem::size_of::<ObjectArena<DigestBytes>>());
+            assert_eq!(work.source_retained_nodes, 1 + position.trailing_ones() as usize);
             let checkpoint = server.checkpoint(count).unwrap();
             assert_eq!(checkpoint.source_root, source_oracle(&inputs));
             assert_eq!(checkpoint.index.count, count + incidences);
@@ -253,10 +254,66 @@ fn mapping_and_partial_event_failures_cannot_publish_a_raw_checkpoint() {
         let mut backend = FailingBackend { count: 0, fail_at };
         assert_eq!(state.append(&mut backend, &raw), Err(ProjectionError::Index(ChronicleError::UnknownInterval)));
         assert_eq!(state.boundaries.len(), 0);
-        assert_eq!(state.source.count, 0);
+        assert_eq!(state.source.len(), 0);
         assert_eq!(backend.count, fail_at);
         assert_eq!(state.checkpoint(0), Err(ProjectionError::FailedAppend));
         assert_eq!(state.checkpoint(1), Err(ProjectionError::FailedAppend));
         assert_eq!(state.append(&mut backend, &raw), Err(ProjectionError::FailedAppend));
+    }
+}
+
+#[test]
+fn projection_extensions_bind_source_and_event_history_at_original_boundaries() {
+    for base in [0, 1, 4] {
+        let mapper = FixtureMapper { mutation: 0 };
+        let mut server = ProjectionArchive::new(context(base), mapper).unwrap();
+        let mut checkpoints = vec![server.checkpoint(0).unwrap()];
+        for position in 0..41 {
+            server.append(fixture(position)).unwrap();
+            checkpoints.push(server.checkpoint(position + 1).unwrap());
+        }
+        let before = server.heap_bytes();
+        for new_count in 0..checkpoints.len() {
+            for old_count in 0..=new_count {
+                let proof = server.prove_extension(old_count, new_count).unwrap();
+                let old = checkpoints[old_count];
+                let new = checkpoints[new_count];
+                assert!(verify_projection_extension(&context(base), &old, &new, &proof));
+                let mut bad = proof.clone();
+                bad.source.push([1; 32]);
+                assert!(!verify_projection_extension(&context(base), &old, &new, &bad));
+                bad = proof.clone();
+                bad.index.suffix_roots.push([1; 32]);
+                assert!(!verify_projection_extension(&context(base), &old, &new, &bad));
+                if old_count != 0 && old_count != new_count {
+                    let mut changed = new;
+                    changed.source_root[0] ^= 1;
+                    assert!(!verify_projection_extension(&context(base), &old, &changed, &proof));
+                    changed = new;
+                    changed.index.digest[0] ^= 1;
+                    assert!(!verify_projection_extension(&context(base), &old, &changed, &proof));
+                }
+            }
+            for position in 0..new_count {
+                let proof = server.prove_source_inclusion(new_count, position).unwrap();
+                let checkpoint = checkpoints[new_count];
+                assert!(crate::verify_source_inclusion(&SourceCheckpoint { count: new_count, root: checkpoint.source_root },
+                    position, &source_leaf_digest(&fixture(position)), &proof.hashes));
+            }
+        }
+        assert_eq!(server.heap_bytes(), before);
+        let proof = server.prove_extension(3, 4).unwrap();
+        let mut wrong = checkpoints[4];
+        wrong.source_count = 3;
+        assert!(!verify_projection_extension(&context(base), &checkpoints[3], &wrong, &proof));
+        wrong = checkpoints[4];
+        wrong.context.source_id[0] ^= 1;
+        assert!(!verify_projection_extension(&context(base), &checkpoints[3], &wrong, &proof));
+        let proof = server.prove_extension(4, 5).unwrap();
+        let mut wrong = checkpoints[5];
+        wrong.index.count = checkpoints[4].index.count;
+        assert!(!verify_projection_extension(&context(base), &checkpoints[4], &wrong, &proof));
+        assert_eq!(server.prove_extension(3, 42), Err(ProjectionError::UnknownCheckpoint));
+        assert_eq!(server.prove_extension(4, 3), Err(ProjectionError::Source(SourceError::InvalidRange)));
     }
 }

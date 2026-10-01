@@ -1,6 +1,6 @@
 {
   "kind": "packed-catalog-routing-correctness",
-  "scope": "bounded event-index scheduling and independent linear-space root replay; deterministic multilabel raw-source projection with RFC source hashing, complete record boundaries, historical raw-record proofs, semantic omission detection and failed-append gating; native work/memory accounting",
+  "scope": "bounded event-index scheduling and independent linear-space replay; multilabel raw-source projection; retained RFC source inclusion/consistency paths combined with original event-history extensions; complete record boundaries, historical results, omission detection and failed-append gating; native work/memory accounting",
   "not_validated": [
     "complete transparency-log protocol",
     "OS allocator latency or growing-word RAM implementation",
@@ -15,7 +15,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 65,
+      "passed": 69,
       "failed": 0,
       "ignored": 0
     },
@@ -38,11 +38,11 @@
   ],
   "cargo_home": "/home/hemlix/Advanced-Transparency-System/tmp/research-toolchain/cargo",
   "raw_log": "tmp/grouped-catalog-2026-09-23/native-tests.log",
-  "raw_log_sha256": "51db987a582936c11a8df3fa07f82adb4bf69e30471d443d1919ae13d7eb64e8",
+  "raw_log_sha256": "f51ef4a2ae8e5a3a40e706275c64261744ed8765c4979b505bf9e749b69e44d9",
   "sources_sha256": {
     "Cargo.lock": "026c0af1355d9a47bc2b6a07352f31bc966f009b5f8094f8c8bfc25f3b9c64ec",
     "Cargo.toml": "384f17555898f757fb4d1531917d4e35226b95d3e8752101062e988b0e8c6f5c",
-    "check.py": "f72d0a28cb30c6602e92d1c6a2adbfd3801944f09dac2b219c66bd0ed659d190",
+    "check.py": "983d9145b20aa80b2e74b3fe17023370c5abcc66fbfa89ecdeac253817512aef",
     "src/archive.rs": "2d92c6b61810f793a0abd9eb1af3c6281c748c66a049137fab6e458a292a8045",
     "src/arena.rs": "7e2f0dbf9a5430556d11be8159f5a6ff2292ce43e437c1fd52aca0016309d158",
     "src/bits.rs": "e192dfec1ca1299053b4aa59de9a7c2c1192bdc6c6e17442d3349851444b5759",
@@ -54,13 +54,13 @@
     "src/group_build.rs": "a4a91f86edadf2fda8711119471b362968bd0a18c856164ebaad41f478b26854",
     "src/group_build_tests.rs": "f6be88bac0b098eb9ef386bd33a6bffb0c81cbfbb32a0e42101b4d7027772288",
     "src/groups.rs": "d7c28a75b04db419f024c8fe2cc25981b0d06721878c86c6855bb8f772db7df2",
-    "src/lib.rs": "3e163bef4c86083766e57f3f500fdf0b6a596c3ee92d7eb5ff4af57fe78f7f8f",
+    "src/lib.rs": "7f4af6715ddcdcfcea5b9f5e46f72a8f9ccbf06dbb00f074e5fd18c5fd838933",
     "src/object_arena.rs": "12c12fe7138ae6df5ffefd54b87b1395b301b8ea556bea74a609957cf049b55d",
     "src/object_arena_tests.rs": "1a1926725e1493e4445b97d6c78fa5f7e1f44b1180a5bca7696f913b8f31789a",
     "src/pipeline.rs": "c46322e3e0b377b0f3beec0c1b03c75612a41a1ed22f437d1585d9a26aea6c4e",
     "src/pipeline_tests.rs": "3592759d961221768aca5609c2a00b4aec64443927184c5455bc39d797e382af",
-    "src/projection.rs": "ced842e9b773f6454e2c5b36621bebafa17e45bf1dce3c7ff6e7aae09b2968f3",
-    "src/projection_tests.rs": "56e9c3c2991b300b2b11c211b5a7076f32157fb85728fc2e1c46d16e639077ac",
+    "src/projection.rs": "a696d4d8331d8768c45e255827875dbde8d822963864ab2d3c02ccccf6a0a9dd",
+    "src/projection_tests.rs": "abca90e5f845b317b4077eeb9e0c83e4b83ff98ca4ac1fe78964122998be8ce4",
     "src/rank.rs": "c462aab23681318c7079bac7339b689d21d8bdee891d7319d19627b5c3662e33",
     "src/rank_append_tests.rs": "4aa9703edba683fe71e9596948bdf9e69e152b3c97c942e96010faca7b2bf937",
     "src/replay.rs": "8b9b96d380c54f62deb6619d5ea72e29ec2b90342f91ef24373512d55f814940",
@@ -72,6 +72,8 @@
     "src/scheduled_tests.rs": "ad71ae1c006d8e312227a80e44d395a77f8cef68a86cb81a6225c05b0c81bff0",
     "src/select.rs": "a12e0ec1afc8e5e131108513abcbc3a5fae6fd30127fcb09084a333cab6e2d01",
     "src/select_builder_tests.rs": "424d5aed906aafbdb726a726e4e73efd4d476b0b3bcb5fca01dbd77524d97648",
+    "src/source.rs": "d7ff8bc897d7d3337727d31d4bd7c19fcd2e1395c7898bd1ac722aefca96ba08",
+    "src/source_tests.rs": "438d61a4504cd28d518ded2851ea0a1114b24056204fe4c72b41513b1dde9880",
     "src/tests.rs": "b80cd004bcb0667466aa5f4e292ff7aad1d975f279aec5de06634c4f000503bf",
     "src/value_build.rs": "58eb3d4668f29bdc306ae5540ae052f05627ff6d17d0ae0257928983d7bc8a69",
     "src/value_build_tests.rs": "eeafcbe4f1a8a78acc314720ba3e0ff1b12da39c14545261af8882072a04f87a",

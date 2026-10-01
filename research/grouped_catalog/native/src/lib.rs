@@ -15,6 +15,7 @@ mod replay;
 mod route_build;
 mod routes;
 mod select;
+mod source;
 mod values;
 
 pub use rank::{BuildError, BuildStats, RankAppendStage, RankAppendWork, RankKind, RankLayout, RankPlane};
@@ -31,9 +32,11 @@ pub use chronicle::{Checkpoint, ChronicleArchive, ChronicleBody, ChronicleError,
 pub use chronicle::pipeline::{IntervalWork, SetupWork};
 pub use chronicle::pipeline::scheduled::{AppendWork, ScheduledArchive, ScheduledMemory, SchedulerWork};
 pub use replay::{ReplayAppendWork, ReplayMemory, ReplayWork, RootReplay};
-pub use projection::{MappingError, ProjectionAppendWork, ProjectionArchive, ProjectionCheckpoint,
+pub use projection::{MappingError, ProjectionAppendWork, ProjectionArchive, ProjectionCheckpoint, ProjectionExtensionProof,
     ProjectionContext, ProjectionError, ProjectionHistoryProof, ProjectionMapper, ProjectionReplay,
-    RawRecordResult, projection_key, source_leaf_digest, verify_projection_history};
+    RawRecordResult, projection_key, source_leaf_digest, verify_projection_extension, verify_projection_history};
+pub use source::{GeneratedSourceProof, SourceAppendWork, SourceArchive, SourceCheckpoint,
+    SourceError, SourceProofWork, verify_source_consistency, verify_source_inclusion};
 pub use groups::{GroupLocation, GroupMembers, GroupRef, GroupSummary, GroupWork, GroupedRoutingArchive};
 pub use geometry::{ExtensionPlan, GeometryError, Interval, canonical_range, extension_plan,
                    pending_prefix, ready_cover, ready_range};
