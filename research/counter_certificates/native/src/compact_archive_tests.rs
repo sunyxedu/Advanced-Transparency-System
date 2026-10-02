@@ -274,6 +274,78 @@ fn compact_counter_completeness_still_requires_semantic_audit_despite_valid_sour
 }
 
 #[test]
+fn compact_unaudited_same_root_accepts_conflicting_zero_and_positive_complete_histories() {
+    for (density, limit) in [(3, 2), (4, 4)] {
+        let oracle = Oracle::new(density, limit, events(4, 8), true);
+        let archive = build(&oracle, true);
+        let interval = Interval { start: 0, height: 3 }; let query = key(0);
+        let expected = oracle.history(8, query);
+        assert_eq!(expected.iter().map(|value| value.position).collect::<Vec<_>>(), [0, 7]);
+        let original = archive.large_opening(interval, &mut CompactQueryWork::default()).unwrap();
+        let r = original.header.counters.counters().unwrap();
+        let bucket = original.header.seed.bucket(&query, r).unwrap();
+        for false_count in [0, 1] {
+            let mut counts = vec![0; r]; counts[bucket] = false_count;
+            counts[(bucket + 1) % r] = 8 - false_count;
+            let (tree, _) = WideCounterTree::build(&counts, 256).unwrap();
+            let mut opening = original; opening.header.counters = tree.root();
+            assert!(opening.header.valid(oracle.context, interval));
+            let header = opening.header.hash(oracle.context, interval);
+            let root = large_root(oracle.context, interval, opening).unwrap();
+            let cp = shared_checkpoint(oracle.context.chronology(), 8, &[root]).unwrap();
+            assert_ne!(cp, oracle.checkpoint(8)); // Independent source replay detects the false header.
+            let counter = tree.open_counter(bucket).unwrap().1;
+
+            // All collisions force honest Split proofs. Only the parent header is changed;
+            // the child histories and chronological hashes remain genuine.
+            let mut complete = archive.prove_history(8, &query).unwrap().0;
+            let mut summary = archive.prove_summary(8, &query).unwrap().0;
+            for proof in [&mut complete.roots[0], &mut summary.roots[0]] {
+                let CompactQueryProof::Split { header: bound, .. } = proof else { panic!("expected collision fallback"); };
+                *bound = header;
+            }
+            assert_eq!(verify_compact_history(oracle.context, cp, &query, &complete), Some(expected.clone()));
+            assert_eq!(verify_compact_summary(oracle.context, cp, &query, &summary),
+                Some(CompactAnswer { count: 2, latest: expected.last().copied() }));
+            assert!(!verify_compact_suffix_absence(oracle.context, cp, &query, 1, &summary));
+
+            if false_count == 0 {
+                let proof = CompactQueryProof::Zero { opening, counter };
+                let history = CompactHistoryProof { roots: vec![proof.clone()] };
+                let summary = CompactSummaryProof { roots: vec![proof] };
+                assert_eq!(verify_compact_history(oracle.context, cp, &query, &history), Some(Vec::new()));
+                assert_eq!(verify_compact_latest(oracle.context, cp, &query, &summary), Some(None));
+                assert!(verify_compact_suffix_absence(oracle.context, cp, &query, 1, &summary));
+            } else {
+                // Two different nonempty answers use the same Group branch and count.
+                // Merely choosing a canonical stop-versus-split rule cannot fix this.
+                for &occurrence in &expected {
+                    let (mut source, _) = archive.prove_source(8, occurrence.position).unwrap();
+                    source.inclusion.roots[0] = root;
+                    source.inclusion.path.last_mut().unwrap().label = SharedLabel::Indexed(header);
+                    assert_eq!(verify_compact_source(oracle.context, cp, occurrence.position, &source),
+                        Some(oracle.events[occurrence.position]));
+                    let group = singleton_group(&oracle.context.chronology().binding(), &query, occurrence).unwrap();
+                    let claim = CompactClaim { group, last_record: occurrence.record,
+                        certificate: CompactGroupCertificate::Remote { birth: CompactBirth::Leaf, path: source.inclusion.path } };
+                    let history = CompactHistoryProof { roots: vec![CompactQueryProof::Group {
+                        opening, counter: counter.clone(), claim: claim.clone(), occurrences: Some(vec![occurrence]),
+                    }] };
+                    let summary = CompactSummaryProof { roots: vec![CompactQueryProof::Group {
+                        opening, counter: counter.clone(), claim, occurrences: None,
+                    }] };
+                    assert_eq!(verify_compact_history(oracle.context, cp, &query, &history), Some(vec![occurrence]));
+                    assert_eq!(verify_compact_summary(oracle.context, cp, &query, &summary),
+                        Some(CompactAnswer { count: 1, latest: Some(occurrence) }));
+                    assert_eq!(verify_compact_latest(oracle.context, cp, &query, &summary), Some(Some(occurrence)));
+                    assert_eq!(verify_compact_suffix_absence(oracle.context, cp, &query, 1, &summary), occurrence.position == 0);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn compact_hot_history_native_limits_and_interrupted_append_fail_closed() {
     let context = CompactContext::new([25; 32], 3, 2).unwrap(); let mut archive = CompactArchive::new(context);
     let input = events(1, 4097); let mut saved = None;

@@ -146,6 +146,23 @@
   },
   "compact_archive_cost_ledger": "L + G + P + 2*S + 2*H + C + B + 2*L + 2 construction hash calls, where G is group joins, P pair nodes, S small nodes, H large nodes, C wide-counter hashes and B birth-batch hashes; excludes three caller context hashes, query reconstruction, raw/source work, seed generation, signatures and allocation",
   "compact_archive_checks": "independent source-scanning profile/group/catalog/batch/header/chronology encodings, explicit boolean-vector counter oracle, nine key distributions, original-prefix stability after future appends, bounded original-prefix position and batch searches, cached labels keep source/extension generation free of catalog reconstruction, source-read and all construction hash/SHA-compression ledgers, all-collision fallback, history versus summary modes, remote birth payload/path tampering, and false counters with valid source/extension algebra rejected by semantic reconstruction",
+  "compact_arbitrary_root_binding_counterexamples": {
+    "profiles": [
+      [
+        3,
+        2
+      ],
+      [
+        4,
+        4
+      ]
+    ],
+    "false_checkpoints": 4,
+    "zero_versus_split_history_pairs": 2,
+    "different_singleton_group_history_pairs": 2,
+    "genuine_source_inclusions": 4,
+    "scope": "same unaudited checkpoint and key accept different complete histories, latest and suffix answers; positive ambiguity uses the same Group variant; independent source replay disagrees with all four roots; does not violate the certified API's full-semantic-audit premise"
+  },
   "compact_interval_resumption": "complete staged merge, child-order/geometry/total validation, O(K) seed-classification preview over fixed child inputs, bucket initialization, wide counter construction, internal-only birth batch construction and node commitment; eager archive uses these jobs without changing its roots or proof syntax; every successful interval uses at most 64*m service steps, constructor preview and final pool/descriptor work separately charged",
   "compact_interval_resumption_cases": {
     "source_oracle_matched_paused_jobs": 5103,
@@ -405,7 +422,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 127,
+      "passed": 128,
       "failed": 0,
       "ignored": 0
     },
@@ -427,11 +444,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "27aa6842f18020a083c141655dc996db87f54c3ea55a8febee9b130d28b792e2",
+  "raw_sha256": "6b3bcaf1df56bf11a3fe39cb631275e6a493a7d7da8a6cb6dd6411be9080ff22",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "27210486cb5ae08527b0788cb8507d0ad5993c4e8fa751aa9a104a72d71d082f",
+    "check.py": "cf1b490bca20f3d81e73ee52fffed51eddaf2337382b4f4479df6f4be5f79984",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "c9a3b4e8def633bae9d9930453079c95704cc39c40e5f5e1689b8da648b0d184",
@@ -442,7 +459,7 @@
     "src/certification_tests.rs": "b293182c4cfad3e200cb17a3faa32b656586fd374ac1f1799c59094dacf72a3d",
     "src/chronology.rs": "22df351fbb7edced406154c24f13b1af9323b24a8454daeb30128117ce7b7c26",
     "src/compact_archive.rs": "46d7886155bde8fa9c2dcfe0a15b3965cfccc55a5341e06e5762a7d00cfded22",
-    "src/compact_archive_tests.rs": "ba2d2180e7e8c2c48bd68af999692050ed22d7494fdaafac7370e83091f2805f",
+    "src/compact_archive_tests.rs": "73f1749aed16db52de868c214ce7e23a7f800c230ce4e6a7dc1b3768b9c1c8bd",
     "src/compact_interval_build.rs": "59e293a39b3eb68f96920f68deb3e3a64101325be4bc9e0f24ce5fa3d81e81b7",
     "src/compact_interval_build_tests.rs": "06ce89912fca6134d0aed6a14b5db792eefbd1606385c3a20f939e06407d60bb",
     "src/compact_oracle.rs": "77dbd94ec8ce308e68d7d2b2272b40ee7a46dcf70aa38e6e0a1099503adf7ef1",
