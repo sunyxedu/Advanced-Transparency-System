@@ -2,15 +2,15 @@ use super::*;
 use crate::{ImplicitInverseIndex, RankDigest, WideSelectProof};
 use std::collections::{BTreeMap, BTreeSet};
 
-fn key(i: usize) -> Hash { let mut value = [0; 32]; value[24..].copy_from_slice(&(i as u64).to_be_bytes()); value }
-fn seed(i: usize) -> Hash { let mut value = [0x53; 32]; value[..8].copy_from_slice(&(i as u64).to_be_bytes()); value }
-fn oracle_ends(seed: Hash, key: Hash, part: usize) -> [usize; 2] {
+pub(super) fn key(i: usize) -> Hash { let mut value = [0; 32]; value[24..].copy_from_slice(&(i as u64).to_be_bytes()); value }
+pub(super) fn seed(i: usize) -> Hash { let mut value = [0x53; 32]; value[..8].copy_from_slice(&(i as u64).to_be_bytes()); value }
+pub(super) fn oracle_ends(seed: Hash, key: Hash, part: usize) -> [usize; 2] {
     let mut bytes = b"ats-perfect-slots/key/v1\0".to_vec(); bytes.extend(seed); bytes.extend(key);
     let digest = Sha256::digest(bytes);
     std::array::from_fn(|i| i * part + (digest[i * 8..i * 8 + 8].iter()
         .fold(0u64, |v, &b| (v << 8) | u64::from(b)) % part as u64) as usize)
 }
-fn forest(edges: &[[usize; 2]], vertices: usize) -> bool {
+pub(super) fn forest(edges: &[[usize; 2]], vertices: usize) -> bool {
     let mut parent: Vec<_> = (0..vertices).collect();
     fn root(parent: &[usize], mut v: usize) -> usize { while parent[v] != v { v = parent[v]; } v }
     for &[a, b] in edges {

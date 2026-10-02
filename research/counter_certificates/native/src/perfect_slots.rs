@@ -12,7 +12,10 @@ const KEY_DOMAIN: &[u8] = b"ats-perfect-slots/key/v1\0";
 const ROOT_DOMAIN: &[u8] = b"ats-perfect-slots/root/v1\0";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PerfectSlotError { Empty, KeyOrder, ZeroCount, SizeOverflow, Allocation, Invariant, Counter(Error), CounterBuild(crate::CounterBuildError) }
+pub enum PerfectSlotError {
+    Empty, KeyOrder, ZeroCount, SizeOverflow, Allocation, Invariant, Failed, Incomplete, WrongPhase,
+    Counter(Error), CounterBuild(crate::CounterBuildError), Select(ats_grouped_catalog_research::SelectError),
+}
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct PerfectSlotBuildWork {
@@ -182,6 +185,10 @@ fn assign(entries: &[(Hash, usize)], seed: Hash) -> Result<AssignmentTrial, Perf
 #[path = "perfect_slot_root.rs"]
 mod root;
 pub use root::PerfectSlotRootWork;
+
+#[path = "perfect_slot_job.rs"]
+mod job;
+pub use job::{PerfectSlotJob, PerfectSlotJobWork, PerfectSlotMode, PerfectSlotProduct, PerfectSlotStage};
 
 impl PerfectSlotTable {
     /// One explicitly supplied seed, over strictly increasing distinct keys and

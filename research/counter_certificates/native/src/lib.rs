@@ -20,7 +20,9 @@ pub use implicit_inverse::{ImplicitInverseIndex, InverseIndexError, InverseBuild
     InverseQueryWork, InverseIndexMemory};
 mod perfect_slots;
 pub use perfect_slots::{PerfectSlotError, PerfectSlotBuildWork, PerfectSlotRoot, PerfectSlotOpening,
-    PerfectSlotValue, PerfectSlotMemory, PerfectSlotTable, PerfectSlotRootWork, verify_perfect_slot, verify_perfect_slot_collision};
+    PerfectSlotValue, PerfectSlotMemory, PerfectSlotTable, PerfectSlotRootWork,
+    PerfectSlotJob, PerfectSlotJobWork, PerfectSlotMode, PerfectSlotProduct, PerfectSlotStage,
+    verify_perfect_slot, verify_perfect_slot_collision};
 mod perfect_protocol;
 #[cfg(test)]
 pub(crate) mod perfect_oracle;

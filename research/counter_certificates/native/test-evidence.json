@@ -258,7 +258,7 @@
     "original_query_pairs_after_failed_append": 864
   },
   "perfect_eager_archive_independence": "every small original root, complete history/summary proof, source path and extension equals the source-scanned literal-encoding oracle; all generation output and latest/suffix semantics checked against direct source scans; oracle uses the separately tested physical-slot primitive and deliberately different retained full catalogs",
-  "perfect_eager_archive_cost_checks": "one direct query per original cover interval, no Split; position and birth search domains bounded by original t; occupied-slot inverse evaluations bounded by sum of min(height,distinct) over collision intervals; counter openings, key hashes, output and source reads charged; constructor ledger includes all completed cyclic trials, exactly d additional inverse key hashes per successful Large interval, two Large header hashes, source/group/batch/chronology/publication hashes; representative positions prepared by bitmap scan without sorting; all retained arena/vector/helper capacities counted once, including partial failed state",
+  "perfect_eager_archive_cost_checks": "one direct query per original cover interval, no Split; position and birth search domains bounded by original t; occupied-slot inverse evaluations bounded by sum of min(height,distinct) over collision intervals; counter openings, key hashes, output and source reads charged; constructor ledger includes all completed cyclic trials, exactly d additional inverse key hashes per successful Large interval, two Large header hashes, source/group/batch/chronology/publication hashes; actual slot construction now drives owned resumable jobs, with exact graph/encoding steps and allocations checked against the old synchronous primitive; representative positions prepared by bitmap scan without sorting; all retained arena/vector/helper capacities counted once, including partial failed state",
   "perfect_eager_archive_failure_contract": "published length is checkpoint count; source mutation is marked failed before work; unavailable seed, exhausted cap or callback unwind exposes no new checkpoint and blocks later appends, while every old checkpoint and its original source/history/latest/extension proofs remain readable; pending events are explicitly reported; no resume or rollback guarantee",
   "perfect_eager_archive_limits": "eager construction only; no worst-case append or deferred release guarantee, independent uniform hash sampler or raw/signature/wire integration for this profile; own-state eager replay now checked separately below; native 256-bit authentication blocks and 64-bit rank blocks are a finite implementation, not an unbounded-width theorem; after-append capacities omit temporary builder/process/allocator peak; correctness-run duration is not a performance comparison; no SOTA or novelty claim",
   "perfect_root_only_slots": "additional direct source-key/count reconstruction of the same deterministic forest assignment and two unary roots; shares deterministic graph kernel but does not consume producer tables; streaming root builders retain no complete packed arrays, proof nodes, pivots or inverse helpers; cyclic seeds return no root and explicit work",
@@ -272,6 +272,30 @@
     "malformed_input_families": 6
   },
   "perfect_root_only_cost_checks": "identical successful root bytes, hash calls/input bytes/SHA compressions to full tables and literal boolean-vector counter oracle; two root encoders use 2*r+4*(Wg+Wc) steps and zero packed-word allocations; graph and counter-frame native capacity peaks reported excluding caller-owned input; graph temporaries freed before root encoding; no process-RSS or timing claim",
+  "perfect_slot_resumption": "owned sorted-key/count job with separate graph and post-acceptance encoding service; actual eager producer and current-state replay drive these jobs; graph stops before any orientation at GraphReady, cyclic input can be moved back without copying, no seed generation or automatic retry; Table builds existing proof/helper bytes and Root streams only the two roots",
+  "perfect_slot_resumption_cases": {
+    "old_primitive_matched_small_trials": 156,
+    "paused_small_jobs": 936,
+    "paused_large_jobs": 30,
+    "budgets": [
+      1,
+      7,
+      "all"
+    ],
+    "modes": [
+      "table",
+      "root"
+    ],
+    "service_and_terminal_stages": 25,
+    "maximum_distinct_keys": 65539,
+    "maximum_single_key_count": 65539,
+    "invalid_input_mode_cases": 12,
+    "explicit_retry_sequence_trials": 3,
+    "faulted_counter_mode_cases": 2
+  },
+  "perfect_slot_resumption_cost": "G=2*d+2*r+Q+4 <=30*m; F_root=d+3*r+4*(Wg+Wc)+4 <=40*m; F_table=d+4*r+ceil(r/64)+S+Pg+Pc+4*(Wg+Wc)+10 <=192*m under this finite native profile; r=2*next_power_of_two(2*d), m=sum counts, Q<=r, pivot select S<=16*r, packed words P and authentication blocks W charged; these component bounds exclude full interval merge, G/inverse helpers, batches and publication",
+  "perfect_slot_resumption_checks": "at most one index hash per service step, explicit row/word initialization and nested one-step select/counter service; zero budgets preserve state, no root before full encoding, graph/encoding phase errors do not advance, failed jobs stay failed; independent union-find classification, old full/root primitive bytes, complete work/hash/input-byte/compression equality, present/absent openings and helper ordinals, exact allocation counts; graph peak includes actual input capacity, final select directory plus still-live positions sampled before finishing move; root mode allocates no packed words or table helpers",
+  "perfect_slot_resumption_limits": "input preparation and allocation/free latency are external; owned input capacity is charged even when excessive; no whole interval resumability, seed-release controller, random sampler or capped publication guarantee supplied by these kernels; full eager root/proof/transcript semantics unchanged; no timing or novelty claim",
   "perfect_source_replay": "forward-only eager own-state semantic audit from Event and exact accepted Large-seed transcript to each claimed checkpoint; merges private source-derived inline key/group/latest-record runs, reconstructs injective physical assignment/count roots and canonical birth/chronology roots, and compares endpoint; no Event history, original checkpoint array, postings, proof trees, source representatives or inverse helpers retained",
   "perfect_source_replay_cases": {
     "small_source_oracle_checkpoints": 1782,
@@ -295,7 +319,7 @@
     "legitimate_alternate_seed_replay": true,
     "self_consistent_false_root_rejections": 2
   },
-  "perfect_source_replay_cost_checks": "every checkpoint and source-derived live group matches the literal source oracle; accepted-seed transcripts match producer closures; exact producer-minus-auditor hash difference equals inverse forward hashes plus discarded-trial key hashes; root hash input/compression and streaming counter-step/marker counts charged; retained live entries bounded by sum over current cover of min(D,2^h), allocation capacity at most twice that sum; interval graph/key/count/merge workspace peak separately reported from retained frontier, stack and process costs",
+  "perfect_source_replay_cost_checks": "every checkpoint and source-derived live group matches the literal source oracle; accepted-seed transcripts match producer closures; exact producer-minus-auditor hash difference equals inverse forward hashes plus discarded-trial key hashes; root hash input/compression, streaming counter-step/marker and actual graph/encoding/allocation counts charged; graph queue work independently derived from source endpoint sets for accepted forests; retained live entries bounded by sum over current cover of min(D,2^h), allocation capacity at most twice that sum; interval graph/key/count/merge workspace peak includes owned job input exactly once and is reported separately from retained frontier, stack and process costs",
   "perfect_source_replay_security_checks": "missing, excess, reversed, cyclic or root-mismatched accepted seeds, changed Event key/record, changed count/root and wrong profile rejected; a different successful seed with its matching independently reconstructed root is accepted; rejection poisons all later checkpoint/signing use; valid-forest false-count example reaches root comparison and fails, so rejection is not only a graph-cycle check",
   "perfect_source_replay_limits": "eager digest-event reconstruction only; caller must authenticate and map the source externally; no signatures, old certificate API, raw profile/wire integration, durable restart/rollback protection or bounded publication controller; no uniform-sampler theorem, process peak, timing, SOTA or novelty claim",
   "compact_interval_resumption": "complete staged merge, child-order/geometry/total validation, O(K) seed-classification preview over fixed child inputs, bucket initialization, wide counter construction, internal-only birth batch construction and node commitment; eager archive uses these jobs without changing its roots or proof syntax; every successful interval uses at most 64*m service steps, constructor preview and final pool/descriptor work separately charged",
@@ -557,7 +581,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 150,
+      "passed": 154,
       "failed": 0,
       "ignored": 0
     },
@@ -579,11 +603,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "401926784399bf639a696096718f57487c74db33d989f136d309578c9765ae4d",
+  "raw_sha256": "eed07123cc01f269aa62fd29a9986ac2ab72015b3e9f754c3ba0eed96bc18d9e",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "d3bca3479b5e9a894685b06d81e4745ae5fb7c2fb0e9b2c941e5381451f84afc",
+    "check.py": "6e51d6661827fdae3b831db43ed8b59c9c1d8485e0b28469430eb68eae9ba69c",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "c9a3b4e8def633bae9d9930453079c95704cc39c40e5f5e1689b8da648b0d184",
@@ -615,22 +639,24 @@
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "03f4bc345d46068e5ee905f3c96aef9beba97456a4e1ce02e07cf8a272fb7ffa",
+    "src/lib.rs": "fb659c492b0b75f499fbc5478febdf9944bfa8602b802808ac8afd886c1648f0",
     "src/map_transition.rs": "570201c07af8e3d02108a4e5f0872739d960da7f7b22a048590a394723f0e3a3",
     "src/map_transition_tests.rs": "9a17ecd557da3a502ce8c9d11e234c8efe7463062db7f4d4bcb9c2fbdc62a3d4",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
-    "src/perfect_archive.rs": "62c9f6043d4047adade07f6f2969b68e74871682ee194c85b7e56650f906fa34",
-    "src/perfect_archive_tests.rs": "f56a4a39d7e2ede4741baa1e4071e84e3b6ade7531af144f95113260b984d3d8",
-    "src/perfect_build.rs": "283286387a50dd8c6e9178039b5e68544b662e52be0633722a4f0fa5c6a7aca1",
+    "src/perfect_archive.rs": "61dab796424c98b0d96948070263e0b81211846d3a2d803b41b74bac46019135",
+    "src/perfect_archive_tests.rs": "7f11a02151c8b0fa0bcf82725681e2f8e07e4a47244b60cfa610abfc6141e62d",
+    "src/perfect_build.rs": "adb41a713d933e9423678dd7503c295db8fd480e62917b5f949ad6c581ce4ce5",
     "src/perfect_oracle.rs": "645287c8f1abaa61c04168cf5dc8e3b266ac0feaadd5f19b20093935a8b2f998",
     "src/perfect_protocol.rs": "b4b32ba633ddd9254edffc19a2d250eedd5c87f4175c7939ac2a03476060ac19",
     "src/perfect_protocol_tests.rs": "96527c6ba450ea78e1b6f7c13f0502926fa361be810186a31a4a1c9f24efdeb1",
     "src/perfect_query.rs": "48bbb0ad2b69893e4f1e0089798b3cddbfcab63164e72215c18b35d21897f5b8",
-    "src/perfect_replay.rs": "1b25d2b51a19141ca4032a96aeb15297eed787f0ef9c64b4d630c9a6f9309879",
-    "src/perfect_replay_tests.rs": "5780d51623c9671603d8dde37f90aa2fe65e2391f68995ad2f9e8a270aa73370",
+    "src/perfect_replay.rs": "dec7b48d6a19c19d258b063e529f5971954b4dc3dde2b1aaf31ed93ec148c1f3",
+    "src/perfect_replay_tests.rs": "996c7e4ac9298249086e63bcd7b67ec51c1251d3198aa5e7092a52dab8885dde",
+    "src/perfect_slot_job.rs": "e4ec8cc90ff55fdb398bc8df9d601a5eab2b003c48317d5911a64b4198c6bfb7",
+    "src/perfect_slot_job_tests.rs": "c058c38241157313d383c83f8e527f923c213f385d6bc26bc518b00692f5c086",
     "src/perfect_slot_root.rs": "a3d8e60bae2781d54350930afcf8e5d175f02934244a405d37d4333ca9441168",
-    "src/perfect_slots.rs": "26e5418e73204d7c511432d35799afe93c71e14cc91c9aec5ef1c9208132d67c",
-    "src/perfect_slots_tests.rs": "bbe3328ef30638981e8c7b9493a1b30062178cfb44ac96d51e6dc9090a2fb8c8",
+    "src/perfect_slots.rs": "cc85c650ea1d2e85c1dcc1ce26cff44ce253a01755a552d96d1720c2703245d7",
+    "src/perfect_slots_tests.rs": "51ad194eaece1eb6500782bba3a7cb856cf12946a7805005e4ca9209b5c68c1e",
     "src/persistent_map.rs": "b35f417f4aa1657ba2804e60df6c36d2c4c128e887fbfa660e29d2493ea294bf",
     "src/persistent_map_tests.rs": "f28d663c8c7174c581e27767de03e05778b840f484a4aa69e4dc3ac5e5fcee58",
     "src/projection.rs": "3c15858f96ea93b7794bb23ab3188fb992bd7d83c2e616a5b9ff185075cf418e",

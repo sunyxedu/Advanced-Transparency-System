@@ -3,7 +3,7 @@
 //! are not supplied here. No producer slot/count array or query helper is trusted.
 use std::mem::size_of;
 use crate::{Checkpoint, Event, GroupError, Hash, Interval, Occurrence, PerfectContext, PerfectHeader,
-    PerfectSlotError, PerfectSlotRoot, PerfectSlotRootWork, SharedLabel, SmallCatalogEntry,
+    PerfectSlotError, PerfectSlotJob, PerfectSlotJobWork, PerfectSlotMode, PerfectSlotProduct, SharedLabel, SmallCatalogEntry,
     join_groups, shared_branch, singleton_group, small_catalog_digest};
 use crate::perfect_protocol::{perfect_batch_branch, perfect_batch_leaf};
 use crate::protocol::{checkpoint_from_fold, empty_fold, fold_peak};
@@ -23,6 +23,7 @@ pub struct PerfectAuditWork {
     pub seed_reads: usize, pub graph_vertices: usize, pub graph_key_hashes: usize,
     pub queue_pops: usize, pub peeled_edges: usize, pub orientation_assignments: usize,
     pub slot_hashes: usize, pub slot_hashed_bytes: u128, pub slot_sha256_compressions: u128,
+    pub slot_graph_steps: usize, pub slot_encoding_steps: usize, pub slot_allocations: usize,
     pub counter_steps: usize, pub counter_markers: usize, pub large_birth_entries: usize,
     pub birth_scan_entries: usize, pub batch_hashes: usize, pub peak_batch_depth: usize,
     pub header_hashes: usize, pub chronology_hashes: usize, pub publication_hashes: usize,
@@ -36,13 +37,14 @@ impl PerfectAuditWork {
         self.source_hashes + self.group_joins + self.slot_hashes + self.batch_hashes
             + self.header_hashes + self.chronology_hashes + self.publication_hashes
     }
-    fn slots(&mut self, w: PerfectSlotRootWork) {
-        self.graph_vertices += w.assignment.graph_vertices; self.graph_key_hashes += w.assignment.key_hashes;
-        self.queue_pops += w.assignment.queue_pops; self.peeled_edges += w.assignment.peeled_edges;
-        self.orientation_assignments += w.assignment.orientation_assignments;
+    fn slots(&mut self, w: PerfectSlotJobWork) {
+        self.graph_vertices += w.build.graph_vertices; self.graph_key_hashes += w.build.key_hashes;
+        self.queue_pops += w.build.queue_pops; self.peeled_edges += w.build.peeled_edges;
+        self.orientation_assignments += w.build.orientation_assignments;
         self.slot_hashes += w.hashes(); self.slot_hashed_bytes += w.hashed_bytes(); self.slot_sha256_compressions += w.sha256_compressions();
-        self.counter_steps += w.orientation.steps + w.counters.steps;
-        self.counter_markers += w.orientation.encoding.marker_writes + w.counters.encoding.marker_writes;
+        self.slot_graph_steps += w.graph_steps; self.slot_encoding_steps += w.encoding_steps; self.slot_allocations += w.allocations;
+        self.counter_steps += w.counter_steps;
+        self.counter_markers += w.build.orientation.marker_writes + w.build.counters.marker_writes;
     }
 }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -163,11 +165,15 @@ impl StreamingPerfectAudit {
                 let seed = *seeds.get(*cursor).ok_or(PerfectAuditError::MissingSeed)?; *cursor += 1; self.work.seed_reads += 1;
                 let mut counts = reserved(d)?;
                 for entry in &entries { counts.push((entry.key, entry.group.count)); }
-                let (slots, work) = PerfectSlotRoot::attempt(&counts, seed)?;
+                let mut job = PerfectSlotJob::new(counts, seed, PerfectSlotMode::Root)?;
+                job.advance_graph(usize::MAX)?;
+                if !job.is_cyclic() { job.advance_encoding(usize::MAX)?; }
+                let work = job.work();
                 self.work.slots(work);
                 self.work.peak_interval_heap_bytes = self.work.peak_interval_heap_bytes.max(
-                    entries.capacity() * size_of::<SmallCatalogEntry>() + counts.capacity() * size_of::<(Hash, usize)>() + work.peak_heap_bytes);
-                let slots = slots.ok_or(PerfectAuditError::CyclicSeed)?; drop(counts);
+                    entries.capacity() * size_of::<SmallCatalogEntry>() + work.peak_heap_bytes);
+                if job.is_cyclic() { return Err(PerfectAuditError::CyclicSeed); }
+                let PerfectSlotProduct::Root(slots) = job.finish()? else { return Err(PerfectAuditError::Invariant); };
                 let born = entries.iter().filter(|entry| entry.group.birth() == Some(interval)).count();
                 let mut indices = reserved(born)?;
                 for (i, entry) in entries.iter().enumerate() { if entry.group.birth() == Some(interval) { indices.push(i); } }

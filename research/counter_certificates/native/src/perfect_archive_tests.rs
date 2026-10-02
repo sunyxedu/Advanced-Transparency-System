@@ -158,14 +158,30 @@ fn perfect_archive_charges_retries_inverse_hashes_births_and_all_retained_buffer
         for pattern in 0..9 {
             let reference = Oracle::new(limit, events(pattern, 65)); let mut archive = PerfectArchive::new(reference.context, 128).unwrap();
             let mut expected = PerfectWork { publication_hashes: 2, ..Default::default() };
-            let (mut mass, mut small_entries) = (0, 0);
+            let (mut mass, mut small_entries, mut trial_mass, mut graph_peak) = (0, 0, 0, 0);
             for (position, &event) in reference.events.iter().enumerate() {
                 let count = position + 1;
                 archive.append(event, |interval, attempt| {
                     let n = reference.node(interval).entries.len(); let r = 2 * (2 * n).next_power_of_two();
                     expected.trial_attempts += 1; expected.graph_vertices += r;
                     expected.graph_key_hashes += n; expected.slot_hashes += n;
-                    seed(interval, attempt)
+                    let seed = seed(interval, attempt).unwrap();
+                    let counts: Vec<_> = reference.node(interval).entries.iter().map(|e| (e.key, e.group.count)).collect();
+                    // The old synchronous primitive is independent of the new
+                    // service state machine used by the actual archive.
+                    let (table, work) = PerfectSlotTable::attempt(&counts, seed).unwrap();
+                    expected.queue_pops += work.queue_pops; expected.peeled_edges += work.peeled_edges;
+                    expected.slot_graph_steps += 2 * n + 2 * r + work.queue_pops + 4;
+                    expected.slot_allocations += 5; trial_mass += 1usize << interval.height;
+                    graph_peak = graph_peak.max(n * std::mem::size_of::<(Hash, usize)>() + (3 * r + 4 * n) * std::mem::size_of::<usize>());
+                    if let Some(table) = table {
+                        let roots = table.root(); let blocks = roots.orientation.bit_len.div_ceil(256) + roots.counters.bit_len.div_ceil(256);
+                        let packed = roots.orientation.bit_len.div_ceil(64) + roots.counters.bit_len.div_ceil(64);
+                        expected.slot_encoding_steps += n + 4 * r + r.div_ceil(64) + work.pivots.steps + packed + 4 * blocks + 10;
+                        expected.slot_allocations += 8 + work.pivots.allocations
+                            + usize::from(roots.orientation.bit_len > 256) + usize::from(roots.counters.bit_len > 256);
+                    }
+                    Some(seed)
                 }).unwrap();
                 expected.source_hashes += 1; expected.publication_hashes += 2;
                 for height in 1..=count.trailing_zeros() {
@@ -203,9 +219,12 @@ fn perfect_archive_charges_retries_inverse_hashes_births_and_all_retained_buffer
                 let w = archive.work(); let m = archive.memory();
                 macro_rules! same { ($($field:ident),*) => { $(assert_eq!(w.$field, expected.$field, stringify!($field));)* }; }
                 same!(source_hashes, merged_keys, group_joins, source_event_reads, single_nodes, pair_nodes,
-                    small_nodes, large_nodes, trial_attempts, graph_vertices, graph_key_hashes,
+                    small_nodes, large_nodes, trial_attempts, graph_vertices, graph_key_hashes, queue_pops, peeled_edges,
                     orientation_assignments, slot_hashes, representative_words, representative_marks,
-                    inverse_forward_calls, large_birth_entries, batch_hashes, header_hashes, chronology_hashes, publication_hashes);
+                    inverse_forward_calls, large_birth_entries, batch_hashes, header_hashes, chronology_hashes, publication_hashes,
+                    slot_graph_steps, slot_encoding_steps, slot_allocations);
+                assert!(w.slot_graph_steps <= 30 * trial_mass); assert!(w.slot_encoding_steps <= 192 * mass);
+                assert!(w.peak_slot_heap_bytes >= graph_peak);
                 assert_eq!(w.index_hashes(), expected.index_hashes());
                 assert_eq!(w.seed_requests, w.trial_attempts); assert_eq!(w.cyclic_trials, w.trial_attempts - w.large_nodes);
                 assert_eq!(w.representative_word_reads, w.representative_words);

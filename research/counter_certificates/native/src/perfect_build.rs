@@ -110,9 +110,16 @@ impl PerfectArchive {
         for attempt in 0..self.max_trials {
             self.work.seed_requests += 1;
             let seed = seed(interval, attempt).ok_or(PerfectArchiveError::SeedUnavailable)?;
-            let (value, work) = PerfectSlotTable::attempt(&counts, seed)?; self.work.slot_trial(work);
-            if value.is_some() { table = value; break; }
-            self.work.cyclic_trials += 1;
+            let mut job = PerfectSlotJob::new(std::mem::take(&mut counts), seed, PerfectSlotMode::Table)?;
+            job.advance_graph(usize::MAX)?;
+            if job.is_cyclic() {
+                self.work.slot_trial(job.work()); self.work.cyclic_trials += 1;
+                counts = job.into_retry_input()?;
+            } else {
+                job.advance_encoding(usize::MAX)?; self.work.slot_trial(job.work());
+                let PerfectSlotProduct::Table(value) = job.finish()? else { return Err(PerfectArchiveError::Invariant); };
+                table = Some(value); break;
+            }
         }
         let table = table.ok_or(PerfectArchiveError::TrialLimit)?; drop(counts);
         let mut marks = reserved(size.div_ceil(64))?; marks.resize(size.div_ceil(64), 0u64);

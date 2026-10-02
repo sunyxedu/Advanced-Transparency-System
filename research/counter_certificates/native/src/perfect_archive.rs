@@ -5,7 +5,8 @@ use std::num::NonZeroUsize;
 use ats_grouped_catalog_research::SelectIndex;
 use crate::{ArchiveError, BatchProof, Checkpoint, Event, Group, GroupError, Hash,
     ImplicitInverseIndex, Interval, InverseIndexError, Occurrence, PerfectSlotError,
-    PerfectSlotTable, SegmentWork, SharedLabel, SmallCatalogEntry, join_groups,
+    PerfectSlotJob, PerfectSlotJobWork, PerfectSlotMode, PerfectSlotProduct, PerfectSlotTable,
+    SegmentWork, SharedLabel, SmallCatalogEntry, join_groups,
     shared_branch, singleton_group, small_catalog_digest};
 use crate::perfect_protocol::{PerfectContext, PerfectHeader, PerfectLargeOpening,
     perfect_batch_branch, perfect_batch_leaf};
@@ -126,6 +127,10 @@ pub struct PerfectWork {
     pub graph_vertices: usize, pub graph_key_hashes: usize, pub queue_pops: usize, pub peeled_edges: usize,
     pub orientation_assignments: usize, pub slot_hashes: usize, pub slot_hashed_bytes: u128,
     pub slot_sha256_compressions: u128, pub pivot_select_steps: usize,
+    pub slot_graph_steps: usize, pub slot_encoding_steps: usize, pub slot_allocations: usize,
+    /// Peak owned heap of one slot job, including its prepared key/count input.
+    /// Excludes enclosing interval runs and other archive state.
+    pub peak_slot_heap_bytes: usize,
     pub representative_words: usize, pub representative_marks: usize, pub representative_word_reads: usize,
     pub representative_select_steps: usize, pub inverse_forward_calls: usize,
     pub large_birth_entries: usize, pub batch_hashes: usize, pub header_hashes: usize,
@@ -140,7 +145,10 @@ impl PerfectWork {
         self.source_hashes + self.group_joins + self.slot_hashes + self.inverse_forward_calls
             + self.batch_hashes + self.header_hashes + self.chronology_hashes + self.publication_hashes
     }
-    fn slot_trial(&mut self, work: crate::PerfectSlotBuildWork) {
+    fn slot_trial(&mut self, job: PerfectSlotJobWork) {
+        self.slot_graph_steps += job.graph_steps; self.slot_encoding_steps += job.encoding_steps;
+        self.slot_allocations += job.allocations; self.peak_slot_heap_bytes = self.peak_slot_heap_bytes.max(job.peak_heap_bytes);
+        let work = job.build;
         self.trial_attempts += 1; self.graph_vertices += work.graph_vertices;
         self.graph_key_hashes += work.key_hashes; self.queue_pops += work.queue_pops;
         self.peeled_edges += work.peeled_edges; self.orientation_assignments += work.orientation_assignments;

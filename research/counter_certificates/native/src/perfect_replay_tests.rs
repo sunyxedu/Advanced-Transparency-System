@@ -1,5 +1,5 @@
 use super::*;
-use crate::{PerfectArchive, WideCounterRootBuilder, verify_perfect_history, verify_perfect_latest};
+use crate::{PerfectArchive, PerfectSlotRoot, WideCounterRootBuilder, verify_perfect_history, verify_perfect_latest};
 use crate::perfect_oracle::{self as oracle, Oracle, events, key, ranges};
 use std::collections::BTreeSet;
 
@@ -33,6 +33,10 @@ fn costs(audit: &StreamingPerfectAudit, producer: &PerfectArchive) {
     assert_eq!(p.slot_hashed_bytes - a.slot_hashed_bytes, extra_keys as u128 * (b"ats-perfect-slots/key/v1\0".len() + 64) as u128);
     assert_eq!(p.slot_sha256_compressions - a.slot_sha256_compressions, 2 * extra_keys as u128);
     assert_eq!(a.birth_scan_entries, 2 * a.graph_key_hashes);
+    assert_eq!(a.slot_graph_steps, 2 * a.graph_key_hashes + 2 * a.graph_vertices + a.queue_pops + 4 * a.seed_reads);
+    assert_eq!(p.slot_graph_steps, 2 * p.graph_key_hashes + 2 * p.graph_vertices + p.queue_pops + 4 * p.trial_attempts);
+    assert_eq!(a.slot_encoding_steps, a.orientation_assignments + a.graph_vertices + a.counter_steps + 4 * a.large_nodes);
+    assert_eq!(a.slot_allocations, 9 * a.large_nodes); assert!(a.slot_encoding_steps <= p.slot_encoding_steps);
     assert_eq!(a.merge_allocations, audit.len() - audit.len().count_ones() as usize);
     assert_eq!(a.source_run_allocations, audit.len());
 }
@@ -61,7 +65,7 @@ fn perfect_audit_reconstructs_all_original_checkpoints_live_groups_and_exact_wor
     for limit in 2..=4 { for pattern in 0..9 {
         let reference = Oracle::new(limit, events(pattern, 65));
         let mut audit = StreamingPerfectAudit::new(reference.context); let mut producer = PerfectArchive::new(reference.context, 128).unwrap();
-        let (mut counter_steps, mut markers) = (0, 0);
+        let (mut counter_steps, mut markers, mut graph_steps, mut encoding_steps, mut mass) = (0, 0, 0, 0, 0);
         assert_eq!(audit.checkpoint().unwrap(), reference.checkpoint(0)); checkpoints += 1; frontier(&audit, &reference);
         for (position, &event) in reference.events.iter().enumerate() {
             let count = position + 1; let cp = reference.checkpoint(count); let seeds = transcript(&reference, count);
@@ -74,9 +78,25 @@ fn perfect_audit_reconstructs_all_original_checkpoints_live_groups_and_exact_wor
                 if let Some(header) = node.header {
                     let r = header.slots.vertices().unwrap(); let w = header.slots.orientation.bit_len.div_ceil(256) + header.slots.counters.bit_len.div_ceil(256);
                     counter_steps += 2 * r + 4 * w; markers += 2 * r + 2;
+                    // In a forest each initially nonisolated vertex is queued
+                    // exactly once. Literal endpoint bytes give Q independently
+                    // of either implementation's peeling queue.
+                    let mut endpoints = BTreeSet::new();
+                    for entry in &node.entries {
+                        let mut bytes = b"ats-perfect-slots/key/v1\0".to_vec(); bytes.extend(header.slots.seed); bytes.extend(entry.key);
+                        let digest = oracle::digest(&bytes);
+                        for i in 0..2 {
+                            let value = u64::from_be_bytes(digest[8 * i..8 * i + 8].try_into().unwrap()) as usize;
+                            endpoints.insert(i * (r / 2) + value % (r / 2));
+                        }
+                    }
+                    graph_steps += 2 * node.entries.len() + 2 * r + endpoints.len() + 4;
+                    encoding_steps += node.entries.len() + 3 * r + 4 * w + 4; mass += 1usize << height;
                 }
             }
             assert_eq!(audit.work().counter_steps, counter_steps); assert_eq!(audit.work().counter_markers, markers);
+            assert_eq!(audit.work().slot_graph_steps, graph_steps); assert_eq!(audit.work().slot_encoding_steps, encoding_steps);
+            assert!(graph_steps <= 30 * mass && encoding_steps <= 40 * mass);
             costs(&audit, &producer); frontier(&audit, &reference); live_runs += audit.memory().live_runs; checkpoints += 1;
             if [1, 8, 16, 33, 65].contains(&count) { for q in [0, 1, 1000] {
                 let k = key(q); let expected = reference.history(0, count, k); let h = producer.prove_history(count, &k).unwrap().0;
