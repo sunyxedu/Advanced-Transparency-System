@@ -43,6 +43,8 @@ fn persistent_histories_match_sorted_reconstruction_at_original_prefixes() {
             assert_eq!(work.new_key, new);
             assert!(work.branch_reads <= 256 && work.copied_branches <= 256);
             assert!(work.key_bytes_scanned <= 32);
+            assert_eq!(work.source_event_reads, usize::from(position != 0));
+            assert_eq!(archive.work().source_event_reads, position);
             assert_eq!(work.hashes, 3 + work.copied_branches + usize::from(new));
             assert_eq!(archive.work().hashes, 2 + 3 * events.len() + distinct.len() + archive.memory().branch_nodes);
             assert_eq!(archive.work().copied_branches, archive.memory().branch_nodes);
@@ -67,10 +69,12 @@ fn persistent_histories_match_sorted_reconstruction_at_original_prefixes() {
                 assert_eq!(verify_map_history(&context, checkpoints[count], &query, &proof), Some(expected.as_slice()));
                 assert_eq!(work.output, expected.len());
                 assert_eq!(work.posting_reads, expected.len());
+                assert_eq!(work.source_event_reads, expected.len() + usize::from(count != 0));
                 assert_eq!(work.branch_reads, proof.map.path.len());
                 let (map, latest_work) = archive.prove_map(count, &query).unwrap();
                 assert_eq!(verify_map_latest(&context, checkpoints[count], &query, &map), Some(expected.last().copied()));
                 assert_eq!(latest_work.posting_reads, 0);
+                assert_eq!(latest_work.source_event_reads, usize::from(count != 0));
                 assert_eq!(latest_work.output, 0);
                 for start in [0, count / 2, count, count + 1] {
                     let absent = start <= count && expected.last().is_none_or(|last| last.position < start);

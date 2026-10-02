@@ -62,7 +62,7 @@ impl NodeRef {
     fn index(self) -> usize { self.0 >> 1 }
 }
 #[derive(Clone, Copy, Debug)]
-struct Leaf { key: Hash, value: HistoryValue, hash: Hash, postings: usize }
+struct Leaf { count: usize, head: Hash, last_position: usize, hash: Hash, postings: usize }
 #[derive(Clone, Copy, Debug)]
 struct Branch { bit: u16, children: [NodeRef; 2], hash: Hash }
 #[derive(Clone, Copy, Debug)]
@@ -83,6 +83,7 @@ impl Postings {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct MapAppendWork {
     pub branch_reads: usize,
+    pub source_event_reads: usize,
     pub key_bytes_scanned: usize,
     pub copied_branches: usize,
     pub new_key: bool,
@@ -95,13 +96,14 @@ pub struct MapAppendWork {
 pub struct MapWork {
     pub appends: usize,
     pub branch_reads: usize,
+    pub source_event_reads: usize,
     pub copied_branches: usize,
     pub hashes: usize,
     pub storage: SegmentWork,
     pub posting_tail_allocations: usize,
 }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct MapQueryWork { pub branch_reads: usize, pub posting_reads: usize, pub output: usize }
+pub struct MapQueryWork { pub branch_reads: usize, pub source_event_reads: usize, pub posting_reads: usize, pub output: usize }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct MapMemory {
     pub leaves: usize,
@@ -152,6 +154,13 @@ impl PersistentHistoryMap {
     fn hash(&self, node: NodeRef) -> Hash {
         if node.leaf() { self.leaves[node.index()].hash } else { self.branches[node.index()].hash }
     }
+    // The immutable event at THIS snapshot's last position binds both omitted
+    // digests. Later appends cannot change its key or latest-record payload.
+    fn terminal(&self, leaf: &Leaf) -> (Hash, HistoryValue) {
+        let event = self.events[leaf.last_position];
+        (event.key, HistoryValue { count: leaf.count, head: leaf.head,
+            last: Occurrence { position: leaf.last_position, record: event.record } })
+    }
     fn lookup(&self, mut node: Option<NodeRef>, key: &Hash) -> (Option<NodeRef>, Vec<usize>) {
         let mut path = Vec::new();
         while let Some(value) = node {
@@ -179,17 +188,19 @@ impl PersistentHistoryMap {
         let (terminal, path) = self.lookup(self.current, &event.key);
         let mut work = MapAppendWork { branch_reads: path.len(), temporary_path_capacity: path.capacity(), ..Default::default() };
         let difference = terminal.and_then(|node| {
-            let (bit, scanned) = differing_bit(&event.key, &self.leaves[node.index()].key);
+            let old_key = self.events[self.leaves[node.index()].last_position].key;
+            work.source_event_reads += 1;
+            let (bit, scanned) = differing_bit(&event.key, &old_key);
             work.key_bytes_scanned = scanned;
             bit
         });
         let existing = terminal.filter(|_| difference.is_none()).map(|node| self.leaves[node.index()]);
         let (postings, prior_count, prior_head) = if let Some(leaf) = existing {
             let postings = &mut self.postings[leaf.postings];
-            if postings.len() != leaf.value.count { return Err(ArchiveError::Invariant); }
+            if postings.len() != leaf.count { return Err(ArchiveError::Invariant); }
             if postings.tail.is_none() { postings.tail = Some(Box::new(Segments::default())); work.posting_tail_allocations += 1; }
             work.storage += postings.tail.as_mut().unwrap().push(position)?;
-            (leaf.postings, leaf.value.count, leaf.value.head)
+            (leaf.postings, leaf.count, leaf.head)
         } else {
             work.new_key = true;
             work.hashes += 1;
@@ -200,7 +211,8 @@ impl PersistentHistoryMap {
         let history_count = prior_count.checked_add(1).ok_or(ArchiveError::SizeOverflow)?;
         let value = HistoryValue { count: history_count, head: chain_step(&self.context, &event.key, prior_head, history_count, occurrence), last: occurrence };
         let leaf_ref = NodeRef::new(self.leaves.len(), true)?;
-        work.storage += self.leaves.push(Leaf { key: event.key, value, hash: leaf_hash(&self.context, &event.key, value), postings })?;
+        work.storage += self.leaves.push(Leaf { count: value.count, head: value.head, last_position: position,
+            hash: leaf_hash(&self.context, &event.key, value), postings })?;
         work.hashes += 2;
         let mut root = leaf_ref;
         let copy_count = if let Some(bit) = difference {
@@ -224,6 +236,7 @@ impl PersistentHistoryMap {
         self.current = Some(root);
         self.work.appends += 1;
         self.work.branch_reads += work.branch_reads;
+        self.work.source_event_reads += work.source_event_reads;
         self.work.copied_branches += work.copied_branches;
         self.work.hashes += work.hashes;
         self.work.storage += work.storage;
@@ -242,12 +255,14 @@ impl PersistentHistoryMap {
         let node = if count == 0 { None } else { Some(self.snapshots[count - 1].node) };
         let (terminal, indices) = self.lookup(node, key);
         let leaf = terminal.map(|node| &self.leaves[node.index()]);
-        let work = MapQueryWork { branch_reads: indices.len(), ..Default::default() };
+        let work = MapQueryWork { branch_reads: indices.len(), source_event_reads: usize::from(leaf.is_some()), ..Default::default() };
         let path = indices.into_iter().map(|index| {
             let branch = self.branches[index];
             MapStep { bit: branch.bit, sibling: self.hash(branch.children[1 - direction(key, branch.bit)]) }
         }).collect();
-        Ok((MapProof { terminal: leaf.map(|leaf| (leaf.key, leaf.value)), path }, leaf.filter(|leaf| leaf.key == *key), work))
+        let terminal = leaf.map(|leaf| self.terminal(leaf));
+        let matched = leaf.filter(|_| terminal.is_some_and(|(stored, _)| stored == *key));
+        Ok((MapProof { terminal, path }, matched, work))
     }
     pub fn prove_map(&self, count: usize, key: &Hash) -> Result<(MapProof, MapQueryWork), ArchiveError> {
         let (proof, _, work) = self.query(count, key)?;
@@ -258,12 +273,13 @@ impl PersistentHistoryMap {
         let mut occurrences = Vec::new();
         if let Some(leaf) = leaf {
             let postings = &self.postings[leaf.postings];
-            if postings.len() < leaf.value.count { return Err(ArchiveError::Invariant); }
-            occurrences.reserve_exact(leaf.value.count);
-            for position in postings.prefix(leaf.value.count) {
+            if postings.len() < leaf.count { return Err(ArchiveError::Invariant); }
+            occurrences.reserve_exact(leaf.count);
+            for position in postings.prefix(leaf.count) {
                 let event = self.events.get(position).ok_or(ArchiveError::Invariant)?;
                 occurrences.push(Occurrence { position, record: event.record });
                 work.posting_reads += 1;
+                work.source_event_reads += 1;
             }
         }
         work.output = occurrences.len();
