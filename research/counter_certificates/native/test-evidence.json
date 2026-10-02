@@ -1,6 +1,6 @@
 {
   "kind": "eager-counter-group-historical-query-correctness",
-  "scope": "counter rank proofs, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory, birth certificates, original prefix queries, source inclusion, chronological extension, non-enumerating latest and suffix absence, cached peak-fold checkpoints, index hash-call ledger, streaming semantic replay plus an independent source oracle, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
+  "scope": "counter rank proofs, resumable counter construction with exact step counts and per-stage pauses, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory, birth certificates, original prefix queries, source inclusion, chronological extension, non-enumerating latest and suffix absence, cached peak-fold checkpoints, index hash-call ledger, streaming semantic replay plus an independent source oracle, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
   "checkpoint_format": "context-bound left peak fold with separately bound count; ats-counter/checkpoint/v2",
   "small_historical_query_cases": 8020,
   "historical_extension_cases": 8515,
@@ -23,7 +23,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 24,
+      "passed": 26,
       "failed": 0,
       "ignored": 0
     },
@@ -45,19 +45,20 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "1a29b02568ff134c838ab93d64479842abcc6473c211e82558d395e90c8d9019",
+  "raw_sha256": "367f757d2f1275a87b9cd10f81d99969e711db88c2fb4968611682995ab9dfea",
   "sources_sha256": {
     "Cargo.lock": "855ac128339abc0693c77652cb4e3c42d62a9f1d467cd98bcc88b256d5b4df2d",
     "Cargo.toml": "7412544cbbe3d5117601153555889908a8d2e79720c4b8d4c580b3e838c24cb5",
-    "check.py": "94993700eb371e127320f9b947121beb1e19c5b640c1bf7d956beeca190006ce",
+    "check.py": "58d4b9338c96ca759b6ca263568f69865102f4bcbc9fdbd7a7748a76622982f0",
     "src/archive.rs": "cf90f49f54dbe3aa0fcf6ad8f6c28694b5ca1a6af2e60b00903d13745e7286f1",
     "src/archive_tests.rs": "2a84354d160c6cf40444766c99d265512055de16d59448dfc452dcfcf635b231",
     "src/buckets.rs": "2b76d4e34b1a66539df5d8717e978724b69b0e07b5536c71f9807e576fa3f091",
     "src/chronology.rs": "d0af3145af0a619e80af6db985cad56d5ad8cb0f776f1d569b460f659f2ed104",
+    "src/counter_build.rs": "0a99f9fec5c9bb3bee20f198161db4fc58641655461f79d5cc56730c00a8a5ce",
     "src/directory.rs": "a90e3c813a435e9904384d679226ffe0aefdfcf3be7b031c081e91d3dbec1381",
     "src/groups.rs": "fb298d14ae9d1539d9ee7491d28c65cacea4f56dc0b726d317f1ba972b184725",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "d079d168cfaedb261fc06cd8e8fbc1404e68a63446405669f53d04c066acf0e5",
+    "src/lib.rs": "7f81c62b02c17f447dfe47395ac2ea872392838c2cecdc315d5588e145b384d2",
     "src/protocol.rs": "9a04060734c3fb0efd496025c1b40beda143b1454119253ec123a2c593cc4d59",
     "src/replay.rs": "d7b32b2da8fc2d7ad27316b8ef01446a7ff0472da08f0f0c78b3b02aca0900b7",
     "src/tests.rs": "6e256e205f2a11f008625dca60f1df9612fa66a5e10718d95377c4da28586a3f"

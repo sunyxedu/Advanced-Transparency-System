@@ -18,6 +18,8 @@ mod latest;
 pub use latest::{LatestProof, LatestRecordProof, LatestWork, PositionedEvent, verify_latest, verify_suffix_absence};
 mod replay;
 pub use replay::{ReplayError, ReplayMemory, SemanticReplay};
+mod counter_build;
+pub use counter_build::{CounterBuildError, CounterBuilder, CounterBuildStage, CounterBuildWork};
 pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
     Header, HistoryProof, QueryProof, SummaryAnswer, SummaryProof, branch_root, checkpoint, cover,
     verify_batch, verify_chronicle, verify_history, verify_summary};
