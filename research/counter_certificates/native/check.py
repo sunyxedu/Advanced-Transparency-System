@@ -1,4 +1,4 @@
-"""Check native authenticated unary counters; no log or performance claim."""
+"""Check counter openings and finite universal-hash algebra; no log or performance claim."""
 
 import argparse
 import hashlib
@@ -27,8 +27,8 @@ def main():
     summaries = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", result.stdout)
     sources = sorted([here / "Cargo.toml", here / "Cargo.lock", here / "check.py", *here.joinpath("src").glob("*.rs")])
     evidence = {"kind": "authenticated-packed-unary-counter-correctness",
-                "scope": "exact counter openings via two authenticated rank paths, explicit-bit oracle, immutable roots, malformed proof rejection and native overflow limits",
-                "not_validated": ["complete counter/group log relation", "semantic replay and group certificates", "probability bounds or hash-family independence", "resumable append controller", "general CT parsing and authentication", "performance", "novelty"],
+                "scope": "exact counter openings via two authenticated rank paths, explicit-bit oracle, immutable roots, malformed proof rejection, native overflow limits, exhaustive pairwise-independence checks for a two-limb two-bit hash family, and native seed encoding/range fixtures",
+                "not_validated": ["complete counter/group log relation", "semantic replay and group certificates", "general probability theorem or full-width independence proof", "independent uniform seed sampling", "resumable append controller", "general CT parsing and authentication", "performance", "novelty"],
                 "exit_code": result.returncode,
                 "test_runs": [{"status": status, "passed": int(passed), "failed": int(failed), "ignored": int(ignored)} for status, passed, failed, ignored in summaries],
                 "rustc": subprocess.check_output([str(binary / "rustc"), "-Vv"], text=True),

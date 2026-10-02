@@ -1,10 +1,11 @@
 {
   "kind": "authenticated-packed-unary-counter-correctness",
-  "scope": "exact counter openings via two authenticated rank paths, explicit-bit oracle, immutable roots, malformed proof rejection and native overflow limits",
+  "scope": "exact counter openings via two authenticated rank paths, explicit-bit oracle, immutable roots, malformed proof rejection, native overflow limits, exhaustive pairwise-independence checks for a two-limb two-bit hash family, and native seed encoding/range fixtures",
   "not_validated": [
     "complete counter/group log relation",
     "semantic replay and group certificates",
-    "probability bounds or hash-family independence",
+    "general probability theorem or full-width independence proof",
+    "independent uniform seed sampling",
     "resumable append controller",
     "general CT parsing and authentication",
     "performance",
@@ -14,7 +15,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 3,
+      "passed": 5,
       "failed": 0,
       "ignored": 0
     },
@@ -36,12 +37,13 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "ed2ed34cad3435ca7356f5c239e65989c32e3e58d4aff266e2eb43f5b11b4988",
+  "raw_sha256": "0f1970a92d2cdc5a9a1d2d2b9c248d819adde0adc1cec4637325536c1dc11c13",
   "sources_sha256": {
     "Cargo.lock": "855ac128339abc0693c77652cb4e3c42d62a9f1d467cd98bcc88b256d5b4df2d",
     "Cargo.toml": "7412544cbbe3d5117601153555889908a8d2e79720c4b8d4c580b3e838c24cb5",
-    "check.py": "c612c93315a09005f8cd002fcaae1979c04b3b2befef40daf17503265fe0df1a",
-    "src/lib.rs": "1f85152df5521ae41a71948c31f7bad5d22d03920d70a63eecab46e3bdca58c9",
+    "check.py": "b0d128369d48812b4d6faaf6c3b48531402e556cea4b41f8d51a8a76657366c8",
+    "src/buckets.rs": "0b4bf46cea5b351b4b2775d7ad2ae3b6c34dbe1eb6f63a24e042507716fdbc74",
+    "src/lib.rs": "8f7032fd643d5c11d03bfbd35b4923138152d05f61ef33bddcc9b03081cc4f22",
     "src/tests.rs": "6e256e205f2a11f008625dca60f1df9612fa66a5e10718d95377c4da28586a3f"
   }
 }

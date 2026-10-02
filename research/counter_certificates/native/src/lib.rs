@@ -3,6 +3,9 @@
 
 use sha2::{Digest, Sha256};
 
+mod buckets;
+pub use buckets::{BucketSeed, bucket_count};
+
 pub type Hash = [u8; 32];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
