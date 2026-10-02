@@ -36,7 +36,7 @@ def main():
                 "suffix_absence_cases": 2016,
                 "historical_stability": "proofs and checkpoints rechecked after later appends",
                 "trust_boundary": "query verifier requires authenticated and fully semantically audited checkpoint; a false-zero index with a self-consistent hash is deliberately accepted before independent replay rejects its root",
-                "not_validated": ["audit certificate integration or durable auditor state", "general probability theorem or full-width independence proof", "independent uniform seed sampling", "streaming independent semantic replay of scheduled release transcripts", "general CT parsing and authentication", "independent live-allocation counter", "production wall-clock latency", "performance", "novelty"],
+                "not_validated": ["audit certificate integration or durable auditor state", "general probability theorem or full-width independence proof", "independent uniform seed sampling", "worst-case bounded reference replay", "general CT parsing and authentication", "independent live-allocation counter", "production wall-clock latency", "performance", "novelty"],
                 "exit_code": result.returncode,
                 "test_runs": [{"status": status, "passed": int(passed), "failed": int(failed), "ignored": int(ignored)} for status, passed, failed, ignored in summaries],
                 "rustc": subprocess.check_output([str(binary / "rustc"), "-Vv"], text=True),

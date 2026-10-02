@@ -33,6 +33,8 @@ pub use scheduled::{ScheduledAppendWork, ScheduledArchive, ScheduledMemory, Sche
 mod scheduled_verify;
 pub use scheduled_verify::{verify_scheduled_extension, verify_scheduled_history, verify_scheduled_interval,
     verify_scheduled_latest, verify_scheduled_source, verify_scheduled_suffix_absence, verify_scheduled_summary};
+mod scheduled_replay;
+pub use scheduled_replay::{ScheduledReplayMemory, ScheduledSemanticReplay};
 pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
     Header, HistoryProof, QueryProof, SummaryAnswer, SummaryProof, branch_root, checkpoint, cover,
     verify_batch, verify_chronicle, verify_history, verify_summary};

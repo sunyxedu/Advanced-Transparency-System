@@ -13,7 +13,7 @@
     "audit certificate integration or durable auditor state",
     "general probability theorem or full-width independence proof",
     "independent uniform seed sampling",
-    "streaming independent semantic replay of scheduled release transcripts",
+    "worst-case bounded reference replay",
     "general CT parsing and authentication",
     "independent live-allocation counter",
     "production wall-clock latency",
@@ -24,7 +24,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 38,
+      "passed": 42,
       "failed": 0,
       "ignored": 0
     },
@@ -46,11 +46,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "9fd9bb711c3a42f34118be33b101968f2d8d608aa47eb04356d5694866a34e78",
+  "raw_sha256": "67d1c0c21443453be4982765a07ed693e832c132793c89148b821f821acf57e9",
   "sources_sha256": {
     "Cargo.lock": "855ac128339abc0693c77652cb4e3c42d62a9f1d467cd98bcc88b256d5b4df2d",
     "Cargo.toml": "7412544cbbe3d5117601153555889908a8d2e79720c4b8d4c580b3e838c24cb5",
-    "check.py": "e586cef1834ee2171d479d1f8af7de611b6f44e01d0b27f396ba6a4f227f14e3",
+    "check.py": "159396b0e6b502ebe326aefca80eb7a4dffa3d33385f6896a6414251b4873900",
     "src/archive.rs": "5a4d105f09aa407063e360d4330317f8cf1fc31386d14369b1313b4bc02618ea",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/buckets.rs": "2b76d4e34b1a66539df5d8717e978724b69b0e07b5536c71f9807e576fa3f091",
@@ -61,12 +61,14 @@
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "ff12444e90004470144325d1c4e9b63cf33b0133596f1be514e615d8ec63b081",
+    "src/lib.rs": "33d815729c031bc97f4bd561f6eb326fcb55b8e05a4bd16b8293057f29a0f113",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
     "src/protocol.rs": "9a6d66aac542594ed2a81138adcaa94931c9eef6bbf3db5edac0c3a2689ea8f7",
     "src/replay.rs": "d7b32b2da8fc2d7ad27316b8ef01446a7ff0472da08f0f0c78b3b02aca0900b7",
     "src/schedule_geometry.rs": "e3d5d2bb919879a8f647bafd8389e2419808adf9798f12d571b9ec983c368383",
     "src/scheduled.rs": "8fd18019cb7f04ffc13f70bf6ba5a228df35dfedb37c24b9922b1edbded468db",
+    "src/scheduled_replay.rs": "741194b7a63d9fefec8a57541a238bd192d109b53002f8aa85f4ec6abee6a4a0",
+    "src/scheduled_replay_tests.rs": "d6b78bb5aad336bae6c0b9cfb0c70a49f5dc91d552f2ad21e846839a7f00a90d",
     "src/scheduled_tests.rs": "8785b5e6b28d03fb3e01ff75368d5d2eac889a2432e7fc23432253bc79860686",
     "src/scheduled_verify.rs": "2ec3fdde2ca1f6322fb5b147b4b817382832b6af4e062298eb624eb3894597e2",
     "src/segments.rs": "cc1d722d400bfa015407053c747cb345587e202e6ff36f71549b3cc832eef708",
