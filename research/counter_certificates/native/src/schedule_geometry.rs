@@ -102,6 +102,7 @@ impl ReadyCheckpointCache {
             work: PublicationWork { wrapper_hashes: 1, empty_hashes: 1, context_hashes: 1, ..Default::default() }, failed: false }
     }
     pub fn bound_context(&self) -> Hash { self.bound }
+    pub(crate) fn empty(&self) -> Hash { self.empty }
     pub fn checkpoint(&self) -> Result<Checkpoint, ArchiveError> {
         if self.failed { Err(ArchiveError::Failed) } else { Ok(self.current) }
     }

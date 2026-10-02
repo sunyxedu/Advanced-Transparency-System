@@ -1,6 +1,7 @@
 //! Authenticated packed unary counters for a proposed historical log relation.
-//! Eager archive proofs require externally authenticated, fully audited roots.
-//! No raw-log adapter, durable auditor, seed RNG or bounded scheduler here.
+//! Eager and scheduled proofs require authenticated, fully audited roots.
+//! The scheduler bounds model work; no raw-log adapter, durable auditor, seed
+//! RNG, production latency bound or post-quantum parameter claim is supplied.
 
 use sha2::{Digest, Sha256};
 
@@ -27,6 +28,11 @@ mod interval_build;
 pub use interval_build::{INTERVAL_STEP_FACTOR, IntervalBuildStage, IntervalBuildWork};
 mod schedule_geometry;
 pub use schedule_geometry::{PublicationWork, ReadyCheckpointCache, ScheduledContext, scheduled_checkpoint};
+mod scheduled;
+pub use scheduled::{ScheduledAppendWork, ScheduledArchive, ScheduledMemory, SchedulerWork};
+mod scheduled_verify;
+pub use scheduled_verify::{verify_scheduled_extension, verify_scheduled_history, verify_scheduled_interval,
+    verify_scheduled_latest, verify_scheduled_source, verify_scheduled_suffix_absence, verify_scheduled_summary};
 pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
     Header, HistoryProof, QueryProof, SummaryAnswer, SummaryProof, branch_root, checkpoint, cover,
     verify_batch, verify_chronicle, verify_history, verify_summary};

@@ -281,7 +281,7 @@ impl SummaryAnswer {
     }
 }
 
-fn verify_query(context: &Hash, interval: Interval, key: &Hash, proof: &QueryProof, output: &mut Vec<Occurrence>) -> Option<Hash> {
+pub(crate) fn verify_query(context: &Hash, interval: Interval, key: &Hash, proof: &QueryProof, output: &mut Vec<Occurrence>) -> Option<Hash> {
     let end = interval.end()?;
     if let QueryProof::Leaf(event) = proof {
         if interval.height != 0 { return None; }
@@ -332,7 +332,7 @@ pub fn verify_history(context: &Hash, checkpoint_value: Checkpoint, key: &Hash, 
     Some(output)
 }
 
-fn verify_summary_query(context: &Hash, interval: Interval, key: &Hash, proof: &QueryProof, answer: &mut SummaryAnswer) -> Option<Hash> {
+pub(crate) fn verify_summary_query(context: &Hash, interval: Interval, key: &Hash, proof: &QueryProof, answer: &mut SummaryAnswer) -> Option<Hash> {
     let end = interval.end()?;
     if let QueryProof::Leaf(event) = proof {
         if interval.height != 0 { return None; }

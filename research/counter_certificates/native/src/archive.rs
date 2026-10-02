@@ -88,11 +88,13 @@ impl ArchiveMemory {
 }
 
 /// Eager research archive over already-mapped fixed-size event digests. All
-/// original checkpoints remain queryable. No bounded append scheduler, raw CT
-/// mapper, seed RNG, checkpoint signatures or production auditor is supplied.
+/// original checkpoints remain queryable. This API completes each interval
+/// synchronously; ScheduledArchive services the same jobs over later appends.
+/// Raw CT mapping, seed RNG and authenticated auditor integration are separate.
 #[derive(Debug)]
 pub struct EagerArchive {
     context: Hash,
+    profile: Option<crate::ScheduledContext>,
     records: Segments<Record>,
     nodes: NodeSlots<Node>,
     frontier: Vec<Option<Run>>,
@@ -108,11 +110,38 @@ pub struct EagerArchive {
 impl EagerArchive {
     pub fn new(context: Hash) -> Self {
         let folded = empty_fold(&context);
+        Self::initialized(context, folded, checkpoint_from_fold(&context, 0, folded), None)
+    }
+    fn initialized(context: Hash, folded: Hash, initial: Checkpoint, profile: Option<crate::ScheduledContext>) -> Self {
         let mut checkpoints = Segments::default();
-        let storage_work = checkpoints.push(checkpoint_from_fold(&context, 0, folded).root).expect("one checkpoint allocation fits");
-        Self { context, records: Segments::default(), nodes: NodeSlots::default(), frontier: Vec::new(),
+        let storage_work = checkpoints.push(initial.root).expect("one checkpoint allocation fits");
+        Self { context, profile, records: Segments::default(), nodes: NodeSlots::default(), frontier: Vec::new(),
             directory: Directory::default(), folded, checkpoints,
             storage_work, build_work: IntervalBuildWork::default(), work: ArchiveWork { publication_hashes: 2, ..Default::default() }, failed: false }
+    }
+    pub(crate) fn scheduled(context: crate::ScheduledContext, publication: &crate::ReadyCheckpointCache) -> Self {
+        Self::initialized(publication.bound_context(), publication.empty(), publication.checkpoint().expect("new publication cache"), Some(context))
+    }
+    pub(crate) fn intervals(&self, count: usize) -> Vec<Interval> {
+        self.profile.map_or_else(|| cover(count), |profile| profile.cover(count))
+    }
+    pub(crate) fn range(&self, start: usize, end: usize, count: usize) -> Option<Vec<Interval>> {
+        self.profile.map_or_else(|| crate::range_cover(start, end), |profile| profile.range(start, end, count))
+    }
+    pub(crate) fn ready(&self, interval: Interval, count: usize) -> bool {
+        self.profile.map_or_else(|| interval.end().is_some_and(|end| end <= count), |profile| profile.ready(interval, count))
+    }
+    pub(crate) fn begin_append(&mut self) -> Result<(), ArchiveError> {
+        if self.failed { return Err(ArchiveError::Failed); }
+        self.failed = true;
+        Ok(())
+    }
+    pub(crate) fn finish_append(&mut self) { self.failed = false; }
+    pub(crate) fn publish_checkpoint(&mut self, cp: Checkpoint, publication_hashes: usize) -> Result<(), ArchiveError> {
+        if cp.count != self.len() || self.checkpoints.len() != self.len() { return Err(ArchiveError::Invariant); }
+        self.storage_work += self.checkpoints.push(cp.root)?;
+        self.work.publication_hashes = publication_hashes;
+        Ok(())
     }
     pub fn len(&self) -> usize { self.records.len() }
     pub fn is_empty(&self) -> bool { self.records.len() == 0 }
@@ -155,14 +184,13 @@ impl EagerArchive {
     /// provide fresh independent uniform parameters for the probability bounds;
     /// any parameters, including all-zero ones, preserve exact query semantics.
     pub fn append(&mut self, event: Event, mut seed: impl FnMut(Interval) -> BucketSeed) -> Result<(), ArchiveError> {
-        if self.failed { return Err(ArchiveError::Failed); }
-        self.failed = true;
+        self.begin_append()?;
         self.append_inner(event, &mut seed)?;
-        self.failed = false;
+        self.finish_append();
         Ok(())
     }
 
-    fn append_inner(&mut self, event: Event, seed: &mut impl FnMut(Interval) -> BucketSeed) -> Result<(), ArchiveError> {
+    pub(crate) fn ingest(&mut self, event: Event) -> Result<(Interval, BatchEntry), ArchiveError> {
         let position = self.len();
         let next = position.checked_add(1).ok_or(ArchiveError::SizeOverflow)?;
         let group = singleton_group(&self.context, &event.key, Occurrence { position, record: event.record })?;
@@ -170,15 +198,18 @@ impl EagerArchive {
         self.storage_work += self.records.push(Record { event, singleton: group.hash, born: Vec::new() })?;
         self.storage_work += self.nodes.reserve_next(next)?;
         self.directory.append(event.key, position)?;
-        let mut run = Run { interval: Interval { start: position, height: 0 }, entries: vec![BatchEntry { key: event.key, group }], before: self.folded };
+        Ok((Interval { start: position, height: 0 }, BatchEntry { key: event.key, group }))
+    }
+
+    fn append_inner(&mut self, event: Event, seed: &mut impl FnMut(Interval) -> BucketSeed) -> Result<(), ArchiveError> {
+        let (interval, entry) = self.ingest(event)?;
+        let mut run = Run { interval, entries: vec![entry], before: self.folded };
         loop {
             let height = run.interval.height as usize;
             if self.frontier.len() <= height { self.frontier.push(None); }
             let Some(left) = self.frontier[height].take() else {
-                if self.checkpoints.len() != self.len() { return Err(ArchiveError::Invariant); }
                 self.folded = fold_peak(&self.context, run.interval, run.before, self.root(run.interval)?);
-                self.storage_work += self.checkpoints.push(checkpoint_from_fold(&self.context, self.len(), self.folded).root)?;
-                self.work.publication_hashes += 2;
+                self.publish_checkpoint(checkpoint_from_fold(&self.context, self.len(), self.folded), self.work.publication_hashes + 2)?;
                 self.frontier[height] = Some(run);
                 return Ok(());
             };
@@ -190,12 +221,21 @@ impl EagerArchive {
 
     fn combine(&mut self, interval: Interval, left: Vec<BatchEntry>, right: Vec<BatchEntry>, seed: BucketSeed, before: Hash) -> Result<Run, ArchiveError> {
         let mut job = IntervalJob::new(self.context, interval, left, right, self.children(interval)?, seed)?;
-        job.advance(&mut self.records, usize::MAX)?;
+        self.advance_job(&mut job, usize::MAX)?;
         let root = job.root().ok_or(ArchiveError::Invariant)?;
         let steps = job.work().steps as u128;
         if steps > (crate::INTERVAL_STEP_FACTOR as u128) * (1u128 << interval.height) { return Err(ArchiveError::Invariant); }
         let built = job.finish()?;
         if built.node.root != root { return Err(ArchiveError::Invariant); }
+        let entries = self.accept_product(interval, built)?;
+        Ok(Run { interval, entries, before })
+    }
+
+    pub(crate) fn advance_job(&mut self, job: &mut IntervalJob, budget: usize) -> Result<usize, ArchiveError> {
+        job.advance(&mut self.records, budget)
+    }
+
+    pub(crate) fn accept_product(&mut self, interval: Interval, built: crate::interval_build::IntervalProduct) -> Result<Vec<BatchEntry>, ArchiveError> {
         self.build_work += built.work;
         self.work.merged_keys += built.work.merged_keys;
         self.work.group_joins += built.work.group_joins;
@@ -207,7 +247,7 @@ impl EagerArchive {
         self.work.batch_hashes += built.node.batch.hashes.len();
         self.work.intervals += 1;
         self.nodes.publish(interval, built.node)?;
-        Ok(Run { interval, entries: built.entries, before })
+        Ok(built.entries)
     }
 
     pub(crate) fn chronicle_path(&self, mut from: Interval, to: Interval) -> Result<Vec<ChronicleStep>, ArchiveError> {
@@ -289,7 +329,7 @@ impl EagerArchive {
         let (postings, steps) = self.directory.get(key);
         let postings = postings.prefix(count);
         let mut work = QueryWork { directory_bits: steps, searched_position_entries: postings.len(), ..Default::default() };
-        let roots: Result<Vec<_>, _> = cover(count).into_iter().map(|interval| self.query(interval, key, postings, false, &mut work)).collect();
+        let roots: Result<Vec<_>, _> = self.intervals(count).into_iter().map(|interval| self.query(interval, key, postings, false, &mut work)).collect();
         Ok((HistoryProof { roots: roots? }, work))
     }
 
@@ -299,7 +339,7 @@ impl EagerArchive {
         let (postings, steps) = self.directory.get(key);
         let postings = postings.prefix(count);
         let mut work = QueryWork { directory_bits: steps, searched_position_entries: postings.len(), ..Default::default() };
-        let roots: Result<Vec<_>, _> = cover(count).into_iter().map(|interval| self.query(interval, key, postings, true, &mut work)).collect();
+        let roots: Result<Vec<_>, _> = self.intervals(count).into_iter().map(|interval| self.query(interval, key, postings, true, &mut work)).collect();
         Ok((SummaryProof { roots: roots? }, work))
     }
 

@@ -14,7 +14,7 @@ pub fn range_cover(mut start: usize, end: usize) -> Option<Vec<Interval>> {
     Some(result)
 }
 
-fn parent(left: Interval, right: Interval) -> Option<Interval> {
+pub(crate) fn parent(left: Interval, right: Interval) -> Option<Interval> {
     if left.height != right.height { return None; }
     let result = Interval { start: left.start, height: left.height.checked_add(1)? };
     (result.children()? == (left, right)).then_some(result)
@@ -80,8 +80,8 @@ impl EagerArchive {
     pub fn prove_extension(&self, old: usize, new: usize) -> Result<ExtensionProof, ArchiveError> {
         self.checkpoint(old)?;
         self.checkpoint(new)?;
-        let suffix = range_cover(old, new).ok_or(ArchiveError::InvalidInterval)?;
-        let prior = cover(old);
+        let suffix = self.range(old, new, new).ok_or(ArchiveError::InvalidInterval)?;
+        let prior = self.intervals(old);
         let old_roots: Result<Vec<_>, _> = prior.iter().map(|&interval| self.root(interval)).collect();
         let suffix_roots: Result<Vec<_>, _> = suffix.iter().map(|&interval| self.root(interval)).collect();
         let mut stack = Vec::new();
@@ -91,18 +91,19 @@ impl EagerArchive {
             while stack.len() >= 2 {
                 let len = stack.len();
                 let Some(interval) = parent(stack[len - 2], stack[len - 1]) else { break; };
+                if !self.ready(interval, new) { break; }
                 merge_headers.push(self.node(interval)?.header_hash);
                 stack.truncate(len - 2);
                 stack.push(interval);
             }
         }
-        if stack != cover(new) { return Err(ArchiveError::Invariant); }
+        if stack != self.intervals(new) { return Err(ArchiveError::Invariant); }
         Ok(ExtensionProof { old_roots: old_roots?, suffix_roots: suffix_roots?, merge_headers })
     }
 
     pub fn prove_interval(&self, count: usize, target: Interval) -> Result<IntervalProof, ArchiveError> {
         self.checkpoint(count)?;
-        let intervals = cover(count);
+        let intervals = self.intervals(count);
         let ancestor = intervals.iter().copied().find(|&interval| interval.contains(target)).ok_or(ArchiveError::InvalidInterval)?;
         let roots: Result<Vec<_>, _> = intervals.into_iter().map(|interval| self.root(interval)).collect();
         Ok(IntervalProof { roots: roots?, path: self.chronicle_path(target, ancestor)? })

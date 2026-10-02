@@ -126,10 +126,11 @@ impl IntervalJob {
     }
 
     pub fn stage(&self) -> IntervalBuildStage { self.stage }
+    pub fn interval(&self) -> Interval { self.interval }
+    pub fn seed(&self) -> BucketSeed { self.seed }
     pub fn complete(&self) -> bool { self.stage() == IntervalBuildStage::Complete }
     pub fn work(&self) -> IntervalBuildWork { self.work }
     pub fn root(&self) -> Option<Hash> { self.complete().then_some(self.root) }
-    #[cfg(test)]
     pub fn heap_bytes(&self) -> usize {
         (self.left.capacity() + self.right.capacity() + self.entries.capacity() + self.batch.entries.capacity()) * std::mem::size_of::<BatchEntry>()
             + self.counts.capacity() * std::mem::size_of::<usize>()
