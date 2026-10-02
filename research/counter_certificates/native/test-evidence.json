@@ -21,6 +21,15 @@
   "authentication": "ML-DSA-44 native source statement plus exact distinct sorted quorum of full raw replay attestations under a pinned source/profile/roster/fault policy; current-boundary in-memory signing only; no RFC STH or restart protection",
   "audit_construction": "signers independently ingest raw bytes and actual seeds into their own complete scheduled archive, with producer-equivalent bounded model work and linear auxiliary capacity; no raw bytes retained; separately implemented synchronous streaming reference remains a cross-check",
   "audit_cost_checks": "per-record interval-step bounds, separately charged release-transcript scans and raw hashing, identical producer/auditor index capacities at matching prefixes, no retained raw records, and changed deferred seeds rejected at the first affected ready boundary",
+  "persistent_map_comparison_primitive": "established path copying in a compressed radix map with per-key hash-chain heads, count and latest record; fixed digest-event representation, original-prefix extraction without current-length searches, inline first posting, lazy segmented tails, explicit copied-node/hash/capacity accounting; global chronology and raw/certificate integration are still required before comparison",
+  "persistent_map_cases": {
+    "independent_sorted_root_rebuilds": 777,
+    "historical_queries": 1950,
+    "latest_queries": 1950,
+    "suffix_absence_cases": 7800,
+    "maximum_native_radix_depth": 256,
+    "hot_history_length": 4097
+  },
   "certificate_checks": "quorum formula independently enumerated through seven auditors and native limits, source/auditor/old-backend domain separation, duplicate votes, altered policy/counts/roots/signatures, historical certificate reuse, and authentic-source false-index rejection by honest raw replay",
   "signature_sizes": {
     "public_key_bytes": 1312,
@@ -32,6 +41,7 @@
   "trust_boundary": "query verifier requires authenticated and fully semantically audited checkpoint; a false-zero index with a self-consistent hash is deliberately accepted before independent replay rejects its root",
   "reference_replay_limit": "the separately implemented synchronous oracle can spend linear work at one tick; signing sessions use the bounded scheduled replica instead",
   "not_validated": [
+    "complete matched persistent-map baseline protocol",
     "durable auditor state or rollback protection",
     "general probability theorem or full-width independence proof",
     "independent uniform seed sampling",
@@ -46,7 +56,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 52,
+      "passed": 57,
       "failed": 0,
       "ignored": 0
     },
@@ -68,11 +78,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "5d144df684dc93d893172f5f07560d50d27dcfb5bbd5372ec7be9f3a7986064a",
+  "raw_sha256": "6dcd73415e4e5c485a1d9d2c703ec1658db672655f58dba4b7e52b981d0daf1a",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "8ef7448a333b17686a258e20c3db00d122902dc1a0f703c92acc776321f9055a",
+    "check.py": "99bfea273f6feba1b87743c580dcd055f439c0e446d1ccf30d5963fd8a444565",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/buckets.rs": "2b76d4e34b1a66539df5d8717e978724b69b0e07b5536c71f9807e576fa3f091",
@@ -85,8 +95,10 @@
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "f219834f7197571b7c6585d38817d4c413ef7ae7895b88c30a0c578ef4223ef1",
+    "src/lib.rs": "f67f04bd1e50c4bd1c6088ea646001030ec76a1452f04a7b7dae0f545a0f24b0",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
+    "src/persistent_map.rs": "2aee9575cf8e8c0b49238e23661f312decfa30b1dde57065e8d9be3f9fe1b141",
+    "src/persistent_map_tests.rs": "19340436fd671a549781da8e657574a5b56047056deec9d0f68a9840f7afa0ed",
     "src/projection.rs": "3c15858f96ea93b7794bb23ab3188fb992bd7d83c2e616a5b9ff185075cf418e",
     "src/projection_tests.rs": "c58bd7a66c53ff03f36dc50c2019925e42be75aec818594f29278dae3eede6c1",
     "src/protocol.rs": "9a6d66aac542594ed2a81138adcaa94931c9eef6bbf3db5edac0c3a2689ea8f7",

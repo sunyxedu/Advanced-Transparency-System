@@ -47,6 +47,10 @@ mod certification;
 pub use certification::{CertificateWork, CertificationError, CertifiedProjection, ReplayAttestation,
     ReplayCertificate, ReplayPolicy, ReplayPublicKey, ReplaySigningKey, ReplaySigningSession,
     REPLAY_PUBLIC_KEY_BYTES, REPLAY_SIGNATURE_BYTES, sign_native_source};
+mod persistent_map;
+pub use persistent_map::{HistoryValue, MapStep, MapProof, MapHistoryProof, MapAppendWork, MapWork,
+    MapQueryWork, MapMemory, PersistentHistoryMap, verify_map, verify_map_history,
+    verify_map_latest, verify_map_suffix_absence};
 pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
     Header, HistoryProof, QueryProof, SummaryAnswer, SummaryProof, branch_root, checkpoint, cover,
     verify_batch, verify_chronicle, verify_history, verify_summary};
