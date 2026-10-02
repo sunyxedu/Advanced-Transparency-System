@@ -1,4 +1,4 @@
-"""Check matched raw backends, historical proofs and native certificates; no performance claim."""
+"""Check matched raw backends, historical proofs, certificates and wire syntax; no performance claim."""
 
 import argparse
 import hashlib
@@ -112,6 +112,15 @@ def main():
                     "core_fixture_own_state_signer_advances": 153, "certificate_mutations": 57,
                     "authentic_source_false_indexes_refused": 3},
                 "matched_raw_certificate_checks": "literal policy/source/replay byte encodings, source signature sharing across backends, 1+q signature checks and charged identifier searches, producer/signer index/source capacity and construction-work parity, retained old certificate verification with old-boundary signing refused, key-role/profile/policy/backend/legacy-domain separation, failed replay prevents further signing, one dishonest vote or repeated copies cannot meet quorum",
+                "raw_wire_format": "ATSRAW01 envelope with one-byte message/backend/variant/option tags, fixed digest/seed arrays, big-endian u64 counts/positions/vector lengths and typed u32/u16 fields; uncompressed lossless History/Latest/Extension/Certificate encoding shared by both raw backends; parsing is not authentication",
+                "raw_wire_cases": {"independent_literal_messages": 2, "literal_truncations": 341,
+                    "single_byte_canonicality_mutations": 1364, "original_raw_history_queries": 432,
+                    "original_raw_latest_and_suffix_queries": 432, "paired_extensions": 684,
+                    "digest_history_and_summary_pairs": 1008, "query_and_birth_forms": 12,
+                    "decoded_authenticated_certificates": 4},
+                "raw_wire_checks": "length versus remaining-byte/minimum-element bounds before fallible vector reservation, native integer conversion, native-bit-width Split recursion, unknown tags, incomplete and trailing input, byte-exact round trips, all query/group birth forms including forced collisions, complete old raw queries from decoded proofs, decoded signature verification and tampered-signature rejection",
+                "raw_wire_certificate_bytes_at_quorum_three": {"persistent": 10034, "compact": 10040,
+                    "signature_subtotal": 9680, "includes": "envelope, policy ID, full checkpoint/profile, vector framing, source signature and three signer-ID/signature pairs; pinned public keys/policy state are separate"},
                 "certificate_checks": "quorum formula independently enumerated through seven auditors and native limits, source/auditor/old-backend domain separation, duplicate votes, altered policy/counts/roots/signatures, historical certificate reuse, and authentic-source false-index rejection by honest raw replay",
                 "signature_sizes": {"public_key_bytes": 1312, "signature_bytes": 2420,
                     "quorum_three_plus_source_signature_bytes": 9680},

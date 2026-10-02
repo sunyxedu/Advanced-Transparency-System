@@ -53,6 +53,8 @@ pub use raw_log::{RawIndexProfile, RawLogContext, RawLogCheckpoint, RawSetupWork
 mod raw_certification;
 pub use raw_certification::{RawReplayPolicy, RawReplayCertificate, CertifiedRawLog,
     RawSigningSession, sign_raw_source};
+mod raw_wire;
+pub use raw_wire::{RawWireMessage, WireError, encode_raw_message, decode_raw_message};
 pub use certification::{CertificateWork, CertificationError, CertifiedProjection, ReplayAttestation,
     ReplayCertificate, ReplayPolicy, ReplayPublicKey, ReplaySigningKey, ReplaySigningSession,
     REPLAY_PUBLIC_KEY_BYTES, REPLAY_SIGNATURE_BYTES, sign_native_source};
@@ -89,6 +91,8 @@ pub use compact_protocol::{CompactContext, CompactHeader, CompactLargeOpening, C
 mod compact_archive;
 #[cfg(test)]
 pub(crate) mod compact_oracle;
+#[cfg(test)]
+pub(crate) mod raw_test_oracle;
 pub use compact_archive::{CompactArchive, CompactWork, CompactQueryWork, CompactMemory,
     COMPACT_INTERVAL_STEP_FACTOR, CompactIntervalStage, ScheduledCompactContext, ScheduledCompactArchive,
     ScheduledCompactMemory, verify_scheduled_compact_history, verify_scheduled_compact_summary,

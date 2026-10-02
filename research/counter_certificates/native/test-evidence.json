@@ -189,6 +189,25 @@
     "authentic_source_false_indexes_refused": 3
   },
   "matched_raw_certificate_checks": "literal policy/source/replay byte encodings, source signature sharing across backends, 1+q signature checks and charged identifier searches, producer/signer index/source capacity and construction-work parity, retained old certificate verification with old-boundary signing refused, key-role/profile/policy/backend/legacy-domain separation, failed replay prevents further signing, one dishonest vote or repeated copies cannot meet quorum",
+  "raw_wire_format": "ATSRAW01 envelope with one-byte message/backend/variant/option tags, fixed digest/seed arrays, big-endian u64 counts/positions/vector lengths and typed u32/u16 fields; uncompressed lossless History/Latest/Extension/Certificate encoding shared by both raw backends; parsing is not authentication",
+  "raw_wire_cases": {
+    "independent_literal_messages": 2,
+    "literal_truncations": 341,
+    "single_byte_canonicality_mutations": 1364,
+    "original_raw_history_queries": 432,
+    "original_raw_latest_and_suffix_queries": 432,
+    "paired_extensions": 684,
+    "digest_history_and_summary_pairs": 1008,
+    "query_and_birth_forms": 12,
+    "decoded_authenticated_certificates": 4
+  },
+  "raw_wire_checks": "length versus remaining-byte/minimum-element bounds before fallible vector reservation, native integer conversion, native-bit-width Split recursion, unknown tags, incomplete and trailing input, byte-exact round trips, all query/group birth forms including forced collisions, complete old raw queries from decoded proofs, decoded signature verification and tampered-signature rejection",
+  "raw_wire_certificate_bytes_at_quorum_three": {
+    "persistent": 10034,
+    "compact": 10040,
+    "signature_subtotal": 9680,
+    "includes": "envelope, policy ID, full checkpoint/profile, vector framing, source signature and three signer-ID/signature pairs; pinned public keys/policy state are separate"
+  },
   "certificate_checks": "quorum formula independently enumerated through seven auditors and native limits, source/auditor/old-backend domain separation, duplicate votes, altered policy/counts/roots/signatures, historical certificate reuse, and authentic-source false-index rejection by honest raw replay",
   "signature_sizes": {
     "public_key_bytes": 1312,
@@ -214,7 +233,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 102,
+      "passed": 106,
       "failed": 0,
       "ignored": 0
     },
@@ -236,11 +255,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "58279f968b4c621689845b609f03fbfe9adad28f1f881503aba86361d59f2e69",
+  "raw_sha256": "75797b183efabcf9be5a31319bbbc056323f945db6b7c77236f0345c3e86b042",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "c6e19fe4df10f5b96fcfa01cadc561f38c1b2b69c96a815a5347cf774a4d049a",
+    "check.py": "4d988af2affeb26f479f722489e9f628a9dfea7088e712ad80dba0aefd3e36b1",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "e48415130e60ba92403d8b4a103d43e330b304db60df4b8d32a43549badf2b56",
@@ -264,7 +283,7 @@
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "dbe4ab2350129da5fa982669a3663c96f834f01f002081f1e795738f6b0f730a",
+    "src/lib.rs": "d93bba1c4625675f30a4bff963a738960a5b77021b6b0cc98787f6ca47ed0b4b",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
     "src/persistent_map.rs": "85d254cdde83be9f43f5809ba542a85ad41d2c7514fbc1d70dc1e8319d2219da",
     "src/persistent_map_tests.rs": "f28d663c8c7174c581e27767de03e05778b840f484a4aa69e4dc3ac5e5fcee58",
@@ -276,8 +295,11 @@
     "src/raw_certification_tests.rs": "e65b30730521b32ab5d06a511890f764fbd840fb5cb9eb5d9d75e2e94b506e59",
     "src/raw_index.rs": "96434e41cc174eaec0c304f09ed173e143a21d850a715da2d8fbd597ff8de896",
     "src/raw_log.rs": "d8f89e20745a1793cec3f0baeda47aeb7a22973eb007344cd6dcc4d308571de0",
-    "src/raw_log_tests.rs": "ee5286cc43f8966b42bb92c8d00e26f72492d6282a50ac15aeb84e48149263b4",
+    "src/raw_log_tests.rs": "b0a61e7d777e4fc3a4e117760561557d76a8123182f5579aa2af69aa7ab9c3e0",
     "src/raw_test_oracle.rs": "c24d4b74fee8e7fc960d27de170810626633dcef64abdb59fbedae801b8638b9",
+    "src/raw_wire.rs": "cf6e19e67a80aff9b4b80cb896a3381584a6e0cd5b2e440669d49ceba3910e09",
+    "src/raw_wire_fields.rs": "a7e1b4db699a3c5e6e1959b52c64f1f20b09ebcc6f30fea35e2bc8fbf9a16a02",
+    "src/raw_wire_tests.rs": "7d5493c131d5616ea1e698aba524b5bc7a65e203cc718f067b2e715676ee176a",
     "src/replay.rs": "d7b32b2da8fc2d7ad27316b8ef01446a7ff0472da08f0f0c78b3b02aca0900b7",
     "src/schedule_geometry.rs": "91685c8fc536808eb69521487add81c4e08d3d2f0593c2f735b4c673df09c260",
     "src/scheduled.rs": "7e3dea794d224b5392d8560c4fb13552286cec5110447364a2f0c522337b11ff",

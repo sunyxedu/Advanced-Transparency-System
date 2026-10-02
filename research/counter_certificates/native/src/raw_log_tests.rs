@@ -2,8 +2,7 @@ use super::*;
 use crate::{MappingError, ReplayError, verify_baseline_source, verify_scheduled_compact_source};
 use ats_grouped_catalog_research::verify_source_inclusion;
 use crate::compact_oracle::seed;
-#[path = "raw_test_oracle.rs"]
-mod oracle;
+use crate::raw_test_oracle as oracle;
 use oracle::{Mapper, context, profiles, fixture, IndexOracle};
 
 #[test]
