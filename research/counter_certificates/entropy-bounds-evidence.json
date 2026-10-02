@@ -1,0 +1,378 @@
+{
+  "kind": "finite-exact-frequency-sensitive-count-coding-screen",
+  "passed": true,
+  "counts": {
+    "exhaustive_count_arrays": 19531,
+    "wide_integer_count_arrays": 1028,
+    "exhaustive_equality_patterns": 26443,
+    "interval_bucket_partitions": 3120315,
+    "closed_intervals": 208021
+  },
+  "packing_prefixes_checked": 65536,
+  "definitions": {
+    "L": "mapped-event length",
+    "f_k": "global key frequency",
+    "A": "sum f_k * ceil(log2(L/f_k))",
+    "D": "number of distinct keys",
+    "H0": "sum (f_k/L) * log2(L/f_k); A <= L*(H0+1)"
+  },
+  "component_bounds_checked": {
+    "interval_distinct_sum": "<= A+L",
+    "height_weighted_births": "<= sum ceil(log2(L/f_k))*(f_k-1)+2L",
+    "ef_data_bits": "<= (2*alpha+1)*L*(3*ceil(log2 D)+6)",
+    "gamma_data_and_sentinel_bits": "<= (2*alpha+2)*A+(2*alpha+7)*L",
+    "paired_gamma_block_count": "< (8*alpha+8)*L at endpoint-bound widths"
+  },
+  "coding": "established Elias-Fano prefix sums and Elias gamma of count+1; paired markers separately add the same number of bits; scalar syntax round trips only",
+  "bucket_modes": {
+    "0": "all keys collide",
+    "1": "all distinct keys separated",
+    "2": "adjacent key pairs collide"
+  },
+  "fixtures": [
+    {
+      "pattern": "fresh",
+      "events": 65,
+      "distinct": 65,
+      "rounded_entropy_budget": 455,
+      "interval_distinct_sum": 384,
+      "group_joins": 0,
+      "height_weighted_joins": 0,
+      "density_four_ef_data_bits": 1983,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 1839,
+        "1": 2367,
+        "2": 1983
+      }
+    },
+    {
+      "pattern": "one-key",
+      "events": 65,
+      "distinct": 1,
+      "rounded_entropy_budget": 0,
+      "interval_distinct_sum": 63,
+      "group_joins": 63,
+      "height_weighted_joins": 120,
+      "density_four_ef_data_bits": 618,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 555,
+        "1": 555,
+        "2": 555
+      }
+    },
+    {
+      "pattern": "two-keys",
+      "events": 65,
+      "distinct": 2,
+      "rounded_entropy_budget": 97,
+      "interval_distinct_sum": 126,
+      "group_joins": 62,
+      "height_weighted_joins": 176,
+      "density_four_ef_data_bits": 907,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 807,
+        "1": 923,
+        "2": 807
+      }
+    },
+    {
+      "pattern": "seven-keys",
+      "events": 65,
+      "distinct": 7,
+      "rounded_entropy_budget": 195,
+      "interval_distinct_sum": 233,
+      "group_joins": 57,
+      "height_weighted_joins": 248,
+      "density_four_ef_data_bits": 1439,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 1295,
+        "1": 1593,
+        "2": 1393
+      }
+    },
+    {
+      "pattern": "marker-fresh",
+      "events": 65,
+      "distinct": 33,
+      "rounded_entropy_budget": 257,
+      "interval_distinct_sum": 255,
+      "group_joins": 31,
+      "height_weighted_joins": 88,
+      "density_four_ef_data_bits": 1983,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 1839,
+        "1": 2161,
+        "2": 1969
+      }
+    },
+    {
+      "pattern": "rare-keys",
+      "events": 65,
+      "distinct": 6,
+      "rounded_entropy_budget": 95,
+      "interval_distinct_sum": 87,
+      "group_joins": 59,
+      "height_weighted_joins": 116,
+      "density_four_ef_data_bits": 815,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 671,
+        "1": 713,
+        "2": 677
+      }
+    },
+    {
+      "pattern": "fresh",
+      "events": 257,
+      "distinct": 257,
+      "rounded_entropy_budget": 2313,
+      "interval_distinct_sum": 2048,
+      "group_joins": 0,
+      "height_weighted_joins": 0,
+      "density_four_ef_data_bits": 10495,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 9451,
+        "1": 12543,
+        "2": 10495
+      }
+    },
+    {
+      "pattern": "one-key",
+      "events": 257,
+      "distinct": 1,
+      "rounded_entropy_budget": 0,
+      "interval_distinct_sum": 255,
+      "group_joins": 255,
+      "height_weighted_joins": 502,
+      "density_four_ef_data_bits": 2576,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 2279,
+        "1": 2279,
+        "2": 2279
+      }
+    },
+    {
+      "pattern": "two-keys",
+      "events": 257,
+      "distinct": 2,
+      "rounded_entropy_budget": 385,
+      "interval_distinct_sum": 510,
+      "group_joins": 254,
+      "height_weighted_joins": 748,
+      "density_four_ef_data_bits": 3793,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 3299,
+        "1": 3795,
+        "2": 3299
+      }
+    },
+    {
+      "pattern": "seven-keys",
+      "events": 257,
+      "distinct": 7,
+      "rounded_entropy_budget": 771,
+      "interval_distinct_sum": 953,
+      "group_joins": 249,
+      "height_weighted_joins": 1146,
+      "density_four_ef_data_bits": 6179,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 5323,
+        "1": 6653,
+        "2": 5793
+      }
+    },
+    {
+      "pattern": "marker-fresh",
+      "events": 257,
+      "distinct": 129,
+      "rounded_entropy_budget": 1281,
+      "interval_distinct_sum": 1279,
+      "group_joins": 127,
+      "height_weighted_joins": 374,
+      "density_four_ef_data_bits": 10495,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 9451,
+        "1": 11245,
+        "2": 10221
+      }
+    },
+    {
+      "pattern": "rare-keys",
+      "events": 257,
+      "distinct": 18,
+      "rounded_entropy_budget": 393,
+      "interval_distinct_sum": 383,
+      "group_joins": 239,
+      "height_weighted_joins": 486,
+      "density_four_ef_data_bits": 4031,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 2987,
+        "1": 3213,
+        "2": 3037
+      }
+    },
+    {
+      "pattern": "fresh",
+      "events": 4099,
+      "distinct": 4099,
+      "rounded_entropy_budget": 53287,
+      "interval_distinct_sum": 49154,
+      "group_joins": 0,
+      "height_weighted_joins": 0,
+      "density_four_ef_data_bits": 249866,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 217070,
+        "1": 299020,
+        "2": 249866
+      }
+    },
+    {
+      "pattern": "one-key",
+      "events": 4099,
+      "distinct": 1,
+      "rounded_entropy_budget": 0,
+      "interval_distinct_sum": 4096,
+      "group_joins": 4096,
+      "height_weighted_joins": 8179,
+      "density_four_ef_data_bits": 41923,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 36838,
+        "1": 36838,
+        "2": 36838
+      }
+    },
+    {
+      "pattern": "two-keys",
+      "events": 4099,
+      "distinct": 2,
+      "rounded_entropy_budget": 6148,
+      "interval_distinct_sum": 8192,
+      "group_joins": 4094,
+      "height_weighted_joins": 12260,
+      "density_four_ef_data_bits": 61848,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 53222,
+        "1": 61392,
+        "2": 53222
+      }
+    },
+    {
+      "pattern": "seven-keys",
+      "events": 4099,
+      "distinct": 7,
+      "rounded_entropy_budget": 12297,
+      "interval_distinct_sum": 15355,
+      "group_joins": 4089,
+      "height_weighted_joins": 19358,
+      "density_four_ef_data_bits": 102178,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 85966,
+        "1": 108370,
+        "2": 94092
+      }
+    },
+    {
+      "pattern": "marker-fresh",
+      "events": 4099,
+      "distinct": 2050,
+      "rounded_entropy_budget": 28687,
+      "interval_distinct_sum": 28673,
+      "group_joins": 2047,
+      "height_weighted_joins": 6130,
+      "density_four_ef_data_bits": 249866,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 217070,
+        "1": 262130,
+        "2": 237552
+      }
+    },
+    {
+      "pattern": "rare-keys",
+      "events": 4099,
+      "distinct": 258,
+      "rounded_entropy_budget": 7183,
+      "interval_distinct_sum": 7169,
+      "group_joins": 3839,
+      "height_weighted_joins": 7922,
+      "density_four_ef_data_bits": 89098,
+      "density_four_gamma_data_and_sentinel_bits": {
+        "0": 56302,
+        "1": 61938,
+        "2": 58096
+      }
+    }
+  ],
+  "final_packing_totals": {
+    "density=2,minimum_block_bits=1": {
+      "unary_blocks": 240259,
+      "gamma_blocks_upper_bound": 319215
+    },
+    "density=2,minimum_block_bits=32": {
+      "unary_blocks": 143359,
+      "gamma_blocks_upper_bound": 180223
+    },
+    "density=2,minimum_block_bits=256": {
+      "unary_blocks": 72959,
+      "gamma_blocks_upper_bound": 76799
+    },
+    "density=3,minimum_block_bits=1": {
+      "unary_blocks": 376164,
+      "gamma_blocks_upper_bound": 441448
+    },
+    "density=3,minimum_block_bits=32": {
+      "unary_blocks": 204799,
+      "gamma_blocks_upper_bound": 233471
+    },
+    "density=3,minimum_block_bits=256": {
+      "unary_blocks": 79103,
+      "gamma_blocks_upper_bound": 81919
+    },
+    "density=4,minimum_block_bits=1": {
+      "unary_blocks": 376164,
+      "gamma_blocks_upper_bound": 441448
+    },
+    "density=4,minimum_block_bits=32": {
+      "unary_blocks": 204799,
+      "gamma_blocks_upper_bound": 233471
+    },
+    "density=4,minimum_block_bits=256": {
+      "unary_blocks": 79103,
+      "gamma_blocks_upper_bound": 81919
+    },
+    "density=8,minimum_block_bits=1": {
+      "unary_blocks": 666700,
+      "gamma_blocks_upper_bound": 729953
+    },
+    "density=8,minimum_block_bits=32": {
+      "unary_blocks": 335871,
+      "gamma_blocks_upper_bound": 364543
+    },
+    "density=8,minimum_block_bits=256": {
+      "unary_blocks": 92415,
+      "gamma_blocks_upper_bound": 95231
+    },
+    "density=16,minimum_block_bits=1": {
+      "unary_blocks": 1215242,
+      "gamma_blocks_upper_bound": 1281325
+    },
+    "density=16,minimum_block_bits=32": {
+      "unary_blocks": 614399,
+      "gamma_blocks_upper_bound": 643071
+    },
+    "density=16,minimum_block_bits=256": {
+      "unary_blocks": 121087,
+      "gamma_blocks_upper_bound": 123903
+    }
+  },
+  "not_validated": [
+    "unbounded theorem by finite checks",
+    "authenticated gamma or EF implementation",
+    "succinct address directories or complete retained space",
+    "entropy-sensitive full scheduler/update time",
+    "new collision probability",
+    "allocator capacity",
+    "wall-clock performance",
+    "security",
+    "novelty"
+  ],
+  "source_sha256": "d112a41f12ec77f3282df8dd32ec555a0582ecd986720e45a1ccae9897c7d758"
+}
