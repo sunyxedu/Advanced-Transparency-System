@@ -23,6 +23,18 @@
   "audit_cost_checks": "per-record interval-step bounds, separately charged release-transcript scans and raw hashing, identical producer/auditor index capacities at matching prefixes, no retained raw records, and changed deferred seeds rejected at the first affected ready boundary",
   "persistent_map_comparison_primitive": "established path copying in a compressed radix map with per-key hash-chain heads, count and latest record; fixed digest-event representation, original-prefix extraction without current-length searches, inline first posting, lazy segmented tails, explicit copied-node/hash/capacity accounting; chronology supplied by PersistentHistoryArchive; matched raw adapter, own-state auditor and new-domain certification integrated",
   "persistent_map_leaf_indirection": "persistent leaves derive key and latest-record digests from the immutable Event at their own last position; retained leaf fields are count/head/last-position/hash/postings-index; original roots and proof syntax unchanged; one extra terminal source read per nonempty append or query explicitly charged, in addition to emitted-history source reads",
+  "witnessed_map_transition": "additional root-only comparison primitive; ordinary previous-root MapProof authenticates the exact old terminal and siblings, then a shared suffix/prefix fold derives one specified append; no map storage or secret fingerprint; old map state must be semantically valid from genesis or prior audit; raw/signing composition not yet implemented",
+  "witnessed_map_transition_cases": {
+    "exhaustive_small_state_extensions": 5460,
+    "structured_source_only_root_extensions": 771,
+    "deep_and_insertion_cut_extensions": 642,
+    "retained_old_transition_proofs": 771,
+    "maximum_path_depth": 256,
+    "old_proof_mutations": 31,
+    "old_endpoint_or_context_mutations": 8,
+    "new_event_binding_checks": 4
+  },
+  "witnessed_map_transition_cost": "borrows ordinary lookup proof, no extra heap allocation; O(1) additional hashes/words of workspace; old proof storage and server generation charged separately; exact SHA-256 calls: empty 6, existing key 2h+5, nonempty new key h+c+7, with h old path depth and c insertion-cut ancestors; no complete-system capacity or performance claim",
   "persistent_map_cases": {
     "independent_sorted_root_rebuilds": 777,
     "historical_queries": 1950,
@@ -393,7 +405,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 123,
+      "passed": 127,
       "failed": 0,
       "ignored": 0
     },
@@ -415,11 +427,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "c5fa421e6de5c2bcac653243da44422c8e41bf49138175a652d96a6ac2e41b62",
+  "raw_sha256": "27aa6842f18020a083c141655dc996db87f54c3ea55a8febee9b130d28b792e2",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "80e05c51530f7c10bf5d44294fa0982c5f470f24a6112492383658b792d639a3",
+    "check.py": "27210486cb5ae08527b0788cb8507d0ad5993c4e8fa751aa9a104a72d71d082f",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "c9a3b4e8def633bae9d9930453079c95704cc39c40e5f5e1689b8da648b0d184",
@@ -449,9 +461,11 @@
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "b4674b6acca5da7732e6e7091902a6269b247a65ed50418ebd558629d361b624",
+    "src/lib.rs": "f5eef55252a424334830f87c0868c018086ecd2e96f17ec306899396852ae85e",
+    "src/map_transition.rs": "570201c07af8e3d02108a4e5f0872739d960da7f7b22a048590a394723f0e3a3",
+    "src/map_transition_tests.rs": "9a17ecd557da3a502ce8c9d11e234c8efe7463062db7f4d4bcb9c2fbdc62a3d4",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
-    "src/persistent_map.rs": "8b10b430b61975acbea4755af3e280f0960cd50808686b8663286eed4687af0c",
+    "src/persistent_map.rs": "b35f417f4aa1657ba2804e60df6c36d2c4c128e887fbfa660e29d2493ea294bf",
     "src/persistent_map_tests.rs": "f28d663c8c7174c581e27767de03e05778b840f484a4aa69e4dc3ac5e5fcee58",
     "src/projection.rs": "3c15858f96ea93b7794bb23ab3188fb992bd7d83c2e616a5b9ff185075cf418e",
     "src/projection_tests.rs": "c58bd7a66c53ff03f36dc50c2019925e42be75aec818594f29278dae3eede6c1",

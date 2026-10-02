@@ -63,7 +63,7 @@ pub use certification::{CertificateWork, CertificationError, CertifiedProjection
 mod persistent_map;
 pub use persistent_map::{HistoryValue, MapStep, MapProof, MapHistoryProof, MapAppendWork, MapWork,
     MapQueryWork, MapMemory, PersistentHistoryMap, CurrentMapAppendWork, CurrentMapMemory, verify_map, verify_map_history,
-    verify_map_latest, verify_map_suffix_absence};
+    verify_map_latest, verify_map_suffix_absence, MapTransitionWork, verify_map_transition};
 mod baseline_archive;
 pub use baseline_archive::{PersistentHistoryArchive, BaselineAppendWork, BaselineMemory,
     StreamingPersistentArchive, StreamingBaselineAppendWork, StreamingBaselineMemory,

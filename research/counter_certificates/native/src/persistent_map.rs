@@ -350,6 +350,10 @@ mod current;
 pub use current::{CurrentMapAppendWork, CurrentMapMemory};
 pub(crate) use current::CurrentHistoryMap;
 
+#[path = "map_transition.rs"]
+mod transition;
+pub use transition::{MapTransitionWork, verify_map_transition};
+
 #[cfg(test)]
 #[path = "persistent_map_tests.rs"]
 mod tests;
