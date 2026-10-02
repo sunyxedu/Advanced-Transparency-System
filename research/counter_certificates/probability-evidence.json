@@ -1,0 +1,58 @@
+{
+  "kind": "finite-exact-collision-search-diagnostic",
+  "passed": true,
+  "forest_count_cases": 528,
+  "independent_forests": [
+    {
+      "height": 1,
+      "roots": 1,
+      "masks": 2,
+      "expected_visits": "9/8",
+      "tail_thresholds": 2
+    },
+    {
+      "height": 2,
+      "roots": 1,
+      "masks": 8,
+      "expected_visits": "73/64",
+      "tail_thresholds": 4
+    },
+    {
+      "height": 3,
+      "roots": 1,
+      "masks": 128,
+      "expected_visits": "585/512",
+      "tail_thresholds": 8
+    },
+    {
+      "height": 2,
+      "roots": 2,
+      "masks": 64,
+      "expected_visits": "73/32",
+      "tail_thresholds": 7
+    },
+    {
+      "height": 3,
+      "roots": 2,
+      "masks": 16384,
+      "expected_visits": "585/256",
+      "tail_thresholds": 15
+    }
+  ],
+  "adaptive_chronological_policies": {
+    "policies": 128,
+    "outcomes_per_policy": 8,
+    "joint_subsets_per_policy": 7,
+    "maximum_expected_visits": "73/64"
+  },
+  "time_union_partial_sums": 1024,
+  "not_validated": [
+    "general stochastic domination or tail theorem",
+    "uniform random seed generation",
+    "cryptographic soundness",
+    "complete log relation",
+    "performance",
+    "novelty"
+  ],
+  "source_sha256": "c71540d99dd809113bc330d8de9a86cac680d32b831d3d3d31d1e811b348651b"
+}
