@@ -10,6 +10,8 @@ mod groups;
 pub use groups::{Group, GroupError, GroupWork, Interval, Occurrence, join_groups, singleton_group, summarize_group};
 mod protocol;
 mod directory;
+mod segments;
+pub use segments::SegmentWork;
 mod archive;
 pub use archive::{ArchiveError, ArchiveMemory, ArchiveWork, EagerArchive, QueryWork};
 mod chronology;

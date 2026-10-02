@@ -3,6 +3,7 @@ use crate::{BatchEntry, BirthProof, BucketSeed, Checkpoint, ChronicleStep, Count
     branch_root, bucket_count, cover, join_groups, singleton_group};
 use crate::directory::Directory;
 use crate::protocol::{Batch, checkpoint_from_fold, empty_fold, fold_peak};
+use crate::segments::Positions;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ArchiveError { Failed, OutsideHistory, InvalidInterval, NotAbsent, SizeOverflow, Invariant,
@@ -111,6 +112,7 @@ impl EagerArchive {
     pub fn is_empty(&self) -> bool { self.records.is_empty() }
     pub fn context(&self) -> Hash { self.context }
     pub fn work(&self) -> ArchiveWork { self.work }
+    pub fn directory_work(&self) -> crate::SegmentWork { self.directory.work() }
     pub fn distinct(&self) -> usize { self.directory.distinct() }
     pub(crate) fn source_event(&self, position: usize) -> Option<Event> { self.records.get(position).map(|record| record.event) }
 
@@ -157,7 +159,7 @@ impl EagerArchive {
         let group = singleton_group(&self.context, &event.key, Occurrence { position, record: event.record })?;
         self.work.source_hashes += 1;
         self.records.push(Record { event, singleton: group.hash, born: Vec::new() });
-        self.directory.append(event.key, position);
+        self.directory.append(event.key, position)?;
         let mut run = Run { interval: Interval { start: position, height: 0 }, entries: vec![BatchEntry { key: event.key, group }], before: self.folded };
         loop {
             let height = run.interval.height as usize;
@@ -242,7 +244,8 @@ impl EagerArchive {
         Ok(path)
     }
 
-    fn group_certificate(&self, interval: Interval, positions: &[usize], work: &mut QueryWork) -> Result<(Group, GroupCertificate), ArchiveError> {
+    fn group_certificate(&self, interval: Interval, positions: Positions<'_>, work: &mut QueryWork) -> Result<(Group, GroupCertificate), ArchiveError> {
+        if positions.is_empty() { return Err(ArchiveError::Invariant); }
         let first = positions[0];
         let (group, birth, witness) = if positions.len() == 1 {
             (Group { count: 1, first, last: first, hash: self.records[first].singleton }, Interval { start: first, height: 0 }, None)
@@ -265,7 +268,7 @@ impl EagerArchive {
         Ok((group, GroupCertificate { birth: witness, path: self.chronicle_path(birth, interval)? }))
     }
 
-    fn query(&self, interval: Interval, key: &Hash, postings: &[usize], summary_only: bool, work: &mut QueryWork) -> Result<QueryProof, ArchiveError> {
+    fn query(&self, interval: Interval, key: &Hash, postings: Positions<'_>, summary_only: bool, work: &mut QueryWork) -> Result<QueryProof, ArchiveError> {
         work.visited += 1;
         if interval.height == 0 {
             let event = self.records[interval.start].event;
@@ -276,7 +279,7 @@ impl EagerArchive {
         let end = interval.end().ok_or(ArchiveError::InvalidInterval)?;
         let lo = postings.partition_point(|&p| p < interval.start);
         let hi = postings.partition_point(|&p| p < end);
-        let matching = &postings[lo..hi];
+        let matching = postings.range(lo, hi);
         let bucket = node.header.seed.bucket(key, node.header.counters.counters().unwrap()).ok_or(ArchiveError::Invariant)?;
         let (count, counter) = node.counters.open_counter(bucket)?;
         work.counters += 1;
@@ -303,7 +306,7 @@ impl EagerArchive {
         if self.failed { return Err(ArchiveError::Failed); }
         if count > self.len() { return Err(ArchiveError::OutsideHistory); }
         let (postings, steps) = self.directory.get(key);
-        let postings = &postings[..postings.len().min(count)];
+        let postings = postings.prefix(count);
         let mut work = QueryWork { directory_bits: steps, searched_position_entries: postings.len(), ..Default::default() };
         let roots: Result<Vec<_>, _> = cover(count).into_iter().map(|interval| self.query(interval, key, postings, false, &mut work)).collect();
         Ok((HistoryProof { roots: roots? }, work))
@@ -313,7 +316,7 @@ impl EagerArchive {
         if self.failed { return Err(ArchiveError::Failed); }
         if count > self.len() { return Err(ArchiveError::OutsideHistory); }
         let (postings, steps) = self.directory.get(key);
-        let postings = &postings[..postings.len().min(count)];
+        let postings = postings.prefix(count);
         let mut work = QueryWork { directory_bits: steps, searched_position_entries: postings.len(), ..Default::default() };
         let roots: Result<Vec<_>, _> = cover(count).into_iter().map(|interval| self.query(interval, key, postings, true, &mut work)).collect();
         Ok((SummaryProof { roots: roots? }, work))
@@ -321,7 +324,7 @@ impl EagerArchive {
 
     pub(crate) fn last_position(&self, count: usize, key: &Hash) -> (Option<usize>, usize) {
         let (positions, steps) = self.directory.get(key);
-        let positions = &positions[..positions.len().min(count)];
+        let positions = positions.prefix(count);
         let index = positions.partition_point(|&p| p < count).checked_sub(1);
         (index.map(|i| positions[i]), steps)
     }
