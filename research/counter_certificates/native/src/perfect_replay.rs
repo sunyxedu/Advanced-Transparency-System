@@ -10,11 +10,12 @@ use crate::protocol::{checkpoint_from_fold, empty_fold, fold_peak};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PerfectAuditError {
-    Failed, SizeOverflow, Allocation, Invariant, MissingSeed, ExtraSeed, CyclicSeed, CheckpointMismatch, WrongPhase, Incomplete,
-    Group(GroupError), Slot(PerfectSlotError),
+    Failed, SizeOverflow, Allocation, Invariant, MissingSeed, ExtraSeed, CyclicSeed, CheckpointMismatch, WrongPhase, Incomplete, DisclosureMismatch,
+    Group(GroupError), Slot(PerfectSlotError), Core(crate::ArchiveError),
 }
 impl From<GroupError> for PerfectAuditError { fn from(e: GroupError) -> Self { Self::Group(e) } }
 impl From<PerfectSlotError> for PerfectAuditError { fn from(e: PerfectSlotError) -> Self { Self::Slot(e) } }
+impl From<crate::ArchiveError> for PerfectAuditError { fn from(e: crate::ArchiveError) -> Self { Self::Core(e) } }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct PerfectAuditWork {
@@ -163,6 +164,10 @@ use interval_job::PerfectReplayJob;
 // Preserve partial interval work on success, rejection and stack unwinding.
 struct WorkGuard<'a> { job: &'a mut PerfectReplayJob, work: &'a mut PerfectAuditWork }
 impl Drop for WorkGuard<'_> { fn drop(&mut self) { *self.work += self.job.work(); } }
+
+#[path = "perfect_scheduled_replay.rs"]
+mod scheduled;
+pub use scheduled::{ScheduledPerfectAudit, ScheduledPerfectAuditMemory};
 
 #[cfg(test)]
 #[path = "perfect_replay_tests.rs"]

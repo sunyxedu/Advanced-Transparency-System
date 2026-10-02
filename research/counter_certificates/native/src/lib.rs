@@ -32,9 +32,14 @@ pub use perfect_protocol::{PerfectContext, PerfectHeader, PerfectLargeOpening, P
     verify_perfect_history, verify_perfect_summary, verify_perfect_latest, verify_perfect_suffix_absence,
     verify_perfect_source, verify_perfect_extension};
 mod perfect_archive;
-pub use perfect_archive::{PerfectArchive, PerfectArchiveError, PerfectWork, PerfectQueryWork, PerfectMemory};
+pub use perfect_archive::{PerfectArchive, PerfectArchiveError, PerfectWork, PerfectQueryWork, PerfectMemory, ScheduledPerfectArchive, ScheduledPerfectMemory};
 mod perfect_replay;
-pub use perfect_replay::{StreamingPerfectAudit, PerfectAuditError, PerfectAuditWork, PerfectAuditMemory};
+pub use perfect_replay::{StreamingPerfectAudit, PerfectAuditError, PerfectAuditWork, PerfectAuditMemory, ScheduledPerfectAudit, ScheduledPerfectAuditMemory};
+mod perfect_schedule;
+pub use perfect_schedule::{ScheduledPerfectContext, PerfectServiceWindow, PerfectSeedRelease, PerfectScheduledAppendWork};
+mod perfect_scheduled_verify;
+pub use perfect_scheduled_verify::{verify_scheduled_perfect_history, verify_scheduled_perfect_summary,
+    verify_scheduled_perfect_latest, verify_scheduled_perfect_suffix_absence, verify_scheduled_perfect_source, verify_scheduled_perfect_extension};
 mod archive;
 pub use archive::{ArchiveError, ArchiveMemory, ArchiveWork, EagerArchive, QueryWork};
 mod chronology;

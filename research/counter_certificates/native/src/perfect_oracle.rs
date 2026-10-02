@@ -83,7 +83,10 @@ pub struct Node {
 pub struct Oracle { pub context: PerfectContext, pub events: Vec<Event>, pub nodes: BTreeMap<(usize, u32), Node> }
 impl Oracle {
     pub fn new(limit: u8, events: Vec<Event>) -> Self {
-        let log = [25; 32]; let context = PerfectContext::new(log, limit).unwrap();
+        Self::for_log([25; 32], limit, events)
+    }
+    pub fn for_log(log: Hash, limit: u8, events: Vec<Event>) -> Self {
+        let context = PerfectContext::new(log, limit).unwrap();
         let mut bytes = b"ats-perfect/archive-profile/v1\0".to_vec(); bytes.extend(log); bytes.extend(256u16.to_be_bytes());
         let mut small = b"ats-small/catalog-profile/v1\0".to_vec(); small.extend(digest(&bytes)); small.push(limit);
         let mut shared = b"ats-shared/chronology-profile/v1\0".to_vec(); shared.extend(digest(&small));

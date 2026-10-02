@@ -24,7 +24,9 @@ impl PerfectArchive {
         self.events.get(position).copied().ok_or(PerfectArchiveError::InvalidInterval)
     }
     pub(super) fn root(&self, interval: Interval, work: &mut PerfectQueryWork) -> Result<Hash, PerfectArchiveError> {
-        if interval.end().is_none_or(|end| end > self.len()) { return Err(PerfectArchiveError::InvalidInterval); }
+        // Private publication lookup may read the newly ingested leaf. Every
+        // public proof entry point first validates its published checkpoint.
+        if interval.end().is_none_or(|end| end > self.events.len()) { return Err(PerfectArchiveError::InvalidInterval); }
         if interval.height == 0 {
             let event = self.event(interval.start, work)?; work.outer_recomputed_hashes += 1;
             return shared_leaf(self.context.chronology(), interval.start, event).ok_or(PerfectArchiveError::Invariant);
@@ -251,7 +253,8 @@ impl PerfectArchive {
     }
     pub fn prove_extension(&self, old: usize, new: usize) -> Result<(SharedExtensionProof, PerfectQueryWork), PerfectArchiveError> {
         self.checkpoint(old)?; self.checkpoint(new)?;
-        let suffix = range_cover(old, new).ok_or(PerfectArchiveError::InvalidInterval)?;
+        let suffix = self.schedule.map_or_else(|| range_cover(old, new), |s| s.range(old, new, new))
+            .ok_or(PerfectArchiveError::InvalidInterval)?;
         let mut work = PerfectQueryWork::default(); let old_roots = self.roots(old, &mut work)?;
         let suffix_roots = suffix.iter().map(|&interval| self.root(interval, &mut work)).collect::<Result<_, _>>()?;
         let mut stack = Vec::new(); let mut merge_labels = Vec::new();
@@ -259,6 +262,7 @@ impl PerfectArchive {
             stack.push(interval);
             while stack.len() >= 2 {
                 let len = stack.len(); let Some(parent) = crate::chronology::parent(stack[len - 2], stack[len - 1]) else { break; };
+                if self.schedule.is_some_and(|s| !s.ready(parent, new)) { break; }
                 merge_labels.push(self.label(parent, &mut work)?); stack.truncate(len - 2); stack.push(parent);
             }
         }

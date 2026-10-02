@@ -4,7 +4,7 @@ use std::mem::size_of;
 use ats_grouped_catalog_research::SelectBuilder;
 use crate::perfect_protocol::PerfectHeaderDigest;
 
-pub(super) const FINALIZE_FACTOR: usize = 256;
+pub(super) const FINALIZE_FACTOR: usize = crate::perfect_schedule::PRODUCER_FINALIZE_FACTOR;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum PerfectIntervalStage {
     ReserveMerge, Merge, SelectForm, ReserveCounts, FillCounts, StartTrial, Graph, Prepared,
@@ -73,6 +73,7 @@ impl PerfectIntervalJob {
         job.sample_heap(); Ok(job)
     }
     pub fn stage(&self) -> PerfectIntervalStage { self.stage }
+    pub fn interval(&self) -> Interval { self.interval }
     pub fn prepared(&self) -> bool { self.stage == PerfectIntervalStage::Prepared }
     pub fn complete(&self) -> bool { self.stage == PerfectIntervalStage::Complete }
     pub fn root(&self) -> Option<Hash> { self.complete().then_some(self.root) }

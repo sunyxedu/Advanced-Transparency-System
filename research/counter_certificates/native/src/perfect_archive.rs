@@ -223,19 +223,22 @@ pub struct PerfectArchive {
     terminals: Segments<Hash>, small: Segments<SmallNode>, small_entries: Segments<SmallEntry>,
     large: Segments<LargeNode>, directory: Directory, frontier: Vec<Option<Run>>,
     checkpoints: Segments<Hash>, folded: Hash, empty: Checkpoint, work: PerfectWork, failed: bool,
+    schedule: Option<crate::ScheduledContext>,
 }
 impl PerfectArchive {
     pub fn new(context: PerfectContext, max_trials: usize) -> Result<Self, PerfectArchiveError> {
         if max_trials == 0 { return Err(PerfectArchiveError::ZeroTrialLimit); }
         let binding = context.chronology().binding(); let folded = empty_fold(&binding);
-        Ok(Self { context, max_trials, events: Segments::default(), nodes: NodeSlots::default(), terminals: Segments::default(),
+        Ok(Self::from_publication(context, max_trials, folded, checkpoint_from_fold(&binding, 0, folded)))
+    }
+    fn from_publication(context: PerfectContext, max_trials: usize, folded: Hash, empty: Checkpoint) -> Self {
+        Self { context, max_trials, events: Segments::default(), nodes: NodeSlots::default(), terminals: Segments::default(),
             small: Segments::default(), small_entries: Segments::default(), large: Segments::default(),
             directory: Directory::default(), frontier: Vec::new(), checkpoints: Segments::default(), folded,
-            empty: checkpoint_from_fold(&binding, 0, folded),
-            work: PerfectWork { publication_hashes: 2, ..Default::default() }, failed: false })
+            empty, work: PerfectWork { publication_hashes: 2, ..Default::default() }, failed: false, schedule: None }
     }
     pub fn context(&self) -> PerfectContext { self.context }
-    fn cover(&self, count: usize) -> Vec<Interval> { crate::cover(count) }
+    fn cover(&self, count: usize) -> Vec<Interval> { self.schedule.map_or_else(|| crate::cover(count), |s| s.cover(count)) }
     /// Published length; a failed partial append can retain an extra source event.
     pub fn len(&self) -> usize { self.checkpoints.len() }
     pub fn is_empty(&self) -> bool { self.len() == 0 }
@@ -274,10 +277,7 @@ impl PerfectArchive {
         if interval.height == 0 || interval.end().is_none_or(|end| end > self.len()) { return Err(PerfectArchiveError::InvalidInterval); }
         self.nodes.get(interval).copied().ok_or(PerfectArchiveError::InvalidInterval)
     }
-    /// The callback receives a fully fixed interval and zero-based trial index.
-    /// None or cap exhaustion stops publication and all subsequent appends;
-    /// already published prefixes remain readable. No resume/rollback is supplied.
-    pub fn append(&mut self, event: Event, mut seed: impl FnMut(Interval, usize) -> Option<Hash>) -> Result<(), PerfectArchiveError> {
+    fn ingest(&mut self, event: Event) -> Result<(Interval, RunEntry), PerfectArchiveError> {
         if self.failed { return Err(PerfectArchiveError::Failed); }
         self.failed = true;
         if self.events.len() != self.len() { return Err(PerfectArchiveError::Invariant); }
@@ -286,8 +286,14 @@ impl PerfectArchive {
         self.work.source_hashes += 1; self.work.storage += self.events.push(event)?;
         self.work.storage += self.nodes.reserve_next(count)?;
         let posting = self.directory.append(event.key, position)?;
-        let mut run = Run { interval: Interval { start: position, height: 0 },
-            entries: vec![RunEntry { group, posting }], root: group.hash, before: self.folded };
+        Ok((Interval { start: position, height: 0 }, RunEntry { group, posting }))
+    }
+    /// The callback receives a fully fixed interval and zero-based trial index.
+    /// None or cap exhaustion stops publication and all subsequent appends;
+    /// already published prefixes remain readable. No resume/rollback is supplied.
+    pub fn append(&mut self, event: Event, mut seed: impl FnMut(Interval, usize) -> Option<Hash>) -> Result<(), PerfectArchiveError> {
+        let (interval, entry) = self.ingest(event)?; let count = self.events.len();
+        let mut run = Run { interval, entries: vec![entry], root: entry.group.hash, before: self.folded };
         loop {
             let height = run.interval.height as usize;
             if height == self.frontier.len() {
@@ -310,9 +316,12 @@ impl PerfectArchive {
 mod build;
 #[path = "perfect_interval_build.rs"]
 mod interval_build;
-use interval_build::{PerfectIntervalJob, PerfectNodeProduct};
+use interval_build::{PerfectIntervalJob, PerfectIntervalProduct, PerfectNodeProduct};
 #[path = "perfect_query.rs"]
 mod query;
+#[path = "perfect_scheduled.rs"]
+mod scheduled;
+pub use scheduled::{ScheduledPerfectArchive, ScheduledPerfectMemory};
 #[cfg(test)]
 #[path = "perfect_archive_tests.rs"]
 mod tests;

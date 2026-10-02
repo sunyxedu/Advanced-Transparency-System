@@ -2,7 +2,7 @@
 use super::*;
 use crate::perfect_protocol::PerfectHeaderDigest;
 
-pub(super) const AUDIT_FACTOR: usize = 80;
+pub(super) const AUDIT_FACTOR: usize = crate::perfect_schedule::AUDIT_INTERVAL_FACTOR;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum PerfectReplayStage {
     ReserveMerge, Merge, SelectForm, ReserveCounts, FillCounts, Prepared,
@@ -54,6 +54,9 @@ impl PerfectReplayJob {
         job.sample_heap(); Ok(job)
     }
     pub fn stage(&self) -> PerfectReplayStage { self.stage }
+    pub fn interval(&self) -> Interval { self.interval }
+    pub fn live_entries(&self) -> usize { self.left.len() + self.right.len() + self.entries.len() }
+    pub fn entry_capacity(&self) -> usize { self.left.capacity() + self.right.capacity() + self.entries.capacity() }
     pub fn prepared(&self) -> bool { self.stage == PerfectReplayStage::Prepared }
     pub fn complete(&self) -> bool { self.stage == PerfectReplayStage::Complete }
     pub fn root(&self) -> Option<Hash> { self.complete().then_some(self.root) }

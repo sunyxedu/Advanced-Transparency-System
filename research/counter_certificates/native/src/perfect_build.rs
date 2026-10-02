@@ -19,25 +19,31 @@ impl PerfectArchive {
             guard.job.advance_finalize(&self.events, &self.directory, usize::MAX)?;
         }
         let product = job.finish()?;
+        let root = match &product.node { PerfectNodeProduct::Terminal { root, .. } | PerfectNodeProduct::Small { root, .. } => *root,
+            PerfectNodeProduct::Large(node) => node.root };
+        let entries = self.accept_product(interval, product)?;
+        Ok(Run { interval, entries, root, before })
+    }
+    pub(super) fn accept_product(&mut self, interval: Interval, product: PerfectIntervalProduct) -> Result<Vec<RunEntry>, PerfectArchiveError> {
         // Pool insertion is separate from interval service. Small copying is
         // bounded by the pinned <=4-key limit; segmented descriptor growth is
         // reported by storage, as for every other archive pool insertion.
-        let (reference, root) = match product.node {
+        let reference = match product.node {
             PerfectNodeProduct::Terminal { kind, root } => {
                 let reference = NodeRef::new(self.terminals.len(), kind)?;
-                self.work.storage += self.terminals.push(root)?; (reference, root)
+                self.work.storage += self.terminals.push(root)?; reference
             }
             PerfectNodeProduct::Small { root, header, entries } => {
                 let reference = NodeRef::new(self.small.len(), SMALL)?; let start = self.small_entries.len(); let count = entries.len();
                 for entry in entries { self.work.storage += self.small_entries.push(entry)?; }
-                self.work.storage += self.small.push(SmallNode { root, header, start, count })?; (reference, root)
+                self.work.storage += self.small.push(SmallNode { root, header, start, count })?; reference
             }
             PerfectNodeProduct::Large(node) => {
-                let reference = NodeRef::new(self.large.len(), LARGE)?; let root = node.root;
-                self.work.storage += self.large.push(node)?; (reference, root)
+                let reference = NodeRef::new(self.large.len(), LARGE)?;
+                self.work.storage += self.large.push(node)?; reference
             }
         };
         self.nodes.publish(interval, reference)?;
-        Ok(Run { interval, entries: product.entries, root, before })
+        Ok(product.entries)
     }
 }
