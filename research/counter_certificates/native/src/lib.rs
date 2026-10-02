@@ -94,6 +94,8 @@ pub use compact_protocol::{CompactContext, CompactHeader, CompactLargeOpening, C
 mod compact_archive;
 mod compact_root_build;
 pub use compact_root_build::{CompactRootIntervalBuilder, CompactRootProduct, CompactRootStage};
+mod compact_streaming;
+pub use compact_streaming::{StreamingCompactArchive, StreamingCompactAppendWork, StreamingCompactMemory};
 #[cfg(test)]
 pub(crate) mod compact_oracle;
 #[cfg(test)]
