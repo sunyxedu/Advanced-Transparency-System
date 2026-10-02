@@ -1,0 +1,280 @@
+{
+  "kind": "finite-exact-cubic-collision-and-density-two-diagnostic",
+  "passed": true,
+  "family": "pi_ell(a3*x^3+a2*x^2+a1*x) over GF(2^kappa), three uniform field coefficients",
+  "scope": "finite field algebra, all coefficient seeds, joint distributions, translated differences, projected collision sets, Bonferroni envelope and finite/adaptive branching laws",
+  "finite_fields": [
+    {
+      "field": {
+        "degree": 3,
+        "modulus_hex": "0xb",
+        "prime_divisors_of_degree": [
+          3
+        ],
+        "gcd_at_frobenius_powers": {
+          "1": 1
+        },
+        "final_frobenius_residue": 2
+      },
+      "seeds": 512,
+      "field_product_cross_checks": 64,
+      "full_joint_distribution_cases": {
+        "1": 7,
+        "2": 21,
+        "3": 35
+      },
+      "translation_value_checks": 32768,
+      "projected_zero_set_counts": {
+        "1": 64,
+        "2": 100,
+        "3": 30
+      },
+      "projected_collision_moment_cases": 189,
+      "direct_union_cross_checks": 36,
+      "full_field_union_formulas": 127,
+      "absent_difference_sets": 98,
+      "present_nonempty_difference_sets": 63,
+      "empty_difference_cases": 3,
+      "maxima_by_distinct_and_presence": [
+        {
+          "distinct": 1,
+          "query_present": false,
+          "exact_maximum": "1/2"
+        },
+        {
+          "distinct": 2,
+          "query_present": false,
+          "exact_maximum": "7/16"
+        },
+        {
+          "distinct": 2,
+          "query_present": true,
+          "exact_maximum": "1/4"
+        },
+        {
+          "distinct": 3,
+          "query_present": false,
+          "exact_maximum": "169/512"
+        },
+        {
+          "distinct": 3,
+          "query_present": true,
+          "exact_maximum": "15/64"
+        },
+        {
+          "distinct": 4,
+          "query_present": false,
+          "exact_maximum": "211/512"
+        },
+        {
+          "distinct": 4,
+          "query_present": true,
+          "exact_maximum": "169/512"
+        }
+      ]
+    },
+    {
+      "field": {
+        "degree": 4,
+        "modulus_hex": "0x13",
+        "prime_divisors_of_degree": [
+          2
+        ],
+        "gcd_at_frobenius_powers": {
+          "2": 1
+        },
+        "final_frobenius_residue": 2
+      },
+      "seeds": 4096,
+      "field_product_cross_checks": 256,
+      "full_joint_distribution_cases": {
+        "1": 15,
+        "2": 105,
+        "3": 455
+      },
+      "translation_value_checks": 1048576,
+      "projected_zero_set_counts": {
+        "1": 256,
+        "2": 2277,
+        "3": 877,
+        "4": 122
+      },
+      "projected_collision_moment_cases": 2300,
+      "direct_union_cross_checks": 80,
+      "full_field_union_formulas": 32767,
+      "absent_difference_sets": 22818,
+      "present_nonempty_difference_sets": 16383,
+      "empty_difference_cases": 4,
+      "maxima_by_distinct_and_presence": [
+        {
+          "distinct": 1,
+          "query_present": false,
+          "exact_maximum": "1/2"
+        },
+        {
+          "distinct": 2,
+          "query_present": false,
+          "exact_maximum": "7/16"
+        },
+        {
+          "distinct": 2,
+          "query_present": true,
+          "exact_maximum": "1/4"
+        },
+        {
+          "distinct": 3,
+          "query_present": false,
+          "exact_maximum": "169/512"
+        },
+        {
+          "distinct": 3,
+          "query_present": true,
+          "exact_maximum": "15/64"
+        },
+        {
+          "distinct": 4,
+          "query_present": false,
+          "exact_maximum": "1695/4096"
+        },
+        {
+          "distinct": 4,
+          "query_present": true,
+          "exact_maximum": "169/512"
+        },
+        {
+          "distinct": 5,
+          "query_present": false,
+          "exact_maximum": "563/2048"
+        },
+        {
+          "distinct": 5,
+          "query_present": true,
+          "exact_maximum": "931/4096"
+        },
+        {
+          "distinct": 6,
+          "query_present": false,
+          "exact_maximum": "653/2048"
+        },
+        {
+          "distinct": 6,
+          "query_present": true,
+          "exact_maximum": "563/2048"
+        },
+        {
+          "distinct": 7,
+          "query_present": false,
+          "exact_maximum": "1471/4096"
+        },
+        {
+          "distinct": 7,
+          "query_present": true,
+          "exact_maximum": "653/2048"
+        },
+        {
+          "distinct": 8,
+          "query_present": false,
+          "exact_maximum": "1621/4096"
+        },
+        {
+          "distinct": 8,
+          "query_present": true,
+          "exact_maximum": "1471/4096"
+        }
+      ]
+    }
+  ],
+  "degree_256_irreducibility": {
+    "degree": 256,
+    "modulus_hex": "0x10000000000000000000000000000000000000000000000000000000000000425",
+    "prime_divisors_of_degree": [
+      2
+    ],
+    "gcd_at_frobenius_powers": {
+      "128": 1
+    },
+    "final_frobenius_residue": 2
+  },
+  "algebraic_envelope": {
+    "density_envelopes": 65535,
+    "positive_forward_differences": 4094,
+    "pointwise_bonferroni_cases": 4097,
+    "uniform_bound": "7/16",
+    "singleton_without_shortcut": "1/2"
+  },
+  "branching": {
+    "finite_forests": [
+      {
+        "height": 1,
+        "roots": 1,
+        "masks": 2,
+        "expected_visits": "15/8"
+      },
+      {
+        "height": 2,
+        "roots": 1,
+        "masks": 8,
+        "expected_visits": "169/64"
+      },
+      {
+        "height": 3,
+        "roots": 1,
+        "masks": 128,
+        "expected_visits": "1695/512"
+      },
+      {
+        "height": 2,
+        "roots": 2,
+        "masks": 64,
+        "expected_visits": "169/32"
+      },
+      {
+        "height": 3,
+        "roots": 2,
+        "masks": 16384,
+        "expected_visits": "1695/256"
+      }
+    ],
+    "complete_tail_cases": [
+      {
+        "roots": 1,
+        "thresholds": 513,
+        "bounds_strictly_below_one": 241
+      },
+      {
+        "roots": 2,
+        "thresholds": 513,
+        "bounds_strictly_below_one": 233
+      },
+      {
+        "roots": 4,
+        "thresholds": 513,
+        "bounds_strictly_below_one": 219
+      },
+      {
+        "roots": 8,
+        "thresholds": 513,
+        "bounds_strictly_below_one": 189
+      }
+    ],
+    "adaptive_policies": 128,
+    "adaptive_maximum_expected_visits": "169/64",
+    "expected_visits_per_root_bound": "8",
+    "tail_geometric_ratio": "63/64"
+  },
+  "routing_seed_bits": "3*kappa",
+  "horner_field_multiplications_per_bucket": 3,
+  "native_protocol": "unchanged factor 16 with 80-byte multiply-add-high seed",
+  "critical_condition": "density-two singleton intervals must stop using an authenticated exact key; bare d=1 collisions have probability 1/2",
+  "not_validated": [
+    "machine-checked unbounded probability theorem",
+    "native cubic arithmetic or singleton proof integration",
+    "uniform random seed generation",
+    "full source/index semantic authentication",
+    "bit-complexity or wall-clock improvement",
+    "allocator usage",
+    "cryptographic security",
+    "novelty or SOTA improvement"
+  ],
+  "source_sha256": "a288f1151c85b5f3fc6a0723ad0cab33426c9a0237dbf9359ae38415fcbfaf2b"
+}
