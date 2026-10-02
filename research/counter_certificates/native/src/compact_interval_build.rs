@@ -76,6 +76,8 @@ impl CompactIntervalJob {
         job.work.peak_job_bytes = job.heap_bytes(); Ok(job)
     }
     pub fn interval(&self) -> Interval { self.interval }
+    pub fn seed(&self) -> Option<BucketSeed> { self.seed }
+    pub fn work(&self) -> CompactWork { self.work }
     pub fn stage(&self) -> CompactIntervalStage { self.stage }
     pub fn complete(&self) -> bool { self.stage() == CompactIntervalStage::Complete }
     pub fn root(&self) -> Option<Hash> { self.complete().then_some(self.root) }

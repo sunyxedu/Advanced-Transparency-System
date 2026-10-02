@@ -87,7 +87,7 @@
     "birth_to_ancestor_certificates": 1638
   },
   "small_catalog_checks": "independent profile/group/header/chronology bytes, seven key distributions including marker/key alternation and marker/fresh keys, exact latest-record binding without history enumeration, subgroup versus ancestor completeness, malformed catalogs and native limits, and a false catalog with valid source inclusion and extension rejected by source reconstruction",
-  "compact_archive": "new density/limit/width-bound profile; shared typed chronology with Single, Pair, Small and Large forms; tagged niche-sized interval references, inline first postings, stable directory IDs, cached small headers, 256-bit counters, internal-only birth batches with latest payloads derived from immutable Events, every original checkpoint retained; now uses resumable interval jobs, but the eager controller completes them synchronously and worst individual append may still be linear",
+  "compact_archive": "new density/limit/width-bound profile; shared typed chronology with Single, Pair, Small and Large forms; tagged niche-sized interval references, inline first postings, stable directory IDs, cached small headers, 256-bit counters, internal-only birth batches with latest payloads derived from immutable Events, every original checkpoint retained; eager and separately profile-bound bounded scheduled digest controllers share resumable interval jobs",
   "compact_archive_cases": {
     "independent_byte_level_node_roots": 7424,
     "independent_original_checkpoints": 1188,
@@ -132,6 +132,21 @@
     "malformed_child_variants": 6
   },
   "compact_interval_exact_steps": "Single d+2; Pair d+3; Small 2*d+5; Large 2*d+2*r+P+4*W+13+max(0,4*g-3), where g is midpoint group joins, P=ceil((m+r+1)/64) and W=ceil((m+r+1)/256); at most one index hash per service step, native allocation counts and largest single-job live capacity separately charged",
+  "scheduled_compact_archive": "separate base-height-bound profile; at most one active job and four queued runs per height, service quota 128*2^b per active height, original-count ready covers, stable closure slots, release-time seeds only for Large nodes, cached queued roots and shared-prefix publication; original history/summary/latest/suffix/source/extension proofs preserved after later completions; semantic audit still required",
+  "scheduled_compact_cases": {
+    "independent_original_checkpoints": 1782,
+    "historical_queries": 10692,
+    "summary_and_latest_queries": 10692,
+    "suffix_absence_cases": 42768,
+    "source_inclusions": 5850,
+    "chronological_extensions": 6318,
+    "larger_append_boundaries": 4104,
+    "larger_ready_node_roots": 8128,
+    "larger_original_history_and_latest_queries": 288,
+    "forced_collision_query_cases": 192
+  },
+  "scheduled_compact_cost_checks": "per-append service, level visits, active deadline and queue bounds; exact construction ledger including unfinished jobs and publication leaf rehashing; bounded original-prefix searches; constant-size seed previews; charged node-slot and descriptor growth; separate retained, queued, active-job and publication capacities; initial fold hashes shared by cache and core rather than recomputed; no process allocator or wall-clock measurement",
+  "scheduled_compact_security_checks": "independent source-only node bytes and leaf-reduction readiness oracle; all original release transcripts checked after future appends; wrong log/density/small-limit/delay/count/shape and altered source/extension rejected; seed-callback interruption poisons all checkpoints; native profile limits; a forged counter with valid typed source inclusion demonstrates that semantic reconstruction is still essential",
   "certificate_checks": "quorum formula independently enumerated through seven auditors and native limits, source/auditor/old-backend domain separation, duplicate votes, altered policy/counts/roots/signatures, historical certificate reuse, and authentic-source false-index rejection by honest raw replay",
   "signature_sizes": {
     "public_key_bytes": 1312,
@@ -143,7 +158,7 @@
   "trust_boundary": "query verifier requires authenticated and fully semantically audited checkpoint; a false-zero index with a self-consistent hash is deliberately accepted before independent replay rejects its root",
   "reference_replay_limit": "the separately implemented synchronous oracle can spend linear work at one tick; signing sessions use the bounded scheduled replica instead",
   "not_validated": [
-    "compact archive bounded scheduler and raw-source/auditor/certificate integration",
+    "compact archive raw-source/auditor/certificate integration",
     "matched persistent-map raw-source and certificate integration",
     "durable auditor state or rollback protection",
     "general probability theorem or full-width independence proof",
@@ -159,7 +174,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 85,
+      "passed": 91,
       "failed": 0,
       "ignored": 0
     },
@@ -181,11 +196,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "054068d9cc2ae589acb2566511b5ea084d3483b1f33a1b734b1b6d2473782c0d",
+  "raw_sha256": "b5ae16010b9f798fc22425d93359c7b1cea3460dc65ee83a12beffcfd37d37e2",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "e9c8b51627f6366770009e8def04dcdd5520000c2431de11b6cc82bfd346194b",
+    "check.py": "a8e049bcc90c7bbbafd11f93eec9b8cfc47e65a868463772fb67d9e7c0ad18fd",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "e48415130e60ba92403d8b4a103d43e330b304db60df4b8d32a43549badf2b56",
@@ -194,20 +209,22 @@
     "src/certification.rs": "d7b2bd86e9689b47c4481280ba0c5f5ae4e202ec10a1b677ca3a127be92def4e",
     "src/certification_tests.rs": "b293182c4cfad3e200cb17a3faa32b656586fd374ac1f1799c59094dacf72a3d",
     "src/chronology.rs": "22df351fbb7edced406154c24f13b1af9323b24a8454daeb30128117ce7b7c26",
-    "src/compact_archive.rs": "8e07c6901e580df0f11539ea57298eefa22c6c6916e2126eb95dcb5da728b555",
+    "src/compact_archive.rs": "46d7886155bde8fa9c2dcfe0a15b3965cfccc55a5341e06e5762a7d00cfded22",
     "src/compact_archive_tests.rs": "0958d09361a6c82e19d753e14258936f05f7223e8ef60299555476d92a57f498",
-    "src/compact_interval_build.rs": "51293c3d09da839719f1bc2e975604428b2590b6790c502c254b7ea7212f313b",
+    "src/compact_interval_build.rs": "59e293a39b3eb68f96920f68deb3e3a64101325be4bc9e0f24ce5fa3d81e81b7",
     "src/compact_interval_build_tests.rs": "06ce89912fca6134d0aed6a14b5db792eefbd1606385c3a20f939e06407d60bb",
-    "src/compact_oracle.rs": "2e3beeb37bf95dd0234a76484bdaf61275012d8f22e41efcd1c444094c3429b4",
-    "src/compact_protocol.rs": "ecd9973a03705f54ffe5efb4ad9429b34a37eae6d295e9fb15e83320ca5aba3d",
-    "src/compact_query.rs": "21f75516317943cb76a407a029bfee04a9b4b618712cafdbea0edc9b0d79028e",
+    "src/compact_oracle.rs": "77dbd94ec8ce308e68d7d2b2272b40ee7a46dcf70aa38e6e0a1099503adf7ef1",
+    "src/compact_protocol.rs": "706b7b430f9d8882a198c34bf31678244f2aeb9a41b385e32399d6cb23867acc",
+    "src/compact_query.rs": "8dc99a6d04c86c4e04604fdf01b6edc817941e3421d5483f3d7d05858c493f23",
+    "src/compact_scheduled.rs": "0020d414b3136be8b889b000b607fdbd5ccd43b370dd9e58fe13ab06f1f0c968",
+    "src/compact_scheduled_tests.rs": "6c1db358c954cc53bddeaa7f399c99a2636ccabf3b777c4f719e686938c0dc62",
     "src/counter_build.rs": "0a99f9fec5c9bb3bee20f198161db4fc58641655461f79d5cc56730c00a8a5ce",
     "src/directory.rs": "edd866be4f891f662c78082ebf78e9808a5ad42c85f22dba7fbd7b551692dad1",
     "src/groups.rs": "fb298d14ae9d1539d9ee7491d28c65cacea4f56dc0b726d317f1ba972b184725",
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "7234550f38b7c2a4512ad5c81bde0d5e188b67f167aea6884820b3effb143303",
+    "src/lib.rs": "13e7ebe9141be5bc199353726eda521566899bffd6fb34213da01d74683bfc54",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
     "src/persistent_map.rs": "85d254cdde83be9f43f5809ba542a85ad41d2c7514fbc1d70dc1e8319d2219da",
     "src/persistent_map_tests.rs": "f28d663c8c7174c581e27767de03e05778b840f484a4aa69e4dc3ac5e5fcee58",
@@ -215,7 +232,7 @@
     "src/projection_tests.rs": "c58bd7a66c53ff03f36dc50c2019925e42be75aec818594f29278dae3eede6c1",
     "src/protocol.rs": "9a6d66aac542594ed2a81138adcaa94931c9eef6bbf3db5edac0c3a2689ea8f7",
     "src/replay.rs": "d7b32b2da8fc2d7ad27316b8ef01446a7ff0472da08f0f0c78b3b02aca0900b7",
-    "src/schedule_geometry.rs": "e3d5d2bb919879a8f647bafd8389e2419808adf9798f12d571b9ec983c368383",
+    "src/schedule_geometry.rs": "91685c8fc536808eb69521487add81c4e08d3d2f0593c2f735b4c673df09c260",
     "src/scheduled.rs": "7e3dea794d224b5392d8560c4fb13552286cec5110447364a2f0c522337b11ff",
     "src/scheduled_replay.rs": "741194b7a63d9fefec8a57541a238bd192d109b53002f8aa85f4ec6abee6a4a0",
     "src/scheduled_replay_tests.rs": "d6b78bb5aad336bae6c0b9cfb0c70a49f5dc91d552f2ad21e846839a7f00a90d",
@@ -278,10 +295,5 @@
     "research/grouped_catalog/native/src/value_build.rs": "58eb3d4668f29bdc306ae5540ae052f05627ff6d17d0ae0257928983d7bc8a69",
     "research/grouped_catalog/native/src/value_build_tests.rs": "eeafcbe4f1a8a78acc314720ba3e0ff1b12da39c14545261af8882072a04f87a",
     "research/grouped_catalog/native/src/values.rs": "798303220e7700a6333084ea132768ab6676d6ad97ae14da655c4994d860392d"
-  },
-  "report_generation": {
-    "recovered_from_saved_completed_log": true,
-    "reason": "After all 85 Rust tests passed, Python report construction raised NameError for lowercase true. Corrected to True and regenerated only the report using the same completed cargo output.",
-    "rust_sources_changed_since_successful_test_run": false
   }
 }

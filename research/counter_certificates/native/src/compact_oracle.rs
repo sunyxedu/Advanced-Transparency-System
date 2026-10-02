@@ -101,7 +101,10 @@ pub struct Node { pub root: Hash, pub label: Option<SharedLabel>, pub entries: V
 pub struct Oracle { pub context: CompactContext, pub events: Vec<Event>, pub nodes: BTreeMap<(usize, u32), Node>, pub cumulative: Vec<Stats> }
 impl Oracle {
     pub fn new(density: u8, limit: u8, events: Vec<Event>, zero: bool) -> Self {
-        let log = [25; 32]; let context = CompactContext::new(log, density, limit).unwrap();
+        Self::for_log([25; 32], density, limit, events, zero)
+    }
+    pub fn for_log(log: Hash, density: u8, limit: u8, events: Vec<Event>, zero: bool) -> Self {
+        let context = CompactContext::new(log, density, limit).unwrap();
         let mut profile = b"ats-compact/archive-profile/v1\0".to_vec(); profile.extend(log); profile.push(density); profile.extend(256u16.to_be_bytes());
         let mut small = b"ats-small/catalog-profile/v1\0".to_vec(); small.extend(digest(&profile)); small.push(limit);
         let mut shared = b"ats-shared/chronology-profile/v1\0".to_vec(); shared.extend(digest(&small));

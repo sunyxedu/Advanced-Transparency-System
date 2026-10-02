@@ -79,7 +79,10 @@ pub use compact_protocol::{CompactContext, CompactHeader, CompactLargeOpening, C
     verify_compact_source, verify_compact_extension};
 mod compact_archive;
 pub use compact_archive::{CompactArchive, CompactWork, CompactQueryWork, CompactMemory,
-    COMPACT_INTERVAL_STEP_FACTOR, CompactIntervalStage};
+    COMPACT_INTERVAL_STEP_FACTOR, CompactIntervalStage, ScheduledCompactContext, ScheduledCompactArchive,
+    ScheduledCompactMemory, verify_scheduled_compact_history, verify_scheduled_compact_summary,
+    verify_scheduled_compact_latest, verify_scheduled_compact_suffix_absence,
+    verify_scheduled_compact_source, verify_scheduled_compact_extension};
 pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
     Header, HistoryProof, QueryProof, SummaryAnswer, SummaryProof, branch_root, checkpoint, cover,
     verify_batch, verify_chronicle, verify_history, verify_summary};

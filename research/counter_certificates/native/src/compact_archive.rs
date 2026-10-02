@@ -165,7 +165,7 @@ impl CompactMemory {
 
 #[derive(Debug)]
 pub struct CompactArchive {
-    context: CompactContext, events: Segments<Event>, nodes: NodeSlots<NodeRef>,
+    context: CompactContext, schedule: Option<crate::ScheduledContext>, events: Segments<Event>, nodes: NodeSlots<NodeRef>,
     terminals: Segments<Hash>, small: Segments<SmallNode>, small_entries: Segments<SmallEntry>,
     large: Segments<LargeNode>, directory: Directory, frontier: Vec<Option<Run>>,
     checkpoints: Segments<Hash>, folded: Hash, empty: Checkpoint, work: CompactWork, failed: bool,
@@ -173,12 +173,16 @@ pub struct CompactArchive {
 impl CompactArchive {
     pub fn new(context: CompactContext) -> Self {
         let binding = context.chronology().binding(); let folded = empty_fold(&binding);
-        Self { context, events: Segments::default(), nodes: NodeSlots::default(), terminals: Segments::default(),
+        Self::from_publication(context, folded, checkpoint_from_fold(&binding, 0, folded))
+    }
+    fn from_publication(context: CompactContext, folded: Hash, empty: Checkpoint) -> Self {
+        Self { context, schedule: None, events: Segments::default(), nodes: NodeSlots::default(), terminals: Segments::default(),
             small: Segments::default(), small_entries: Segments::default(), large: Segments::default(),
             directory: Directory::default(), frontier: Vec::new(), checkpoints: Segments::default(), folded,
-            empty: checkpoint_from_fold(&binding, 0, folded), work: CompactWork { publication_hashes: 2, ..Default::default() }, failed: false }
+            empty, work: CompactWork { publication_hashes: 2, ..Default::default() }, failed: false }
     }
     pub fn context(&self) -> CompactContext { self.context }
+    fn cover(&self, count: usize) -> Vec<Interval> { self.schedule.map_or_else(|| crate::cover(count), |timing| timing.cover(count)) }
     pub fn len(&self) -> usize { self.events.len() }
     pub fn is_empty(&self) -> bool { self.len() == 0 }
     pub fn distinct(&self) -> usize { self.directory.distinct() }
@@ -209,14 +213,9 @@ impl CompactArchive {
     /// Synchronous carry construction can be linear at one append. The seed
     /// callback is invoked only for fully fixed Large interval inputs.
     pub fn append(&mut self, event: Event, mut seed: impl FnMut(Interval) -> BucketSeed) -> Result<(), ArchiveError> {
-        if self.failed { return Err(ArchiveError::Failed); }
-        self.failed = true;
-        let position = self.len(); let count = position.checked_add(1).ok_or(ArchiveError::SizeOverflow)?;
-        let group = singleton_group(&self.context.chronology().binding(), &event.key, Occurrence { position, record: event.record })?;
-        self.work.source_hashes += 1; self.work.storage += self.events.push(event)?;
-        self.work.storage += self.nodes.reserve_next(count)?;
-        let posting = self.directory.append(event.key, position)?;
-        let mut run = Run { interval: Interval { start: position, height: 0 }, entries: vec![RunEntry { group, posting }], root: group.hash, before: self.folded };
+        if self.schedule.is_some() { return Err(ArchiveError::Invariant); }
+        let (interval, entry) = self.ingest(event)?; let count = self.len();
+        let mut run = Run { interval, entries: vec![entry], root: entry.group.hash, before: self.folded };
         loop {
             let height = run.interval.height as usize;
             if height == self.frontier.len() {
@@ -233,6 +232,16 @@ impl CompactArchive {
             }
         }
     }
+    fn ingest(&mut self, event: Event) -> Result<(Interval, RunEntry), ArchiveError> {
+        if self.failed { return Err(ArchiveError::Failed); }
+        self.failed = true;
+        let position = self.len(); let count = position.checked_add(1).ok_or(ArchiveError::SizeOverflow)?;
+        let group = singleton_group(&self.context.chronology().binding(), &event.key, Occurrence { position, record: event.record })?;
+        self.work.source_hashes += 1; self.work.storage += self.events.push(event)?;
+        self.work.storage += self.nodes.reserve_next(count)?;
+        let posting = self.directory.append(event.key, position)?;
+        Ok((Interval { start: position, height: 0 }, RunEntry { group, posting }))
+    }
     fn combine(&mut self, left: Run, right: Run, seed: &mut impl FnMut(Interval) -> BucketSeed) -> Result<Run, ArchiveError> {
         let interval = crate::chronology::parent(left.interval, right.interval).ok_or(ArchiveError::Invariant)?;
         let mut job = CompactIntervalJob::new(self.context, interval, left.entries, right.entries,
@@ -240,7 +249,10 @@ impl CompactArchive {
         job.advance(&self.events, &self.directory, usize::MAX)?;
         let root = job.root().ok_or(ArchiveError::Invariant)?;
         if job.interval() != interval { return Err(ArchiveError::Invariant); }
-        let product = job.finish()?;
+        let entries = self.accept_product(interval, job.finish()?)?;
+        Ok(Run { interval, entries, root, before: left.before })
+    }
+    fn accept_product(&mut self, interval: Interval, product: build::CompactIntervalProduct) -> Result<Vec<RunEntry>, ArchiveError> {
         let reference = match product.node {
             CompactNodeProduct::Terminal { kind, root } => {
                 let reference = NodeRef::new(self.terminals.len(), kind)?;
@@ -259,13 +271,18 @@ impl CompactArchive {
         };
         self.work += product.work;
         self.nodes.publish(interval, reference)?;
-        Ok(Run { interval, entries: product.entries, root, before: left.before })
+        Ok(product.entries)
     }
 
 }
 
 #[path = "compact_query.rs"]
 mod query;
+#[path = "compact_scheduled.rs"]
+mod scheduled;
+pub use scheduled::{ScheduledCompactContext, ScheduledCompactArchive, ScheduledCompactMemory,
+    verify_scheduled_compact_history, verify_scheduled_compact_summary, verify_scheduled_compact_latest,
+    verify_scheduled_compact_suffix_absence, verify_scheduled_compact_source, verify_scheduled_compact_extension};
 #[cfg(test)]
 #[path = "compact_archive_tests.rs"]
 mod tests;

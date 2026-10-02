@@ -1,7 +1,7 @@
 use super::*;
 use crate::{CompactBirth, CompactClaim, CompactGroupCertificate, CompactHistoryProof, CompactQueryProof,
     CompactSummaryProof, CompactTailProof, SharedExtensionProof, SharedIntervalProof, SharedSourceProof,
-    SharedStep, SmallCatalogOpening, cover, range_cover, shared_leaf};
+    SharedStep, SmallCatalogOpening, range_cover, shared_leaf};
 use crate::segments::Positions;
 
 fn prefix<'a>(positions: Positions<'a>, count: usize, work: &mut CompactQueryWork) -> Positions<'a> {
@@ -89,7 +89,7 @@ impl CompactArchive {
         Ok(path)
     }
     fn roots(&self, count: usize, work: &mut CompactQueryWork) -> Result<Vec<Hash>, ArchiveError> {
-        self.checkpoint(count)?; cover(count).into_iter().map(|interval| self.root(interval, work)).collect()
+        self.checkpoint(count)?; self.cover(count).into_iter().map(|interval| self.root(interval, work)).collect()
     }
     fn positions(&self, count: usize, key: &Hash, work: &mut CompactQueryWork) -> Result<Positions<'_>, ArchiveError> {
         self.checkpoint(count)?;
@@ -211,7 +211,7 @@ impl CompactArchive {
     }
     fn query_roots(&self, count: usize, key: &Hash, history: bool, work: &mut CompactQueryWork) -> Result<Vec<CompactQueryProof>, ArchiveError> {
         let positions = self.positions(count, key, work)?; let mut roots = Vec::new();
-        for interval in cover(count) {
+        for interval in self.cover(count) {
             let part = within(positions, interval, work)?;
             roots.push(self.query_node(interval, key, part, history, work)?);
         }
@@ -236,20 +236,21 @@ impl CompactArchive {
         self.checkpoint(count)?; if position >= count { return Err(ArchiveError::InvalidInterval); }
         let mut work = CompactQueryWork::default(); let event = self.event(position, &mut work)?;
         let target = Interval { start: position, height: 0 };
-        let ancestor = cover(count).into_iter().find(|interval| interval.contains(target)).ok_or(ArchiveError::Invariant)?;
+        let ancestor = self.cover(count).into_iter().find(|interval| interval.contains(target)).ok_or(ArchiveError::Invariant)?;
         let inclusion = SharedIntervalProof { roots: self.roots(count, &mut work)?, path: self.path(target, ancestor, &mut work)? };
         Ok((SharedSourceProof { event, inclusion }, work))
     }
     pub fn prove_extension(&self, old: usize, new: usize) -> Result<(SharedExtensionProof, CompactQueryWork), ArchiveError> {
         self.checkpoint(old)?; self.checkpoint(new)?;
-        let suffix = range_cover(old, new).ok_or(ArchiveError::InvalidInterval)?;
+        let suffix = self.schedule.map_or_else(|| range_cover(old, new), |timing| timing.range(old, new, new)).ok_or(ArchiveError::InvalidInterval)?;
         let mut work = CompactQueryWork::default(); let old_roots = self.roots(old, &mut work)?;
         let suffix_roots = suffix.iter().map(|&interval| self.root(interval, &mut work)).collect::<Result<_, _>>()?;
         let mut stack = Vec::new(); let mut merge_labels = Vec::new();
-        for interval in cover(old).into_iter().chain(suffix) {
+        for interval in self.cover(old).into_iter().chain(suffix) {
             stack.push(interval);
             while stack.len() >= 2 {
                 let len = stack.len(); let Some(parent) = crate::chronology::parent(stack[len - 2], stack[len - 1]) else { break; };
+                if self.schedule.is_some_and(|timing| !timing.ready(parent, new)) { break; }
                 merge_labels.push(self.label(parent, &mut work)?); stack.truncate(len - 2); stack.push(parent);
             }
         }
@@ -258,6 +259,7 @@ impl CompactArchive {
     /// Exactly the Large nodes whose inputs closed at this source count, in
     /// increasing height. This is an eager transcript, not a deferred one.
     pub fn seed_transcript(&self, count: usize) -> Result<Vec<BucketSeed>, ArchiveError> {
+        if self.schedule.is_some() { return Err(ArchiveError::Invariant); }
         self.checkpoint(count)?; let mut result = Vec::new(); if count == 0 { return Ok(result); }
         for height in 1..=count.trailing_zeros() {
             let interval = Interval { start: count - (1usize << height), height };

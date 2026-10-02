@@ -96,10 +96,14 @@ pub struct ReadyCheckpointCache {
 
 impl ReadyCheckpointCache {
     pub fn new(context: ScheduledContext) -> Self {
-        let bound = context.binding();
+        Self::with_binding(context, context.binding(), 1)
+    }
+    /// Internal reuse of ready-cover geometry with another authenticated format.
+    /// The caller must already bind the immutable delay profile in `bound`.
+    pub(crate) fn with_binding(context: ScheduledContext, bound: Hash, context_hashes: usize) -> Self {
         let empty = empty_fold(&bound);
         Self { context, bound, empty, current: checkpoint_from_fold(&bound, 0, empty), peaks: Vec::new(), folds: Vec::new(),
-            work: PublicationWork { wrapper_hashes: 1, empty_hashes: 1, context_hashes: 1, ..Default::default() }, failed: false }
+            work: PublicationWork { wrapper_hashes: 1, empty_hashes: 1, context_hashes, ..Default::default() }, failed: false }
     }
     pub fn bound_context(&self) -> Hash { self.bound }
     pub(crate) fn empty(&self) -> Hash { self.empty }

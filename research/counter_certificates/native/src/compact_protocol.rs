@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use crate::{BatchProof, BucketSeed, Checkpoint, Event, Group, Hash, Interval, Occurrence,
     SharedContext, SharedExtensionProof, SharedLabel, SharedSourceProof, SharedStep,
     SmallCatalogContext, SmallCatalogEntry, SmallCatalogOpening, WideCounterProof, WideCounterRoot,
-    cover, shared_branch, shared_checkpoint, shared_leaf, singleton_group, small_catalog_root,
+    cover, shared_branch, shared_leaf, singleton_group, small_catalog_root,
     summarize_group, verify_shared_extension, verify_shared_path, verify_shared_source, verify_wide_counter};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -261,22 +261,23 @@ fn verify_node(context: CompactContext, interval: Interval, key: &Hash, proof: &
     if answer.count > end - interval.start || answer.latest.is_some_and(|last| last.position < interval.start || last.position >= end) { return None; }
     Some((root, answer))
 }
-fn verify_roots(context: CompactContext, cp: Checkpoint, key: &Hash, proof: &[CompactQueryProof], history: bool) -> Option<(CompactAnswer, Vec<Occurrence>)> {
-    let intervals = cover(cp.count); if intervals.len() != proof.len() { return None; }
+pub(crate) fn verify_roots_for(context: CompactContext, cp: Checkpoint, intervals: &[Interval], key: &Hash,
+    proof: &[CompactQueryProof], history: bool) -> Option<(CompactAnswer, Vec<Occurrence>)> {
+    if intervals.len() != proof.len() { return None; }
     let mut roots = Vec::new(); let mut output = Vec::new(); let mut answer = CompactAnswer::default();
-    for (interval, proof) in intervals.into_iter().zip(proof) {
+    for (&interval, proof) in intervals.iter().zip(proof) {
         let (root, part) = verify_node(context, interval, key, proof, history, &mut output)?;
         roots.push(root); answer.include(part)?;
     }
-    if shared_checkpoint(context.chronology(), cp.count, &roots)? != cp { return None; }
+    if crate::protocol::checkpoint_for_cover(&context.chronology().binding(), cp.count, intervals, &roots)? != cp { return None; }
     if history && (answer.count != output.len() || answer.latest != output.last().copied()) { return None; }
     Some((answer, output))
 }
 pub fn verify_compact_history(context: CompactContext, cp: Checkpoint, key: &Hash, proof: &CompactHistoryProof) -> Option<Vec<Occurrence>> {
-    Some(verify_roots(context, cp, key, &proof.roots, true)?.1)
+    Some(verify_roots_for(context, cp, &cover(cp.count), key, &proof.roots, true)?.1)
 }
 pub fn verify_compact_summary(context: CompactContext, cp: Checkpoint, key: &Hash, proof: &CompactSummaryProof) -> Option<CompactAnswer> {
-    Some(verify_roots(context, cp, key, &proof.roots, false)?.0)
+    Some(verify_roots_for(context, cp, &cover(cp.count), key, &proof.roots, false)?.0)
 }
 pub fn verify_compact_latest(context: CompactContext, cp: Checkpoint, key: &Hash, proof: &CompactSummaryProof) -> Option<Option<Occurrence>> {
     Some(verify_compact_summary(context, cp, key, proof)?.latest)
