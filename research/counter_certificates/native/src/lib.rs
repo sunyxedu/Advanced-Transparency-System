@@ -1,6 +1,6 @@
 //! Authenticated packed unary counters for a proposed historical log relation.
 //! Eager archive proofs require externally authenticated, fully audited roots.
-//! No raw-log adapter, production auditor, seed RNG or bounded scheduler here.
+//! No raw-log adapter, durable auditor, seed RNG or bounded scheduler here.
 
 use sha2::{Digest, Sha256};
 
@@ -16,6 +16,8 @@ mod chronology;
 pub use chronology::{ExtensionProof, IntervalProof, SourceProof, range_cover, verify_extension, verify_interval, verify_source};
 mod latest;
 pub use latest::{LatestProof, LatestRecordProof, LatestWork, PositionedEvent, verify_latest, verify_suffix_absence};
+mod replay;
+pub use replay::{ReplayError, ReplayMemory, SemanticReplay};
 pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
     Header, HistoryProof, QueryProof, SummaryAnswer, SummaryProof, branch_root, checkpoint, cover,
     verify_batch, verify_chronicle, verify_history, verify_summary};

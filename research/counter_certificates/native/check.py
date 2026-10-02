@@ -27,7 +27,7 @@ def main():
     summaries = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", result.stdout)
     sources = sorted([here / "Cargo.toml", here / "Cargo.lock", here / "check.py", *here.joinpath("src").glob("*.rs")])
     evidence = {"kind": "eager-counter-group-historical-query-correctness",
-                "scope": "counter rank proofs, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory, birth certificates, original prefix queries, source inclusion, chronological extension, non-enumerating latest and suffix absence, cached peak-fold checkpoints, index hash-call ledger, independent source replay oracle, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
+                "scope": "counter rank proofs, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory, birth certificates, original prefix queries, source inclusion, chronological extension, non-enumerating latest and suffix absence, cached peak-fold checkpoints, index hash-call ledger, streaming semantic replay plus an independent source oracle, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
                 "checkpoint_format": "context-bound left peak fold with separately bound count; ats-counter/checkpoint/v2",
                 "small_historical_query_cases": 8020,
                 "historical_extension_cases": 8515,
@@ -36,7 +36,7 @@ def main():
                 "suffix_absence_cases": 2016,
                 "historical_stability": "proofs and checkpoints rechecked after later appends",
                 "trust_boundary": "query verifier requires authenticated and fully semantically audited checkpoint; a false-zero index with a self-consistent hash is deliberately accepted before independent replay rejects its root",
-                "not_validated": ["production semantic replay or audit certificate integration", "general probability theorem or full-width independence proof", "independent uniform seed sampling", "resumable append controller", "general CT parsing and authentication", "independent live-allocation counter", "performance", "novelty"],
+                "not_validated": ["audit certificate integration or durable auditor state", "general probability theorem or full-width independence proof", "independent uniform seed sampling", "resumable append controller", "general CT parsing and authentication", "independent live-allocation counter", "performance", "novelty"],
                 "exit_code": result.returncode,
                 "test_runs": [{"status": status, "passed": int(passed), "failed": int(failed), "ignored": int(ignored)} for status, passed, failed, ignored in summaries],
                 "rustc": subprocess.check_output([str(binary / "rustc"), "-Vv"], text=True),
