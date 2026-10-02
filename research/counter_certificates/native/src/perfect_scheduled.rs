@@ -30,8 +30,9 @@ impl Drop for Service<'_> {
 
 /// Logical-event deadlines and capped native service, with retained old
 /// checkpoints/proofs. Successful delivery is conditional on seed availability
-/// and successful capped search. No independent sampler, raw authentication,
-/// signatures, durable recovery or wall-clock latency guarantee is supplied.
+/// and capped search within the shared preparation allowance. No independent
+/// sampler, raw authentication, signatures, durable recovery or wall-clock
+/// latency guarantee is supplied.
 #[derive(Debug)]
 pub struct ScheduledPerfectArchive {
     context: ScheduledPerfectContext, core: PerfectArchive, levels: Vec<Level>, publication: ReadyCheckpointCache,
@@ -90,10 +91,18 @@ impl ScheduledPerfectArchive {
         let height = run.interval.height as usize; self.levels[height].ready.push(run)?;
         self.work.queue_pushes += 1; self.work.peak_queue_len = self.work.peak_queue_len.max(self.levels[height].ready.len); Ok(())
     }
-    pub fn append(&mut self, event: Event, mut sample: impl FnMut(Interval, usize) -> Option<Hash>) -> Result<PerfectScheduledAppendWork, PerfectArchiveError> {
+    pub fn append(&mut self, event: Event, sample: impl FnMut(Interval, usize) -> Option<Hash>) -> Result<PerfectScheduledAppendWork, PerfectArchiveError> {
+        self.append_budgeted(event, sample, usize::MAX)
+    }
+    // A private ceiling permits fault-injection of reduced service. It cannot
+    // raise the public profile's allowance or move disclosure/publication.
+    fn append_budgeted(&mut self, event: Event, mut sample: impl FnMut(Interval, usize) -> Option<Hash>, prepare_ceiling: usize)
+        -> Result<PerfectScheduledAppendWork, PerfectArchiveError>
+    {
         let before = self.work; let old_publication = self.core.work.publication_hashes;
         let old_descriptors = self.core.work.storage.descriptor_items_at_growth + self.core.directory.work().descriptor_items_at_growth;
         let (interval, entry) = self.core.ingest(event)?; let count = self.core.events.len(); let wanted = count.ilog2() as usize + 1;
+        let mut preparation = self.context.prepare_step_limit(count).min(prepare_ceiling);
         if self.levels.len() < wanted {
             if self.levels.len() == self.levels.capacity() { self.work.level_items_at_growth += self.levels.len(); }
             self.levels.push(Level::default());
@@ -119,8 +128,11 @@ impl ScheduledPerfectArchive {
                 {
                     let before = job.work(); let guard = Service { job, scheduler: &mut self.work, before };
                     if window.disclosure.is_none() || count <= window.disclosure.unwrap() {
-                        guard.job.advance_prepare(&self.core.directory, window.prepare_quota, &mut sample)?;
-                        if window.disclosure == Some(count) && !guard.job.prepared() { return Err(PerfectArchiveError::Invariant); }
+                        let used = guard.job.advance_prepare(&self.core.directory, preparation, &mut sample)?;
+                        preparation = preparation.checked_sub(used).ok_or(PerfectArchiveError::Invariant)?;
+                        if (window.disclosure == Some(count) || count >= window.finalize_start) && !guard.job.prepared() {
+                            return Err(PerfectArchiveError::PreparationDeadline(guard.job.interval()));
+                        }
                     }
                     if count >= window.finalize_start {
                         guard.job.advance_finalize(&self.core.events, &self.core.directory, window.finalize_quota)?;

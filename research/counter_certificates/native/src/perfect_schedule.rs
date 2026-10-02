@@ -10,13 +10,18 @@ pub struct PerfectSeedRelease { pub interval: Interval, pub seed: Option<Hash> }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PerfectServiceWindow {
     pub producer_start: usize, pub disclosure: Option<usize>, pub finalize_start: usize, pub deadline: usize,
-    pub trial_limit: usize, pub prepare_quota: usize, pub finalize_quota: usize, pub audit_quota: usize,
+    pub trial_limit: usize,
+    /// Sufficient per-tick allowance if this interval alone were assigned its
+    /// full capped preparation bound. The controller shares a global pool.
+    pub solo_prepare_quota: usize,
+    pub finalize_quota: usize, pub audit_quota: usize,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ScheduledPerfectContext { perfect: PerfectContext, timing: ScheduledContext, failure_bits: u16 }
 impl ScheduledPerfectContext {
-    /// failure_bits controls the cap tail in the independent random-function
-    /// model. It is not a concrete security claim for the supplied SHA seeds.
+    /// failure_bits controls search-cap and shared-demand tails in the fresh
+    /// independent random-function model. It is not a concrete security claim
+    /// for the supplied SHA seeds or a guarantee against hostile samplers.
     pub fn new(log_context: Hash, max_keys: u8, failure_bits: u16) -> Option<Self> {
         if failure_bits == 0 { return None; }
         let mut hash = Sha256::new(); hash.update(b"ats-perfect/scheduled-profile/v1\0");
@@ -34,12 +39,12 @@ impl ScheduledPerfectContext {
         let deadline = end.checked_add(size)?; let trial_limit = self.cap(end);
         if size == 2 {
             Some(PerfectServiceWindow { producer_start: deadline, disclosure: None, finalize_start: deadline,
-                deadline, trial_limit, prepare_quota: 4, finalize_quota: 2, audit_quota: 6 })
+                deadline, trial_limit, solo_prepare_quota: 4, finalize_quota: 2, audit_quota: 6 })
         } else {
             let disclosure = end.checked_add(size / 2)?.checked_add(size / 4)?;
             Some(PerfectServiceWindow { producer_start: end.checked_add(size / 2)?.checked_add(1)?,
                 disclosure: Some(disclosure), finalize_start: disclosure.checked_add(1)?, deadline, trial_limit,
-                prepare_quota: trial_limit.checked_mul(128)?.checked_add(16)?,
+                solo_prepare_quota: trial_limit.checked_mul(128)?.checked_add(16)?,
                 finalize_quota: 4 * PRODUCER_FINALIZE_FACTOR, audit_quota: 4 * AUDIT_INTERVAL_FACTOR })
         }
     }
@@ -63,9 +68,15 @@ impl ScheduledPerfectContext {
     pub fn checkpoint(self, count: usize, roots: &[Hash]) -> Option<Checkpoint> {
         crate::protocol::checkpoint_for_cover(&self.perfect.chronology().binding(), count, &self.cover(count), roots)
     }
+    /// One shared preparation allowance for the entire append. Smaller-height
+    /// active windows have earlier deadlines. Four units cover the pair job.
+    pub fn prepare_step_limit(self, count: usize) -> usize {
+        if count == 0 { return 0; }
+        128 * usize::from(self.failure_bits) + 528 * (usize::BITS - count.leading_zeros()) as usize + 260
+    }
     pub fn producer_step_limit(self, count: usize) -> u128 {
-        let heights = usize::BITS - count.leading_zeros();
-        (128 * self.cap(count) + 16).max(4 * PRODUCER_FINALIZE_FACTOR) as u128 * u128::from(heights)
+        self.prepare_step_limit(count) as u128
+            + (4 * PRODUCER_FINALIZE_FACTOR) as u128 * u128::from(usize::BITS - count.leading_zeros())
     }
     pub fn audit_step_limit(self, count: usize) -> u128 {
         (4 * AUDIT_INTERVAL_FACTOR) as u128 * u128::from(usize::BITS - count.leading_zeros())
@@ -99,3 +110,7 @@ impl<T> ReadyQueue<T> {
     }
     pub fn heap_bytes(&self) -> usize { self.slots.iter().flatten().map(|r| r.entries.capacity() * std::mem::size_of::<T>()).sum() }
 }
+
+#[cfg(test)]
+#[path = "perfect_schedule_demand_tests.rs"]
+mod demand_tests;

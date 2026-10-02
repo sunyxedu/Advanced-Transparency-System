@@ -54,7 +54,7 @@ fn release(reference: &Oracle, count: usize) -> Option<PerfectSeedRelease> {
 fn append(archive: &mut ScheduledPerfectArchive, audit: &mut ScheduledPerfectAudit, reference: &Oracle,
     cover: &mut Vec<Interval>, transcripts: &mut Vec<Option<PerfectSeedRelease>>) -> Checkpoint
 {
-    let count = archive.len() + 1; let before_hashes = archive.index_hashes(); let before_audit = audit.index_hashes();
+    let count = archive.len() + 1; let old_work = archive.perfect_work(); let before_hashes = archive.index_hashes(); let before_audit = audit.index_hashes();
     let before: BTreeMap<_, _> = archive.levels.iter().filter_map(|l| l.active.as_ref()).map(|j| ((j.interval().start, j.interval().height), j.work())).collect();
     let context = archive.context;
     let work = archive.append(reference.events[count - 1], |interval, attempt| {
@@ -74,16 +74,27 @@ fn append(archive: &mut ScheduledPerfectArchive, audit: &mut ScheduledPerfectAud
     assert_eq!(work.source_run_allocations, 1); assert!(work.publication_root_reads <= 3 * heights);
     assert!(w.storage_descriptors_at_growth <= 24 * (heights + 1)); assert!(w.level_items_at_growth <= heights);
     let all = archive.perfect_work(); let scheduler = archive.work();
+    assert!(all.interval_prepare_steps - old_work.interval_prepare_steps <= context.prepare_step_limit(count));
+    assert!(all.interval_finalize_steps - old_work.interval_finalize_steps <= 1024 * heights);
     assert_eq!(all.interval_prepare_steps + all.interval_finalize_steps, scheduler.job_steps);
     assert_eq!(all.interval_allocations, scheduler.job_allocations);
     assert_eq!(all.index_hashes(), scheduler.job_hashes + count + all.publication_hashes);
     assert_eq!(all.source_hashes, count); assert_eq!(all.single_nodes + all.pair_nodes + all.small_nodes + all.large_nodes, scheduler.jobs_completed);
     assert!(scheduler.peak_queue_len <= 4 && scheduler.peak_live_jobs <= heights);
     assert_eq!(archive.live_jobs, archive.levels.iter().filter(|l| l.active.is_some()).count());
+    let mut preparation_pending = false;
     for job in archive.levels.iter().filter_map(|l| l.active.as_ref()) {
         let interval = job.interval(); let m = 1usize << interval.height; let end = interval.end().unwrap();
         assert!(end + m > count); let p = job.work();
-        if count <= end + 3 * m / 4 { assert_eq!(p.interval_finalize_steps, 0); assert_eq!(p.orientation_assignments, 0); }
+        if count <= end + 3 * m / 4 {
+            assert_eq!(p.interval_finalize_steps, 0); assert_eq!(p.orientation_assignments, 0);
+            let old = before.get(&(interval.start, interval.height)).map_or(0, |w| w.interval_prepare_steps);
+            if preparation_pending { assert_eq!(p.interval_prepare_steps, old); }
+            if !job.prepared() {
+                preparation_pending = true;
+                assert_eq!(all.interval_prepare_steps - old_work.interval_prepare_steps, context.prepare_step_limit(count));
+            }
+        }
         else if let Some(old) = before.get(&(interval.start, interval.height)) { assert_eq!(p.interval_prepare_steps, old.interval_prepare_steps); }
     }
     *cover = reduce(cover.iter().copied().chain([Interval { start: count - 1, height: 0 }]), count);
@@ -191,9 +202,9 @@ fn scheduled_perfect_windows_unique_disclosures_and_native_limits_match_integer_
                 starts.entry(p).or_default().push(i); audits.entry(a).or_default().push(i);
                 if m > 2 {
                     let at = end + 3 * m / 4; assert_eq!(w.disclosure, Some(at)); seeds.entry(at).or_default().push(i);
-                    assert_eq!(w.prepare_quota as u128 * (m / 4) as u128, (32 * w.trial_limit as u128 + 4) * m as u128);
+                    assert_eq!(w.solo_prepare_quota as u128 * (m / 4) as u128, (32 * w.trial_limit as u128 + 4) * m as u128);
                     assert_eq!(w.finalize_quota * (m / 4), 256 * m); assert_eq!(w.audit_quota * (m / 4), 80 * m);
-                } else { assert_eq!(w.disclosure, None); assert_eq!((w.prepare_quota, w.finalize_quota, w.audit_quota), (4, 2, 6)); }
+                } else { assert_eq!(w.disclosure, None); assert_eq!((w.solo_prepare_quota, w.finalize_quota, w.audit_quota), (4, 2, 6)); }
                 intervals += 1;
             }
         }
@@ -226,7 +237,13 @@ fn scheduled_perfect_windows_unique_disclosures_and_native_limits_match_integer_
         for i in [Interval { start: 0, height: 0 }, Interval { start: 1, height: 1 }, Interval { start: 0, height: usize::BITS }] {
             assert_eq!(context.window(i), None);
         }
-        assert!(context.producer_step_limit(usize::MAX) < u128::MAX); assert!(context.audit_step_limit(usize::MAX) < u128::MAX);
+        assert_eq!(context.prepare_step_limit(0), 0); assert_eq!(context.producer_step_limit(0), 0);
+        for count in [1, 2, 3, 4096, usize::MAX] {
+            let h = (usize::BITS - count.leading_zeros()) as usize;
+            assert_eq!(context.prepare_step_limit(count), 128 * usize::from(bits) + 528 * h + 260);
+            assert_eq!(context.producer_step_limit(count), (128 * usize::from(bits) + 1552 * h + 260) as u128);
+        }
+        assert!(context.audit_step_limit(usize::MAX) < u128::MAX);
     }
     assert_eq!((intervals, observations), (12285, 12294));
     assert!(ScheduledPerfectContext::new([25; 32], 4, 0).is_none());
@@ -235,13 +252,16 @@ fn scheduled_perfect_windows_unique_disclosures_and_native_limits_match_integer_
 
 #[test]
 fn scheduled_perfect_large_overlapping_jobs_preserve_historical_queries_and_capacity_bounds() {
-    let (mut checkpoints, mut boundaries, mut queries, mut replaying, mut waiting) = (0, 0, 0, 0, 0);
+    let (mut checkpoints, mut boundaries, mut queries, mut replaying, mut waiting, mut preempted) = (0, 0, 0, 0, 0, 0);
     for pattern in [0, 1, 2, 4, 7, 8] {
         let (context, reference) = fixture(4, 1, pattern, 4099); let mut archive = ScheduledPerfectArchive::new(context);
         let mut audit = ScheduledPerfectAudit::new(context); let mut cover = Vec::new(); let mut transcripts = vec![None]; let mut saved = Vec::new();
         for count in 1..=4099 {
             let cp = append(&mut archive, &mut audit, &reference, &mut cover, &mut transcripts); checkpoints += 1;
             replaying += audit.memory().pending_jobs; waiting += audit.memory().pending_disclosures;
+            preempted += archive.levels.iter().filter_map(|l| l.active.as_ref()).filter(|job| {
+                count <= context.window(job.interval()).unwrap().disclosure.unwrap_or(0) && !job.prepared()
+            }).count();
             if [1, 63, 64, 65, 127, 128, 1023, 1024, 2047, 2048, 4095, 4096, 4099].contains(&count) {
                 memory(&archive, &audit, &reference); boundaries += 1;
                 for q in [0, 1, 6, 100, 99999] {
@@ -261,7 +281,52 @@ fn scheduled_perfect_large_overlapping_jobs_preserve_historical_queries_and_capa
         }
         for (count, &disclosure) in transcripts.iter().enumerate() { assert_eq!(archive.seed_transcript(count).unwrap(), disclosure); }
     }
-    assert_eq!((checkpoints, boundaries, queries), (24594, 78, 390)); assert!(replaying > 0 && waiting > 0);
+    assert_eq!((checkpoints, boundaries, queries), (24594, 78, 390)); assert!(replaying > 0 && waiting > 0 && preempted > 0);
+}
+
+#[test]
+fn scheduled_perfect_reduced_search_service_rejects_at_deadline_and_keeps_old_evidence() {
+    let (context, reference) = fixture(4, 1, 0, 32);
+    for (first, last, allowance, target) in [
+        (4, 4, 0, Interval { start: 0, height: 1 }), (4, 4, 3, Interval { start: 0, height: 1 }),
+        (7, 7, 0, Interval { start: 0, height: 2 }), (7, 7, 5, Interval { start: 0, height: 2 }),
+        (13, 14, 5, Interval { start: 0, height: 3 }), (13, 14, 16, Interval { start: 0, height: 3 }),
+    ] {
+        let mut archive = ScheduledPerfectArchive::new(context); let mut saved = Vec::new();
+        for count in 1..=last {
+            let old = archive.perfect_work(); let limit = if count >= first { allowance } else { usize::MAX };
+            let result = archive.append_budgeted(reference.events[count - 1], seed, limit);
+            let actual = archive.perfect_work();
+            assert!(actual.interval_prepare_steps - old.interval_prepare_steps <= limit.min(context.prepare_step_limit(count)));
+            if count == last {
+                assert_eq!(result, Err(PerfectArchiveError::PreparationDeadline(target)));
+                assert!(archive.is_failed()); assert_eq!(archive.len(), count - 1);
+                assert_eq!(archive.memory().archive.retained_events, count);
+                let job = archive.levels[target.height as usize].active.as_ref().unwrap();
+                assert!(!job.prepared()); assert!(job.work().seed_requests < archive_cap(context, target));
+                if allowance == 16 { assert_eq!(job.work().seed_requests, 1); assert!(job.work().slot_graph_steps > 0); }
+            } else {
+                result.unwrap(); saved.push((count, archive.checkpoint(count).unwrap(), archive.seed_transcript(count).unwrap(),
+                    archive.prove_history(count, &key(0)).unwrap().0, archive.prove_summary(count, &key(0)).unwrap().0));
+            }
+        }
+        let work = archive.perfect_work(); let scheduler = archive.work();
+        assert_eq!(work.interval_prepare_steps + work.interval_finalize_steps, scheduler.job_steps);
+        assert_eq!(work.index_hashes(), scheduler.job_hashes + work.source_hashes + work.publication_hashes);
+        assert_eq!(work.interval_allocations, scheduler.job_allocations);
+        for (count, cp, transcript, history, summary) in saved {
+            assert_eq!(archive.checkpoint(count).unwrap(), cp); assert_eq!(archive.seed_transcript(count).unwrap(), transcript);
+            assert_eq!(archive.prove_history(count, &key(0)).unwrap().0, history);
+            assert_eq!(archive.prove_summary(count, &key(0)).unwrap().0, summary);
+            assert_eq!(verify_scheduled_perfect_history(context, cp, &key(0), &history), Some(reference.history(0, count, key(0))));
+        }
+        assert!(archive.checkpoint(last).is_err()); assert!(archive.seed_transcript(last).is_err());
+        assert!(archive.prove_history(last, &key(0)).is_err()); assert!(archive.prove_summary(last, &key(0)).is_err());
+        assert!(archive.prove_source(last, last - 1).is_err()); assert!(archive.prove_extension(last - 1, last).is_err());
+        let before = (archive.perfect_work(), archive.work(), archive.memory());
+        assert_eq!(archive.append(reference.events[last], |_, _| panic!("failed archive called sampler")), Err(PerfectArchiveError::Failed));
+        assert_eq!((archive.perfect_work(), archive.work(), archive.memory()), before);
+    }
 }
 
 #[test]

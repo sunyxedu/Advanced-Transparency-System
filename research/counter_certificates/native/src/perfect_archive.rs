@@ -19,6 +19,7 @@ use crate::segments::Segments;
 pub enum PerfectArchiveError {
     Failed, OutsideHistory, InvalidInterval, NotAbsent, SizeOverflow, Allocation, Invariant,
     ZeroTrialLimit, SeedUnavailable, TrialLimit, WrongPhase, Incomplete,
+    PreparationDeadline(Interval),
     Core(ArchiveError), Slot(PerfectSlotError), Inverse(InverseIndexError),
 }
 impl From<ArchiveError> for PerfectArchiveError { fn from(e: ArchiveError) -> Self { Self::Core(e) } }

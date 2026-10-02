@@ -417,7 +417,18 @@
   "perfect_scheduled_profile": "new ats-perfect/scheduled-profile/v1 domain binds log identity and positive u16 cap-tail parameter, then existing Perfect profile binds Small limit and 256-bit authentication blocks; independent producer and source-only audit controllers preserve fixed base-zero ready covers and all original-count query meanings; both retain explicitly bounded active/queued state, and the auditor retains no source history or producer helpers",
   "perfect_scheduled_geometry": "for I=[e-m,e), m>=4: producer starts at e+m/2+1, discloses exactly at e+3*m/4, finalizes from the next tick, and must finish by e+m; own-state audit starts only after disclosure and completes by the same deadline; m=2 uses at most 4+2 producer or 6 audit steps at e+2; seeds never alter cover geometry or readiness; all counts are logical source-event ticks, not network or wall-clock deadlines",
   "perfect_scheduled_disclosure": "at most one interval discloses per tick since t=(4*j+3)*2^(h-2), j>=1; direct valuation-based lookup produces one optional interval-tagged release, including explicit None for non-Large; audit checks the exact due interval before source mutation, holds the release one tick and charges subsequent seed binding inside interval service; historical releases remain available during later encoding and after completion; successful graph searches do not publish earlier",
-  "perfect_scheduled_cost": "R(e)=s+2*bit_length(e)+2 trials; per-active-height quotas 128*R(e)+16 for preparation, 1024 for producer finalization and 320 for whole root-only audit; with H=bit_length(n), declared per-append service allowances H*max(128*R(n)+16,1024) and 320*H; queue/height visits, one optional release, source hashing/run allocation, node-slot/pool insertion, growing descriptors and publication-root reads/folds separately charged; allocator/free latency and seed callback computation excluded; expected-search versus capped-service claims remain separate",
+  "perfect_scheduled_cost": "R(e)=s+2*bit_length(e)+2 trials; one shared preparation pool B(n)=128*s+528*H+260, H=bit_length(n), spent in ascending height/earliest deadline order; per-height 1024 producer finalization and 320 whole root-only audit; declared per-append interval service B(n)+1024*H and 320*H, with zero at n=0; solo_prepare_quota describes an isolated capped interval and is not allocated to each active job; queue/height visits, source hashing/run allocation, node-slot/pool insertion, descriptors and publication-root reads/folds separately charged; allocator/free latency and seed callback computation excluded",
+  "perfect_shared_preparation_model": "preemptible preparation windows are dyadic and laminar, with unique disclosure deadlines and constant bit_length(n) throughout each window; nested-window demand inequalities characterize finite feasibility, and ascending-height service matches independently recomputed per-unit earliest-deadline service; diagnostics exercise arbitrary integer workloads, not random-sampler success probabilities",
+  "perfect_shared_preparation_cases": {
+    "independent_geometry_windows": 2036,
+    "exhaustive_demand_assignments": 206578,
+    "feasible_assignments": 92187,
+    "overloaded_assignments": 114391,
+    "reduced_budget_deadline_rejections": 6,
+    "explicit_actual_graph_progress_before_rejection": true
+  },
+  "perfect_shared_preparation_checks": "existing 24594 larger producer/auditor checkpoints now enforce the shared preparation cap separately from finalization, exhaust the pool whenever preparation remains, and leave later-deadline preparation untouched behind an unfinished earlier job; actual preemption occurs; source-oracle roots and original proof/release bytes remain fixed; reduced service faults reject at pair or random-window deadline with the exact interval, preserve old producer evidence and charge partial graph/hash/allocation work; rejection does not masquerade as trial-cap exhaustion",
+  "perfect_shared_preparation_probability_limit": "the conditional all-log demand/cap calculation in ignored local theory requires fresh independent uniform endpoint functions after each trial input is fixed, including independence from latent unfinished trials; native deterministic fixtures and finite scheduling diagnostics do not establish this premise for seeded SHA, a QROM instantiation, adversarial entropy or unconditional continued delivery; no performance or novelty claim",
   "perfect_scheduled_cases": {
     "small_original_checkpoints": 1782,
     "small_history_latest_pairs": 10692,
@@ -722,7 +733,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 171,
+      "passed": 174,
       "failed": 0,
       "ignored": 0
     },
@@ -744,11 +755,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "be77c38ea0a2dd682091343f6f96f48b73a1e009b8d50f68912338843b8cc355",
+  "raw_sha256": "df14bfb59bdb94636520cc3bddfc2aac14115bdcfd72d18ee25dcfcc4ca3f3ef",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "8c6c0e92ab9fb110e470898dbd4956db004bf4ad77e82275eeb44b143dfe5c22",
+    "check.py": "e25ece17124ea0d822381bef845d9c542f30fe5a96fa5a892539f1c0d7621e37",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "c9a3b4e8def633bae9d9930453079c95704cc39c40e5f5e1689b8da648b0d184",
@@ -786,7 +797,7 @@
     "src/map_transition.rs": "570201c07af8e3d02108a4e5f0872739d960da7f7b22a048590a394723f0e3a3",
     "src/map_transition_tests.rs": "9a17ecd557da3a502ce8c9d11e234c8efe7463062db7f4d4bcb9c2fbdc62a3d4",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
-    "src/perfect_archive.rs": "d84a14c739a97dfaa9b1afe0a1665e7138036638cf4b0b20eba1d87cf1000d0c",
+    "src/perfect_archive.rs": "c54fbc554067249323f8cd72c9c60bc447a45f6725328e5f8a528b5a449cfc57",
     "src/perfect_archive_tests.rs": "cfeec4454158c710c2fae7b69e890b0479b3a66030ea6cf0db9b75f5f469f897",
     "src/perfect_build.rs": "f153ecb7673082092f97ff0df23e7c506e3b21dd75ab44ec9fd9e76aafde6fdf",
     "src/perfect_interval_build.rs": "be4773535cd4dd1ce99432d4d7cdd8defa625b486468ec15a75b941979b290ae",
@@ -799,10 +810,11 @@
     "src/perfect_query.rs": "b5707509bd68c8b958ca335f068f575eca7cf653545c88ed1e482b0fcedce6d5",
     "src/perfect_replay.rs": "2d786c45bc639af0b66d3bed0bd5e70cf783a751f40e239c1f57a2eff1c4b660",
     "src/perfect_replay_tests.rs": "7fc6a90bf61c8270855b6054065d274d7488bed198e524950b5b001c67d1b095",
-    "src/perfect_schedule.rs": "c1b8b8897f8e4ef64d91a26665bbef1e9e2e925a6d4ee1cd8f4d63349e587775",
-    "src/perfect_scheduled.rs": "97990a27d733b918ecc9d8bbcfa971001238d056308e34782ce195abd74d4bb0",
+    "src/perfect_schedule.rs": "5a6cff9bcda9f46d7aab0b33cbe8bc925d49623f967387151440b2cce603329b",
+    "src/perfect_schedule_demand_tests.rs": "8581f7dadb80a841a56d5df954848401300a8220cfe8e229b379eea7c88df293",
+    "src/perfect_scheduled.rs": "57af0450afddb8157505ced3bad75eb500dd7165dac579243f373bdb0f7c4706",
     "src/perfect_scheduled_replay.rs": "da8877130d0d84817dab97ba948f6b14ca116b7a18f876702b717ffadc3e91b9",
-    "src/perfect_scheduled_tests.rs": "954f113c931783e7d755c1b1de2aacfc2357e3744e2090eaff8fa87b73e9eb92",
+    "src/perfect_scheduled_tests.rs": "350baf804c3db5fa81f7e9aea7b4ac8b0fae5f8a63029420c48442edd8a2a849",
     "src/perfect_scheduled_verify.rs": "281d4f2efc1d884924377fc1e8db9ff32d5795b62dfe617707ebb170fbfc987a",
     "src/perfect_slot_job.rs": "e4ec8cc90ff55fdb398bc8df9d601a5eab2b003c48317d5911a64b4198c6bfb7",
     "src/perfect_slot_job_tests.rs": "c058c38241157313d383c83f8e527f923c213f385d6bc26bc518b00692f5c086",
