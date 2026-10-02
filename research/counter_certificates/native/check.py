@@ -1,4 +1,4 @@
-"""Check counter, bucket and occurrence-group primitives; no full log or performance claim."""
+"""Check eager counter/group history proofs; no scheduled CT or performance claim."""
 
 import argparse
 import hashlib
@@ -26,9 +26,12 @@ def main():
     raw.write_text(result.stdout)
     summaries = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", result.stdout)
     sources = sorted([here / "Cargo.toml", here / "Cargo.lock", here / "check.py", *here.joinpath("src").glob("*.rs")])
-    evidence = {"kind": "authenticated-counter-group-primitive-correctness",
-                "scope": "exact counter openings via two authenticated rank paths, explicit-bit oracle, immutable roots, malformed proof rejection, native overflow limits, exhaustive pairwise-independence checks for a two-limb two-bit hash family, native seed encoding/range fixtures, and linear group reconstruction against independent recursive dyadic partitions",
-                "not_validated": ["complete counter/group log relation", "semantic replay and group certificates", "general probability theorem or full-width independence proof", "independent uniform seed sampling", "resumable append controller", "general CT parsing and authentication", "performance", "novelty"],
+    evidence = {"kind": "eager-counter-group-historical-query-correctness",
+                "scope": "counter rank proofs, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory, birth certificates, all original prefix query roots, independent source-based replay oracle, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
+                "small_historical_query_cases": 8020,
+                "historical_stability": "proofs and checkpoints rechecked after later appends",
+                "trust_boundary": "query verifier requires authenticated and fully semantically audited checkpoint; a false-zero index with a self-consistent hash is deliberately accepted before independent replay rejects its root",
+                "not_validated": ["interval inclusion and extension APIs", "production semantic replay or audit certificate integration", "general probability theorem or full-width independence proof", "independent uniform seed sampling", "resumable append controller", "general CT parsing and authentication", "independent live-allocation counter", "performance", "novelty"],
                 "exit_code": result.returncode,
                 "test_runs": [{"status": status, "passed": int(passed), "failed": int(failed), "ignored": int(ignored)} for status, passed, failed, ignored in summaries],
                 "rustc": subprocess.check_output([str(binary / "rustc"), "-Vv"], text=True),

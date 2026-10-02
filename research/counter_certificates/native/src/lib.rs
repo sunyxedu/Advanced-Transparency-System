@@ -1,5 +1,6 @@
 //! Authenticated packed unary counters for a proposed historical log relation.
-//! This primitive alone has no key binding, semantic replay or log scheduler.
+//! Eager archive proofs require externally authenticated, fully audited roots.
+//! No raw-log adapter, production auditor, seed RNG or bounded scheduler here.
 
 use sha2::{Digest, Sha256};
 
@@ -7,6 +8,13 @@ mod buckets;
 pub use buckets::{BucketSeed, bucket_count};
 mod groups;
 pub use groups::{Group, GroupError, GroupWork, Interval, Occurrence, join_groups, singleton_group, summarize_group};
+mod protocol;
+mod directory;
+mod archive;
+pub use archive::{ArchiveError, ArchiveMemory, ArchiveWork, EagerArchive, QueryWork};
+pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
+    Header, HistoryProof, QueryProof, branch_root, checkpoint, cover, verify_batch, verify_chronicle,
+    verify_history};
 
 pub type Hash = [u8; 32];
 
@@ -246,3 +254,5 @@ pub fn verify_counter(root: CounterRoot, counter: usize, value: usize, proof: &C
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod archive_tests;
