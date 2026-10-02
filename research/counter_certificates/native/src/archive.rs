@@ -3,7 +3,8 @@ use crate::{BatchEntry, BirthProof, BucketSeed, Checkpoint, ChronicleStep, Count
     branch_root, bucket_count, cover, join_groups, singleton_group};
 use crate::directory::Directory;
 use crate::protocol::{Batch, checkpoint_from_fold, empty_fold, fold_peak};
-use crate::segments::Positions;
+use crate::segments::{Positions, Segments};
+use crate::node_slots::NodeSlots;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ArchiveError { Failed, OutsideHistory, InvalidInterval, NotAbsent, SizeOverflow, Invariant,
@@ -90,12 +91,13 @@ impl ArchiveMemory {
 #[derive(Debug)]
 pub struct EagerArchive {
     context: Hash,
-    records: Vec<Record>,
-    levels: Vec<Vec<Node>>,
+    records: Segments<Record>,
+    nodes: NodeSlots<Node>,
     frontier: Vec<Option<Run>>,
     directory: Directory,
     folded: Hash,
-    checkpoints: Vec<Hash>,
+    checkpoints: Segments<Hash>,
+    storage_work: crate::SegmentWork,
     work: ArchiveWork,
     failed: bool,
 }
@@ -103,24 +105,27 @@ pub struct EagerArchive {
 impl EagerArchive {
     pub fn new(context: Hash) -> Self {
         let folded = empty_fold(&context);
-        let checkpoints = vec![checkpoint_from_fold(&context, 0, folded).root];
-        Self { context, records: Vec::new(), levels: Vec::new(), frontier: Vec::new(),
+        let mut checkpoints = Segments::default();
+        let storage_work = checkpoints.push(checkpoint_from_fold(&context, 0, folded).root).expect("one checkpoint allocation fits");
+        Self { context, records: Segments::default(), nodes: NodeSlots::default(), frontier: Vec::new(),
             directory: Directory::default(), folded, checkpoints,
-            work: ArchiveWork { publication_hashes: 2, ..Default::default() }, failed: false }
+            storage_work, work: ArchiveWork { publication_hashes: 2, ..Default::default() }, failed: false }
     }
     pub fn len(&self) -> usize { self.records.len() }
-    pub fn is_empty(&self) -> bool { self.records.is_empty() }
+    pub fn is_empty(&self) -> bool { self.records.len() == 0 }
     pub fn context(&self) -> Hash { self.context }
     pub fn work(&self) -> ArchiveWork { self.work }
     pub fn directory_work(&self) -> crate::SegmentWork { self.directory.work() }
+    /// Global source, checkpoint and closed-node storage only. Birth-reference
+    /// growth and eager interval construction remain separate costs.
+    pub fn storage_work(&self) -> crate::SegmentWork { self.storage_work }
     pub fn distinct(&self) -> usize { self.directory.distinct() }
     pub(crate) fn source_event(&self, position: usize) -> Option<Event> { self.records.get(position).map(|record| record.event) }
 
     pub(crate) fn node(&self, interval: Interval) -> Result<&Node, ArchiveError> {
         let end = interval.end().ok_or(ArchiveError::InvalidInterval)?;
         if interval.height == 0 || end > self.len() { return Err(ArchiveError::InvalidInterval); }
-        self.levels.get(interval.height as usize - 1).and_then(|level| level.get(interval.start >> interval.height))
-            .ok_or(ArchiveError::InvalidInterval)
+        self.nodes.get(interval).ok_or(ArchiveError::InvalidInterval)
     }
 
     pub(crate) fn root(&self, interval: Interval) -> Result<Hash, ArchiveError> {
@@ -155,10 +160,11 @@ impl EagerArchive {
 
     fn append_inner(&mut self, event: Event, seed: &mut impl FnMut(Interval) -> BucketSeed) -> Result<(), ArchiveError> {
         let position = self.len();
-        position.checked_add(1).ok_or(ArchiveError::SizeOverflow)?;
+        let next = position.checked_add(1).ok_or(ArchiveError::SizeOverflow)?;
         let group = singleton_group(&self.context, &event.key, Occurrence { position, record: event.record })?;
         self.work.source_hashes += 1;
-        self.records.push(Record { event, singleton: group.hash, born: Vec::new() });
+        self.storage_work += self.records.push(Record { event, singleton: group.hash, born: Vec::new() })?;
+        self.storage_work += self.nodes.reserve_next(next)?;
         self.directory.append(event.key, position)?;
         let mut run = Run { interval: Interval { start: position, height: 0 }, entries: vec![BatchEntry { key: event.key, group }], before: self.folded };
         loop {
@@ -167,7 +173,7 @@ impl EagerArchive {
             let Some(left) = self.frontier[height].take() else {
                 if self.checkpoints.len() != self.len() { return Err(ArchiveError::Invariant); }
                 self.folded = fold_peak(&self.context, run.interval, run.before, self.root(run.interval)?);
-                self.checkpoints.push(checkpoint_from_fold(&self.context, self.len(), self.folded).root);
+                self.storage_work += self.checkpoints.push(checkpoint_from_fold(&self.context, self.len(), self.folded).root)?;
                 self.work.publication_hashes += 2;
                 self.frontier[height] = Some(run);
                 return Ok(());
@@ -222,10 +228,7 @@ impl EagerArchive {
         self.work.counter_hashes += work.leaf_hashes + work.branch_hashes;
         self.work.batch_hashes += batch.hashes.len();
         self.work.intervals += 1;
-        let level = interval.height as usize - 1;
-        if self.levels.len() <= level { self.levels.push(Vec::new()); }
-        if self.levels[level].len() != interval.start >> interval.height { return Err(ArchiveError::Invariant); }
-        self.levels[level].push(Node { header, header_hash, root, counters, batch });
+        self.nodes.publish(interval, Node { header, header_hash, root, counters, batch })?;
         Ok(Run { interval, entries, before })
     }
 
@@ -331,16 +334,15 @@ impl EagerArchive {
 
     pub fn memory(&self) -> ArchiveMemory {
         let mut memory = ArchiveMemory {
-            checkpoints: self.checkpoints.capacity() * std::mem::size_of::<Hash>(),
-            records_and_birth_refs: self.records.capacity() * std::mem::size_of::<Record>()
+            checkpoints: self.checkpoints.heap_bytes(),
+            records_and_birth_refs: self.records.heap_bytes()
                 + self.records.iter().map(|record| record.born.capacity() * std::mem::size_of::<BornAt>()).sum::<usize>(),
             directory: self.directory.heap_bytes(),
-            nodes_and_levels: self.levels.capacity() * std::mem::size_of::<Vec<Node>>()
-                + self.levels.iter().map(|level| level.capacity() * std::mem::size_of::<Node>()).sum::<usize>(),
+            nodes_and_levels: self.nodes.heap_bytes(),
             frontier: self.frontier.capacity() * std::mem::size_of::<Option<Run>>()
                 + self.frontier.iter().filter_map(Option::as_ref).map(|run| run.entries.capacity() * std::mem::size_of::<BatchEntry>()).sum::<usize>(),
             position_entries: self.directory.retained_positions(), ..Default::default() };
-        for node in self.levels.iter().flatten() {
+        for node in self.nodes.iter() {
             memory.intervals += 1;
             memory.branch_groups += node.batch.entries.len();
             memory.counter_words += node.counters.packed_words();

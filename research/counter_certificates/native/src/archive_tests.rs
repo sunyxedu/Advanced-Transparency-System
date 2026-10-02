@@ -128,8 +128,13 @@ fn larger_original_roots_batches_and_archive_capacities_match_independent_defini
         let events: Vec<_> = (0..129).map(|i| event(i, match pattern { 0 => i, 1 => 0, 2 => i % 7, _ => (i / 5) ^ (i % 3) })).collect();
         let mut saved = Vec::new();
         for (i, &source) in events.iter().enumerate() {
+            let previous_storage = archive.storage_work();
             archive.append(source, |interval| seed(interval, 23)).unwrap();
             let n = i + 1;
+            let storage = archive.storage_work();
+            assert_eq!(storage.items - previous_storage.items, 2 + n.trailing_zeros() as usize);
+            assert!(storage.descriptor_items_at_growth - previous_storage.descriptor_items_at_growth
+                <= 3 * (usize::BITS - (n + 1).leading_zeros()) as usize);
             let cp = archive.checkpoint(n).unwrap();
             if n <= 17 || [31, 32, 63, 64, 65, 127, 128, 129].contains(&n) {
                 assert_eq!(cp, replay(&context, &events, n, &|interval| seed(interval, 23)));

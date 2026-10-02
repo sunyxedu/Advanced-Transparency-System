@@ -12,6 +12,7 @@ mod protocol;
 mod directory;
 mod segments;
 pub use segments::SegmentWork;
+mod node_slots;
 mod archive;
 pub use archive::{ArchiveError, ArchiveMemory, ArchiveWork, EagerArchive, QueryWork};
 mod chronology;
