@@ -91,6 +91,7 @@ fn raw_projection_matches_independent_source_and_original_prefix_oracles() {
             let fixtures: Vec<_> = (0..65).map(fixture).collect();
             let mut checkpoints = vec![archive.checkpoint(0).unwrap()];
             let mut transcripts = vec![archive.transcript(0).unwrap()];
+            let mut index_memories = vec![archive.index.memory()];
             let mut all_events = Vec::new();
             let mut released = 0;
             let mut bytes = 0;
@@ -111,6 +112,7 @@ fn raw_projection_matches_independent_source_and_original_prefix_oracles() {
                 assert_eq!(cp.source_root, source_root(&fixtures[..=position]));
                 assert_eq!(archive.memory().record_payloads, bytes);
                 checkpoints.push(cp);
+                index_memories.push(archive.index.memory());
                 let transcript = archive.transcript(position + 1).unwrap();
                 assert_eq!(transcript.len(), work.events);
                 released += transcript.iter().map(|event| event.seeds.len()).sum::<usize>();
@@ -118,12 +120,26 @@ fn raw_projection_matches_independent_source_and_original_prefix_oracles() {
                 transcripts.push(transcript);
             }
             let mut replay = ProjectionReplay::new(ctx, Mapper).unwrap();
+            let mut replica = ProjectionAuditReplica::new(ctx, Mapper).unwrap();
             assert_eq!(replay.checkpoint().unwrap(), checkpoints[0]);
+            assert_eq!(replica.checkpoint().unwrap(), checkpoints[0]);
             for count in 0..=fixtures.len() {
                 assert_eq!(archive.checkpoint(count).unwrap(), checkpoints[count]);
                 assert_eq!(archive.transcript(count).unwrap(), transcripts[count]);
                 if count != 0 {
                     assert_eq!(replay.advance(&fixtures[count - 1].raw, &transcripts[count], checkpoints[count]).unwrap(), checkpoints[count]);
+                    let (computed, audit) = replica.advance(&fixtures[count - 1].raw, &transcripts[count], checkpoints[count]).unwrap();
+                    assert_eq!(computed, checkpoints[count]);
+                    assert_eq!(audit.events, transcripts[count].len());
+                    assert_eq!(audit.source_leaf_hash_bytes, 2 * (fixtures[count - 1].raw.len() + 1));
+                    assert_eq!(audit.retained_record_bytes, 0);
+                    assert_eq!(audit.storage, SegmentWork::default());
+                    let height = computed.index.count.ilog2() as usize + 1;
+                    assert!(audit.event_steps as u128 <= audit.event_steps_bound);
+                    assert!(audit.event_steps_bound <= audit.events as u128 * (((2 * crate::INTERVAL_STEP_FACTOR) as u128) << base) * height as u128);
+                    assert!(audit.seed_transcript_height_visits <= audit.events * (height - 1));
+                    assert_eq!(audit.seed_transcript_reads, transcripts[count].iter().map(|entry| entry.seeds.len()).sum());
+                    assert_eq!(replica.index_memory(), index_memories[count]);
                     for &position in &[0, count / 2, count - 1] {
                         let proof = archive.prove_source(count, position).unwrap();
                         assert!(verify_source_inclusion(&checkpoints[count].source(), position,
@@ -246,6 +262,10 @@ fn replay_binds_raw_mapping_source_roots_and_exact_event_transcripts() {
         assert!(replay.advance(&input, &transcript, claimed).is_err());
         assert_eq!(replay.checkpoint(), Err(ProjectionError::Failed));
         assert_eq!(replay.advance(&raw, &[], cp), Err(ProjectionError::Failed));
+        let mut replica = ProjectionAuditReplica::new(ctx, Mapper).unwrap();
+        assert!(replica.advance(&input, &transcript, claimed).is_err());
+        assert_eq!(replica.checkpoint(), Err(ProjectionError::Failed));
+        assert_eq!(replica.advance(&raw, &[], cp), Err(ProjectionError::Failed));
     }
     // Proof checking alone cannot bind an arbitrary source root to the index.
     // The explicit semantic-audit premise is observable, not hidden by the API.
@@ -257,6 +277,33 @@ fn replay_binds_raw_mapping_source_roots_and_exact_event_transcripts() {
     assert_eq!(replay.advance(&raw, &transcript, cp).unwrap(), cp);
     // Honest-looking empty proof under a tampered source tuple is not a cert.
     assert_ne!(cp.digest(), root_changed.digest());
+}
+
+#[test]
+fn delayed_audit_replica_keeps_actual_pending_seeds_and_rejects_at_the_ready_boundary() {
+    let ctx = context(0);
+    let mut archive = ProjectionArchive::new(ctx, Mapper).unwrap();
+    let mut reference = ProjectionReplay::new(ctx, Mapper).unwrap();
+    let mut replica = ProjectionAuditReplica::new(ctx, Mapper).unwrap();
+    for count in 1..=8 {
+        let raw = [0, count as u8]; // One marker and no label events.
+        archive.append(&raw, |interval| seed(interval, false)).unwrap();
+        let cp = archive.checkpoint(count).unwrap();
+        let mut transcript = archive.transcript(count).unwrap();
+        if count == 7 {
+            assert_eq!(transcript.len(), 1);
+            assert_eq!(transcript[0].seeds.len(), 1);
+            transcript[0].seeds[0].offset ^= 1; // [0,4) enters the cover at 8.
+        }
+        if count < 8 {
+            assert_eq!(reference.advance(&raw, &transcript, cp).unwrap(), cp);
+            assert_eq!(replica.advance(&raw, &transcript, cp).unwrap().0, cp);
+        } else {
+            assert!(reference.advance(&raw, &transcript, cp).is_err());
+            assert!(replica.advance(&raw, &transcript, cp).is_err());
+            assert_eq!(replica.checkpoint(), Err(ProjectionError::Failed));
+        }
+    }
 }
 
 #[test]

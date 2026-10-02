@@ -1,9 +1,9 @@
 //! Native ML-DSA-44 source and semantic-replay certificates. This is not a
 //! CT STH signature codec or a durable auditor service. The caller pins the
 //! policy; honest signers need persistent, non-rollbackable replay state.
-use crate::{Hash, ProjectionCheckpoint, ProjectionContext, ProjectionEventTranscript,
+use crate::{Hash, ProjectionAppendWork, ProjectionAuditReplica, ProjectionCheckpoint, ProjectionContext, ProjectionEventTranscript,
     ProjectionError, ProjectionExtensionProof, ProjectionHistoryProof, ProjectionLatestProof, ProjectionMapper,
-    ProjectionReplay, RawRecordResult, verify_projection_extension, verify_projection_history,
+    RawRecordResult, verify_projection_extension, verify_projection_history,
     verify_projection_latest, verify_projection_suffix_absence};
 use ats_grouped_catalog_research::{SourceCheckpoint, source_leaf_digest, verify_source_inclusion};
 use crate::projection::valid_checkpoint_shape;
@@ -228,7 +228,8 @@ pub struct ReplaySigningSession<M> {
     policy_id: Hash,
     signer: Hash,
     key: ReplaySigningKey,
-    replay: ProjectionReplay<M>,
+    replay: ProjectionAuditReplica<M>,
+    last_work: Option<ProjectionAppendWork>,
 }
 
 impl<M: ProjectionMapper> ReplaySigningSession<M> {
@@ -237,15 +238,20 @@ impl<M: ProjectionMapper> ReplaySigningSession<M> {
         if policy.find_signer(&signer, &mut CertificateWork::default()).is_none() {
             return Err(CertificationError::UnknownSigner);
         }
-        Ok(Self { policy_id: policy.id, signer, key, replay: ProjectionReplay::new(policy.context, mapper)? })
+        Ok(Self { policy_id: policy.id, signer, key,
+            replay: ProjectionAuditReplica::new(policy.context, mapper)?, last_work: None })
     }
     pub fn signer(&self) -> Hash { self.signer }
     pub fn checkpoint(&self) -> Result<ProjectionCheckpoint, CertificationError> { Ok(self.replay.checkpoint()?) }
     /// Excludes mapper/key-library workspace and externally retained policy bytes.
-    pub fn replay_heap_bytes(&self) -> usize { self.replay.source_heap_bytes() + self.replay.index_memory().heap_bytes }
+    pub fn replay_heap_bytes(&self) -> usize { self.replay.heap_bytes() }
+    pub fn last_advance_work(&self) -> Option<ProjectionAppendWork> { self.last_work }
     pub fn advance(&mut self, leaf_input: &[u8], transcript: &[ProjectionEventTranscript],
         claimed: ProjectionCheckpoint) -> Result<ProjectionCheckpoint, CertificationError> {
-        Ok(self.replay.advance(leaf_input, transcript, claimed)?)
+        self.last_work = None;
+        let (checkpoint, work) = self.replay.advance(leaf_input, transcript, claimed)?;
+        self.last_work = Some(work);
+        Ok(checkpoint)
     }
     pub fn attest(&self, policy: &ReplayPolicy, checkpoint: &ProjectionCheckpoint,
         source_signature: &[u8]) -> Result<ReplayAttestation, CertificationError> {

@@ -33,7 +33,13 @@ fn advance(server: &mut ProjectionArchive<Mapper>, sessions: &mut [ReplaySigning
     let count = server.len();
     let transcript = server.transcript(count).unwrap();
     let checkpoint = server.checkpoint(count).unwrap();
-    for session in sessions { assert_eq!(session.advance(raw, &transcript, checkpoint).unwrap(), checkpoint); }
+    for session in sessions {
+        assert_eq!(session.advance(raw, &transcript, checkpoint).unwrap(), checkpoint);
+        let work = session.last_advance_work().unwrap();
+        assert!(work.event_steps as u128 <= work.event_steps_bound);
+        assert_eq!(work.retained_record_bytes, 0);
+        assert_eq!(work.events, transcript.len());
+    }
 }
 
 // Public, deterministic test keys only. No application keys are generated here.
@@ -240,6 +246,7 @@ fn honest_replay_signers_refuse_an_authentic_source_with_an_incomplete_mapped_in
     // the missing mapped event and cannot attest after that failed advancement.
     let mut rejected = ReplaySigningSession::new(&policy, keys[1].clone(), Mapper { omit_a: false }).unwrap();
     assert!(rejected.advance(&raw, &false_index.transcript(1).unwrap(), checkpoint).is_err());
+    assert!(rejected.last_advance_work().is_none());
     assert!(rejected.attest(&policy, &checkpoint, &signature).is_err());
 
     let mut correct = ProjectionArchive::new(context(), Mapper { omit_a: false }).unwrap();

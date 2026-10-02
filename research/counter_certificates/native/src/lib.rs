@@ -38,7 +38,7 @@ mod scheduled_replay;
 pub use scheduled_replay::{ScheduledReplayMemory, ScheduledSemanticReplay};
 mod projection;
 pub use projection::{MappingError, ProjectionMapper, ProjectionContext, ProjectionCheckpoint,
-    ProjectionError, ProjectionArchive, ProjectionReplay, ProjectionAppendWork, ProjectionMemory,
+    ProjectionError, ProjectionArchive, ProjectionReplay, ProjectionAuditReplica, ProjectionAppendWork, ProjectionMemory,
     ProjectionHistoryProof, ProjectionHistoryWork, ProjectionLatestProof, ProjectionExtensionProof,
     ProjectionEventTranscript, RawRecordResult, projection_key, source_leaf_digest,
     verify_projection_history, verify_projection_latest, verify_projection_suffix_absence,

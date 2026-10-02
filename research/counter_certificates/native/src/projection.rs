@@ -108,6 +108,10 @@ pub struct ProjectionAppendWork {
     pub event_height_visits: usize,
     pub index_hashes: usize,
     pub index_descriptors_at_growth: usize,
+    /// Auditor-only validation of actual release transcripts. These scans are
+    /// additional to interval service, never hidden in event_steps.
+    pub seed_transcript_height_visits: usize,
+    pub seed_transcript_reads: usize,
     pub source_parent_hashes: usize,
     pub source_root_fold_hashes: usize,
     pub source_retained_nodes: usize,
@@ -417,6 +421,85 @@ impl<M: ProjectionMapper> ProjectionReplay<M> {
         self.current = computed;
         self.failed = false;
         Ok(computed)
+    }
+}
+
+/// An honest auditor's OWN scheduled archive, reconstructed solely from raw
+/// bytes and actual released seeds. It retains a larger linear-space index than
+/// the independent streaming reference, but has the producer's bounded model
+/// append work. It exposes no publisher-state import and retains no raw bytes.
+/// Sharing the producer's construction code is not an independent verifier;
+/// ProjectionReplay remains the separately implemented reference oracle.
+pub struct ProjectionAuditReplica<M> {
+    context: ProjectionContext,
+    bound: Hash,
+    marker: Hash,
+    mapper: M,
+    index: ScheduledArchive,
+    source: SourceArchive,
+    current: ProjectionCheckpoint,
+    failed: bool,
+}
+impl<M: ProjectionMapper> ProjectionAuditReplica<M> {
+    pub fn new(context: ProjectionContext, mapper: M) -> Result<Self, ProjectionError> {
+        if context.mapper_id != mapper.id() { return Err(ProjectionError::MapperMismatch); }
+        let index = ScheduledArchive::new(context.index_context()?);
+        let current = ProjectionCheckpoint { context, source_count: 0,
+            source_root: Sha256::digest([]).into(), index: index.checkpoint(0)? };
+        Ok(Self { context, bound: index.bound_context(), marker: record_key(), mapper, index,
+            source: SourceArchive::new(), current, failed: false })
+    }
+    pub fn checkpoint(&self) -> Result<ProjectionCheckpoint, ProjectionError> {
+        if self.failed { Err(ProjectionError::Failed) } else { Ok(self.current) }
+    }
+    pub fn index_memory(&self) -> ScheduledMemory { self.index.memory() }
+    pub fn source_heap_bytes(&self) -> usize { self.source.heap_bytes() }
+    /// Excludes mapper-owned heap, key-library workspace and input transcripts.
+    pub fn heap_bytes(&self) -> usize { self.index.memory().heap_bytes() + self.source.heap_bytes() }
+    pub fn advance(&mut self, input: &[u8], transcript: &[ProjectionEventTranscript], claimed: ProjectionCheckpoint)
+        -> Result<(ProjectionCheckpoint, ProjectionAppendWork), ProjectionError> {
+        if self.failed { return Err(ProjectionError::Failed); }
+        self.failed = true;
+        let count = self.current.source_count.checked_add(1).ok_or(ProjectionError::SizeOverflow)?;
+        if !valid_checkpoint_shape(self.context, claimed) || claimed.source_count != count { return Err(ProjectionError::CheckpointMismatch); }
+        let prepared = Prepared::new(self.context, &self.mapper, self.marker, input)?;
+        let target = self.current.index.count.checked_add(prepared.work.events).ok_or(ProjectionError::SizeOverflow)?;
+        if target != claimed.index.count || transcript.len() != prepared.work.events { return Err(ProjectionError::TranscriptMismatch); }
+        let mut work = prepared.work;
+        for ((event, _), entry) in prepared.events(&self.bound, count - 1).zip(transcript) {
+            let tick = self.index.len().checked_add(1).ok_or(ProjectionError::SizeOverflow)?;
+            if entry.checkpoint.count != tick { return Err(ReplayError::CountMismatch.into()); }
+            let context = self.index.context();
+            let releases: Vec<_> = (1..=tick.ilog2()).filter_map(|height| context.released(tick, height)).collect();
+            work.seed_transcript_height_visits += tick.ilog2() as usize;
+            if releases.len() != entry.seeds.len() { return Err(ReplayError::SeedTranscriptMismatch.into()); }
+            let mut seeds = releases.iter().zip(&entry.seeds);
+            let mut exact = true;
+            let step = self.index.append(event, |interval| match seeds.next() {
+                Some((&expected, &seed)) => { exact &= expected == interval; seed },
+                None => { exact = false; BucketSeed::decode([0; 80]) },
+            })?;
+            if !exact || seeds.next().is_some() { return Err(ReplayError::SeedTranscriptMismatch.into()); }
+            work.seed_transcript_reads += entry.seeds.len();
+            if self.index.checkpoint(tick)? != entry.checkpoint { return Err(ReplayError::IndexRootMismatch.into()); }
+            work.event_steps += step.job_steps;
+            work.event_steps_bound = work.event_steps_bound.checked_add(step.job_step_limit).ok_or(ProjectionError::SizeOverflow)?;
+            work.event_height_visits += step.height_visits;
+            work.index_hashes += 1 + step.job_hashes + step.publication_hashes;
+            work.index_descriptors_at_growth += step.storage_descriptors_at_growth + step.level_items_at_growth;
+        }
+        let (source, source_work) = self.source.append(input)?;
+        work.source_leaf_hash_bytes = work.source_leaf_hash_bytes.checked_add(source_work.leaf_hash_bytes).ok_or(ProjectionError::SizeOverflow)?;
+        work.source_parent_hashes = source_work.parent_hashes;
+        work.source_root_fold_hashes = source_work.root_fold_hashes;
+        work.source_retained_nodes = source_work.retained_nodes;
+        work.source_descriptor_bytes_bound = source_work.descriptor_bytes_bound;
+        let computed = ProjectionCheckpoint { context: self.context, source_count: source.count,
+            source_root: source.root, index: self.index.checkpoint(target)? };
+        if computed != claimed { return Err(ProjectionError::CheckpointMismatch); }
+        self.current = computed;
+        self.failed = false;
+        Ok((computed, work))
     }
 }
 
