@@ -29,6 +29,8 @@ pub use perfect_protocol::{PerfectContext, PerfectHeader, PerfectLargeOpening, P
     PerfectHistoryProof, PerfectSummaryProof, PerfectAnswer, verify_perfect_batch,
     verify_perfect_history, verify_perfect_summary, verify_perfect_latest, verify_perfect_suffix_absence,
     verify_perfect_source, verify_perfect_extension};
+mod perfect_archive;
+pub use perfect_archive::{PerfectArchive, PerfectArchiveError, PerfectWork, PerfectQueryWork, PerfectMemory};
 mod archive;
 pub use archive::{ArchiveError, ArchiveMemory, ArchiveWork, EagerArchive, QueryWork};
 mod chronology;
