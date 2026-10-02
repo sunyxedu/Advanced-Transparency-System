@@ -152,6 +152,8 @@ fn larger_original_roots_batches_and_archive_capacities_match_independent_defini
             assert_eq!(memory.position_entries, n);
             assert!(memory.branch_groups <= n - archive.distinct());
             assert_eq!(memory.branch_groups, archive.work().group_joins);
+            assert_eq!(archive.build_work().index_hashes() + archive.work().source_hashes + archive.work().publication_hashes,
+                archive.work().index_hashes());
             assert_eq!(memory.counter_hashes, 2 * memory.counter_words - memory.intervals);
             if pattern == 0 { assert_eq!(memory.batches, 0); }
             assert!(memory.heap_bytes() > 0);

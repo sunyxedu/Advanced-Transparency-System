@@ -118,7 +118,7 @@ pub(crate) fn batch_leaf(context: &Hash, interval: Interval, entry: BatchEntry) 
     hash.finalize().into()
 }
 
-fn batch_branch(context: &Hash, interval: Interval, left: Hash, right: Hash) -> Hash {
+pub(crate) fn batch_branch(context: &Hash, interval: Interval, left: Hash, right: Hash) -> Hash {
     let mut hash = Sha256::new();
     hash.update(b"ats-counter/batch-branch/v1\0");
     hash.update(context);
@@ -129,7 +129,7 @@ fn batch_branch(context: &Hash, interval: Interval, left: Hash, right: Hash) -> 
     hash.finalize().into()
 }
 
-fn empty_batch(context: &Hash, interval: Interval) -> Hash {
+pub(crate) fn empty_batch(context: &Hash, interval: Interval) -> Hash {
     let mut hash = Sha256::new();
     hash.update(b"ats-counter/batch-empty/v1\0");
     hash.update(context);

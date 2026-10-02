@@ -1,21 +1,23 @@
 use crate::{BatchEntry, BirthProof, BucketSeed, Checkpoint, ChronicleStep, CounterTree, Event,
     Group, GroupCertificate, Hash, Header, HistoryProof, Interval, Occurrence, QueryProof, SummaryProof,
-    branch_root, bucket_count, cover, join_groups, singleton_group};
+    cover, singleton_group};
 use crate::directory::Directory;
 use crate::protocol::{Batch, checkpoint_from_fold, empty_fold, fold_peak};
 use crate::segments::{Positions, Segments};
 use crate::node_slots::NodeSlots;
+use crate::interval_build::{IntervalBuildWork, IntervalJob};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ArchiveError { Failed, OutsideHistory, InvalidInterval, NotAbsent, SizeOverflow, Invariant,
-    Counter(crate::Error), Group(crate::GroupError) }
+    Counter(crate::Error), CounterBuild(crate::CounterBuildError), Group(crate::GroupError) }
 impl From<crate::Error> for ArchiveError { fn from(value: crate::Error) -> Self { Self::Counter(value) } }
 impl From<crate::GroupError> for ArchiveError { fn from(value: crate::GroupError) -> Self { Self::Group(value) } }
+impl From<crate::CounterBuildError> for ArchiveError { fn from(value: crate::CounterBuildError) -> Self { Self::CounterBuild(value) } }
 
 #[derive(Clone, Copy, Debug)]
-struct BornAt { height: u32, index: usize }
+pub(crate) struct BornAt { pub height: u32, pub index: usize }
 #[derive(Debug)]
-struct Record { event: Event, singleton: Hash, born: Vec<BornAt> }
+pub(crate) struct Record { pub event: Event, pub singleton: Hash, pub born: Vec<BornAt> }
 #[derive(Debug)]
 struct Run { interval: Interval, entries: Vec<BatchEntry>, before: Hash }
 #[derive(Debug)]
@@ -98,6 +100,7 @@ pub struct EagerArchive {
     folded: Hash,
     checkpoints: Segments<Hash>,
     storage_work: crate::SegmentWork,
+    build_work: IntervalBuildWork,
     work: ArchiveWork,
     failed: bool,
 }
@@ -109,7 +112,7 @@ impl EagerArchive {
         let storage_work = checkpoints.push(checkpoint_from_fold(&context, 0, folded).root).expect("one checkpoint allocation fits");
         Self { context, records: Segments::default(), nodes: NodeSlots::default(), frontier: Vec::new(),
             directory: Directory::default(), folded, checkpoints,
-            storage_work, work: ArchiveWork { publication_hashes: 2, ..Default::default() }, failed: false }
+            storage_work, build_work: IntervalBuildWork::default(), work: ArchiveWork { publication_hashes: 2, ..Default::default() }, failed: false }
     }
     pub fn len(&self) -> usize { self.records.len() }
     pub fn is_empty(&self) -> bool { self.records.len() == 0 }
@@ -119,6 +122,7 @@ impl EagerArchive {
     /// Global source, checkpoint and closed-node storage only. Birth-reference
     /// growth and eager interval construction remain separate costs.
     pub fn storage_work(&self) -> crate::SegmentWork { self.storage_work }
+    pub fn build_work(&self) -> IntervalBuildWork { self.build_work }
     pub fn distinct(&self) -> usize { self.directory.distinct() }
     pub(crate) fn source_event(&self, position: usize) -> Option<Event> { self.records.get(position).map(|record| record.event) }
 
@@ -185,51 +189,25 @@ impl EagerArchive {
     }
 
     fn combine(&mut self, interval: Interval, left: Vec<BatchEntry>, right: Vec<BatchEntry>, seed: BucketSeed, before: Hash) -> Result<Run, ArchiveError> {
-        let mut entries = Vec::with_capacity(left.len().checked_add(right.len()).ok_or(ArchiveError::SizeOverflow)?);
-        // Capacity must follow actual births, not interval size: allocating m/2
-        // here even when no keys repeat would retain Theta(L log L) words.
-        let mut born = Vec::new();
-        let (mut a, mut b) = (0, 0);
-        while a < left.len() || b < right.len() {
-            let entry = if b == right.len() || (a < left.len() && left[a].key < right[b].key) {
-                let value = left[a]; a += 1; value
-            } else if a == left.len() || right[b].key < left[a].key {
-                let value = right[b]; b += 1; value
-            } else {
-                let value = BatchEntry { key: left[a].key, group: join_groups(&self.context, &left[a].key, left[a].group, right[b].group)? };
-                if value.group.birth() != Some(interval) { return Err(ArchiveError::Invariant); }
-                let refs = &mut self.records[value.group.first].born;
-                if refs.last().is_some_and(|item| item.height >= interval.height) { return Err(ArchiveError::Invariant); }
-                refs.push(BornAt { height: interval.height, index: born.len() });
-                born.push(value);
-                self.work.group_joins += 1;
-                a += 1; b += 1; value
-            };
-            entries.push(entry);
-            self.work.merged_keys += 1;
-        }
-        let buckets = bucket_count(entries.len()).ok_or(ArchiveError::SizeOverflow)?;
-        let mut counts = vec![0usize; buckets];
-        for entry in &entries {
-            let bucket = seed.bucket(&entry.key, buckets).ok_or(ArchiveError::Invariant)?;
-            counts[bucket] = counts[bucket].checked_add(entry.group.count).ok_or(ArchiveError::SizeOverflow)?;
-        }
-        let end = interval.end().ok_or(ArchiveError::InvalidInterval)?;
-        let counters = CounterTree::build(&counts, usize::BITS - end.leading_zeros())?;
-        let batch = Batch::build(&self.context, interval, born).ok_or(ArchiveError::Invariant)?;
-        let header = Header { distinct: entries.len(), seed, counters: counters.root(), births: batch.entries.len(), batch: batch.root };
-        if !header.valid(interval) { return Err(ArchiveError::Invariant); }
-        let header_hash = header.hash(&self.context, interval);
-        let root = branch_root(&self.context, interval, header_hash, self.children(interval)?);
-        let work = counters.work();
+        let mut job = IntervalJob::new(self.context, interval, left, right, self.children(interval)?, seed)?;
+        job.advance(&mut self.records, usize::MAX)?;
+        let root = job.root().ok_or(ArchiveError::Invariant)?;
+        let steps = job.work().steps as u128;
+        if steps > (crate::INTERVAL_STEP_FACTOR as u128) * (1u128 << interval.height) { return Err(ArchiveError::Invariant); }
+        let built = job.finish()?;
+        if built.node.root != root { return Err(ArchiveError::Invariant); }
+        self.build_work += built.work;
+        self.work.merged_keys += built.work.merged_keys;
+        self.work.group_joins += built.work.group_joins;
+        let work = built.node.counters.work();
         self.work.counter_buckets += work.counters;
         self.work.counter_words += work.initialized_words;
         self.work.counter_markers += work.marker_writes;
         self.work.counter_hashes += work.leaf_hashes + work.branch_hashes;
-        self.work.batch_hashes += batch.hashes.len();
+        self.work.batch_hashes += built.node.batch.hashes.len();
         self.work.intervals += 1;
-        self.nodes.publish(interval, Node { header, header_hash, root, counters, batch })?;
-        Ok(Run { interval, entries, before })
+        self.nodes.publish(interval, built.node)?;
+        Ok(Run { interval, entries: built.entries, before })
     }
 
     pub(crate) fn chronicle_path(&self, mut from: Interval, to: Interval) -> Result<Vec<ChronicleStep>, ArchiveError> {
@@ -354,3 +332,7 @@ impl EagerArchive {
         memory
     }
 }
+
+#[cfg(test)]
+#[path = "interval_build_tests.rs"]
+mod build_tests;
