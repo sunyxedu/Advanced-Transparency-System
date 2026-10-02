@@ -50,6 +50,9 @@ pub use raw_log::{RawIndexProfile, RawLogContext, RawLogCheckpoint, RawSetupWork
     RawIndexHistoryProof, RawIndexLatestProof, RawIndexExtensionProof, RawHistoryProof, RawLatestProof,
     RawExtensionProof, RawEventTranscript, RawLogArchive, RawAuditReplica, RawAuditMemory,
     raw_log_key, verify_raw_history, verify_raw_latest, verify_raw_suffix_absence, verify_raw_extension};
+mod raw_certification;
+pub use raw_certification::{RawReplayPolicy, RawReplayCertificate, CertifiedRawLog,
+    RawSigningSession, sign_raw_source};
 pub use certification::{CertificateWork, CertificationError, CertifiedProjection, ReplayAttestation,
     ReplayCertificate, ReplayPolicy, ReplayPublicKey, ReplaySigningKey, ReplaySigningSession,
     REPLAY_PUBLIC_KEY_BYTES, REPLAY_SIGNATURE_BYTES, sign_native_source};

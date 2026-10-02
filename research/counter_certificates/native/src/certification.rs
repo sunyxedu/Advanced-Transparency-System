@@ -71,12 +71,12 @@ fn replay_message(policy_id: &Hash, checkpoint: &ProjectionCheckpoint) -> Vec<u8
     bytes
 }
 
-fn sign(key: &ReplaySigningKey, message: &[u8]) -> Result<Vec<u8>, CertificationError> {
+pub(crate) fn sign(key: &ReplaySigningKey, message: &[u8]) -> Result<Vec<u8>, CertificationError> {
     let signature: Signature<MlDsa44> = key.try_sign(message).map_err(|_| CertificationError::SigningFailure)?;
     Ok(signature.encode().as_slice().to_vec())
 }
 
-fn verify(key: &ReplayPublicKey, message: &[u8], bytes: &[u8]) -> bool {
+pub(crate) fn verify(key: &ReplayPublicKey, message: &[u8], bytes: &[u8]) -> bool {
     if bytes.len() != REPLAY_SIGNATURE_BYTES { return false; }
     let Ok(signature) = Signature::<MlDsa44>::try_from(bytes) else { return false; };
     let encoded = EncodedVerifyingKey::<MlDsa44>::from(key.bytes);
@@ -122,7 +122,7 @@ pub struct ReplayPolicy {
     id: Hash,
 }
 
-fn valid_quorum(auditors: usize, faults: usize, quorum: usize) -> bool {
+pub(crate) fn valid_quorum(auditors: usize, faults: usize, quorum: usize) -> bool {
     // Widen before arithmetic so native size limits cannot change the policy.
     faults < auditors && quorum <= auditors - faults && quorum > faults
         && 2 * quorum as u128 > auditors as u128 + faults as u128

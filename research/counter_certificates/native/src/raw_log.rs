@@ -14,7 +14,7 @@ const EVENT_DOMAIN: &[u8] = b"ats-raw/event/v1\0";
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RawIndexProfile { Compact { density: u8, max_keys: u8, base_height: u32 }, Persistent }
 impl RawIndexProfile {
-    fn valid(self) -> bool { match self {
+    pub(crate) fn valid(self) -> bool { match self {
         Self::Compact { density, max_keys, base_height } => [3, 4, 8, 16].contains(&density) && (2..=4).contains(&max_keys) && base_height < usize::BITS,
         Self::Persistent => true,
     } }
