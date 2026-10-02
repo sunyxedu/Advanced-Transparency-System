@@ -56,7 +56,7 @@ pub fn branch_root(context: &Hash, interval: Interval, header: Hash, children: [
 pub fn cover(count: usize) -> Vec<Interval> {
     let mut result = Vec::new();
     let mut start = 0usize;
-    for height in (0..usize::BITS).rev() {
+    for height in (0..usize::BITS - count.leading_zeros()).rev() {
         let size = 1usize << height;
         if count & size != 0 {
             result.push(Interval { start, height });
@@ -98,8 +98,20 @@ pub(crate) fn checkpoint_from_fold(context: &Hash, count: usize, folded: Hash) -
 
 pub fn checkpoint(context: &Hash, count: usize, roots: &[Hash]) -> Option<Checkpoint> {
     if roots.len() != count.count_ones() as usize { return None; }
+    checkpoint_for_cover(context, count, &cover(count), roots)
+}
+
+pub(crate) fn checkpoint_for_cover(context: &Hash, count: usize, intervals: &[Interval], roots: &[Hash]) -> Option<Checkpoint> {
+    if intervals.len() != roots.len() { return None; }
     let mut folded = empty_fold(context);
-    for (interval, &root) in cover(count).into_iter().zip(roots) { folded = fold_peak(context, interval, folded, root); }
+    let mut position = 0;
+    for (&interval, &root) in intervals.iter().zip(roots) {
+        if interval.start != position { return None; }
+        position = interval.end()?;
+        if position > count { return None; }
+        folded = fold_peak(context, interval, folded, root);
+    }
+    if position != count { return None; }
     Some(checkpoint_from_fold(context, count, folded))
 }
 

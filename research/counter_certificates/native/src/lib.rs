@@ -25,6 +25,8 @@ mod counter_build;
 pub use counter_build::{CounterBuildError, CounterBuilder, CounterBuildStage, CounterBuildWork};
 mod interval_build;
 pub use interval_build::{INTERVAL_STEP_FACTOR, IntervalBuildStage, IntervalBuildWork};
+mod schedule_geometry;
+pub use schedule_geometry::{PublicationWork, ReadyCheckpointCache, ScheduledContext, scheduled_checkpoint};
 pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
     Header, HistoryProof, QueryProof, SummaryAnswer, SummaryProof, branch_root, checkpoint, cover,
     verify_batch, verify_chronicle, verify_history, verify_summary};

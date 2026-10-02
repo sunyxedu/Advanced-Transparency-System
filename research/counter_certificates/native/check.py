@@ -28,7 +28,7 @@ def main():
     sources = sorted([here / "Cargo.toml", here / "Cargo.lock", here / "check.py", *here.joinpath("src").glob("*.rs")])
     evidence = {"kind": "eager-counter-group-historical-query-correctness",
                 "scope": "counter rank proofs, resumable complete interval construction with exact step counts and per-stage pauses including atomic birth-reference copies, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory with stable segmented postings and charged descriptor growth, source-closure interval slot reservation, birth certificates, original prefix queries, source inclusion, chronological extension, non-enumerating latest and suffix absence, cached peak-fold checkpoints, index hash-call ledger, streaming semantic replay plus an independent source oracle, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
-                "checkpoint_format": "context-bound left peak fold with separately bound count; ats-counter/checkpoint/v2",
+                "checkpoint_format": "context-bound left peak fold with separately bound count; ats-counter/checkpoint/v2; separately bound deferred profile and shared-prefix fold cache checked without a complete scheduled archive",
                 "small_historical_query_cases": 8020,
                 "historical_extension_cases": 8515,
                 "historical_source_inclusion_cases": 8385,
