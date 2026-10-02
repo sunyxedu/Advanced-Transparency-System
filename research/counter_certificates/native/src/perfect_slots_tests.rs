@@ -72,6 +72,21 @@ fn perfect_slots_match_independent_forest_bits_counts_and_commitment_bytes() {
                 let edges: Vec<_> = entries.iter().map(|row| oracle_ends(seed(trial), row.0, part)).collect();
                 let expected = forest(&edges, vertices);
                 let (table, work) = PerfectSlotTable::attempt(&entries, seed(trial)).unwrap(); trials += 1;
+                let (root_only, rw) = PerfectSlotRoot::attempt(&entries, seed(trial)).unwrap();
+                assert_eq!(root_only, table.as_ref().map(PerfectSlotTable::root));
+                assert_eq!((rw.hashes(), rw.hashed_bytes(), rw.sha256_compressions()),
+                    (work.hashes(), work.hashed_bytes(), work.sha256_compressions()));
+                let mut graph_work = work; graph_work.orientation = WideBuildWork::default();
+                graph_work.counters = WideBuildWork::default(); graph_work.pivots = SelectBuildWork::default();
+                assert_eq!(rw.assignment, graph_work);
+                assert_eq!(rw.orientation.encoding.packed_words + rw.counters.encoding.packed_words, 0);
+                assert_eq!(rw.assignment_peak_heap_bytes, (3 * vertices + 4 * d) * size_of::<usize>());
+                assert!(rw.peak_heap_bytes >= rw.assignment_peak_heap_bytes);
+                if let Some(root) = root_only {
+                    let blocks = root.orientation.bit_len.div_ceil(256) + root.counters.bit_len.div_ceil(256);
+                    assert_eq!(rw.orientation.steps + rw.counters.steps, 2 * vertices + 4 * blocks);
+                    assert_eq!(rw.orientation.encoding.marker_writes + rw.counters.encoding.marker_writes, 2 * vertices + 2);
+                } else { assert_eq!(rw.orientation, crate::WideCounterRootWork::default()); assert_eq!(rw.counters, crate::WideCounterRootWork::default()); }
                 assert_eq!(table.is_some(), expected); assert_eq!(work.key_hashes, d);
                 assert_eq!(work.graph_vertices, vertices); assert!(work.queue_pops <= vertices);
                 let Some(table) = table else {
@@ -270,4 +285,35 @@ fn perfect_slots_fail_closed_on_cyclic_trials_invalid_input_and_native_limits() 
             _ => bad.orientation.bit_len = bad.orientation.node.ones + bad.vertices().unwrap() + 1 }
         assert!(!bad.valid()); assert!(verify_perfect_slot(bad, &key(0), &hot.open(&key(0)).unwrap()).is_none());
     }
+}
+
+#[test]
+fn perfect_slot_root_replay_streams_long_counts_and_keeps_native_input_checks() {
+    let mut cases = 0;
+    for d in [1usize, 5, 63, 129, 1025] {
+        for hot in [1, 65539] {
+            let entries: Vec<_> = (0..d).map(|i| (key(i), if i == 0 { hot } else { i % 17 + 1 })).collect();
+            let table = fixture(&entries); let (root, work) = PerfectSlotRoot::attempt(&entries, table.root().seed).unwrap();
+            let root = root.unwrap(); assert_eq!(root, table.root());
+            let values: Vec<_> = (0..root.vertices().unwrap()).map(|v| ((table.helper_orientation[v / 64] >> (v % 64)) & 1) as usize).collect();
+            let mut counts = vec![0; values.len()];
+            for &(key, count) in &entries { counts[table.vertex(&key)] = count; }
+            assert_eq!(root.orientation, counter_oracle(&values)); assert_eq!(root.counters, counter_oracle(&counts));
+            assert_eq!(work.orientation.encoding.packed_words + work.counters.encoding.packed_words, 0);
+            let blocks = root.counters.bit_len.div_ceil(256).max(root.orientation.bit_len.div_ceil(256));
+            let depth = (usize::BITS - (blocks - 1).leading_zeros()) as usize + 1;
+            assert!(work.orientation.peak_stack <= depth && work.counters.peak_stack <= depth);
+            assert!(work.peak_heap_bytes <= work.assignment_peak_heap_bytes + depth * size_of::<crate::WideCounterRootBuilder>());
+            if d == 1 && hot == 65539 { assert!(work.peak_heap_bytes < table.memory().heap_bytes); }
+            cases += 1;
+        }
+    }
+    assert_eq!(cases, 10);
+    for (entries, error) in [
+        (vec![], PerfectSlotError::Empty), (vec![(key(0), 0)], PerfectSlotError::ZeroCount),
+        (vec![(key(0), 1), (key(0), 2)], PerfectSlotError::KeyOrder),
+        (vec![(key(1), 1), (key(0), 2)], PerfectSlotError::KeyOrder),
+        (vec![(key(0), usize::MAX)], PerfectSlotError::SizeOverflow),
+        (vec![(key(0), usize::MAX - 1), (key(1), 2)], PerfectSlotError::SizeOverflow),
+    ] { assert_eq!(PerfectSlotRoot::attempt(&entries, seed(0)), Err(error)); }
 }

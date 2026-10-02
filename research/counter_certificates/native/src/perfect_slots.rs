@@ -12,7 +12,7 @@ const KEY_DOMAIN: &[u8] = b"ats-perfect-slots/key/v1\0";
 const ROOT_DOMAIN: &[u8] = b"ats-perfect-slots/root/v1\0";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PerfectSlotError { Empty, KeyOrder, ZeroCount, SizeOverflow, Allocation, Invariant, Counter(Error) }
+pub enum PerfectSlotError { Empty, KeyOrder, ZeroCount, SizeOverflow, Allocation, Invariant, Counter(Error), CounterBuild(crate::CounterBuildError) }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct PerfectSlotBuildWork {
@@ -129,6 +129,60 @@ fn zeroed(length: usize) -> Result<Vec<usize>, PerfectSlotError> {
     let mut result = reserved(length)?; result.resize(length, 0); Ok(result)
 }
 
+// Common deterministic graph assignment; no producer's table is consumed by
+// replay. Source-derived keys/counts are supplied independently by each caller.
+struct Assignment { values: Vec<usize>, counts: Vec<usize>, total: usize }
+struct AssignmentTrial { assignment: Option<Assignment>, work: PerfectSlotBuildWork, peak_heap_bytes: usize }
+fn assign(entries: &[(Hash, usize)], seed: Hash) -> Result<AssignmentTrial, PerfectSlotError> {
+    if entries.is_empty() { return Err(PerfectSlotError::Empty); }
+    let distinct = entries.len();
+    let part = part_size(distinct).ok_or(PerfectSlotError::SizeOverflow)?;
+    let vertices = part.checked_mul(2).ok_or(PerfectSlotError::SizeOverflow)?;
+    let mut total = 0usize;
+    for (i, &(key, count)) in entries.iter().enumerate() {
+        if i > 0 && entries[i - 1].0 >= key { return Err(PerfectSlotError::KeyOrder); }
+        if count == 0 { return Err(PerfectSlotError::ZeroCount); }
+        total = total.checked_add(count).ok_or(PerfectSlotError::SizeOverflow)?;
+    }
+    total.checked_add(vertices).and_then(|n| n.checked_add(1)).ok_or(PerfectSlotError::SizeOverflow)?;
+    vertices.checked_mul(2).and_then(|n| n.checked_add(1)).ok_or(PerfectSlotError::SizeOverflow)?;
+    let mut degree = zeroed(vertices)?; let mut edge_xor = zeroed(vertices)?;
+    let mut edges = reserved(distinct)?;
+    let mut work = PerfectSlotBuildWork { graph_vertices: vertices, ..Default::default() };
+    for (i, (key, _)) in entries.iter().enumerate() {
+        let edge = endpoints(&seed, key, part); work.key_hashes += 1;
+        for v in edge { degree[v] += 1; edge_xor[v] ^= i; }
+        edges.push(edge);
+    }
+    let mut queue = reserved(vertices)?;
+    for (v, &value) in degree.iter().enumerate() { if value == 1 { queue.push(v); } }
+    let mut order = reserved(distinct)?; let mut cursor = 0;
+    while cursor < queue.len() {
+        let v = queue[cursor]; cursor += 1; work.queue_pops += 1;
+        if degree[v] != 1 { continue; }
+        let edge = edge_xor[v]; order.push((edge, v)); work.peeled_edges += 1;
+        for u in edges[edge] { degree[u] -= 1; edge_xor[u] ^= edge; if degree[u] == 1 { queue.push(u); } }
+    }
+    let mut peak_heap_bytes = (degree.capacity() + edge_xor.capacity() + queue.capacity()) * size_of::<usize>()
+        + edges.capacity() * size_of::<[usize; 2]>() + order.capacity() * size_of::<(usize, usize)>();
+    if order.len() != distinct { return Ok(AssignmentTrial { assignment: None, work, peak_heap_bytes }); }
+    drop(degree); drop(edge_xor); drop(queue);
+    let mut values = zeroed(vertices)?; let mut counts = zeroed(vertices)?;
+    peak_heap_bytes = peak_heap_bytes.max((values.capacity() + counts.capacity()) * size_of::<usize>()
+        + edges.capacity() * size_of::<[usize; 2]>() + order.capacity() * size_of::<(usize, usize)>());
+    for &(edge, pivot) in order.iter().rev() {
+        let side = usize::from(pivot >= part); let other = edges[edge][1 - side];
+        values[pivot] = side ^ values[other]; work.orientation_assignments += 1;
+        if counts[pivot] != 0 { return Err(PerfectSlotError::Invariant); }
+        counts[pivot] = entries[edge].1;
+    }
+    Ok(AssignmentTrial { assignment: Some(Assignment { values, counts, total }), work, peak_heap_bytes })
+}
+
+#[path = "perfect_slot_root.rs"]
+mod root;
+pub use root::PerfectSlotRootWork;
+
 impl PerfectSlotTable {
     /// One explicitly supplied seed, over strictly increasing distinct keys and
     /// positive counts. A cyclic trial returns None, with its work; no table is
@@ -136,43 +190,9 @@ impl PerfectSlotTable {
     pub fn attempt(entries: &[(Hash, usize)], seed: Hash)
         -> Result<(Option<Self>, PerfectSlotBuildWork), PerfectSlotError>
     {
-        if entries.is_empty() { return Err(PerfectSlotError::Empty); }
-        let distinct = entries.len();
-        let part = part_size(distinct).ok_or(PerfectSlotError::SizeOverflow)?;
-        let vertices = part.checked_mul(2).ok_or(PerfectSlotError::SizeOverflow)?;
-        let mut total = 0usize;
-        for (i, &(key, count)) in entries.iter().enumerate() {
-            if i > 0 && entries[i - 1].0 >= key { return Err(PerfectSlotError::KeyOrder); }
-            if count == 0 { return Err(PerfectSlotError::ZeroCount); }
-            total = total.checked_add(count).ok_or(PerfectSlotError::SizeOverflow)?;
-        }
-        total.checked_add(vertices).and_then(|n| n.checked_add(1)).ok_or(PerfectSlotError::SizeOverflow)?;
-        vertices.checked_mul(2).and_then(|n| n.checked_add(1)).ok_or(PerfectSlotError::SizeOverflow)?;
-        let mut degree = zeroed(vertices)?; let mut edge_xor = zeroed(vertices)?;
-        let mut edges = reserved(distinct)?;
-        let mut work = PerfectSlotBuildWork { graph_vertices: vertices, ..Default::default() };
-        for (i, (key, _)) in entries.iter().enumerate() {
-            let edge = endpoints(&seed, key, part); work.key_hashes += 1;
-            for v in edge { degree[v] += 1; edge_xor[v] ^= i; }
-            edges.push(edge);
-        }
-        let mut queue = reserved(vertices)?;
-        for (v, &value) in degree.iter().enumerate() { if value == 1 { queue.push(v); } }
-        let mut order = reserved(distinct)?; let mut cursor = 0;
-        while cursor < queue.len() {
-            let v = queue[cursor]; cursor += 1; work.queue_pops += 1;
-            if degree[v] != 1 { continue; }
-            let edge = edge_xor[v]; order.push((edge, v)); work.peeled_edges += 1;
-            for u in edges[edge] { degree[u] -= 1; edge_xor[u] ^= edge; if degree[u] == 1 { queue.push(u); } }
-        }
-        if order.len() != distinct { return Ok((None, work)); }
-        let mut values = zeroed(vertices)?; let mut counts = zeroed(vertices)?;
-        for &(edge, pivot) in order.iter().rev() {
-            let side = usize::from(pivot >= part); let other = edges[edge][1 - side];
-            values[pivot] = side ^ values[other]; work.orientation_assignments += 1;
-            if counts[pivot] != 0 { return Err(PerfectSlotError::Invariant); }
-            counts[pivot] = entries[edge].1;
-        }
+        let AssignmentTrial { assignment, mut work, .. } = assign(entries, seed)?;
+        let Some(Assignment { values, counts, .. }) = assignment else { return Ok((None, work)); };
+        let distinct = entries.len(); let vertices = counts.len();
         let mut positions = reserved(distinct)?;
         for (vertex, &count) in counts.iter().enumerate() { if count > 0 { positions.push(vertex); } }
         let (pivots, pivot_work) = SelectIndex::new_owned(vertices, positions).map_err(|_| PerfectSlotError::Invariant)?;

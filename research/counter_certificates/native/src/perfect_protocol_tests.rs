@@ -174,6 +174,15 @@ fn fake_ends(seed: Hash, key: Hash, part: usize) -> [usize; 2] {
     [u64::from_be_bytes(h[..8].try_into().unwrap()) as usize % part,
         part + u64::from_be_bytes(h[8..16].try_into().unwrap()) as usize % part]
 }
+fn fake_source_forest(seed: Hash, ids: &[usize]) -> bool {
+    let mut parent: Vec<_> = (0..32).collect();
+    for &id in ids {
+        let [mut a, mut b] = fake_ends(seed, key(id), 16);
+        while parent[a] != a { a = parent[a]; } while parent[b] != b { b = parent[b]; }
+        if a == b { return false; } parent[a] = b;
+    }
+    true
+}
 fn fake_slot(root: PerfectSlotRoot, orientation: &WideCounterTree, counts: &WideCounterTree, query: Hash) -> PerfectSlotOpening {
     let ends = fake_ends(root.seed, query, root.vertices().unwrap() / 2);
     let (_, a) = orientation.open_counter(ends[0]).unwrap(); let (_, b) = orientation.open_counter(ends[1]).unwrap();
@@ -181,15 +190,22 @@ fn fake_slot(root: PerfectSlotRoot, orientation: &WideCounterTree, counts: &Wide
     PerfectSlotOpening { bits: [false; 2], orientation: [a, b], count, counter }
 }
 
-#[test]
-fn perfect_protocol_noninjective_unaudited_root_still_needs_full_semantic_replay() {
+fn check_noninjective_root(require_forest: bool) {
     let seed = [0; 32]; let mut seen = BTreeMap::new(); let mut pair = None;
-    for i in 0..17 {
-        let left = fake_ends(seed, key(i), 16)[0];
-        if let Some(before) = seen.insert(left, i) { pair = Some([before, i]); break; }
+    for i in 0..513 {
+        let ends = fake_ends(seed, key(i), 16);
+        if let Some(before) = seen.insert(ends[0], i) {
+            if !require_forest || fake_ends(seed, key(before), 16)[1] != ends[1] { pair = Some([before, i]); break; }
+        }
     }
     let pair = pair.unwrap(); let mut ids = pair.to_vec();
-    for i in 0..32 { if !ids.contains(&i) { ids.push(i); } if ids.len() == 8 { break; } }
+    for i in 0..128 {
+        if ids.contains(&i) { continue; }
+        let mut candidate = ids.clone(); candidate.push(i);
+        if !require_forest || fake_source_forest(seed, &candidate) { ids = candidate; }
+        if ids.len() == 8 { break; }
+    }
+    assert_eq!(ids.len(), 8); assert_eq!(fake_source_forest(seed, &ids), require_forest);
     let source: Vec<_> = ids.iter().enumerate().map(|(i, &id)| Event { key: key(id), record: key(100 + i) }).collect();
     let mut o = Oracle::new(2, source.clone()); let honest = o.checkpoint(8); let context = o.context;
     let interval = Interval { start: 0, height: 3 }; let query = source[0].key; let other = source[1];
@@ -225,7 +241,28 @@ fn perfect_protocol_noninjective_unaudited_root_still_needs_full_semantic_replay
     assert!(verify_perfect_suffix_absence(context, cp, &query, 0, &negative));
     for position in 0..8 { assert_eq!(verify_perfect_source(context, cp, position, &o.source(8, position)), Some(source[position])); }
     assert!(verify_perfect_extension(context, o.checkpoint(4), cp, &o.extension(4, 8)));
-    assert_eq!(Oracle::new(2, source).checkpoint(8), honest);
+    let honest_oracle = Oracle::new(2, source.clone()); assert_eq!(honest_oracle.checkpoint(8), honest);
+    let mut audit = crate::StreamingPerfectAudit::new(context);
+    for count in 1usize..8 {
+        let seeds: Vec<_> = (1..=count.trailing_zeros()).filter_map(|height| {
+            let i = Interval { start: count - (1 << height), height }; honest_oracle.node(i).header.map(|h| h.slots.seed)
+        }).collect();
+        audit.append(source[count - 1], &seeds, honest_oracle.checkpoint(count)).unwrap();
+    }
+    let mut seeds: Vec<_> = (1..=8usize.trailing_zeros()).filter_map(|height| {
+        let i = Interval { start: 8 - (1 << height), height }; honest_oracle.node(i).header.map(|h| h.slots.seed)
+    }).collect();
+    *seeds.last_mut().unwrap() = seed;
+    let true_counts: Vec<_> = { let mut keys: Vec<_> = source.iter().map(|e| (e.key, 1)).collect(); keys.sort_unstable(); keys };
+    assert_eq!(PerfectSlotRoot::attempt(&true_counts, seed).unwrap().0.is_some(), require_forest);
+    let error = if require_forest { crate::PerfectAuditError::CheckpointMismatch } else { crate::PerfectAuditError::CyclicSeed };
+    assert_eq!(audit.append(source[7], &seeds, cp), Err(error));
+    assert_eq!(audit.checkpoint(), Err(crate::PerfectAuditError::Failed));
     // Both query paths bind to this same false index root with genuine source
     // paths. Full source reconstruction rejects it; no certified API is bypassed.
+}
+
+#[test]
+fn perfect_protocol_noninjective_unaudited_root_still_needs_full_semantic_replay() {
+    for require_forest in [false, true] { check_noninjective_root(require_forest); }
 }
