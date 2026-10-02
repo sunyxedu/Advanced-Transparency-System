@@ -66,6 +66,10 @@ pub use shared_chronology::{SharedContext, SharedLabel, SharedStep, SharedInterv
 mod wide_counter;
 pub use wide_counter::{RankDigest, WideCounterRoot, WideCounterTree, WideBuildWork,
     WideSelectProof, WideCounterProof, verify_wide_select, verify_wide_counter};
+mod small_catalog;
+pub use small_catalog::{SmallCatalogContext, SmallCatalogEntry, SmallCatalogOpening, SmallGroupCertificate,
+    small_catalog_digest, small_catalog_root, verify_small_catalog, verify_small_history,
+    verify_small_group, verify_small_group_history};
 pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
     Header, HistoryProof, QueryProof, SummaryAnswer, SummaryProof, branch_root, checkpoint, cover,
     verify_batch, verify_chronicle, verify_history, verify_summary};
