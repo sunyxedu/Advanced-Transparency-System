@@ -345,6 +345,11 @@ pub(crate) fn verify_history_chain<'a>(context: &Hash, count: usize, key: &Hash,
     }
 }
 
+#[path = "current_map.rs"]
+mod current;
+pub use current::{CurrentMapAppendWork, CurrentMapMemory};
+pub(crate) use current::CurrentHistoryMap;
+
 #[cfg(test)]
 #[path = "persistent_map_tests.rs"]
 mod tests;

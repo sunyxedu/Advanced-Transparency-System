@@ -307,6 +307,10 @@ pub fn verify_baseline_extension(log_context: &Hash, old: Checkpoint, new: Check
     combined(&context, new.count, proof.new_map, new_chrono.root) == new
 }
 
+#[path = "baseline_streaming.rs"]
+mod streaming;
+pub use streaming::{StreamingBaselineAppendWork, StreamingBaselineMemory, StreamingPersistentArchive};
+
 #[cfg(test)]
 #[path = "baseline_archive_tests.rs"]
 mod tests;

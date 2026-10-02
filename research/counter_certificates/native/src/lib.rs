@@ -49,10 +49,11 @@ pub use raw_log::{RawIndexProfile, RawLogContext, RawLogCheckpoint, RawSetupWork
     RawIndexQueryWork, RawQueryWork, RawTranscriptWork, RawIndexMemory, RawLogMemory,
     RawIndexHistoryProof, RawIndexLatestProof, RawIndexExtensionProof, RawHistoryProof, RawLatestProof,
     RawExtensionProof, RawEventTranscript, RawLogArchive, RawAuditReplica, RawAuditMemory,
+    RawStreamingPersistentAudit, RawStreamingAuditMemory, RawStreamingAuditWork, SourceFrontierWork,
     raw_log_key, verify_raw_history, verify_raw_latest, verify_raw_suffix_absence, verify_raw_extension};
 mod raw_certification;
 pub use raw_certification::{RawReplayPolicy, RawReplayCertificate, CertifiedRawLog,
-    RawSigningSession, sign_raw_source};
+    RawSigningSession, RawStreamingSigningSession, sign_raw_source};
 mod raw_wire;
 pub use raw_wire::{RawWireMessage, WireError, encode_raw_message, decode_raw_message};
 pub use certification::{CertificateWork, CertificationError, CertifiedProjection, ReplayAttestation,
@@ -60,10 +61,11 @@ pub use certification::{CertificateWork, CertificationError, CertifiedProjection
     REPLAY_PUBLIC_KEY_BYTES, REPLAY_SIGNATURE_BYTES, sign_native_source};
 mod persistent_map;
 pub use persistent_map::{HistoryValue, MapStep, MapProof, MapHistoryProof, MapAppendWork, MapWork,
-    MapQueryWork, MapMemory, PersistentHistoryMap, verify_map, verify_map_history,
+    MapQueryWork, MapMemory, PersistentHistoryMap, CurrentMapAppendWork, CurrentMapMemory, verify_map, verify_map_history,
     verify_map_latest, verify_map_suffix_absence};
 mod baseline_archive;
 pub use baseline_archive::{PersistentHistoryArchive, BaselineAppendWork, BaselineMemory,
+    StreamingPersistentArchive, StreamingBaselineAppendWork, StreamingBaselineMemory,
     BaselineChronicleAppendWork, BaselineChronicleWork, BaselineChronicleMemory,
     BaselineChroniclePath, BaselineHistoryProof, BaselineLatestProof, BaselineSourceProof,
     BaselineExtensionProof, verify_baseline_history, verify_baseline_latest,

@@ -288,6 +288,10 @@ pub fn verify_raw_extension(context: RawLogContext, old: RawLogCheckpoint, new: 
 mod audit;
 pub use audit::{RawAuditReplica, RawAuditMemory};
 
+#[path = "raw_streaming_audit.rs"]
+mod streaming_audit;
+pub use streaming_audit::{RawStreamingPersistentAudit, RawStreamingAuditMemory, RawStreamingAuditWork, SourceFrontierWork};
+
 #[cfg(test)]
 #[path = "raw_log_tests.rs"]
 mod tests;
