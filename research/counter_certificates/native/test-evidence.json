@@ -543,6 +543,7 @@
     "syntactic_birth_forms": 5
   },
   "perfect_raw_limits": "native generic mapper/source/signature contract, not deployed RFC CT STH or X.509 parsing; full replay and pinned quorum assumptions remain mandatory; source authentication alone does not prove index semantics; original endpoint certificates and pinned policy/key storage are additional costs; mapper/fanout/byte work is not O(log N) per arbitrary raw record; native randomness, concrete quantum parameters, durable restart/rollback, process peak, matched performance and novelty remain open",
+  "perfect_raw_diagnostic_getters": "producer and current-only raw auditor expose their existing cumulative Perfect construction ledgers, including active jobs, for separate allocation/work screens; source/projection/signatures and bounded directory append searches remain separate; these O(log L) getters are diagnostic and are not executed by the append kernel",
   "compact_interval_resumption": "complete staged merge, child-order/geometry/total validation, O(K) seed-classification preview over fixed child inputs, bucket initialization, wide counter construction, internal-only birth batch construction and node commitment; eager archive uses these jobs without changing its roots or proof syntax; every successful interval uses at most 64*m service steps, constructor preview and final pool/descriptor work separately charged",
   "compact_interval_resumption_cases": {
     "source_oracle_matched_paused_jobs": 5103,
@@ -825,11 +826,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "70f9b6eda0bfe4888ca21cc718c25023189e1279247272a4900c0c35eb77e167",
+  "raw_sha256": "240bddaf0efa065ab0650362b9a71360ae3e5a9e2d88979bee0fb879a4b226f6",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "730dbf40938bf6cde698e87eb5764d6caaa2f596faac257aac143d2c2ec172fe",
+    "check.py": "fe3f8a0f500f59f42c1713c6f916f009ae83df6b1a5818aef26cfb3b1f8e47ce",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "c9a3b4e8def633bae9d9930453079c95704cc39c40e5f5e1689b8da648b0d184",
@@ -900,14 +901,14 @@
     "src/raw_certification.rs": "5a2d98d61dfb610556486db93cc829be46198e194a7aad7c6a748573d15ce7ea",
     "src/raw_certification_tests.rs": "585cd465ff5e7263040455655d6c2ee47ff24f4c2f26b4cbc2d37b00fcf5b03f",
     "src/raw_index.rs": "cd3818f8b6e9af42359ed93bb4739e76e01a838fe60f05a132c6825863c92d19",
-    "src/raw_log.rs": "4f8c15b7e9729b455acd0d58cc9fefb5024ff532191cd870cdf2b24b3758016c",
+    "src/raw_log.rs": "60db2c6da7e930811a8ee4331c3b4df8704e902b0cd1a49ebe9774c77c300ad0",
     "src/raw_log_tests.rs": "9ade81c2ee8e8a6c8b2924a505f29ddc3ea1338bd0f5b42a25e052a931db61b1",
     "src/raw_perfect_tests.rs": "4f34ae92cea82264bc89e42276dd2f58a9a196a38a0a0484d4c8a3c284bf8f19",
     "src/raw_streaming_audit.rs": "34b6264eef96325d159ec6cb485655b0f0e143fc0911cc5bcfbb289cf7cf552e",
     "src/raw_streaming_audit_tests.rs": "f35165baded565d0569cb1877337b058c6d530535e1c45ddafd2b007b127244e",
     "src/raw_streaming_compact.rs": "397a82129e71b8053d6231bb162b42801d4f394cfc71dc659020d678c6b2ddfd",
     "src/raw_streaming_compact_tests.rs": "523a7f3672c9d04276778ed9e2ab81f2e1d5591b2f056bf2f8697256339ca858",
-    "src/raw_streaming_perfect.rs": "1b93ed229c4d1275883b93aa2bf3d8a1c8709fe6e2b784e74805ee130740a648",
+    "src/raw_streaming_perfect.rs": "87e69b4e951a670fdbfaed25a2792eaab65a438040b2305a2231b24aa1a1f97e",
     "src/raw_test_oracle.rs": "3d5a73605a587da9361e034c2229e3d494c9702d8f82aeac39266045e3310dee",
     "src/raw_wire.rs": "6eee9864e15fa8c055bd417962fc55aed5a8125e429e87ea909ba3d8ff8bd0df",
     "src/raw_wire_fields.rs": "4e7f6469482634f7a96eea33b238acc632e3e43f48ae7ea82f95b05f6370ce28",
@@ -935,6 +936,7 @@
   },
   "compiled_example_sources_sha256": {
     "examples/capacity_screen.rs": "d5f4c16fa61d67a2706023d662fca2f7af256440b8719e0bd16b3213b5149b06",
+    "examples/perfect_raw_capacity_screen.rs": "2e918fa31d258b65b37f3c2362a5175408faee625a312911f9ba68ecf15c85a2",
     "examples/raw_capacity_screen.rs": "66a72115c63fa72fb808875d5abc983135e9c0c2b72aeaeab7c953c39221069f",
     "examples/raw_current_capacity_screen.rs": "c280bba340a3d797957e91079370034b82e7b0e015f976ee40ad40d6e482766c",
     "examples/raw_query_screen.rs": "e8236f459c5ffd123e679297159b2805dac0b930e2fac59c471640b7f1d7141c",

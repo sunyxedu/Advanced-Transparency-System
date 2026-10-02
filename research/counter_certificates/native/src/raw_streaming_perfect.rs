@@ -37,6 +37,8 @@ impl<M: ProjectionMapper> RawStreamingPerfectAudit<M> {
     }
     pub fn setup_work(&self) -> RawSetupWork { self.setup }
     pub fn index_construction_hashes(&self) -> usize { self.index.index_hashes() }
+    /// Includes partial current jobs; source/projection work remains separate.
+    pub fn perfect_construction_work(&self) -> crate::PerfectAuditWork { self.index.audit_work() }
     pub fn memory(&self) -> RawStreamingPerfectMemory {
         let (source_frontier, source_levels, source_peaks) = self.source.memory();
         RawStreamingPerfectMemory { index: self.index.memory(), source_frontier, source_levels, source_peaks }

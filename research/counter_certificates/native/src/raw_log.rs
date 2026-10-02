@@ -189,6 +189,12 @@ impl<M: ProjectionMapper> RawLogArchive<M> {
     /// Backend's own construction ledger; setup profile hashes and all raw,
     /// transcript and later query work remain separately reported.
     pub fn index_construction_hashes(&self) -> usize { self.index.hashes() }
+    /// Diagnostic cumulative Perfect work, including currently active jobs.
+    /// Source/projection/signature work and the directory's bounded key search
+    /// are separate. This getter is not part of append service.
+    pub fn perfect_construction_work(&self) -> Option<crate::PerfectWork> {
+        match &self.index { Index::Perfect(index) => Some(index.perfect_work()), _ => None }
+    }
     pub fn checkpoint(&self, count: usize) -> Result<RawLogCheckpoint, ProjectionError> {
         if self.failed { return Err(ProjectionError::Failed); }
         if count == 0 { return Ok(self.empty); }
