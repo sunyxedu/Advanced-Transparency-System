@@ -40,6 +40,7 @@ fn wrapped(context: &Hash, count: usize, root: Hash) -> Checkpoint {
     h.update((count as u64).to_be_bytes()); h.update(root);
     Checkpoint { count, root: h.finalize().into() }
 }
+pub(crate) fn empty_map_checkpoint(context: &Hash) -> Checkpoint { wrapped(context, 0, empty_map(context)) }
 fn direction(key: &Hash, bit: u16) -> usize { ((key[bit as usize / 8] >> (7 - bit % 8)) & 1) as usize }
 fn differing_bit(a: &Hash, b: &Hash) -> (Option<u16>, usize) {
     for (index, (&a, &b)) in a.iter().zip(b).enumerate() {
@@ -141,6 +142,7 @@ impl PersistentHistoryMap {
     pub fn is_empty(&self) -> bool { self.len() == 0 }
     pub fn distinct(&self) -> usize { self.postings.len() }
     pub fn work(&self) -> MapWork { self.work }
+    pub(crate) fn source_event(&self, position: usize) -> Option<Event> { self.events.get(position).copied() }
     pub fn memory(&self) -> MapMemory {
         MapMemory { leaves: self.leaves.heap_bytes(), branches: self.branches.heap_bytes(), snapshots: self.snapshots.heap_bytes(),
             events: self.events.heap_bytes(), posting_objects: self.postings.heap_bytes(),
@@ -273,11 +275,16 @@ impl PersistentHistoryMap {
 /// Outer None rejects; Some(None) means absence. Source-to-map truth and global
 /// chronology are separate obligations, not supplied by this hash path.
 pub fn verify_map(context: &Hash, cp: Checkpoint, key: &Hash, proof: &MapProof) -> Option<Option<HistoryValue>> {
+    let (computed, value) = map_commitment(context, cp.count, key, proof)?;
+    (computed == cp).then_some(value)
+}
+
+pub(crate) fn map_commitment(context: &Hash, count: usize, key: &Hash, proof: &MapProof) -> Option<(Checkpoint, Option<HistoryValue>)> {
     if proof.path.len() > 256 || proof.path.iter().any(|step| step.bit >= 256)
         || proof.path.windows(2).any(|pair| pair[0].bit >= pair[1].bit) { return None; }
     let (mut root, value) = match proof.terminal {
-        None if proof.path.is_empty() && cp.count == 0 => (empty_map(context), None),
-        Some((terminal, value)) if value.count > 0 && value.last.position < cp.count
+        None if proof.path.is_empty() && count == 0 => (empty_map(context), None),
+        Some((terminal, value)) if value.count > 0 && value.last.position < count
             && value.count <= value.last.position + 1
             && proof.path.iter().all(|step| direction(&terminal, step.bit) == direction(key, step.bit)) => {
                 (leaf_hash(context, &terminal, value), (terminal == *key).then_some(value))
@@ -288,7 +295,7 @@ pub fn verify_map(context: &Hash, cp: Checkpoint, key: &Hash, proof: &MapProof) 
         let mut children = [step.sibling; 2]; children[direction(key, step.bit)] = root;
         root = branch_hash(context, step.bit, children);
     }
-    (wrapped(context, cp.count, root) == cp).then_some(value)
+    Some((wrapped(context, count, root), value))
 }
 pub fn verify_map_latest(context: &Hash, cp: Checkpoint, key: &Hash, proof: &MapProof) -> Option<Option<Occurrence>> {
     Some(verify_map(context, cp, key, proof)?.map(|value| value.last))
@@ -302,17 +309,21 @@ pub fn verify_map_suffix_absence(context: &Hash, cp: Checkpoint, key: &Hash, sta
     }
 }
 pub fn verify_map_history<'a>(context: &Hash, cp: Checkpoint, key: &Hash, proof: &'a MapHistoryProof) -> Option<&'a [Occurrence]> {
-    match verify_map(context, cp, key, &proof.map)? {
-        None if proof.occurrences.is_empty() => Some(&proof.occurrences),
-        Some(value) if value.count == proof.occurrences.len() => {
+    verify_history_chain(context, cp.count, key, verify_map(context, cp, key, &proof.map)?, &proof.occurrences)
+}
+
+pub(crate) fn verify_history_chain<'a>(context: &Hash, count: usize, key: &Hash, value: Option<HistoryValue>, occurrences: &'a [Occurrence]) -> Option<&'a [Occurrence]> {
+    match value {
+        None if occurrences.is_empty() => Some(occurrences),
+        Some(value) if value.count == occurrences.len() => {
             let mut head = empty_chain(context, key);
             let mut previous = None;
-            for (index, &occurrence) in proof.occurrences.iter().enumerate() {
-                if occurrence.position >= cp.count || previous.is_some_and(|position| position >= occurrence.position) { return None; }
+            for (index, &occurrence) in occurrences.iter().enumerate() {
+                if occurrence.position >= count || previous.is_some_and(|position| position >= occurrence.position) { return None; }
                 head = chain_step(context, key, head, index + 1, occurrence);
                 previous = Some(occurrence.position);
             }
-            (head == value.head && proof.occurrences.last() == Some(&value.last)).then_some(&proof.occurrences)
+            (head == value.head && occurrences.last() == Some(&value.last)).then_some(occurrences)
         }
         _ => None,
     }
