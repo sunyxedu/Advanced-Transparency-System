@@ -1,7 +1,6 @@
 use super::*;
 use crate::*;
-#[path = "compact_oracle.rs"]
-pub(super) mod oracle;
+pub(super) use crate::compact_oracle as oracle;
 use crate::compact_protocol::large_root;
 use oracle::{Oracle, Stats, events, key, seed};
 

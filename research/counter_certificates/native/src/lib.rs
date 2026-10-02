@@ -44,6 +44,12 @@ pub use projection::{MappingError, ProjectionMapper, ProjectionContext, Projecti
     verify_projection_history, verify_projection_latest, verify_projection_suffix_absence,
     verify_projection_extension};
 mod certification;
+mod raw_log;
+pub use raw_log::{RawIndexProfile, RawLogContext, RawLogCheckpoint, RawSetupWork, RawAppendWork,
+    RawIndexQueryWork, RawQueryWork, RawTranscriptWork, RawIndexMemory, RawLogMemory,
+    RawIndexHistoryProof, RawIndexLatestProof, RawIndexExtensionProof, RawHistoryProof, RawLatestProof,
+    RawExtensionProof, RawEventTranscript, RawLogArchive, RawAuditReplica, RawAuditMemory,
+    raw_log_key, verify_raw_history, verify_raw_latest, verify_raw_suffix_absence, verify_raw_extension};
 pub use certification::{CertificateWork, CertificationError, CertifiedProjection, ReplayAttestation,
     ReplayCertificate, ReplayPolicy, ReplayPublicKey, ReplaySigningKey, ReplaySigningSession,
     REPLAY_PUBLIC_KEY_BYTES, REPLAY_SIGNATURE_BYTES, sign_native_source};
@@ -78,6 +84,8 @@ pub use compact_protocol::{CompactContext, CompactHeader, CompactLargeOpening, C
     verify_compact_summary, verify_compact_latest, verify_compact_suffix_absence,
     verify_compact_source, verify_compact_extension};
 mod compact_archive;
+#[cfg(test)]
+pub(crate) mod compact_oracle;
 pub use compact_archive::{CompactArchive, CompactWork, CompactQueryWork, CompactMemory,
     COMPACT_INTERVAL_STEP_FACTOR, CompactIntervalStage, ScheduledCompactContext, ScheduledCompactArchive,
     ScheduledCompactMemory, verify_scheduled_compact_history, verify_scheduled_compact_summary,
