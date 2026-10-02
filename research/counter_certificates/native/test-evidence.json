@@ -163,6 +163,24 @@
     "genuine_source_inclusions": 4,
     "scope": "same unaudited checkpoint and key accept different complete histories, latest and suffix answers; positive ambiguity uses the same Group variant; independent source replay disagrees with all four roots; does not violate the certified API's full-semantic-audit premise"
   },
+  "implicit_permutation_inverse": "standalone immutable-forward-oracle helper using established cycle shortcuts; local ceil(log2 d)-bit backpointers, packed marks and native word-rank directory; d oracle calls and O(d) temporary words to build; no retained forward-value array; at most min(T,d) forward calls per valid inverse, and at most 2*min(T,d) calls after tested helper corruption",
+  "implicit_inverse_cases": {
+    "exhaustive_permutations_through_eight": 46234,
+    "exhaustive_stride_builds": 409113,
+    "exhaustive_inverse_queries": 3219686,
+    "large_structured_builds": 270,
+    "large_inverse_queries": 1296180,
+    "exhaustive_functions_through_five": 3414,
+    "rejected_nonpermutations": 3260,
+    "missing_or_outside_oracle_outputs": 258,
+    "damaged_helpers": 200,
+    "damaged_helper_queries": 25800,
+    "source_interval_fixtures": 1024,
+    "source_coupled_queries_before_and_after_later_appends": 270336
+  },
+  "implicit_inverse_checks": "independent flat inverses; every stride through n+1 for all small permutations; tight T-call cases; local pointer packing, mixed cycles and word boundaries through d=65539; all queries for short strides, 65 spread queries for large strides on large domains; empty, invalid maps, zero stride, native size overflow, corrupt marks/pointers/ranks and unavailable or changed oracle",
+  "implicit_inverse_source_fixture": "test-only graph perfect assignment composed with first-source-occurrence rank/select; fresh, repeated, hot and mixed keys at every closed dyadic interval; exact slot counts and occupied-other-key absence checked against direct source scans; source interval and assignment remain immutable after later appends",
+  "implicit_inverse_limits": "prover locator only; test-only unpacked perfect-hash/count fixtures are not a retained archive layout; no new authenticated profile, semantic binding, secure random sampler, retry schedule, performance or novelty claim; cycle shortcut method is prior art",
   "compact_interval_resumption": "complete staged merge, child-order/geometry/total validation, O(K) seed-classification preview over fixed child inputs, bucket initialization, wide counter construction, internal-only birth batch construction and node commitment; eager archive uses these jobs without changing its roots or proof syntax; every successful interval uses at most 64*m service steps, constructor preview and final pool/descriptor work separately charged",
   "compact_interval_resumption_cases": {
     "source_oracle_matched_paused_jobs": 5103,
@@ -422,7 +440,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 128,
+      "passed": 132,
       "failed": 0,
       "ignored": 0
     },
@@ -444,11 +462,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "6b3bcaf1df56bf11a3fe39cb631275e6a493a7d7da8a6cb6dd6411be9080ff22",
+  "raw_sha256": "daf874a46d1f2dede99dde4caf85d760a7f9a1bdf6bb9317c27987fc17a3baea",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "cf1b490bca20f3d81e73ee52fffed51eddaf2337382b4f4479df6f4be5f79984",
+    "check.py": "5eeb7cc4ac5a96c95bfbc737e39512eac7dd519dd361771d094ae5406909820a",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "c9a3b4e8def633bae9d9930453079c95704cc39c40e5f5e1689b8da648b0d184",
@@ -475,10 +493,12 @@
     "src/current_map.rs": "4b651d70c165e56d8f4bfc226677168e6ce6f56aeb2f8492e044c1e5b93996c4",
     "src/directory.rs": "edd866be4f891f662c78082ebf78e9808a5ad42c85f22dba7fbd7b551692dad1",
     "src/groups.rs": "fb298d14ae9d1539d9ee7491d28c65cacea4f56dc0b726d317f1ba972b184725",
+    "src/implicit_inverse.rs": "9df1a16f5a829e4002279ab7c61669141f4cfbdb98ec3fc5258b2f7ccb3e8fda",
+    "src/implicit_inverse_tests.rs": "08d0219bd06f7dbabefca4a2e518b3cbf9e8d00caada599cc9dca721e28a6c63",
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "f5eef55252a424334830f87c0868c018086ecd2e96f17ec306899396852ae85e",
+    "src/lib.rs": "ef96397d2ae578501c3ecdb7b69883e3957779dfaf05aee3a47a063d9f4e901e",
     "src/map_transition.rs": "570201c07af8e3d02108a4e5f0872739d960da7f7b22a048590a394723f0e3a3",
     "src/map_transition_tests.rs": "9a17ecd557da3a502ce8c9d11e234c8efe7463062db7f4d4bcb9c2fbdc62a3d4",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",

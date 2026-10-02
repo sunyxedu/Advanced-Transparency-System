@@ -15,6 +15,9 @@ mod directory;
 mod segments;
 pub use segments::SegmentWork;
 mod node_slots;
+mod implicit_inverse;
+pub use implicit_inverse::{ImplicitInverseIndex, InverseIndexError, InverseBuildWork,
+    InverseQueryWork, InverseIndexMemory};
 mod archive;
 pub use archive::{ArchiveError, ArchiveMemory, ArchiveWork, EagerArchive, QueryWork};
 mod chronology;
