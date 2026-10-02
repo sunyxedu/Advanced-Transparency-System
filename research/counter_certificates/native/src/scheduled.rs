@@ -124,6 +124,9 @@ impl ScheduledArchive {
             levels: self.levels.capacity() * std::mem::size_of::<Level>(), publication: self.publication.heap_bytes(), pending_jobs: self.live_jobs }
     }
     pub fn checkpoint(&self, count: usize) -> Result<Checkpoint, ArchiveError> { self.core.checkpoint(count) }
+    pub(crate) fn historical_positions(&self, count: usize, key: &Hash) -> Result<(crate::segments::Positions<'_>, usize), ArchiveError> {
+        self.core.historical_positions(count, key)
+    }
     pub fn prove_history(&self, count: usize, key: &Hash) -> Result<(HistoryProof, QueryWork), ArchiveError> { self.core.prove_history(count, key) }
     pub fn prove_summary(&self, count: usize, key: &Hash) -> Result<(SummaryProof, QueryWork), ArchiveError> { self.core.prove_summary(count, key) }
     pub fn prove_latest(&self, count: usize, key: &Hash) -> Result<(LatestProof, LatestWork), ArchiveError> { self.core.prove_latest(count, key) }

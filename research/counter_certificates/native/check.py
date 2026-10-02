@@ -1,4 +1,4 @@
-"""Check eager/scheduled digest-event proofs; no CT or performance claim."""
+"""Check scheduled proofs and raw-source correspondence; no CT parser or performance claim."""
 
 import argparse
 import hashlib
@@ -26,6 +26,8 @@ def main():
     raw.write_text(result.stdout)
     summaries = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", result.stdout)
     sources = sorted([here / "Cargo.toml", here / "Cargo.lock", here / "check.py", *here.joinpath("src").glob("*.rs")])
+    dependency = repo / "research/grouped_catalog/native"
+    dependency_sources = sorted([dependency / "Cargo.toml", dependency / "Cargo.lock", *dependency.joinpath("src").rglob("*.rs")])
     evidence = {"kind": "eager-and-scheduled-counter-group-historical-query-correctness",
                 "scope": "counter rank proofs, resumable complete interval construction with exact step counts and per-stage pauses including atomic birth-reference copies, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory with stable segmented postings and charged descriptor growth, source-closure interval slot reservation, birth certificates, original prefix queries, source inclusion, chronological extension, non-enumerating latest and suffix absence, cached peak-fold checkpoints, index hash-call ledger, streaming semantic replay plus an independent source oracle, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
                 "checkpoint_format": "context-bound left peak fold with separately bound count; ats-counter/checkpoint/v2; separately bound deferred profile with original-count cover verification and shared-prefix fold caching",
@@ -34,6 +36,12 @@ def main():
                 "historical_source_inclusion_cases": 8385,
                 "latest_cases": 576,
                 "suffix_absence_cases": 2016,
+                "raw_projection_cases": {"historical_queries": 2376, "latest_queries": 2376,
+                    "source_threshold_absence": 9504, "source_inclusions": 1170,
+                    "paired_extensions": 1188, "event_codec_bindings": 2940,
+                    "replayed_source_records": 390},
+                "source_adapter": "exact raw bytes, deterministic pinned generic mapper, zero-label marker events, sorted unique label incidences, original raw-boundary checkpoints, independently scanned fixtures and recursive RFC source roots; both raw-byte hash passes explicitly charged",
+                "dependency_reuse": "previous local crate's public RFC source archive and mapper interface only; old index tests and frozen performance measurements are not rerun",
                 "historical_stability": "proofs and checkpoints rechecked after later appends",
                 "trust_boundary": "query verifier requires authenticated and fully semantically audited checkpoint; a false-zero index with a self-consistent hash is deliberately accepted before independent replay rejects its root",
                 "not_validated": ["audit certificate integration or durable auditor state", "general probability theorem or full-width independence proof", "independent uniform seed sampling", "worst-case bounded reference replay", "general CT parsing and authentication", "independent live-allocation counter", "production wall-clock latency", "performance", "novelty"],
@@ -42,7 +50,8 @@ def main():
                 "rustc": subprocess.check_output([str(binary / "rustc"), "-Vv"], text=True),
                 "command": command, "raw_log": str(raw.relative_to(repo)),
                 "raw_sha256": hashlib.sha256(raw.read_bytes()).hexdigest(),
-                "sources_sha256": {str(p.relative_to(here)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources}}
+                "sources_sha256": {str(p.relative_to(here)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources},
+                "local_dependency_sources_sha256": {str(p.relative_to(repo)): hashlib.sha256(p.read_bytes()).hexdigest() for p in dependency_sources}}
     args.evidence.write_text(json.dumps(evidence, indent=2) + "\n")
     return result.returncode
 

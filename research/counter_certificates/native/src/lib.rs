@@ -1,7 +1,8 @@
 //! Authenticated packed unary counters for a proposed historical log relation.
 //! Eager and scheduled proofs require authenticated, fully audited roots.
-//! The scheduler bounds model work; no raw-log adapter, durable auditor, seed
-//! RNG, production latency bound or post-quantum parameter claim is supplied.
+//! The scheduler bounds model work. The raw-source adapter pins a deterministic
+//! mapper; no CT parser, durable auditor, seed RNG, production latency bound or
+//! post-quantum parameter claim is supplied.
 
 use sha2::{Digest, Sha256};
 
@@ -35,6 +36,13 @@ pub use scheduled_verify::{verify_scheduled_extension, verify_scheduled_history,
     verify_scheduled_latest, verify_scheduled_source, verify_scheduled_suffix_absence, verify_scheduled_summary};
 mod scheduled_replay;
 pub use scheduled_replay::{ScheduledReplayMemory, ScheduledSemanticReplay};
+mod projection;
+pub use projection::{MappingError, ProjectionMapper, ProjectionContext, ProjectionCheckpoint,
+    ProjectionError, ProjectionArchive, ProjectionReplay, ProjectionAppendWork, ProjectionMemory,
+    ProjectionHistoryProof, ProjectionHistoryWork, ProjectionLatestProof, ProjectionExtensionProof,
+    ProjectionEventTranscript, RawRecordResult, projection_key, source_leaf_digest,
+    verify_projection_history, verify_projection_latest, verify_projection_suffix_absence,
+    verify_projection_extension};
 pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
     Header, HistoryProof, QueryProof, SummaryAnswer, SummaryProof, branch_root, checkpoint, cover,
     verify_batch, verify_chronicle, verify_history, verify_summary};

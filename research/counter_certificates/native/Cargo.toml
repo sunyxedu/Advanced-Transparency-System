@@ -6,3 +6,4 @@ publish = false
 
 [dependencies]
 sha2 = "=0.10.9"
+ats-grouped-catalog-research = { path = "../../grouped_catalog/native" }

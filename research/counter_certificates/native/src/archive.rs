@@ -155,6 +155,14 @@ impl EagerArchive {
     pub fn distinct(&self) -> usize { self.directory.distinct() }
     pub(crate) fn source_event(&self, position: usize) -> Option<Event> { self.records.get(position).map(|record| record.event) }
 
+    /// Bound the search by the ORIGINAL prefix, even after many later appends.
+    pub(crate) fn historical_positions(&self, count: usize, key: &Hash) -> Result<(Positions<'_>, usize), ArchiveError> {
+        self.checkpoint(count)?;
+        let (positions, bits) = self.directory.get(key);
+        let positions = positions.prefix(count);
+        Ok((positions.prefix(positions.partition_point(|&p| p < count)), bits))
+    }
+
     pub(crate) fn node(&self, interval: Interval) -> Result<&Node, ArchiveError> {
         let end = interval.end().ok_or(ArchiveError::InvalidInterval)?;
         if interval.height == 0 || end > self.len() { return Err(ArchiveError::InvalidInterval); }
