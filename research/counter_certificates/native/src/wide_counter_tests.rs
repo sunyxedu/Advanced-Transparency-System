@@ -1,6 +1,6 @@
 use super::*;
 
-fn explicit_bits(counters: &[usize]) -> Vec<bool> {
+pub(super) fn explicit_bits(counters: &[usize]) -> Vec<bool> {
     let mut bits = vec![true];
     for &value in counters { bits.extend(std::iter::repeat_n(false, value)); bits.push(true); }
     bits
@@ -8,7 +8,7 @@ fn explicit_bits(counters: &[usize]) -> Vec<bool> {
 
 // Explicit bit slices, independently packed leaf bytes and a recursive tree.
 // This does not read production packed words, block shifts or postorder nodes.
-fn oracle(bits: &[bool], width: usize) -> (RankDigest, usize, usize, u128, u128) {
+pub(super) fn oracle(bits: &[bool], width: usize) -> (RankDigest, usize, usize, u128, u128) {
     let leaves = bits.len().div_ceil(width);
     let (node, leaf_hashes, branches, mut byte_count, mut compressions, bytes) = if leaves == 1 {
         let mut bytes = b"ats-wide/leaf/v1\0".to_vec(); bytes.extend((bits.len() as u16).to_be_bytes());
@@ -33,7 +33,7 @@ fn oracle(bits: &[bool], width: usize) -> (RankDigest, usize, usize, u128, u128)
     (RankDigest { hash: Sha256::digest(&bytes).into(), ..node }, leaf_hashes, branches, byte_count, compressions)
 }
 
-fn cases() -> Vec<Vec<usize>> {
+pub(super) fn cases() -> Vec<Vec<usize>> {
     let mut fixtures = Vec::new();
     for length in 0..=4u32 {
         for mut encoding in 0..3usize.pow(length) {

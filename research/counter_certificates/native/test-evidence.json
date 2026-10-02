@@ -58,6 +58,36 @@
     "explicit_word_select_fixtures": 262
   },
   "wide_counter_cost_ledger": "W leaves, W-1 retained internal nodes, 2W-1 hashes and 3W-2 SHA-256 compressions; packed words ceil(T/64); payload capacities exactly checked on this native target",
+  "wide_counter_root_replay": "additional root-only primitive, not yet a Compact auditor; owned input counters plus a midpoint-tree DFS stack and four-word leaf buffer; no full packed bit vector, internal proof-node array or historical query service; same root and hash inputs as WideCounterTree",
+  "wide_counter_root_replay_cost": "exact r+4W service steps; one count read, marker write and index hash at most per step; 2W-1 hashes; ceil(log2 W)+1 frames; input capacity explicitly charged, count initialization and allocator/free latency separate",
+  "wide_counter_root_replay_cases": {
+    "paused_independent_bit_oracle_builds": 5964,
+    "widths": [
+      1,
+      2,
+      7,
+      8,
+      31,
+      32,
+      63,
+      64,
+      65,
+      127,
+      128,
+      129,
+      255,
+      256
+    ],
+    "budgets": [
+      1,
+      7,
+      "all"
+    ],
+    "rejected_total_mismatch_cases": 108,
+    "long_unary_blocks": 1025,
+    "long_unary_stack_frames": 12
+  },
+  "wide_counter_root_replay_checks": "every zero-budget pause preserves state; no root before completion; exact root/rank/hash-byte/SHA-compression equality to independent bits and complete trees; exact step/work/stack/capacity bounds; invalid widths, declared-total mismatch and overflow fail closed; extra input capacity retained in accounting",
   "wide_counter_resumption": "owned input moved without scanning; incremental marker/total validation and packed-word initialization, internal-only tree with bounded traversal frames; exact r+P+4W+2 model steps, original roots and detached proofs preserved; allocation/free latency excluded",
   "wide_counter_resumption_cases": {
     "paused_builds": 768,
@@ -253,7 +283,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 111,
+      "passed": 114,
       "failed": 0,
       "ignored": 0
     },
@@ -275,11 +305,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "b35540d452f6b4faf68579764bb2f5f43b852d306380c871148a021afad82f84",
+  "raw_sha256": "52722d2a65576ffd4e507a2b79cb5a0e98ce097e48e777879def7631ebb7a66b",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "238b3f85b825e5e2922a60bf27a06485d7bd48b7a35a5a366b88a92ed3e2651e",
+    "check.py": "43ab7519b7b8521b43a9f6fc04c4b581a13fef2e5fb13f9a735d32302090069c",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "c9a3b4e8def633bae9d9930453079c95704cc39c40e5f5e1689b8da648b0d184",
@@ -305,7 +335,7 @@
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "eb2fa075f7947fd9649fe145243d004d91bb461dad3904efa26bd4d79723e5e6",
+    "src/lib.rs": "8334c2f8ad9229025ec798dbd46866655dd186a1ffd77d4701ccb4672b71f70d",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
     "src/persistent_map.rs": "8b10b430b61975acbea4755af3e280f0960cd50808686b8663286eed4687af0c",
     "src/persistent_map_tests.rs": "f28d663c8c7174c581e27767de03e05778b840f484a4aa69e4dc3ac5e5fcee58",
@@ -337,10 +367,12 @@
     "src/small_catalog.rs": "d3be0eec817f32d64dfea04e561269ddedae1a2f4e5143c684bfd2f9a1fb8cfb",
     "src/small_catalog_tests.rs": "6f1c0dce266a6b9b842fcb428497b9944add140f46324b417b793ece1440e039",
     "src/tests.rs": "6e256e205f2a11f008625dca60f1df9612fa66a5e10718d95377c4da28586a3f",
-    "src/wide_counter.rs": "587fc3ce683881aa3634488f4e3fb26f162a47d2d4d6343c70e315cf2c765720",
+    "src/wide_counter.rs": "43872069d39aa62d0a814561e419269833f71a2a86a43590cbf08c7183898859",
     "src/wide_counter_build.rs": "87e5f874233a82ea8501cea07f73d5c02164ac30c080d8f94e5384633eb5c79d",
     "src/wide_counter_build_tests.rs": "d64ef29924988d8a4e226758d2eb3d700d6311b29bf0c4e7eaaf4bb83fd3a72f",
-    "src/wide_counter_tests.rs": "9644bb09b26b1434e9a5b8937362f3be007c4312ce65cbbf5c767f99667b5801"
+    "src/wide_counter_root_build.rs": "6e1e9c34216d0c9a9d6680a57cab49f35406821fff127d4354d030b747c6c3ca",
+    "src/wide_counter_root_build_tests.rs": "18a0df87c9fb35613178d49ae622e0ab8085bdb7a2e69340486cd25a51420d4c",
+    "src/wide_counter_tests.rs": "9f1356b9067fa14650b7f554b54e495d8cee4d1de6572dc388f5b1cbf019c4ec"
   },
   "local_dependency_sources_sha256": {
     "research/grouped_catalog/native/Cargo.lock": "28d2ceafb45ec8bd722fb22c7ce94d7c113b8f642e3000b0b86f305f6a0750eb",

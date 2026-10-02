@@ -1,11 +1,14 @@
-//! Synchronous counter primitive with contiguous bits and internal-only rank
-//! nodes. It is not integrated into the scheduled archive or its protocol.
+//! Packed counter trees and root-only replay of the same rank commitment.
+//! Query trees retain internal rank nodes; root-only replay retains no proofs.
 use sha2::{Digest, Sha256};
 use crate::{Error, Hash, integer};
 
 #[path = "wide_counter_build.rs"]
 mod build;
 pub use build::{WideCounterBuilder, WideCounterBuildStage, WideCounterJobWork};
+#[path = "wide_counter_root_build.rs"]
+mod root_build;
+pub use root_build::{WideCounterRootBuilder, WideCounterRootStage, WideCounterRootWork};
 
 const LEAF_DOMAIN: &[u8] = b"ats-wide/leaf/v1\0";
 const BRANCH_DOMAIN: &[u8] = b"ats-wide/branch/v1\0";

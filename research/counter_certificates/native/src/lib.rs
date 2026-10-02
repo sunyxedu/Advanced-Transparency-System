@@ -79,6 +79,7 @@ pub use shared_chronology::{SharedContext, SharedLabel, SharedStep, SharedInterv
 mod wide_counter;
 pub use wide_counter::{RankDigest, WideCounterRoot, WideCounterTree, WideBuildWork,
     WideCounterBuilder, WideCounterBuildStage, WideCounterJobWork,
+    WideCounterRootBuilder, WideCounterRootStage, WideCounterRootWork,
     WideSelectProof, WideCounterProof, verify_wide_select, verify_wide_counter};
 mod small_catalog;
 pub use small_catalog::{SmallCatalogContext, SmallCatalogEntry, SmallCatalogOpening, SmallGroupCertificate,

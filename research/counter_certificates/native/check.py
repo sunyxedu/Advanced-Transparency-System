@@ -1,4 +1,4 @@
-"""Check matched raw backends, historical proofs, certificates and wire syntax; no performance claim."""
+"""Check matched raw backends, proofs, certificates, wire syntax and replay primitives; no performance claim."""
 
 import argparse
 import hashlib
@@ -65,6 +65,12 @@ def main():
                     "select_openings": 12222, "counter_openings": 10234,
                     "retained_original_counter_proofs": 153, "explicit_word_select_fixtures": 262},
                 "wide_counter_cost_ledger": "W leaves, W-1 retained internal nodes, 2W-1 hashes and 3W-2 SHA-256 compressions; packed words ceil(T/64); payload capacities exactly checked on this native target",
+                "wide_counter_root_replay": "additional root-only primitive, not yet a Compact auditor; owned input counters plus a midpoint-tree DFS stack and four-word leaf buffer; no full packed bit vector, internal proof-node array or historical query service; same root and hash inputs as WideCounterTree",
+                "wide_counter_root_replay_cost": "exact r+4W service steps; one count read, marker write and index hash at most per step; 2W-1 hashes; ceil(log2 W)+1 frames; input capacity explicitly charged, count initialization and allocator/free latency separate",
+                "wide_counter_root_replay_cases": {"paused_independent_bit_oracle_builds": 5964,
+                    "widths": [1, 2, 7, 8, 31, 32, 63, 64, 65, 127, 128, 129, 255, 256], "budgets": [1, 7, "all"],
+                    "rejected_total_mismatch_cases": 108, "long_unary_blocks": 1025, "long_unary_stack_frames": 12},
+                "wide_counter_root_replay_checks": "every zero-budget pause preserves state; no root before completion; exact root/rank/hash-byte/SHA-compression equality to independent bits and complete trees; exact step/work/stack/capacity bounds; invalid widths, declared-total mismatch and overflow fail closed; extra input capacity retained in accounting",
                 "wide_counter_resumption": "owned input moved without scanning; incremental marker/total validation and packed-word initialization, internal-only tree with bounded traversal frames; exact r+P+4W+2 model steps, original roots and detached proofs preserved; allocation/free latency excluded",
                 "wide_counter_resumption_cases": {"paused_builds": 768, "widths": [1, 7, 64, 65, 127, 128, 255, 256], "budgets": [1, 2, 7, "all"], "sticky_total_and_overflow_failures": True},
                 "small_catalog_primitive": "distinct limit-bound context; full exact catalogs for 2..K keys with K in 2..4; typed group summaries and latest payloads bound in shared indexed chronology; full history reconstruction and small-birth-to-ancestor subgroup certificates; integrated compact storage, bounded scheduler and matched raw adapter/auditor; semantic audit remains essential",
