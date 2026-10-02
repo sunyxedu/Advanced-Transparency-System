@@ -40,6 +40,14 @@
     "historical_event_inclusions": 8385
   },
   "persistent_archive_hash_ledger": "6 + 8*L + D + C - popcount(L), for successful mapped-event construction/publication; excludes subsequent queries, raw/source work, signatures and allocator costs",
+  "shared_chronology_primitive": "separate profile; single-key full groups share chronological roots, indexed headers remain opaque; original-count source and extension algebra, exact-key dense subgroup summaries, and explicit distinction between subgroup membership, ancestor completeness and raw semantic truth; not integrated into counter archives or signers",
+  "shared_chronology_cases": {
+    "independent_byte_level_node_roots": 636,
+    "independent_original_checkpoints": 264,
+    "source_inclusions": 8580,
+    "chronological_extensions": 8844,
+    "dense_subgroup_certificates": 462
+  },
   "certificate_checks": "quorum formula independently enumerated through seven auditors and native limits, source/auditor/old-backend domain separation, duplicate votes, altered policy/counts/roots/signatures, historical certificate reuse, and authentic-source false-index rejection by honest raw replay",
   "signature_sizes": {
     "public_key_bytes": 1312,
@@ -51,6 +59,7 @@
   "trust_boundary": "query verifier requires authenticated and fully semantically audited checkpoint; a false-zero index with a self-consistent hash is deliberately accepted before independent replay rejects its root",
   "reference_replay_limit": "the separately implemented synchronous oracle can spend linear work at one tick; signing sessions use the bounded scheduled replica instead",
   "not_validated": [
+    "shared-node storage, counter queries and full source/auditor integration",
     "matched persistent-map raw-source and certificate integration",
     "durable auditor state or rollback protection",
     "general probability theorem or full-width independence proof",
@@ -66,7 +75,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 61,
+      "passed": 66,
       "failed": 0,
       "ignored": 0
     },
@@ -88,11 +97,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "0d73b142036b5e15f980442c9385b1fa7cbf30361033de9ab31f81ee6c7a26ce",
+  "raw_sha256": "01783518d7144eadecb4df097955fd723519e6b132b33e29d4734eb4bbd592de",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "2504d8ea7c4393cc656ef149815159363cce3c46b270460ef945ccecb6aef881",
+    "check.py": "d067f67fd0577d2b1c0794f956e73542ce9dffcb2068ae4e44bdd81151893121",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "e48415130e60ba92403d8b4a103d43e330b304db60df4b8d32a43549badf2b56",
@@ -107,7 +116,7 @@
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "8d441bc5c7b3abb2635a9d7968e861fbdb80e78229c8176af3421c85da90eb59",
+    "src/lib.rs": "1d2842b535ba8e40b29075cd10e702eb6210787121bc1150b426b71dd2ff1ac5",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
     "src/persistent_map.rs": "a6581a6c47d428c9b50d059417361729c34980adaeb13b95aa5c2fdfed027a59",
     "src/persistent_map_tests.rs": "19340436fd671a549781da8e657574a5b56047056deec9d0f68a9840f7afa0ed",
@@ -122,6 +131,8 @@
     "src/scheduled_tests.rs": "8785b5e6b28d03fb3e01ff75368d5d2eac889a2432e7fc23432253bc79860686",
     "src/scheduled_verify.rs": "2ec3fdde2ca1f6322fb5b147b4b817382832b6af4e062298eb624eb3894597e2",
     "src/segments.rs": "cc1d722d400bfa015407053c747cb345587e202e6ff36f71549b3cc832eef708",
+    "src/shared_chronology.rs": "874f921d1ed87a2e6d4a3c80021906dccf003b85658b7f37fcb5ce3cf0e104f5",
+    "src/shared_chronology_tests.rs": "2c773138a8f24871b01bf0f065d5ccc0df3eb38ae4e7c5a76bef3c41521ab4b9",
     "src/tests.rs": "6e256e205f2a11f008625dca60f1df9612fa66a5e10718d95377c4da28586a3f"
   },
   "local_dependency_sources_sha256": {

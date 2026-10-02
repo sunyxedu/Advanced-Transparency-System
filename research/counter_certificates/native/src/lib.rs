@@ -57,6 +57,12 @@ pub use baseline_archive::{PersistentHistoryArchive, BaselineAppendWork, Baselin
     BaselineChroniclePath, BaselineHistoryProof, BaselineLatestProof, BaselineSourceProof,
     BaselineExtensionProof, verify_baseline_history, verify_baseline_latest,
     verify_baseline_suffix_absence, verify_baseline_source, verify_baseline_extension};
+mod shared_chronology;
+pub use shared_chronology::{SharedContext, SharedLabel, SharedStep, SharedIntervalProof,
+    SharedSourceProof, SharedExtensionProof, SharedDenseBirth, SharedDenseCertificate,
+    shared_leaf, shared_branch, shared_checkpoint, verify_shared_path, verify_shared_interval,
+    verify_shared_source, verify_shared_extension, verify_shared_single_key_summary,
+    verify_shared_dense_summary, verify_shared_dense_history};
 pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
     Header, HistoryProof, QueryProof, SummaryAnswer, SummaryProof, branch_root, checkpoint, cover,
     verify_batch, verify_chronicle, verify_history, verify_summary};
