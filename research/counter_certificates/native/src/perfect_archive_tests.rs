@@ -172,13 +172,18 @@ fn perfect_archive_charges_retries_inverse_hashes_births_and_all_retained_buffer
                     let (table, work) = PerfectSlotTable::attempt(&counts, seed).unwrap();
                     expected.queue_pops += work.queue_pops; expected.peeled_edges += work.peeled_edges;
                     expected.slot_graph_steps += 2 * n + 2 * r + work.queue_pops + 4;
+                    expected.interval_prepare_steps += 1 + 2 * n + 2 * r + work.queue_pops + 4;
                     expected.slot_allocations += 5; trial_mass += 1usize << interval.height;
+                    expected.interval_allocations += 5;
                     graph_peak = graph_peak.max(n * std::mem::size_of::<(Hash, usize)>() + (3 * r + 4 * n) * std::mem::size_of::<usize>());
                     if let Some(table) = table {
                         let roots = table.root(); let blocks = roots.orientation.bit_len.div_ceil(256) + roots.counters.bit_len.div_ceil(256);
                         let packed = roots.orientation.bit_len.div_ceil(64) + roots.counters.bit_len.div_ceil(64);
                         expected.slot_encoding_steps += n + 4 * r + r.div_ceil(64) + work.pivots.steps + packed + 4 * blocks + 10;
+                        expected.interval_finalize_steps += n + 4 * r + r.div_ceil(64) + work.pivots.steps + packed + 4 * blocks + 10;
                         expected.slot_allocations += 8 + work.pivots.allocations
+                            + usize::from(roots.orientation.bit_len > 256) + usize::from(roots.counters.bit_len > 256);
+                        expected.interval_allocations += 8 + work.pivots.allocations
                             + usize::from(roots.orientation.bit_len > 256) + usize::from(roots.counters.bit_len > 256);
                     }
                     Some(seed)
@@ -187,10 +192,12 @@ fn perfect_archive_charges_retries_inverse_hashes_births_and_all_retained_buffer
                 for height in 1..=count.trailing_zeros() {
                     let interval = Interval { start: count - (1 << height), height }; let node = reference.node(interval);
                     expected.merged_keys += node.entries.len(); expected.group_joins += node.born.len();
-                    if node.entries.len() == 1 { expected.single_nodes += 1; }
-                    else if height == 1 { expected.pair_nodes += 1; expected.chronology_hashes += 1; }
+                    expected.interval_prepare_steps += node.entries.len() + 2; expected.interval_allocations += 1;
+                    if node.entries.len() == 1 { expected.single_nodes += 1; expected.interval_finalize_steps += 1; }
+                    else if height == 1 { expected.pair_nodes += 1; expected.chronology_hashes += 1; expected.interval_finalize_steps += 2; }
                     else if node.header.is_none() {
                         expected.small_nodes += 1; expected.header_hashes += 1; expected.chronology_hashes += 1;
+                        expected.interval_finalize_steps += node.entries.len() + 4; expected.interval_allocations += 2;
                         small_entries += node.entries.len();
                         expected.source_event_reads += node.entries.iter().map(|e| 1 + usize::from(e.group.first != e.group.last)).sum::<usize>();
                     } else {
@@ -208,6 +215,7 @@ fn perfect_archive_charges_retries_inverse_hashes_births_and_all_retained_buffer
                         let n = node.entries.len(); let rank_words = n.div_ceil(64); let pointer_words = im.pointer_bits.div_ceil(64);
                         expected.inverse_steps += 4 * n + 2 * rank_words + im.shortcuts + pointer_words + 4;
                         expected.inverse_allocations += 5 + usize::from(pointer_words > 0);
+                        expected.interval_prepare_steps += n + 1;
                         inverse_peak = inverse_peak.max((2 * rank_words * std::mem::size_of::<u64>() + 2 * n * std::mem::size_of::<usize>())
                             .max((rank_words + pointer_words) * std::mem::size_of::<u64>() + (n + rank_words + 1) * std::mem::size_of::<usize>()));
                         assert_eq!(im.mark_bits, node.entries.len());
@@ -217,6 +225,13 @@ fn perfect_archive_charges_retries_inverse_hashes_births_and_all_retained_buffer
                         assert_eq!(stored.representatives.ones(), node.entries.len());
                         let mut first: Vec<_> = node.entries.iter().map(|e| e.group.first - interval.start).collect(); first.sort_unstable();
                         for (i, &p) in first.iter().enumerate() { assert_eq!(stored.representatives.select(i), Some(p)); }
+                        let (_, selection) = SelectIndex::new_owned(1 << height, first).unwrap();
+                        expected.representative_select_steps += selection.steps;
+                        expected.interval_allocations += 3 + selection.allocations + 5 + usize::from(pointer_words > 0)
+                            + 2 * usize::from(!node.born.is_empty()) + usize::from(node.born.len() > 1);
+                        expected.interval_finalize_steps += 2 * (1usize << height).div_ceil(64) + 2 * n + selection.steps + 4
+                            + 4 * n + 2 * rank_words + im.shortcuts + pointer_words + 4
+                            + n + if node.born.is_empty() { 0 } else { 4 * node.born.len() - 3 } + 10;
                         assert_eq!(stored.batch.entries.len(), node.born.len());
                         assert_eq!(stored.batch.hashes.len(), node.born.len().saturating_sub(1));
                     }
@@ -227,7 +242,8 @@ fn perfect_archive_charges_retries_inverse_hashes_births_and_all_retained_buffer
                     small_nodes, large_nodes, trial_attempts, graph_vertices, graph_key_hashes, queue_pops, peeled_edges,
                     orientation_assignments, slot_hashes, representative_words, representative_marks,
                     inverse_forward_calls, large_birth_entries, batch_hashes, header_hashes, chronology_hashes, publication_hashes,
-                    slot_graph_steps, slot_encoding_steps, slot_allocations, inverse_steps, inverse_allocations);
+                    slot_graph_steps, slot_encoding_steps, slot_allocations, inverse_steps, inverse_allocations,
+                    representative_select_steps, interval_prepare_steps, interval_finalize_steps, interval_allocations);
                 assert!(w.slot_graph_steps <= 30 * trial_mass); assert!(w.slot_encoding_steps <= 192 * mass);
                 assert!(w.peak_slot_heap_bytes >= graph_peak);
                 assert!(w.inverse_steps <= 12 * w.inverse_forward_calls); assert_eq!(w.peak_inverse_heap_bytes, inverse_peak);

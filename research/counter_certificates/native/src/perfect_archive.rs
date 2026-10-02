@@ -18,7 +18,7 @@ use crate::segments::Segments;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PerfectArchiveError {
     Failed, OutsideHistory, InvalidInterval, NotAbsent, SizeOverflow, Allocation, Invariant,
-    ZeroTrialLimit, SeedUnavailable, TrialLimit,
+    ZeroTrialLimit, SeedUnavailable, TrialLimit, WrongPhase, Incomplete,
     Core(ArchiveError), Slot(PerfectSlotError), Inverse(InverseIndexError),
 }
 impl From<ArchiveError> for PerfectArchiveError { fn from(e: ArchiveError) -> Self { Self::Core(e) } }
@@ -140,6 +140,11 @@ pub struct PerfectWork {
     pub large_birth_entries: usize, pub batch_hashes: usize, pub header_hashes: usize,
     pub chronology_hashes: usize, pub publication_hashes: usize, pub storage: SegmentWork,
     pub frontier_items_at_growth: usize,
+    pub interval_prepare_steps: usize, pub interval_finalize_steps: usize, pub interval_allocations: usize,
+    /// Includes owned child/merged runs and all simultaneously live interval
+    /// buffers; external source/directory, node pools, inline headers and RSS
+    /// are separate. This is not the sum of individual component peaks.
+    pub peak_interval_heap_bytes: usize,
 }
 impl PerfectWork {
     /// Construction calls, including completed failed graph trials. Excludes
@@ -149,15 +154,33 @@ impl PerfectWork {
         self.source_hashes + self.group_joins + self.slot_hashes + self.inverse_forward_calls
             + self.batch_hashes + self.header_hashes + self.chronology_hashes + self.publication_hashes
     }
-    fn slot_trial(&mut self, job: PerfectSlotJobWork) {
-        self.slot_graph_steps += job.graph_steps; self.slot_encoding_steps += job.encoding_steps;
-        self.slot_allocations += job.allocations; self.peak_slot_heap_bytes = self.peak_slot_heap_bytes.max(job.peak_heap_bytes);
-        let work = job.build;
-        self.trial_attempts += 1; self.graph_vertices += work.graph_vertices;
-        self.graph_key_hashes += work.key_hashes; self.queue_pops += work.queue_pops;
-        self.peeled_edges += work.peeled_edges; self.orientation_assignments += work.orientation_assignments;
-        self.slot_hashes += work.hashes(); self.slot_hashed_bytes += work.hashed_bytes();
-        self.slot_sha256_compressions += work.sha256_compressions(); self.pivot_select_steps += work.pivots.steps;
+    fn slot_progress(&mut self, before: PerfectSlotJobWork, after: PerfectSlotJobWork) {
+        self.slot_graph_steps += after.graph_steps - before.graph_steps; self.slot_encoding_steps += after.encoding_steps - before.encoding_steps;
+        self.slot_allocations += after.allocations - before.allocations; self.interval_allocations += after.allocations - before.allocations;
+        self.peak_slot_heap_bytes = self.peak_slot_heap_bytes.max(after.peak_heap_bytes);
+        self.graph_vertices += after.build.graph_vertices - before.build.graph_vertices;
+        self.graph_key_hashes += after.build.key_hashes - before.build.key_hashes; self.queue_pops += after.build.queue_pops - before.build.queue_pops;
+        self.peeled_edges += after.build.peeled_edges - before.build.peeled_edges;
+        self.orientation_assignments += after.build.orientation_assignments - before.build.orientation_assignments;
+        self.slot_hashes += after.hashes() - before.hashes(); self.slot_hashed_bytes += after.hashed_bytes() - before.hashed_bytes();
+        self.slot_sha256_compressions += after.sha256_compressions() - before.sha256_compressions();
+        self.pivot_select_steps += after.build.pivots.steps - before.build.pivots.steps;
+    }
+}
+impl std::ops::AddAssign for PerfectWork {
+    fn add_assign(&mut self, other: Self) {
+        macro_rules! sum { ($($field:ident),*) => { $(self.$field += other.$field;)* }; }
+        sum!(source_hashes, merged_keys, group_joins, run_key_reads, source_event_reads, single_nodes, pair_nodes, small_nodes,
+            large_nodes, seed_requests, trial_attempts, cyclic_trials, graph_vertices, graph_key_hashes, queue_pops, peeled_edges,
+            orientation_assignments, slot_hashes, slot_hashed_bytes, slot_sha256_compressions, pivot_select_steps,
+            slot_graph_steps, slot_encoding_steps, slot_allocations, representative_words, representative_marks, representative_word_reads,
+            representative_select_steps, inverse_forward_calls, inverse_steps, inverse_allocations, large_birth_entries, batch_hashes,
+            header_hashes, chronology_hashes, publication_hashes, frontier_items_at_growth,
+            interval_prepare_steps, interval_finalize_steps, interval_allocations);
+        self.storage += other.storage;
+        self.peak_slot_heap_bytes = self.peak_slot_heap_bytes.max(other.peak_slot_heap_bytes);
+        self.peak_inverse_heap_bytes = self.peak_inverse_heap_bytes.max(other.peak_inverse_heap_bytes);
+        self.peak_interval_heap_bytes = self.peak_interval_heap_bytes.max(other.peak_interval_heap_bytes);
     }
 }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -285,6 +308,9 @@ impl PerfectArchive {
 
 #[path = "perfect_build.rs"]
 mod build;
+#[path = "perfect_interval_build.rs"]
+mod interval_build;
+use interval_build::{PerfectIntervalJob, PerfectNodeProduct};
 #[path = "perfect_query.rs"]
 mod query;
 #[cfg(test)]

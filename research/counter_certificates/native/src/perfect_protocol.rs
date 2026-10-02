@@ -23,6 +23,17 @@ impl PerfectContext {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PerfectHeader { pub slots: PerfectSlotRoot, pub births: usize, pub batch: Hash }
+/// Produced only after validating the header and hashing its exact slot root.
+/// Keeping these fields private prevents unrelated prehashed-slot injection.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PerfectHeaderDigest { binding: Hash, interval: Interval, slots: Hash, births: usize, batch: Hash }
+impl PerfectHeaderDigest {
+    pub(crate) fn finish(self) -> Hash {
+        let mut h = Sha256::new(); h.update(b"ats-perfect/header/v1\0"); h.update(self.binding);
+        for value in [self.interval.start, self.interval.height as usize] { h.update((value as u64).to_be_bytes()); }
+        h.update(self.slots); h.update((self.births as u64).to_be_bytes()); h.update(self.batch); h.finalize().into()
+    }
+}
 impl PerfectHeader {
     pub fn valid(self, context: PerfectContext, interval: Interval) -> bool {
         let Some(end) = interval.end() else { return false; };
@@ -32,11 +43,12 @@ impl PerfectHeader {
             && (self.births != 0 || self.batch == [0; 32]) && self.slots.source_count() == Some(size)
     }
     pub fn hash(self, context: PerfectContext, interval: Interval) -> Option<Hash> {
+        Some(self.begin_hash(context, interval)?.finish())
+    }
+    pub(crate) fn begin_hash(self, context: PerfectContext, interval: Interval) -> Option<PerfectHeaderDigest> {
         if !self.valid(context, interval) { return None; }
-        let mut h = Sha256::new(); h.update(b"ats-perfect/header/v1\0"); h.update(context.chronology().binding());
-        for value in [interval.start, interval.height as usize] { h.update((value as u64).to_be_bytes()); }
-        h.update(self.slots.commitment(&context.chronology().binding())?);
-        h.update((self.births as u64).to_be_bytes()); h.update(self.batch); Some(h.finalize().into())
+        let binding = context.chronology().binding();
+        Some(PerfectHeaderDigest { binding, interval, slots: self.slots.commitment(&binding)?, births: self.births, batch: self.batch })
     }
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
