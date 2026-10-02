@@ -353,3 +353,39 @@ fn zero_and_split_proofs_bind_all_children_and_interrupted_appends_poison_public
     assert_eq!(interrupted.prove_history(1, &key(0)), Err(ArchiveError::Failed));
     assert_eq!(interrupted.append(event(2, 2), |_| constant), Err(ArchiveError::Failed));
 }
+
+#[test]
+fn cached_peak_publication_matches_full_reconstruction_and_linear_index_hash_ledger() {
+    // Independent Python/hashlib fixture for the versioned framed encoding.
+    let fixture = checkpoint(&[7; 32], 3, &[[1; 32], [2; 32]]).unwrap();
+    let hex: String = fixture.root.iter().map(|byte| format!("{byte:02x}")).collect();
+    assert_eq!(hex, "2fe6261af3de574a8fb8c5fe6abfd193a32051469c2797d38c388ffdf6eb3e95");
+    assert_ne!(fixture.root, checkpoint(&[7; 32], 5, &[[1; 32], [2; 32]]).unwrap().root);
+    assert_ne!(fixture.root, checkpoint(&[7; 32], 3, &[[2; 32], [1; 32]]).unwrap().root);
+    assert_ne!(fixture.root, checkpoint(&[8; 32], 3, &[[1; 32], [2; 32]]).unwrap().root);
+    let context = [162; 32];
+    for pattern in 0..3 {
+        let mut archive = EagerArchive::new(context);
+        let mut saved = vec![archive.checkpoint(0).unwrap()];
+        assert_eq!(archive.work().index_hashes(), 2);
+        for i in 0..1025 {
+            archive.append(event(i, match pattern { 0 => i, 1 => 0, _ => i % 17 }), |interval| seed(interval, 83)).unwrap();
+            let n = i + 1;
+            let roots: Vec<_> = cover(n).into_iter().map(|interval| archive.root(interval).unwrap()).collect();
+            let cp = archive.checkpoint(n).unwrap();
+            assert_eq!(Some(cp), checkpoint(&context, n, &roots));
+            saved.push(cp);
+            let work = archive.work();
+            assert_eq!(work.source_hashes, n);
+            assert_eq!(work.publication_hashes, 2 * (n + 1));
+            assert!(work.counter_words <= 68 * n);
+            assert!(work.counter_hashes <= 136 * n);
+            assert!(work.index_hashes() <= 145 * n + 2);
+            assert!(work.counter_buckets <= 32 * work.merged_keys);
+            assert_eq!(work.counter_markers, work.counter_buckets + work.intervals);
+            if pattern == 1 { assert_eq!(work.merged_keys, work.intervals); }
+        }
+        for (count, cp) in saved.into_iter().enumerate() { assert_eq!(archive.checkpoint(count).unwrap(), cp); }
+        assert!(archive.memory().checkpoints >= 1026 * std::mem::size_of::<Hash>());
+    }
+}

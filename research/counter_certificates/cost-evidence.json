@@ -1,0 +1,23 @@
+{
+  "kind": "finite-exact-historical-packing-bound-check",
+  "passed": true,
+  "complete_end_bins": 32,
+  "all_prefixes_checked": 65536,
+  "includes_immutable_original_endpoint_widths": true,
+  "max_normalized_packing_weight": "43/32",
+  "max_normalized_conservative_counter_words": "73433/2048",
+  "bounds_checked": {
+    "packing_weight": "<2L",
+    "counter_words": "<=68L",
+    "counter_hashes": "<=136L"
+  },
+  "not_validated": [
+    "unbounded theorem",
+    "actual allocator usage",
+    "runtime performance",
+    "end-to-end CT source publication cost",
+    "cryptographic security",
+    "novelty"
+  ],
+  "source_sha256": "10d6246f1c29c21abfc4488a096462347281a6a289b4f9255bd4d76ef2bc9f47"
+}

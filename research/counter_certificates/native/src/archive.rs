@@ -1,8 +1,8 @@
 use crate::{BatchEntry, BirthProof, BucketSeed, Checkpoint, ChronicleStep, CounterTree, Event,
     Group, GroupCertificate, Hash, Header, HistoryProof, Interval, Occurrence, QueryProof, SummaryProof,
-    branch_root, bucket_count, checkpoint, cover, join_groups, singleton_group};
+    branch_root, bucket_count, cover, join_groups, singleton_group};
 use crate::directory::Directory;
-use crate::protocol::Batch;
+use crate::protocol::{Batch, checkpoint_from_fold, empty_fold, fold_peak};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ArchiveError { Failed, OutsideHistory, InvalidInterval, NotAbsent, SizeOverflow, Invariant,
@@ -15,7 +15,7 @@ struct BornAt { height: u32, index: usize }
 #[derive(Debug)]
 struct Record { event: Event, singleton: Hash, born: Vec<BornAt> }
 #[derive(Debug)]
-struct Run { interval: Interval, entries: Vec<BatchEntry> }
+struct Run { interval: Interval, entries: Vec<BatchEntry>, before: Hash }
 #[derive(Debug)]
 pub(crate) struct Node {
     pub header: Header,
@@ -27,6 +27,7 @@ pub(crate) struct Node {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ArchiveWork {
+    pub source_hashes: usize,
     pub intervals: usize,
     pub merged_keys: usize,
     pub group_joins: usize,
@@ -35,6 +36,16 @@ pub struct ArchiveWork {
     pub counter_markers: usize,
     pub counter_hashes: usize,
     pub batch_hashes: usize,
+    pub publication_hashes: usize,
+}
+
+impl ArchiveWork {
+    /// Fixed-width INDEX hash calls only. Raw source hashing, random seed
+    /// generation, canonical CT roots and signatures are outside this component.
+    pub fn index_hashes(self) -> usize {
+        self.source_hashes + self.group_joins + self.counter_hashes + self.batch_hashes
+            + 3 * self.intervals + self.publication_hashes
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -51,6 +62,7 @@ pub struct QueryWork {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ArchiveMemory {
+    pub checkpoints: usize,
     pub records_and_birth_refs: usize,
     pub directory: usize,
     pub nodes_and_levels: usize,
@@ -66,7 +78,7 @@ pub struct ArchiveMemory {
 
 impl ArchiveMemory {
     pub fn heap_bytes(self) -> usize {
-        self.records_and_birth_refs + self.directory + self.nodes_and_levels
+        self.checkpoints + self.records_and_birth_refs + self.directory + self.nodes_and_levels
             + self.counters + self.batches + self.frontier
     }
 }
@@ -81,14 +93,19 @@ pub struct EagerArchive {
     levels: Vec<Vec<Node>>,
     frontier: Vec<Option<Run>>,
     directory: Directory,
+    folded: Hash,
+    checkpoints: Vec<Hash>,
     work: ArchiveWork,
     failed: bool,
 }
 
 impl EagerArchive {
     pub fn new(context: Hash) -> Self {
+        let folded = empty_fold(&context);
+        let checkpoints = vec![checkpoint_from_fold(&context, 0, folded).root];
         Self { context, records: Vec::new(), levels: Vec::new(), frontier: Vec::new(),
-            directory: Directory::default(), work: ArchiveWork::default(), failed: false }
+            directory: Directory::default(), folded, checkpoints,
+            work: ArchiveWork { publication_hashes: 2, ..Default::default() }, failed: false }
     }
     pub fn len(&self) -> usize { self.records.len() }
     pub fn is_empty(&self) -> bool { self.records.is_empty() }
@@ -119,8 +136,8 @@ impl EagerArchive {
     pub fn checkpoint(&self, count: usize) -> Result<Checkpoint, ArchiveError> {
         if self.failed { return Err(ArchiveError::Failed); }
         if count > self.len() { return Err(ArchiveError::OutsideHistory); }
-        let roots: Result<Vec<_>, _> = cover(count).into_iter().map(|interval| self.root(interval)).collect();
-        checkpoint(&self.context, count, &roots?).ok_or(ArchiveError::Invariant)
+        let root = self.checkpoints.get(count).copied().ok_or(ArchiveError::Invariant)?;
+        Ok(Checkpoint { count, root })
     }
 
     /// Called only after an interval's complete input is fixed. The caller must
@@ -138,20 +155,28 @@ impl EagerArchive {
         let position = self.len();
         position.checked_add(1).ok_or(ArchiveError::SizeOverflow)?;
         let group = singleton_group(&self.context, &event.key, Occurrence { position, record: event.record })?;
+        self.work.source_hashes += 1;
         self.records.push(Record { event, singleton: group.hash, born: Vec::new() });
         self.directory.append(event.key, position);
-        let mut run = Run { interval: Interval { start: position, height: 0 }, entries: vec![BatchEntry { key: event.key, group }] };
+        let mut run = Run { interval: Interval { start: position, height: 0 }, entries: vec![BatchEntry { key: event.key, group }], before: self.folded };
         loop {
             let height = run.interval.height as usize;
             if self.frontier.len() <= height { self.frontier.push(None); }
-            let Some(left) = self.frontier[height].take() else { self.frontier[height] = Some(run); return Ok(()); };
+            let Some(left) = self.frontier[height].take() else {
+                if self.checkpoints.len() != self.len() { return Err(ArchiveError::Invariant); }
+                self.folded = fold_peak(&self.context, run.interval, run.before, self.root(run.interval)?);
+                self.checkpoints.push(checkpoint_from_fold(&self.context, self.len(), self.folded).root);
+                self.work.publication_hashes += 2;
+                self.frontier[height] = Some(run);
+                return Ok(());
+            };
             let interval = Interval { start: left.interval.start, height: run.interval.height + 1 };
             if interval.children() != Some((left.interval, run.interval)) { return Err(ArchiveError::Invariant); }
-            run = self.combine(interval, left.entries, run.entries, seed(interval))?;
+            run = self.combine(interval, left.entries, run.entries, seed(interval), left.before)?;
         }
     }
 
-    fn combine(&mut self, interval: Interval, left: Vec<BatchEntry>, right: Vec<BatchEntry>, seed: BucketSeed) -> Result<Run, ArchiveError> {
+    fn combine(&mut self, interval: Interval, left: Vec<BatchEntry>, right: Vec<BatchEntry>, seed: BucketSeed, before: Hash) -> Result<Run, ArchiveError> {
         let mut entries = Vec::with_capacity(left.len().checked_add(right.len()).ok_or(ArchiveError::SizeOverflow)?);
         // Capacity must follow actual births, not interval size: allocating m/2
         // here even when no keys repeat would retain Theta(L log L) words.
@@ -199,7 +224,7 @@ impl EagerArchive {
         if self.levels.len() <= level { self.levels.push(Vec::new()); }
         if self.levels[level].len() != interval.start >> interval.height { return Err(ArchiveError::Invariant); }
         self.levels[level].push(Node { header, header_hash, root, counters, batch });
-        Ok(Run { interval, entries })
+        Ok(Run { interval, entries, before })
     }
 
     pub(crate) fn chronicle_path(&self, mut from: Interval, to: Interval) -> Result<Vec<ChronicleStep>, ArchiveError> {
@@ -303,6 +328,7 @@ impl EagerArchive {
 
     pub fn memory(&self) -> ArchiveMemory {
         let mut memory = ArchiveMemory {
+            checkpoints: self.checkpoints.capacity() * std::mem::size_of::<Hash>(),
             records_and_birth_refs: self.records.capacity() * std::mem::size_of::<Record>()
                 + self.records.iter().map(|record| record.born.capacity() * std::mem::size_of::<BornAt>()).sum::<usize>(),
             directory: self.directory.heap_bytes(),

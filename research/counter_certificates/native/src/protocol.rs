@@ -69,14 +69,38 @@ pub fn cover(count: usize) -> Vec<Interval> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Checkpoint { pub count: usize, pub root: Hash }
 
-pub fn checkpoint(context: &Hash, count: usize, roots: &[Hash]) -> Option<Checkpoint> {
-    if roots.len() != count.count_ones() as usize { return None; }
+pub(crate) fn empty_fold(context: &Hash) -> Hash {
     let mut hash = Sha256::new();
-    hash.update(b"ats-counter/checkpoint/v1\0");
+    hash.update(b"ats-counter/peak-empty/v1\0");
+    hash.update(context);
+    hash.finalize().into()
+}
+
+pub(crate) fn fold_peak(context: &Hash, interval: Interval, before: Hash, root: Hash) -> Hash {
+    let mut hash = Sha256::new();
+    hash.update(b"ats-counter/peak-fold/v1\0");
+    hash.update(context);
+    integer(&mut hash, interval.start);
+    integer(&mut hash, interval.height as usize);
+    hash.update(before);
+    hash.update(root);
+    hash.finalize().into()
+}
+
+pub(crate) fn checkpoint_from_fold(context: &Hash, count: usize, folded: Hash) -> Checkpoint {
+    let mut hash = Sha256::new();
+    hash.update(b"ats-counter/checkpoint/v2\0");
     hash.update(context);
     integer(&mut hash, count);
-    for root in roots { hash.update(root); }
-    Some(Checkpoint { count, root: hash.finalize().into() })
+    hash.update(folded);
+    Checkpoint { count, root: hash.finalize().into() }
+}
+
+pub fn checkpoint(context: &Hash, count: usize, roots: &[Hash]) -> Option<Checkpoint> {
+    if roots.len() != count.count_ones() as usize { return None; }
+    let mut folded = empty_fold(context);
+    for (interval, &root) in cover(count).into_iter().zip(roots) { folded = fold_peak(context, interval, folded, root); }
+    Some(checkpoint_from_fold(context, count, folded))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

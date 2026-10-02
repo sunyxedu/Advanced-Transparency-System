@@ -27,7 +27,8 @@ def main():
     summaries = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", result.stdout)
     sources = sorted([here / "Cargo.toml", here / "Cargo.lock", here / "check.py", *here.joinpath("src").glob("*.rs")])
     evidence = {"kind": "eager-counter-group-historical-query-correctness",
-                "scope": "counter rank proofs, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory, birth certificates, all original prefix query roots, source inclusion, chronological extension, non-enumerating latest and suffix absence, independent source-based replay oracle, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
+                "scope": "counter rank proofs, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory, birth certificates, original prefix queries, source inclusion, chronological extension, non-enumerating latest and suffix absence, cached peak-fold checkpoints, index hash-call ledger, independent source replay oracle, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
+                "checkpoint_format": "context-bound left peak fold with separately bound count; ats-counter/checkpoint/v2",
                 "small_historical_query_cases": 8020,
                 "historical_extension_cases": 8515,
                 "historical_source_inclusion_cases": 8385,
