@@ -14,6 +14,9 @@ pub struct RawAuditReplica<M> {
 }
 impl<M: ProjectionMapper> RawAuditReplica<M> {
     pub fn new(context: RawLogContext, mapper: M) -> Result<Self, ProjectionError> {
+        // Perfect discloses after its producer's search window. Replay must
+        // instead use RawStreamingPerfectAudit's independent later window.
+        if matches!(context.profile, RawIndexProfile::Perfect { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
         let (bound, marker, index, current, setup) = initialize(context, mapper.id())?;
         Ok(Self { context, bound, marker, mapper, index, source: SourceArchive::new(), current, setup, failed: false })
     }

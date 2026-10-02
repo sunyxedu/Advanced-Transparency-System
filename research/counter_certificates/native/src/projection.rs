@@ -62,8 +62,11 @@ impl ProjectionCheckpoint {
 pub enum ProjectionError {
     Mapping(MappingError), MapperMismatch, ReservedKeyCollision, SizeOverflow,
     UnknownCheckpoint, InvalidRange, InvalidEvent, Failed, CheckpointMismatch,
-    TranscriptMismatch, Index(ArchiveError), Replay(ReplayError), Source(SourceError),
+    TranscriptMismatch, IndexProfileMismatch, Index(ArchiveError), Replay(ReplayError), Source(SourceError),
+    Perfect(crate::PerfectArchiveError), PerfectAudit(crate::PerfectAuditError),
 }
+impl From<crate::PerfectArchiveError> for ProjectionError { fn from(error: crate::PerfectArchiveError) -> Self { Self::Perfect(error) } }
+impl From<crate::PerfectAuditError> for ProjectionError { fn from(error: crate::PerfectAuditError) -> Self { Self::PerfectAudit(error) } }
 impl From<ArchiveError> for ProjectionError { fn from(error: ArchiveError) -> Self { Self::Index(error) } }
 impl From<ReplayError> for ProjectionError { fn from(error: ReplayError) -> Self { Self::Replay(error) } }
 impl From<SourceError> for ProjectionError { fn from(error: SourceError) -> Self { Self::Source(error) } }

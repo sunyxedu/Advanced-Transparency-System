@@ -1,4 +1,4 @@
-//! Experimental lossless wire syntax shared by both raw backends. Decoding is
+//! Experimental lossless wire syntax shared by raw backends. Decoding is
 //! not authentication: pin a policy/checkpoint and run the detached verifier.
 use crate::*;
 
@@ -6,7 +6,8 @@ const MAGIC: &[u8; 8] = b"ATSRAW01";
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WireError { Truncated, Tag, Length, Integer, Depth, Trailing, Allocation }
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum RawWireMessage { History(RawHistoryProof), Latest(RawLatestProof), Extension(RawExtensionProof), Certificate(RawReplayCertificate) }
+pub enum RawWireMessage { History(RawHistoryProof), Latest(RawLatestProof), Extension(RawExtensionProof), Certificate(RawReplayCertificate),
+    PerfectTranscript(Vec<RawPerfectEventTranscript>) }
 
 struct Reader<'a> { remaining: &'a [u8] }
 impl<'a> Reader<'a> {
@@ -103,6 +104,8 @@ macro_rules! choices {
 
 #[path = "raw_wire_fields.rs"]
 mod encoding;
+#[path = "raw_wire_perfect.rs"]
+mod perfect_encoding;
 
 /// Uncompressed typed encoding. It includes every proof field; policy keys and
 /// query/checkpoint arguments are supplied separately as in detached verification.

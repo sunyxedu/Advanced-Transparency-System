@@ -87,6 +87,7 @@ struct IndexDetails(RawIndexMemory);
 impl std::fmt::Display for IndexDetails {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.0 {
+            RawIndexMemory::Perfect(_) => panic!("frozen driver supports Compact/Persistent only"),
             RawIndexMemory::Compact(m) => {
                 let a = m.archive;
                 write!(f, concat!("{{\"events\":{},\"checkpoints\":{},\"directory\":{},\"slots\":{},\"terminal_roots\":{},",
@@ -141,7 +142,8 @@ fn main() {
     assert_eq!(producer.index_construction_hashes(), auditor.index_construction_hashes()); assert_eq!(auditor.checkpoint().unwrap(), cp);
     let live = LIVE.load(Relaxed) - initial; let peak = PEAK.load(Relaxed) - initial; let calls = CALLS.load(Relaxed) - initial_calls;
     assert_eq!(live, pm.heap_bytes() + am.heap_bytes(), "independent requested-heap accounting");
-    let (pending, distinct) = match pm.index { RawIndexMemory::Compact(m) => (m.pending_jobs, None), RawIndexMemory::Persistent(m) => (0, Some(m.map.distinct_keys)) };
+    let (pending, distinct) = match pm.index { RawIndexMemory::Compact(m) => (m.pending_jobs, None), RawIndexMemory::Persistent(m) => (0, Some(m.map.distinct_keys)),
+        RawIndexMemory::Perfect(_) => panic!("frozen driver supports Compact/Persistent only") };
     let per_participant_hashes = producer.setup_work().hashes() + total.index_hashes + 2 * count + total.labels + cp.index.count + total.source_parents + total.source_folds;
     // Query allocations and work do not enter construction capture. These
     // detached checks assume the certificate premise exercised by the suite.

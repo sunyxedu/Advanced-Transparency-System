@@ -1,4 +1,4 @@
-//! Matched raw-source contract for compact and persistent historical indexes.
+//! Matched raw-source contract for historical indexes.
 //! A checkpoint still needs source authentication and honest full semantic audit.
 use sha2::{Digest, Sha256};
 use ats_grouped_catalog_research::{SourceArchive, SourceCheckpoint, GeneratedSourceProof,
@@ -6,21 +6,27 @@ use ats_grouped_catalog_research::{SourceArchive, SourceCheckpoint, GeneratedSou
 use crate::{ArchiveError, BaselineExtensionProof, BaselineHistoryProof, BaselineLatestProof,
     BaselineMemory, BucketSeed, Checkpoint, CompactHistoryProof, CompactQueryWork, CompactSummaryProof,
     Event, Hash, Interval, MapQueryWork, ProjectionError, ProjectionMapper, RawRecordResult,
-    ScheduledCompactMemory, SegmentWork, SharedExtensionProof, source_leaf_digest};
+    ScheduledCompactMemory, SegmentWork, SharedExtensionProof, source_leaf_digest,
+    ScheduledPerfectMemory, PerfectQueryWork, PerfectHistoryProof, PerfectSummaryProof, PerfectSeedRelease};
 use crate::segments::Segments;
 
 const KEY_DOMAIN: &[u8] = b"ats-raw/key/v1\0";
 const EVENT_DOMAIN: &[u8] = b"ats-raw/event/v1\0";
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RawIndexProfile { Compact { density: u8, max_keys: u8, base_height: u32 }, Persistent }
+pub enum RawIndexProfile {
+    Compact { density: u8, max_keys: u8, base_height: u32 }, Persistent,
+    Perfect { max_keys: u8, failure_bits: u16 },
+}
 impl RawIndexProfile {
     pub(crate) fn valid(self) -> bool { match self {
         Self::Compact { density, max_keys, base_height } => [3, 4, 8, 16].contains(&density) && (2..=4).contains(&max_keys) && base_height < usize::BITS,
         Self::Persistent => true,
+        Self::Perfect { max_keys, failure_bits } => (2..=4).contains(&max_keys) && failure_bits != 0,
     } }
     fn encode(self, bytes: &mut Vec<u8>) { match self {
         Self::Compact { density, max_keys, base_height } => { bytes.extend([0, density, max_keys]); bytes.extend(base_height.to_be_bytes()); },
         Self::Persistent => bytes.push(1),
+        Self::Perfect { max_keys, failure_bits } => { bytes.extend([2, max_keys]); bytes.extend(failure_bits.to_be_bytes()); }
     } }
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -72,6 +78,7 @@ pub struct RawAppendWork {
     pub events: usize, pub event_hash_bytes: usize, pub index_hashes: usize,
     pub index_descriptors_at_growth: usize,
     pub compact_service_steps: usize, pub compact_service_bound: u128, pub compact_height_visits: usize,
+    pub perfect_service_steps: usize, pub perfect_service_bound: u128, pub perfect_height_visits: usize,
     pub persistent_branch_reads: usize, pub persistent_copied_branches: usize,
     pub persistent_key_bytes: usize, pub persistent_source_event_reads: usize, pub persistent_chronology_parents: usize,
     pub seed_transcript_height_visits: usize, pub seed_transcript_reads: usize,
@@ -79,26 +86,28 @@ pub struct RawAppendWork {
     pub source_descriptor_bytes_bound: usize, pub retained_record_bytes: usize, pub storage: SegmentWork,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RawIndexQueryWork { Compact(CompactQueryWork), Persistent(MapQueryWork) }
+pub enum RawIndexQueryWork { Compact(CompactQueryWork), Persistent(MapQueryWork), Perfect(PerfectQueryWork) }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RawQueryWork { pub index: RawIndexQueryWork, pub extraction_nodes: usize,
     pub metadata_lookups: usize, pub returned_bytes: usize }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RawTranscriptWork { pub height_visits: usize, pub seed_reads: usize, pub checkpoint_rehashes: usize }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RawIndexMemory { Compact(ScheduledCompactMemory), Persistent(BaselineMemory) }
-impl RawIndexMemory { pub fn heap_bytes(self) -> usize { match self { Self::Compact(value) => value.heap_bytes(), Self::Persistent(value) => value.heap_bytes() } } }
+pub enum RawIndexMemory { Compact(ScheduledCompactMemory), Persistent(BaselineMemory), Perfect(ScheduledPerfectMemory) }
+impl RawIndexMemory { pub fn heap_bytes(self) -> usize { match self {
+    Self::Compact(value) => value.heap_bytes(), Self::Persistent(value) => value.heap_bytes(), Self::Perfect(value) => value.heap_bytes(),
+} } }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RawLogMemory { pub index: RawIndexMemory, pub source_tree: usize, pub boundaries: usize,
     pub event_metadata: usize, pub record_descriptors: usize, pub record_payloads: usize }
 impl RawLogMemory { pub fn heap_bytes(self) -> usize { self.index.heap_bytes() + self.source_tree + self.boundaries + self.event_metadata + self.record_descriptors + self.record_payloads } }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum RawIndexHistoryProof { Compact(CompactHistoryProof), Persistent(BaselineHistoryProof) }
+pub enum RawIndexHistoryProof { Compact(CompactHistoryProof), Persistent(BaselineHistoryProof), Perfect(PerfectHistoryProof) }
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum RawIndexLatestProof { Compact(CompactSummaryProof), Persistent(BaselineLatestProof) }
+pub enum RawIndexLatestProof { Compact(CompactSummaryProof), Persistent(BaselineLatestProof), Perfect(PerfectSummaryProof) }
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum RawIndexExtensionProof { Compact(SharedExtensionProof), Persistent(BaselineExtensionProof) }
+pub enum RawIndexExtensionProof { Compact(SharedExtensionProof), Persistent(BaselineExtensionProof), Perfect(SharedExtensionProof) }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RawHistoryProof { pub index: RawIndexHistoryProof, pub records: Vec<RawRecordResult> }
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -107,6 +116,9 @@ pub struct RawLatestProof { pub index: RawIndexLatestProof, pub record: Option<R
 pub struct RawExtensionProof { pub source: Vec<Hash>, pub index: RawIndexExtensionProof }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RawEventTranscript { pub seeds: Vec<BucketSeed>, pub checkpoint: Checkpoint }
+/// Accepted Perfect disclosure at this exact Event tick, not search attempts.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RawPerfectEventTranscript { pub disclosure: Option<PerfectSeedRelease>, pub checkpoint: Checkpoint }
 
 #[derive(Clone, Copy, Debug)]
 struct Metadata { source: usize, ordinal: usize, incidence: bool }
@@ -189,12 +201,24 @@ impl<M: ProjectionMapper> RawLogArchive<M> {
     }
     pub fn append(&mut self, input: &[u8], mut sample: impl FnMut(Interval) -> BucketSeed) -> Result<RawAppendWork, ProjectionError> {
         if self.failed { return Err(ProjectionError::Failed); }
+        if matches!(self.context.profile, RawIndexProfile::Perfect { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
+        self.append_with(input, |index, event, work| index.append(event, &mut sample, work))
+    }
+    pub fn append_perfect(&mut self, input: &[u8], mut sample: impl FnMut(Interval, usize) -> Option<Hash>) -> Result<RawAppendWork, ProjectionError> {
+        if self.failed { return Err(ProjectionError::Failed); }
+        if !matches!(self.context.profile, RawIndexProfile::Perfect { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
+        self.append_with(input, |index, event, work| index.append_perfect(event, &mut sample, work))
+    }
+    fn append_with(&mut self, input: &[u8], mut append: impl FnMut(&mut Index, Event, &mut RawAppendWork) -> Result<(), ProjectionError>)
+        -> Result<RawAppendWork, ProjectionError>
+    {
+        if self.failed { return Err(ProjectionError::Failed); }
         self.len().checked_add(1).ok_or(ProjectionError::SizeOverflow)?;
         let prepared = Prepared::new(self.context, &self.mapper, self.marker, input)?;
         let target = self.index.len().checked_add(prepared.work.events).ok_or(ProjectionError::SizeOverflow)?;
         let position = self.len(); let mut work = prepared.work; self.failed = true;
         for (event, metadata) in prepared.events(&self.bound, position) {
-            self.index.append(event, &mut sample, &mut work)?; work.storage += self.metadata.push(metadata)?;
+            append(&mut self.index, event, &mut work)?; work.storage += self.metadata.push(metadata)?;
         }
         if self.index.len() != target { return Err(ProjectionError::InvalidEvent); }
         let index = self.index.checkpoint(target)?; let source = append_source(&mut self.source, input, &mut work)?;
@@ -238,11 +262,22 @@ impl<M: ProjectionMapper> RawLogArchive<M> {
         Ok(RawExtensionProof { source: self.source.prove_consistency(old, new)?.hashes, index: self.index.extension(a.index.count, b.index.count)? })
     }
     pub fn transcript(&self, count: usize) -> Result<(Vec<RawEventTranscript>, RawTranscriptWork), ProjectionError> {
+        if matches!(self.context.profile, RawIndexProfile::Perfect { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
         let current = self.checkpoint(count)?; if count == 0 { return Ok((Vec::new(), RawTranscriptWork::default())); }
         let prior = self.checkpoint(count - 1)?; let mut entries = Vec::new(); let mut work = RawTranscriptWork::default();
         for tick in prior.index.count + 1..=current.index.count {
             let (entry, step) = self.index.transcript(tick)?; entries.push(entry);
             work.height_visits += step.height_visits; work.seed_reads += step.seed_reads; work.checkpoint_rehashes += step.checkpoint_rehashes;
+        }
+        Ok((entries, work))
+    }
+    pub fn perfect_transcript(&self, count: usize) -> Result<(Vec<RawPerfectEventTranscript>, RawTranscriptWork), ProjectionError> {
+        if !matches!(self.context.profile, RawIndexProfile::Perfect { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
+        let current = self.checkpoint(count)?; if count == 0 { return Ok((Vec::new(), RawTranscriptWork::default())); }
+        let prior = self.checkpoint(count - 1)?; let mut entries = Vec::new(); let mut work = RawTranscriptWork::default();
+        for tick in prior.index.count + 1..=current.index.count {
+            let (entry, step) = self.index.perfect_transcript(tick)?; entries.push(entry);
+            work.seed_reads += step.seed_reads;
         }
         Ok((entries, work))
     }
@@ -294,7 +329,13 @@ pub use streaming_audit::{RawStreamingPersistentAudit, RawStreamingAuditMemory, 
 #[path = "raw_streaming_compact.rs"]
 mod streaming_compact;
 pub use streaming_compact::{RawStreamingCompactAudit, RawStreamingCompactMemory, RawStreamingCompactWork};
+#[path = "raw_streaming_perfect.rs"]
+mod streaming_perfect;
+pub use streaming_perfect::{RawStreamingPerfectAudit, RawStreamingPerfectMemory, RawStreamingPerfectWork};
 
 #[cfg(test)]
 #[path = "raw_log_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "raw_perfect_tests.rs"]
+mod perfect_tests;

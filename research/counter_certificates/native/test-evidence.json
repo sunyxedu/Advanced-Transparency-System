@@ -250,7 +250,7 @@
   "perfect_history_relation_independence": "source-scanned complete catalogs, independently recursive group and birth-batch bytes, literal profile/header/chronology/checkpoint encodings and independently chosen dyadic ranges; separately checked production physical-slot tables supply slot roots/openings; test reconstructor deliberately retains full catalogs and is not the efficient archive or a capacity result",
   "perfect_history_relation_checks": "every original query remains byte-identical after source extension from 33 to 65 events; all direct answers and local/remote Leaf/Dense/Small/Large births covered; exact source outputs/count/latest/suffixes, full-history length checks, root/profile/query/mode mismatch rejection, missing or spliced occupant path and birth/slot tampering; all chronological source paths and extension endpoints remain tied to the new context",
   "perfect_history_unaudited_counterexample": "two noninjective false-slot headers each accept both a singleton complete history and collision-based absence for the same present key/checkpoint, with different latest/suffix answers and all eight source inclusions plus the 4-to-8 extension genuine; own-state replay rejects the original cyclic-seed case and an additional valid-forest-seed false-root case at root comparison; independent source reconstruction also rejects both; no certified API is bypassed",
-  "perfect_history_relation_limits": "detached relation requires full semantic replay; efficient eager producer and own-state replay now checked separately below; raw projection/certification/wire integration, bounded publication controller, native random-hash theorem, full-system cost measurement and novelty remain unfinished",
+  "perfect_history_relation_limits": "detached relation requires full semantic replay; eager and scheduled construction, own-state replay and scheduled raw/certificate/wire composition are checked separately below; native random-hash theorem, matched complete performance and novelty remain unfinished",
   "perfect_eager_archive": "complete synchronous producer for the new Perfect digest-event profile; immutable slot/count tables, first-source representatives and packed implicit inverse helpers; only live frontier runs retain complete per-interval groups; exact-key global postings and O(N) birth material support old original checkpoints without old full-key/count/owner directories",
   "perfect_eager_archive_cases": {
     "source_oracle_original_checkpoints": 1782,
@@ -351,7 +351,7 @@
   "perfect_producer_interval_cost": "successful preparation is d+2 for non-Large, or 2*d+3+R+sum(G_j) for Large; bounded by (32*R+4)*m; finalization is 1 for Single, 2 for Pair, d+4 for Small, or F_slot+(2*ceil(m/64)+2*d+S_G+4)+I+d+max(0,4*g-3)+10 for Large, bounded by 256*m in the pinned native profile; seed derivation/callback latency, allocator/free latency and final pool insertion/descriptor growth are external costs; these are per-interval component guarantees, not a whole append schedule",
   "perfect_producer_interval_checks": "at most one index hash per service step including the typed two-stage header digest; exact phase/allocation/component hash-byte-compression ledgers and unchanged roots/retained representations against source-scanned literal encodings and old synchronous primitives; all four node forms and zero/one/multiple births; zero-budget and wrong-phase calls do not advance, accepted seed appears only after successful graph search, failed jobs expose no root; ordering, geometry, child totals and posting availability validated incrementally; complete archive aggregates exact prepare/finalize/allocation totals on success, returned errors and sampler unwind through a ledger guard, and preserves original historical proofs",
   "perfect_producer_interval_capacity": "actual simultaneous owned child/merged vectors, slot workspaces, G words/positions/select, inverse and birth buffers counted; nested slot and inverse peaks composed only while sibling capacities are fixed, including transient select completion input; output contains only merged rows and the unchanged node representation; external source/directory/pools, inline headers, call stack, allocator and RSS remain separate",
-  "perfect_producer_interval_limits": "trusted semantic child roots and immutable source/posting data are preconditions; no independent reauthentication of supplied child commitments; complete root-only replay and a separate scheduled profile are checked below; probabilistic delivery theorem for a native sampler, raw/certificate/wire integration and matched performance remain unfinished; the eager API still drains whole jobs; no SOTA or novelty claim",
+  "perfect_producer_interval_limits": "trusted semantic child roots and immutable source/posting data are preconditions; no independent reauthentication of supplied child commitments; root-only replay, scheduled publication and scheduled raw/certificate/wire composition are checked below; probabilistic delivery theorem for a native sampler and matched performance remain unfinished; the eager API still drains whole jobs; no SOTA or novelty claim",
   "perfect_audit_interval_resumption": "actual own-state eager Perfect auditor now drives complete root-only interval jobs: validated sorted inline source-summary merge and count preparation, Prepared pause before explicit one-step seed binding, a single disclosed graph reconstruction without retry, root-only counters, canonical birth-root stack and separately hashed slot/header/chronology commitments; no producer event archive, posting directory, source representatives, inverse index or proof-node arrays consumed",
   "perfect_audit_interval_cases": {
     "source_oracle_matched_small_jobs": 5103,
@@ -473,7 +473,76 @@
   },
   "perfect_scheduled_checks": "independent byte-level source roots and incrementally reduced ready covers match every checkpoint; small covers additionally checked by full leaf reduction; original proofs/transcripts unchanged after later completions, all old search domains remain bounded by original count, and eager-cover verification rejects scheduled proofs; exact partial/finished service/hash/allocation ledger identities, per-tick quota/descriptor/height bounds, four-run queue capacity, publication-fold counts and simultaneous current capacities checked; sampler unwind and returned errors preserve work and old producer queries, audit failures disable checkpoint use, unpublished records remain inaccessible to public proof APIs",
   "perfect_scheduled_capacity": "producer getter sums archive pools, all queued runs, every active job, level descriptors and publication cache at the observed tick; source-only auditor sums current inline rows, slot workspaces, all active root stacks, pending disclosures/recent roots in level headers and folds; checked live rows <=8*sum_h min(D,2^h), row capacity <=14*sum_h min(D,2^h), plus a separate sum-of-heights root-stack allowance; getters are diagnostic operations and not append service; transient allocator/process/RSS peaks are not measured",
-  "perfect_scheduled_limits": "complete native digest-event scheduling and own-state replay only; no proof that concrete seeded SHA realizes fresh independent uniform endpoints, no unconditional successful delivery or entropy certification; source authentication, raw projection, certifications, wire format, durable restart/rollback and matched end-to-end measurements remain outside this profile; per-interval and scheduled correctness runs are not performance experiments; bare checkpoints still require authenticated full semantic audit; no new primitive, SOTA or novelty claim",
+  "perfect_scheduled_limits": "native digest-event scheduling and own-state replay, now composed with raw mapping, native source/replay authentication and wire encoding below; no proof that concrete seeded SHA realizes fresh independent uniform endpoints, no unconditional delivery, entropy certification, durable restart/rollback or matched complete performance; per-interval and scheduled correctness runs are not performance experiments; bare checkpoints still require authenticated full semantic audit; no new primitive, SOTA or novelty claim",
+  "perfect_raw_profile": "common RawLogContext/projection with new tag 2, u8 Small limit and positive u16 failure-tail parameter; original raw boundaries bind source root/count plus original mapped Event checkpoint; exact bytes, marker even for zero labels, sorted unique hashed incidences and Event record encoding match earlier backends; raw append_perfect supplies a typed interval/attempt seed callback, and perfect_transcript returns every Event checkpoint and its optional interval-tagged accepted disclosure",
+  "perfect_raw_replay": "new current-only RawStreamingPerfectAudit independently maps source bytes, consumes disclosure only at its fixed Event tick and reconstructs every endpoint with ScheduledPerfectAudit plus RFC-shaped source frontier; no producer archive, old Events/checkpoints, raw payload retention, inverse query helpers or failed-trial transcript; the older full-state RawAuditReplica explicitly rejects Perfect because accepted disclosures arrive after producer search begins",
+  "perfect_raw_cases": {
+    "profiles": [
+      [
+        2,
+        1
+      ],
+      [
+        3,
+        32
+      ],
+      [
+        4,
+        128
+      ]
+    ],
+    "source_oracle_original_boundaries": 102,
+    "source_oracle_event_checkpoints": 585,
+    "decoded_history_latest_pairs": 612,
+    "suffix_predicates": 2448,
+    "raw_source_inclusions": 1683,
+    "decoded_extensions": 297,
+    "raw_records_replayed": 99,
+    "disclosure_source_profile_endpoint_mutations": 17,
+    "valid_alternate_seed_raw_boundaries": 17,
+    "detached_record_mutations": 10,
+    "detached_wrong_contexts": 3,
+    "invalid_profile_pairs": [
+      [
+        1,
+        1
+      ],
+      [
+        5,
+        1
+      ],
+      [
+        4,
+        0
+      ]
+    ],
+    "wrong_legacy_profile_interfaces": 4,
+    "producer_seed_failure_and_unwind_cases": 2,
+    "audit_count_overflow_and_mapper_unwind_cases": 2,
+    "self_consistent_authentic_source_false_index_rejection": true
+  },
+  "perfect_raw_cost_checks": "producer interval allowance summed exactly over all 1+k mapped events, including marker; current auditor independently sums 320*bit_length(t); actual index hash deltas, source run allocations, height visits, source and label bytes including duplicate labels, both raw hash passes, seed reads, unchanged original transcripts/proofs and retained payload capacities checked; producer and auditor actual hash/service progress may differ; source frontier and all active/queued index capacities reported separately; no elapsed-time/allocator/process measurement",
+  "perfect_raw_certificate_cases": {
+    "decoded_quorum_three_certificates": 12,
+    "own_state_signer_raw_advances": 153,
+    "decoded_historical_history_latest_pairs": 48,
+    "suffix_predicates": 192,
+    "decoded_paired_extensions": 30,
+    "certificate_mutations": 21,
+    "authentic_source_false_mapping_refused": true
+  },
+  "perfect_raw_certificate_checks": "new current-only signing sessions own the exact raw Perfect auditor; literal profile/policy/replay encodings, source statements shared across backends, 1+3 charged signature checks, original certificate reuse after future appends, current-only signing, wrong source signatures/policies/signers and changed profile/index/signature/roster fields reject; one dishonest correctly signed vote or repeated copies cannot meet quorum; old full-state signing API cannot substitute earlier sampling for later disclosures",
+  "perfect_raw_wire": "existing ATSRAW01 messages preserve old bytes; backend tag 2 carries Perfect history/latest/extension proofs and new profile fields; message tag 4 carries the typed Event-disclosure transcript; canonical 0/1 booleans, slot roots/openings, source occupants, all group-birth/path fields and exact count/vector encodings; decode-then-verify original raw histories, latest, extensions and certificates, with all seven query forms and four naturally occurring birth forms; synthetic remote-Dense birth fields round-trip exactly and their false root rejects",
+  "perfect_raw_wire_cases": {
+    "literal_disclosure_message_bytes": 198,
+    "rejected_truncations": 198,
+    "invalid_option_tags": 5,
+    "boolean_values_checked": 256,
+    "excess_count_and_trailing_input_cases": 2,
+    "query_forms": 7,
+    "syntactic_birth_forms": 5
+  },
+  "perfect_raw_limits": "native generic mapper/source/signature contract, not deployed RFC CT STH or X.509 parsing; full replay and pinned quorum assumptions remain mandatory; source authentication alone does not prove index semantics; original endpoint certificates and pinned policy/key storage are additional costs; mapper/fanout/byte work is not O(log N) per arbitrary raw record; native randomness, concrete quantum parameters, durable restart/rollback, process peak, matched performance and novelty remain open",
   "compact_interval_resumption": "complete staged merge, child-order/geometry/total validation, O(K) seed-classification preview over fixed child inputs, bucket initialization, wide counter construction, internal-only birth batch construction and node commitment; eager archive uses these jobs without changing its roots or proof syntax; every successful interval uses at most 64*m service steps, constructor preview and final pool/descriptor work separately charged",
   "compact_interval_resumption_cases": {
     "source_oracle_matched_paused_jobs": 5103,
@@ -705,6 +774,7 @@
   "raw_wire_certificate_bytes_at_quorum_three": {
     "persistent": 10034,
     "compact": 10040,
+    "perfect": 10037,
     "signature_subtotal": 9680,
     "includes": "envelope, policy ID, full checkpoint/profile, vector framing, source signature and three signer-ID/signature pairs; pinned public keys/policy state are separate"
   },
@@ -733,7 +803,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 174,
+      "passed": 183,
       "failed": 0,
       "ignored": 0
     },
@@ -755,11 +825,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "df14bfb59bdb94636520cc3bddfc2aac14115bdcfd72d18ee25dcfcc4ca3f3ef",
+  "raw_sha256": "70f9b6eda0bfe4888ca21cc718c25023189e1279247272a4900c0c35eb77e167",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "e25ece17124ea0d822381bef845d9c542f30fe5a96fa5a892539f1c0d7621e37",
+    "check.py": "730dbf40938bf6cde698e87eb5764d6caaa2f596faac257aac143d2c2ec172fe",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "c9a3b4e8def633bae9d9930453079c95704cc39c40e5f5e1689b8da648b0d184",
@@ -793,7 +863,7 @@
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "0b4800a52f70bd6bb63bcad64d94655c5216b4e89bb9f591cd11344282224210",
+    "src/lib.rs": "ab5c10bf8b916d2745c6c82c24379488264f70fb938d0dbc10f0a495e9b1f5b0",
     "src/map_transition.rs": "570201c07af8e3d02108a4e5f0872739d960da7f7b22a048590a394723f0e3a3",
     "src/map_transition_tests.rs": "9a17ecd557da3a502ce8c9d11e234c8efe7463062db7f4d4bcb9c2fbdc62a3d4",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
@@ -823,22 +893,25 @@
     "src/perfect_slots_tests.rs": "51ad194eaece1eb6500782bba3a7cb856cf12946a7805005e4ca9209b5c68c1e",
     "src/persistent_map.rs": "b35f417f4aa1657ba2804e60df6c36d2c4c128e887fbfa660e29d2493ea294bf",
     "src/persistent_map_tests.rs": "f28d663c8c7174c581e27767de03e05778b840f484a4aa69e4dc3ac5e5fcee58",
-    "src/projection.rs": "3c15858f96ea93b7794bb23ab3188fb992bd7d83c2e616a5b9ff185075cf418e",
+    "src/projection.rs": "762a97260b47ddcfcde2eb1cdfbc0d3cab0e680b702f13f6de34fe736f12bd5b",
     "src/projection_tests.rs": "c58bd7a66c53ff03f36dc50c2019925e42be75aec818594f29278dae3eede6c1",
     "src/protocol.rs": "9a6d66aac542594ed2a81138adcaa94931c9eef6bbf3db5edac0c3a2689ea8f7",
-    "src/raw_audit.rs": "4b06e9e41c48b4f3e55a6cf85de109f2f4e91aaf03c0461f84f7aa68987a209b",
-    "src/raw_certification.rs": "e0f15b150c2771ae7e87237d3b86a40b422ed08041d417c7ef18f3269ad0bfa1",
-    "src/raw_certification_tests.rs": "fff39860a758a94ea90cdfedee0d7b6056449f79c75d1447a2dd37511a7df261",
-    "src/raw_index.rs": "96434e41cc174eaec0c304f09ed173e143a21d850a715da2d8fbd597ff8de896",
-    "src/raw_log.rs": "091c88e15f41ec3c61f8fa1fce9229ff34d3edd216902b0c1b8de3be3c0c20b3",
-    "src/raw_log_tests.rs": "b0a61e7d777e4fc3a4e117760561557d76a8123182f5579aa2af69aa7ab9c3e0",
+    "src/raw_audit.rs": "0aedd39c5da16aa23e27df7d270b5681f8991b23201e23a461633200aca08369",
+    "src/raw_certification.rs": "5a2d98d61dfb610556486db93cc829be46198e194a7aad7c6a748573d15ce7ea",
+    "src/raw_certification_tests.rs": "585cd465ff5e7263040455655d6c2ee47ff24f4c2f26b4cbc2d37b00fcf5b03f",
+    "src/raw_index.rs": "cd3818f8b6e9af42359ed93bb4739e76e01a838fe60f05a132c6825863c92d19",
+    "src/raw_log.rs": "4f8c15b7e9729b455acd0d58cc9fefb5024ff532191cd870cdf2b24b3758016c",
+    "src/raw_log_tests.rs": "9ade81c2ee8e8a6c8b2924a505f29ddc3ea1338bd0f5b42a25e052a931db61b1",
+    "src/raw_perfect_tests.rs": "4f34ae92cea82264bc89e42276dd2f58a9a196a38a0a0484d4c8a3c284bf8f19",
     "src/raw_streaming_audit.rs": "34b6264eef96325d159ec6cb485655b0f0e143fc0911cc5bcfbb289cf7cf552e",
     "src/raw_streaming_audit_tests.rs": "f35165baded565d0569cb1877337b058c6d530535e1c45ddafd2b007b127244e",
     "src/raw_streaming_compact.rs": "397a82129e71b8053d6231bb162b42801d4f394cfc71dc659020d678c6b2ddfd",
     "src/raw_streaming_compact_tests.rs": "523a7f3672c9d04276778ed9e2ab81f2e1d5591b2f056bf2f8697256339ca858",
-    "src/raw_test_oracle.rs": "c24d4b74fee8e7fc960d27de170810626633dcef64abdb59fbedae801b8638b9",
-    "src/raw_wire.rs": "cf6e19e67a80aff9b4b80cb896a3381584a6e0cd5b2e440669d49ceba3910e09",
-    "src/raw_wire_fields.rs": "a7e1b4db699a3c5e6e1959b52c64f1f20b09ebcc6f30fea35e2bc8fbf9a16a02",
+    "src/raw_streaming_perfect.rs": "1b93ed229c4d1275883b93aa2bf3d8a1c8709fe6e2b784e74805ee130740a648",
+    "src/raw_test_oracle.rs": "3d5a73605a587da9361e034c2229e3d494c9702d8f82aeac39266045e3310dee",
+    "src/raw_wire.rs": "6eee9864e15fa8c055bd417962fc55aed5a8125e429e87ea909ba3d8ff8bd0df",
+    "src/raw_wire_fields.rs": "4e7f6469482634f7a96eea33b238acc632e3e43f48ae7ea82f95b05f6370ce28",
+    "src/raw_wire_perfect.rs": "d2349c9269e20650db22ff8ff8f8a3c4b928096cb126153318f6eff0b10d287c",
     "src/raw_wire_tests.rs": "7d5493c131d5616ea1e698aba524b5bc7a65e203cc718f067b2e715676ee176a",
     "src/replay.rs": "d7b32b2da8fc2d7ad27316b8ef01446a7ff0472da08f0f0c78b3b02aca0900b7",
     "src/schedule_geometry.rs": "91685c8fc536808eb69521487add81c4e08d3d2f0593c2f735b4c673df09c260",
@@ -859,6 +932,15 @@
     "src/wide_counter_root_build.rs": "6e1e9c34216d0c9a9d6680a57cab49f35406821fff127d4354d030b747c6c3ca",
     "src/wide_counter_root_build_tests.rs": "18a0df87c9fb35613178d49ae622e0ab8085bdb7a2e69340486cd25a51420d4c",
     "src/wide_counter_tests.rs": "9f1356b9067fa14650b7f554b54e495d8cee4d1de6572dc388f5b1cbf019c4ec"
+  },
+  "compiled_example_sources_sha256": {
+    "examples/capacity_screen.rs": "d5f4c16fa61d67a2706023d662fca2f7af256440b8719e0bd16b3213b5149b06",
+    "examples/raw_capacity_screen.rs": "66a72115c63fa72fb808875d5abc983135e9c0c2b72aeaeab7c953c39221069f",
+    "examples/raw_current_capacity_screen.rs": "c280bba340a3d797957e91079370034b82e7b0e015f976ee40ad40d6e482766c",
+    "examples/raw_query_screen.rs": "e8236f459c5ffd123e679297159b2805dac0b930e2fac59c471640b7f1d7141c",
+    "examples/raw_streaming_capacity_screen.rs": "33d5f450739787dd241ac57356a5fa697ec216614dd0ccbf4e318b499bbfda82",
+    "examples/support/raw_query_fixture.rs": "10db66a6c1d1a1f5e9986b5a1b754a43bfca92b438d36ae21e0458b5448ab3bf",
+    "examples/support/raw_query_shape.rs": "2bcd6bb6a8f9a3129f11f73d060ca972545ebdb355c547e48c7123373f4e9e3a"
   },
   "local_dependency_sources_sha256": {
     "research/grouped_catalog/native/Cargo.lock": "28d2ceafb45ec8bd722fb22c7ce94d7c113b8f642e3000b0b86f305f6a0750eb",

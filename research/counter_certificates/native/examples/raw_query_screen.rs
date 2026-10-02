@@ -95,6 +95,7 @@ fn main() {
         let RawWireMessage::Extension(proof) = decoded else { unreachable!() };
         assert!(verify_raw_extension(ctx, archive.checkpoint(old).unwrap(), archive.checkpoint(new).unwrap(), &proof));
         let (old_roots, suffix_roots, merge_labels, extra) = match &proof.index {
+            RawIndexExtensionProof::Perfect(_) => panic!("frozen driver supports Compact/Persistent only"),
             RawIndexExtensionProof::Compact(p) => (p.old_roots.len(), p.suffix_roots.len(), p.merge_labels.len(), 24),
             RawIndexExtensionProof::Persistent(p) => (p.old_roots.len(), p.suffix_roots.len(), 0, 80),
         };

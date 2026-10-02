@@ -81,6 +81,7 @@ pub fn checkpoint_digest(cp: RawLogCheckpoint) -> Hash {
     bytes.extend(cp.context.source_format); bytes.extend(cp.context.mapper_id);
     match cp.context.profile {
         RawIndexProfile::Persistent => bytes.push(1),
+        RawIndexProfile::Perfect { max_keys, failure_bits } => { bytes.extend([2, max_keys]); bytes.extend(failure_bits.to_be_bytes()); }
         RawIndexProfile::Compact { density, max_keys, base_height } => { bytes.extend([0, density, max_keys]); bytes.extend(base_height.to_be_bytes()); }
     }
     num(&mut bytes, cp.source_count); bytes.extend(cp.source_root); num(&mut bytes, cp.index.count); bytes.extend(cp.index.root); digest(&bytes)
@@ -101,11 +102,16 @@ fn cover(count: usize, base: u32) -> Vec<Interval> {
     }
     stack
 }
-pub enum IndexOracle { Compact { oracle: Oracle, base: u32 }, Persistent { bound: Hash, events: Vec<Event> } }
+pub enum IndexOracle { Compact { oracle: Oracle, base: u32 }, Persistent { bound: Hash, events: Vec<Event> }, Perfect(crate::perfect_oracle::Oracle) }
 impl IndexOracle {
     pub fn new(ctx: RawLogContext, fixtures: &[Fixture], zero: bool) -> Self {
         let events = fixtures.iter().enumerate().flat_map(|(i, f)| events(ctx, i, f)).collect();
         match ctx.profile {
+            RawIndexProfile::Perfect { max_keys, failure_bits } => {
+                assert!(!zero, "no bucket-seed mode in the Perfect oracle");
+                let mut bytes = b"ats-perfect/scheduled-profile/v1\0".to_vec(); bytes.extend(binding(ctx)); bytes.extend(failure_bits.to_be_bytes());
+                Self::Perfect(crate::perfect_oracle::Oracle::for_log(digest(&bytes), max_keys, events))
+            }
             RawIndexProfile::Persistent => Self::Persistent { bound: binding(ctx), events },
             RawIndexProfile::Compact { density, max_keys, base_height } => {
                 let mut bytes = b"ats-compact/scheduled-profile/v1\0".to_vec(); bytes.extend(binding(ctx)); num(&mut bytes, base_height as usize);
@@ -115,6 +121,16 @@ impl IndexOracle {
     }
     pub fn checkpoint(&self, count: usize) -> Checkpoint {
         match self {
+            Self::Perfect(oracle) => {
+                let bound = oracle.context.chronology().binding();
+                let mut bytes = b"ats-counter/peak-empty/v1\0".to_vec(); bytes.extend(bound); let mut root = digest(&bytes);
+                for interval in cover(count, 0) {
+                    let mut bytes = b"ats-counter/peak-fold/v1\0".to_vec(); bytes.extend(bound);
+                    num(&mut bytes, interval.start); num(&mut bytes, interval.height as usize); bytes.extend(root); bytes.extend(oracle.root(interval)); root = digest(&bytes);
+                }
+                let mut bytes = b"ats-counter/checkpoint/v2\0".to_vec(); bytes.extend(bound); num(&mut bytes, count); bytes.extend(root);
+                Checkpoint { count, root: digest(&bytes) }
+            }
             Self::Persistent { bound, events } => persistent(*bound, &events[..count]),
             Self::Compact { oracle, base } => {
                 let bound = oracle.context.chronology().binding();
