@@ -138,13 +138,18 @@ impl PerfectArchive {
         drop(marks);
         let (representatives, select_work) = SelectIndex::new_owned(size, first).map_err(|_| PerfectArchiveError::Invariant)?;
         self.work.representative_select_steps += select_work.steps;
-        let (inverse, inverse_work) = ImplicitInverseIndex::new(distinct, interval.height as usize, |i| {
+        let mut inverse = ImplicitInverseBuilder::new(distinct, interval.height as usize)?;
+        inverse.advance(usize::MAX, |i| {
             let position = interval.start.checked_add(representatives.select(i)?)?;
             let event = self.events.get(position)?;
             self.work.source_event_reads += 1; self.work.inverse_forward_calls += 1;
             table.ordinal(&event.key)
         })?;
-        if inverse_work.forward_evaluations != distinct { return Err(PerfectArchiveError::Invariant); }
+        let inverse_work = inverse.work();
+        self.work.inverse_steps += inverse_work.steps; self.work.inverse_allocations += inverse_work.allocations;
+        self.work.peak_inverse_heap_bytes = self.work.peak_inverse_heap_bytes.max(inverse_work.peak_heap_bytes);
+        if inverse_work.build.forward_evaluations != distinct { return Err(PerfectArchiveError::Invariant); }
+        let inverse = inverse.finish()?;
         let born = entries.iter().filter(|entry| entry.group.birth() == Some(interval)).count();
         let mut groups = reserved(born)?;
         for entry in entries { if entry.group.birth() == Some(interval) { groups.push(entry.group); } }

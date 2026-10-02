@@ -17,7 +17,7 @@ pub use segments::SegmentWork;
 mod node_slots;
 mod implicit_inverse;
 pub use implicit_inverse::{ImplicitInverseIndex, InverseIndexError, InverseBuildWork,
-    InverseQueryWork, InverseIndexMemory};
+    InverseQueryWork, InverseIndexMemory, ImplicitInverseBuilder, InverseBuildStage, InverseJobWork};
 mod perfect_slots;
 pub use perfect_slots::{PerfectSlotError, PerfectSlotBuildWork, PerfectSlotRoot, PerfectSlotOpening,
     PerfectSlotValue, PerfectSlotMemory, PerfectSlotTable, PerfectSlotRootWork,

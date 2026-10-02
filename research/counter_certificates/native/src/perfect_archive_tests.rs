@@ -158,7 +158,7 @@ fn perfect_archive_charges_retries_inverse_hashes_births_and_all_retained_buffer
         for pattern in 0..9 {
             let reference = Oracle::new(limit, events(pattern, 65)); let mut archive = PerfectArchive::new(reference.context, 128).unwrap();
             let mut expected = PerfectWork { publication_hashes: 2, ..Default::default() };
-            let (mut mass, mut small_entries, mut trial_mass, mut graph_peak) = (0, 0, 0, 0);
+            let (mut mass, mut small_entries, mut trial_mass, mut graph_peak, mut inverse_peak) = (0, 0, 0, 0, 0);
             for (position, &event) in reference.events.iter().enumerate() {
                 let count = position + 1;
                 archive.append(event, |interval, attempt| {
@@ -205,6 +205,11 @@ fn perfect_archive_charges_retries_inverse_hashes_births_and_all_retained_buffer
                         mass += 1usize << height;
                         let stored = &archive.large[archive.node(interval).unwrap().index()];
                         let im = stored.inverse.memory();
+                        let n = node.entries.len(); let rank_words = n.div_ceil(64); let pointer_words = im.pointer_bits.div_ceil(64);
+                        expected.inverse_steps += 4 * n + 2 * rank_words + im.shortcuts + pointer_words + 4;
+                        expected.inverse_allocations += 5 + usize::from(pointer_words > 0);
+                        inverse_peak = inverse_peak.max((2 * rank_words * std::mem::size_of::<u64>() + 2 * n * std::mem::size_of::<usize>())
+                            .max((rank_words + pointer_words) * std::mem::size_of::<u64>() + (n + rank_words + 1) * std::mem::size_of::<usize>()));
                         assert_eq!(im.mark_bits, node.entries.len());
                         assert!(im.shortcuts * height as usize <= 2 * node.entries.len());
                         assert!(im.pointer_bits <= 2 * node.entries.len());
@@ -222,9 +227,10 @@ fn perfect_archive_charges_retries_inverse_hashes_births_and_all_retained_buffer
                     small_nodes, large_nodes, trial_attempts, graph_vertices, graph_key_hashes, queue_pops, peeled_edges,
                     orientation_assignments, slot_hashes, representative_words, representative_marks,
                     inverse_forward_calls, large_birth_entries, batch_hashes, header_hashes, chronology_hashes, publication_hashes,
-                    slot_graph_steps, slot_encoding_steps, slot_allocations);
+                    slot_graph_steps, slot_encoding_steps, slot_allocations, inverse_steps, inverse_allocations);
                 assert!(w.slot_graph_steps <= 30 * trial_mass); assert!(w.slot_encoding_steps <= 192 * mass);
                 assert!(w.peak_slot_heap_bytes >= graph_peak);
+                assert!(w.inverse_steps <= 12 * w.inverse_forward_calls); assert_eq!(w.peak_inverse_heap_bytes, inverse_peak);
                 assert_eq!(w.index_hashes(), expected.index_hashes());
                 assert_eq!(w.seed_requests, w.trial_attempts); assert_eq!(w.cyclic_trials, w.trial_attempts - w.large_nodes);
                 assert_eq!(w.representative_word_reads, w.representative_words);

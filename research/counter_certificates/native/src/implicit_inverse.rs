@@ -4,7 +4,11 @@
 use std::mem::size_of;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum InverseIndexError { ZeroStride, SizeOverflow, Allocation, Unavailable, NotPermutation }
+pub enum InverseIndexError { ZeroStride, SizeOverflow, Allocation, Unavailable, NotPermutation, Failed, Incomplete, Invariant }
+
+#[path = "implicit_inverse_build.rs"]
+mod build;
+pub use build::{ImplicitInverseBuilder, InverseBuildStage, InverseJobWork};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct InverseBuildWork {

@@ -4,7 +4,7 @@
 use std::num::NonZeroUsize;
 use ats_grouped_catalog_research::SelectIndex;
 use crate::{ArchiveError, BatchProof, Checkpoint, Event, Group, GroupError, Hash,
-    ImplicitInverseIndex, Interval, InverseIndexError, Occurrence, PerfectSlotError,
+    ImplicitInverseBuilder, ImplicitInverseIndex, Interval, InverseIndexError, Occurrence, PerfectSlotError,
     PerfectSlotJob, PerfectSlotJobWork, PerfectSlotMode, PerfectSlotProduct, PerfectSlotTable,
     SegmentWork, SharedLabel, SmallCatalogEntry, join_groups,
     shared_branch, singleton_group, small_catalog_digest};
@@ -133,6 +133,10 @@ pub struct PerfectWork {
     pub peak_slot_heap_bytes: usize,
     pub representative_words: usize, pub representative_marks: usize, pub representative_word_reads: usize,
     pub representative_select_steps: usize, pub inverse_forward_calls: usize,
+    pub inverse_steps: usize, pub inverse_allocations: usize,
+    /// Inverse-builder scratch/final buffers only; table and source helpers
+    /// retained by the enclosing interval are separate allocations.
+    pub peak_inverse_heap_bytes: usize,
     pub large_birth_entries: usize, pub batch_hashes: usize, pub header_hashes: usize,
     pub chronology_hashes: usize, pub publication_hashes: usize, pub storage: SegmentWork,
     pub frontier_items_at_growth: usize,
