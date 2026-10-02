@@ -21,6 +21,14 @@ pub use implicit_inverse::{ImplicitInverseIndex, InverseIndexError, InverseBuild
 mod perfect_slots;
 pub use perfect_slots::{PerfectSlotError, PerfectSlotBuildWork, PerfectSlotRoot, PerfectSlotOpening,
     PerfectSlotValue, PerfectSlotMemory, PerfectSlotTable, verify_perfect_slot, verify_perfect_slot_collision};
+mod perfect_protocol;
+#[cfg(test)]
+pub(crate) mod perfect_oracle;
+pub use perfect_protocol::{PerfectContext, PerfectHeader, PerfectLargeOpening, PerfectTailProof,
+    PerfectBirth, PerfectGroupCertificate, PerfectClaim, PerfectOccupant, PerfectQueryProof,
+    PerfectHistoryProof, PerfectSummaryProof, PerfectAnswer, verify_perfect_batch,
+    verify_perfect_history, verify_perfect_summary, verify_perfect_latest, verify_perfect_suffix_absence,
+    verify_perfect_source, verify_perfect_extension};
 mod archive;
 pub use archive::{ArchiveError, ArchiveMemory, ArchiveWork, EagerArchive, QueryWork};
 mod chronology;

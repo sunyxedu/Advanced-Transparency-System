@@ -203,6 +203,31 @@
   "perfect_slot_cost_checks": "r=2*next_power_of_two(2d); unary orientation and count payload at most m+3r+2 bits, retained internal nodes Wg+Wc-2, key plus construction hash calls d+2*(Wg+Wc)-2; input bytes/SHA compressions and retained vector/select/tree capacities charged; root-envelope hashing, temporary workspace peak, source/group archive and subsequent query hash costs not included in the build ledger",
   "perfect_slot_trust_boundary": "a verified physical count alone is not an exact dictionary answer; equal positive selected slots imply absence only after authenticating the other key as present and auditing assignment injectivity/count semantics; test explicitly accepts equal-slot relation between a present query and a non-source key to prevent treating this helper relation as a standalone absence proof",
   "perfect_slot_limits": "no complete log profile, source/group certificate composition, new auditor/signature/wire integration, bounded publication scheduler, native independent-random-hash theorem, full-system capacity or timing comparison, or novelty claim",
+  "perfect_history_relation": "new context-separated detached digest-event protocol; direct Leaf/Pair/Dense/Small/Zero/Collision/Group answers with no query-time Split; exact physical counts plus local or remote canonical group-birth certificates; collision absence additionally authenticates a distinct occupying Event inside the same original interval root; history, non-enumerating latest, suffix absence, source inclusion and chronology extension",
+  "perfect_history_relation_cases": {
+    "independent_original_checkpoints": 1782,
+    "history_verifications": 32400,
+    "summary_verifications": 32400,
+    "latest_verifications": 21384,
+    "suffix_absence_verifications": 85536,
+    "source_inclusions": 30294,
+    "chronological_extensions": 32346,
+    "retained_original_history_and_summary_pairs": 11016,
+    "query_forms": 7,
+    "positive_birth_forms": 5,
+    "rejected_positive_proof_mutations": 22,
+    "rejected_occupant_proof_mutations": 12,
+    "small_catalog_limits": [
+      2,
+      3,
+      4
+    ],
+    "source_patterns": 9
+  },
+  "perfect_history_relation_independence": "source-scanned complete catalogs, independently recursive group and birth-batch bytes, literal profile/header/chronology/checkpoint encodings and independently chosen dyadic ranges; separately checked production physical-slot tables supply slot roots/openings; test reconstructor deliberately retains full catalogs and is not the efficient archive or a capacity result",
+  "perfect_history_relation_checks": "every original query remains byte-identical after source extension from 33 to 65 events; all direct answers and local/remote Leaf/Dense/Small/Large births covered; exact source outputs/count/latest/suffixes, full-history length checks, root/profile/query/mode mismatch rejection, missing or spliced occupant path and birth/slot tampering; all chronological source paths and extension endpoints remain tied to the new context",
+  "perfect_history_unaudited_counterexample": "one noninjective false-slot header accepts both a singleton complete history and collision-based absence for the same present key and checkpoint, with different latest/suffix answers; all eight source inclusions and the 4-to-8 extension remain genuine; independent source reconstruction rejects the root; this diagnostic confirms the full-semantic-replay premise and does not bypass a certified API",
+  "perfect_history_relation_limits": "complete detached relation only; efficient retained archive and bounded positive-group searches, semantic replay implementation, raw projection/certification/wire integration, retry controller, native random-hash theorem, full-system cost measurement and novelty remain unfinished",
   "compact_interval_resumption": "complete staged merge, child-order/geometry/total validation, O(K) seed-classification preview over fixed child inputs, bucket initialization, wide counter construction, internal-only birth batch construction and node commitment; eager archive uses these jobs without changing its roots or proof syntax; every successful interval uses at most 64*m service steps, constructor preview and final pool/descriptor work separately charged",
   "compact_interval_resumption_cases": {
     "source_oracle_matched_paused_jobs": 5103,
@@ -462,7 +487,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 136,
+      "passed": 140,
       "failed": 0,
       "ignored": 0
     },
@@ -484,11 +509,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "1482515d4e7aab30053170a2f6dac6887552fb9e5a700fbc20f39c982f6dd28c",
+  "raw_sha256": "3889419ce47a1b0db9a62c849c5fe37fc5802e07cda140e17f07da96a7727f00",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "9c7908835a22724d7cb0547550b3d418767a132ce9731fbdd8b2c9c48b89cdd3",
+    "check.py": "01aff3bbe9197baff39cef87a699934c44386c639e099e55144b6defcf8df65e",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "c9a3b4e8def633bae9d9930453079c95704cc39c40e5f5e1689b8da648b0d184",
@@ -520,10 +545,13 @@
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "9898ffe10b280ab5f8ba12152492a125a8f2f6bf0879792e663b7c3c5a2a7969",
+    "src/lib.rs": "148c925ac8298a1def0785c5403aa2d0eec23100239756e04b2ed17a516b13a5",
     "src/map_transition.rs": "570201c07af8e3d02108a4e5f0872739d960da7f7b22a048590a394723f0e3a3",
     "src/map_transition_tests.rs": "9a17ecd557da3a502ce8c9d11e234c8efe7463062db7f4d4bcb9c2fbdc62a3d4",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
+    "src/perfect_oracle.rs": "645287c8f1abaa61c04168cf5dc8e3b266ac0feaadd5f19b20093935a8b2f998",
+    "src/perfect_protocol.rs": "b4b32ba633ddd9254edffc19a2d250eedd5c87f4175c7939ac2a03476060ac19",
+    "src/perfect_protocol_tests.rs": "5505a9c9fffffaaac2d236af7d1903d10404fce7c95774a79fc65319dabbe559",
     "src/perfect_slots.rs": "90435c87f9fa5fd28291193cd1e240cc3a8e021ccbbd758bb79ac9d08d2cb181",
     "src/perfect_slots_tests.rs": "d849d3d94a47ec4dc825cc9fab7a441b70393eae16183d274bdf9b78ed5910ee",
     "src/persistent_map.rs": "b35f417f4aa1657ba2804e60df6c36d2c4c128e887fbfa660e29d2493ea294bf",
