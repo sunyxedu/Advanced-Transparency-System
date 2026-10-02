@@ -1,11 +1,132 @@
 {
   "kind": "finite-exact-collision-search-diagnostic",
   "passed": true,
-  "forest_count_cases": 528,
+  "forest_count_cases": 1040,
   "independent_forests": [
     {
       "height": 1,
       "roots": 1,
+      "bucket_factor": 3,
+      "masks": 2,
+      "expected_visits": "5/3",
+      "tail_thresholds": 2
+    },
+    {
+      "height": 2,
+      "roots": 1,
+      "bucket_factor": 3,
+      "masks": 8,
+      "expected_visits": "19/9",
+      "tail_thresholds": 4
+    },
+    {
+      "height": 3,
+      "roots": 1,
+      "bucket_factor": 3,
+      "masks": 128,
+      "expected_visits": "65/27",
+      "tail_thresholds": 8
+    },
+    {
+      "height": 2,
+      "roots": 2,
+      "bucket_factor": 3,
+      "masks": 64,
+      "expected_visits": "38/9",
+      "tail_thresholds": 7
+    },
+    {
+      "height": 3,
+      "roots": 2,
+      "bucket_factor": 3,
+      "masks": 16384,
+      "expected_visits": "130/27",
+      "tail_thresholds": 15
+    },
+    {
+      "height": 1,
+      "roots": 1,
+      "bucket_factor": 4,
+      "masks": 2,
+      "expected_visits": "3/2",
+      "tail_thresholds": 2
+    },
+    {
+      "height": 2,
+      "roots": 1,
+      "bucket_factor": 4,
+      "masks": 8,
+      "expected_visits": "7/4",
+      "tail_thresholds": 4
+    },
+    {
+      "height": 3,
+      "roots": 1,
+      "bucket_factor": 4,
+      "masks": 128,
+      "expected_visits": "15/8",
+      "tail_thresholds": 8
+    },
+    {
+      "height": 2,
+      "roots": 2,
+      "bucket_factor": 4,
+      "masks": 64,
+      "expected_visits": "7/2",
+      "tail_thresholds": 7
+    },
+    {
+      "height": 3,
+      "roots": 2,
+      "bucket_factor": 4,
+      "masks": 16384,
+      "expected_visits": "15/4",
+      "tail_thresholds": 15
+    },
+    {
+      "height": 1,
+      "roots": 1,
+      "bucket_factor": 8,
+      "masks": 2,
+      "expected_visits": "5/4",
+      "tail_thresholds": 2
+    },
+    {
+      "height": 2,
+      "roots": 1,
+      "bucket_factor": 8,
+      "masks": 8,
+      "expected_visits": "21/16",
+      "tail_thresholds": 4
+    },
+    {
+      "height": 3,
+      "roots": 1,
+      "bucket_factor": 8,
+      "masks": 128,
+      "expected_visits": "85/64",
+      "tail_thresholds": 8
+    },
+    {
+      "height": 2,
+      "roots": 2,
+      "bucket_factor": 8,
+      "masks": 64,
+      "expected_visits": "21/8",
+      "tail_thresholds": 7
+    },
+    {
+      "height": 3,
+      "roots": 2,
+      "bucket_factor": 8,
+      "masks": 16384,
+      "expected_visits": "85/32",
+      "tail_thresholds": 15
+    },
+    {
+      "height": 1,
+      "roots": 1,
+      "bucket_factor": 16,
       "masks": 2,
       "expected_visits": "9/8",
       "tail_thresholds": 2
@@ -13,6 +134,7 @@
     {
       "height": 2,
       "roots": 1,
+      "bucket_factor": 16,
       "masks": 8,
       "expected_visits": "73/64",
       "tail_thresholds": 4
@@ -20,6 +142,7 @@
     {
       "height": 3,
       "roots": 1,
+      "bucket_factor": 16,
       "masks": 128,
       "expected_visits": "585/512",
       "tail_thresholds": 8
@@ -27,6 +150,7 @@
     {
       "height": 2,
       "roots": 2,
+      "bucket_factor": 16,
       "masks": 64,
       "expected_visits": "73/32",
       "tail_thresholds": 7
@@ -34,18 +158,71 @@
     {
       "height": 3,
       "roots": 2,
+      "bucket_factor": 16,
       "masks": 16384,
       "expected_visits": "585/256",
       "tail_thresholds": 15
     }
   ],
-  "adaptive_chronological_policies": {
-    "policies": 128,
-    "outcomes_per_policy": 8,
-    "joint_subsets_per_policy": 7,
-    "maximum_expected_visits": "73/64"
-  },
+  "complete_forest_tail_thresholds": [
+    {
+      "denominator": 3,
+      "threshold_cases": 1040,
+      "tail_geometric_ratio": "8/9",
+      "expected_visits_per_root_bound": "3"
+    },
+    {
+      "denominator": 4,
+      "threshold_cases": 1040,
+      "tail_geometric_ratio": "3/4",
+      "expected_visits_per_root_bound": "2"
+    },
+    {
+      "denominator": 8,
+      "threshold_cases": 1040,
+      "tail_geometric_ratio": "7/16",
+      "expected_visits_per_root_bound": "4/3"
+    },
+    {
+      "denominator": 16,
+      "threshold_cases": 1040,
+      "tail_geometric_ratio": "15/64",
+      "expected_visits_per_root_bound": "8/7"
+    }
+  ],
+  "adaptive_chronological_policies": [
+    {
+      "bucket_factor": 3,
+      "policies": 128,
+      "outcomes_per_policy": 8,
+      "joint_subsets_per_policy": 7,
+      "maximum_expected_visits": "19/9"
+    },
+    {
+      "bucket_factor": 4,
+      "policies": 128,
+      "outcomes_per_policy": 8,
+      "joint_subsets_per_policy": 7,
+      "maximum_expected_visits": "7/4"
+    },
+    {
+      "bucket_factor": 8,
+      "policies": 128,
+      "outcomes_per_policy": 8,
+      "joint_subsets_per_policy": 7,
+      "maximum_expected_visits": "21/16"
+    },
+    {
+      "bucket_factor": 16,
+      "policies": 128,
+      "outcomes_per_policy": 8,
+      "joint_subsets_per_policy": 7,
+      "maximum_expected_visits": "73/64"
+    }
+  ],
   "time_union_partial_sums": 1024,
+  "native_bucket_factor": 16,
+  "candidate_factors": "3, 4 and 8 are algebraic diagnostics only; the native protocol format remains at factor 16",
   "not_validated": [
     "general stochastic domination or tail theorem",
     "uniform random seed generation",
@@ -54,5 +231,5 @@
     "performance",
     "novelty"
   ],
-  "source_sha256": "c71540d99dd809113bc330d8de9a86cac680d32b831d3d3d31d1e811b348651b"
+  "source_sha256": "26d90b51b419a14a98c595cbafdfa18ee7be1ecc73d64bdae19991fde6b52862"
 }
