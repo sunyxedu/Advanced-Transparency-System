@@ -92,6 +92,8 @@ pub use compact_protocol::{CompactContext, CompactHeader, CompactLargeOpening, C
     verify_compact_summary, verify_compact_latest, verify_compact_suffix_absence,
     verify_compact_source, verify_compact_extension};
 mod compact_archive;
+mod compact_root_build;
+pub use compact_root_build::{CompactRootIntervalBuilder, CompactRootProduct, CompactRootStage};
 #[cfg(test)]
 pub(crate) mod compact_oracle;
 #[cfg(test)]
