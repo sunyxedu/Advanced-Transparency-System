@@ -4,12 +4,18 @@ use crate::segments::{Positions, Segments};
 #[derive(Clone, Copy, Debug)]
 struct Branch { bit: u16, children: [usize; 2] }
 #[derive(Debug)]
-struct Leaf { key: Hash, positions: Segments<usize> }
+struct Leaf { key: Hash, first: usize, tail: Option<Box<Segments<usize>>> }
+impl Leaf {
+    fn positions(&self) -> Positions<'_> { Positions::with_first(&self.first, self.tail.as_deref()) }
+    fn heap_bytes(&self) -> usize {
+        self.tail.as_ref().map_or(0, |tail| std::mem::size_of::<Segments<usize>>() + tail.heap_bytes())
+    }
+}
 
 /// Unauthenticated server helper. Compressed bit paths have at most 256
 /// branches; no lookup depends on the number of later source appends.
 #[derive(Debug, Default)]
-pub(crate) struct Directory { root: Option<usize>, leaves: Segments<Leaf>, branches: Segments<Branch>, work: SegmentWork }
+pub(crate) struct Directory { root: Option<usize>, leaves: Segments<Leaf>, branches: Segments<Branch>, work: SegmentWork, tail_allocations: usize }
 
 fn bit(key: &Hash, at: u16) -> usize { (key[at as usize / 8] >> (7 - at % 8) & 1) as usize }
 fn leaf_ref(index: usize) -> Result<usize, Error> { index.checked_mul(2).and_then(|i| i.checked_add(1)).ok_or(Error::SizeOverflow) }
@@ -29,21 +35,27 @@ impl Directory {
 
     pub fn get(&self, key: &Hash) -> (Positions<'_>, usize) {
         let Some((leaf, steps)) = self.find(key) else { return (Positions::empty(), 0); };
-        if self.leaves[leaf].key == *key { (Positions::all(&self.leaves[leaf].positions), steps) } else { (Positions::empty(), steps) }
+        if self.leaves[leaf].key == *key { (self.leaves[leaf].positions(), steps) } else { (Positions::empty(), steps) }
     }
 
-    pub fn append(&mut self, key: Hash, position: usize) -> Result<(), Error> {
+    pub fn at(&self, index: usize) -> Option<(Hash, Positions<'_>)> {
+        let leaf = self.leaves.get(index)?;
+        Some((leaf.key, leaf.positions()))
+    }
+
+    pub fn append(&mut self, key: Hash, position: usize) -> Result<usize, Error> {
         let Some((existing, _)) = self.find(&key) else {
-            let mut positions = Segments::default();
-            self.work += positions.push(position)?;
-            self.work += self.leaves.push(Leaf { key, positions })?;
+            self.work.items += 1; // Inline first position, without a tail allocation.
+            self.work += self.leaves.push(Leaf { key, first: position, tail: None })?;
             self.root = Some(leaf_ref(0)?);
-            return Ok(());
+            return Ok(0);
         };
         if self.leaves[existing].key == key {
-            debug_assert!(Positions::all(&self.leaves[existing].positions).last().is_none_or(|&p| p < position));
-            self.work += self.leaves[existing].positions.push(position)?;
-            return Ok(());
+            let leaf = &mut self.leaves[existing];
+            debug_assert!(leaf.positions().last().is_none_or(|&p| p < position));
+            if leaf.tail.is_none() { leaf.tail = Some(Box::new(Segments::default())); self.tail_allocations += 1; }
+            self.work += leaf.tail.as_mut().unwrap().push(position)?;
+            return Ok(existing);
         }
         let differing = self.leaves[existing].key.iter().zip(&key).enumerate()
             .find_map(|(i, (&a, &b))| (a != b).then(|| (8 * i) as u16 + (a ^ b).leading_zeros() as u16)).unwrap();
@@ -54,25 +66,26 @@ impl Directory {
             parent = Some((at / 2, direction));
             at = self.branches[at / 2].children[direction];
         }
-        let leaf = leaf_ref(self.leaves.len())?;
+        let index = self.leaves.len();
+        let leaf = leaf_ref(index)?;
         let branch = branch_ref(self.branches.len())?;
         let mut children = [at, at];
         children[bit(&key, differing)] = leaf;
-        let mut positions = Segments::default();
-        self.work += positions.push(position)?;
-        self.work += self.leaves.push(Leaf { key, positions })?;
+        self.work.items += 1;
+        self.work += self.leaves.push(Leaf { key, first: position, tail: None })?;
         self.work += self.branches.push(Branch { bit: differing, children })?;
         if let Some((index, direction)) = parent { self.branches[index].children[direction] = branch; }
         else { self.root = Some(branch); }
-        Ok(())
+        Ok(index)
     }
 
     pub fn distinct(&self) -> usize { self.leaves.len() }
     pub fn work(&self) -> SegmentWork { self.work }
-    pub fn retained_positions(&self) -> usize { self.leaves.iter().map(|leaf| leaf.positions.len()).sum() }
+    pub fn tail_allocations(&self) -> usize { self.tail_allocations }
+    pub fn retained_positions(&self) -> usize { self.leaves.iter().map(|leaf| leaf.positions().len()).sum() }
     pub fn heap_bytes(&self) -> usize {
         self.leaves.heap_bytes() + self.branches.heap_bytes()
-            + self.leaves.iter().map(|leaf| leaf.positions.heap_bytes()).sum::<usize>()
+            + self.leaves.iter().map(Leaf::heap_bytes).sum::<usize>()
     }
 }
 

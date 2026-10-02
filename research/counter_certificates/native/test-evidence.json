@@ -1,6 +1,6 @@
 {
   "kind": "counter-group-raw-projection-and-native-audit-certificate-correctness",
-  "scope": "counter rank proofs, resumable complete interval construction with exact step counts and per-stage pauses including atomic birth-reference copies, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory with stable segmented postings and charged descriptor growth, source-closure interval slot reservation, birth certificates, original prefix queries, source inclusion, chronological extension, non-enumerating latest and suffix absence, cached peak-fold checkpoints, index hash-call ledger, streaming semantic replay plus an independent source oracle, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
+  "scope": "counter rank proofs, resumable complete interval construction with exact step counts and per-stage pauses including atomic birth-reference copies, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory with inline first positions, lazy segmented tails and stable posting IDs, source-closure interval slot reservation, birth certificates, original prefix queries, source inclusion, chronological extension, non-enumerating latest and suffix absence, cached peak-fold checkpoints, index hash-call ledger, streaming semantic replay plus an independent source oracle, complete synchronous compact digest archive under a separate profile, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
   "checkpoint_format": "context-bound left peak fold with separately bound count; ats-counter/checkpoint/v2; separately bound deferred profile with original-count cover verification and shared-prefix fold caching",
   "small_historical_query_cases": 8020,
   "historical_extension_cases": 8515,
@@ -41,7 +41,7 @@
     "historical_event_inclusions": 8385
   },
   "persistent_archive_hash_ledger": "6 + 8*L + D + C - popcount(L), for successful mapped-event construction/publication; excludes subsequent queries, raw/source work, signatures and allocator costs",
-  "shared_chronology_primitive": "separate profile; single-key full groups share chronological roots, indexed headers remain opaque; original-count source and extension algebra, exact-key dense subgroup summaries, and explicit distinction between subgroup membership, ancestor completeness and raw semantic truth; not integrated into counter archives or signers",
+  "shared_chronology_primitive": "separate profile; single-key full groups share chronological roots, indexed headers remain opaque; original-count source and extension algebra, exact-key dense subgroup summaries, and explicit distinction between subgroup membership, ancestor completeness and raw semantic truth; integrated into the synchronous compact digest archive, not scheduled raw archives or signers",
   "shared_chronology_cases": {
     "independent_byte_level_node_roots": 636,
     "independent_original_checkpoints": 264,
@@ -49,7 +49,7 @@
     "chronological_extensions": 8844,
     "dense_subgroup_certificates": 462
   },
-  "wide_counter_primitive": "synchronous independent component with 1..256-bit authentication blocks, contiguous packed words, retained internal rank digests only, derived authenticated subtree lengths, exact SHA-256 input/compression accounting and detached select/counter verification; current archives still use their original counter format",
+  "wide_counter_primitive": "synchronous component with 1..256-bit authentication blocks, contiguous packed words, retained internal rank digests only, derived authenticated subtree lengths, exact SHA-256 input/compression accounting and detached select/counter verification; compact digest archives use 256 bits while scheduled raw archives retain their original format",
   "wide_counter_cases": {
     "independent_bit_vector_roots": 1988,
     "select_openings": 12222,
@@ -58,7 +58,7 @@
     "explicit_word_select_fixtures": 262
   },
   "wide_counter_cost_ledger": "W leaves, W-1 retained internal nodes, 2W-1 hashes and 3W-2 SHA-256 compressions; packed words ceil(T/64); payload capacities exactly checked on this native target",
-  "small_catalog_primitive": "distinct limit-bound context; full exact catalogs for 2..K keys with K in 2..4; typed group summaries and latest payloads bound in shared indexed chronology; full history reconstruction and small-birth-to-ancestor subgroup certificates; semantic audit still essential; no compact storage, scheduler or complete archive integration",
+  "small_catalog_primitive": "distinct limit-bound context; full exact catalogs for 2..K keys with K in 2..4; typed group summaries and latest payloads bound in shared indexed chronology; full history reconstruction and small-birth-to-ancestor subgroup certificates; integrated compact storage and synchronous digest archive, semantic audit still essential, no scheduled raw integration",
   "small_catalog_cases": {
     "independent_source_catalog_roots": 752,
     "exact_queries_and_histories": 5264,
@@ -66,6 +66,23 @@
     "birth_to_ancestor_certificates": 1638
   },
   "small_catalog_checks": "independent profile/group/header/chronology bytes, seven key distributions including marker/key alternation and marker/fresh keys, exact latest-record binding without history enumeration, subgroup versus ancestor completeness, malformed catalogs and native limits, and a false catalog with valid source inclusion and extension rejected by source reconstruction",
+  "compact_archive": "new density/limit/width-bound profile; shared typed chronology with Single, Pair, Small and Large forms; tagged niche-sized interval references, inline first postings, stable directory IDs, cached small headers, 256-bit counters, internal-only birth batches with latest payloads derived from immutable Events, every original checkpoint retained; synchronous only, worst individual append may be linear",
+  "compact_archive_cases": {
+    "independent_byte_level_node_roots": 7424,
+    "independent_original_checkpoints": 1188,
+    "historical_queries": 9864,
+    "summary_queries": 9504,
+    "latest_queries": 9864,
+    "suffix_absence_cases": 38016,
+    "source_inclusions": 3366,
+    "chronological_extensions": 3570,
+    "forced_collision_query_cases": 108,
+    "query_and_birth_variants": 12,
+    "rejected_mutation_types": 16,
+    "hot_history_length": 4097
+  },
+  "compact_archive_cost_ledger": "L + G + P + 2*S + 2*H + C + B + 2*L + 2 construction hash calls, where G is group joins, P pair nodes, S small nodes, H large nodes, C wide-counter hashes and B birth-batch hashes; excludes three caller context hashes, query reconstruction, raw/source work, seed generation, signatures and allocation",
+  "compact_archive_checks": "independent source-scanning profile/group/catalog/batch/header/chronology encodings, explicit boolean-vector counter oracle, nine key distributions, original-prefix stability after future appends, bounded original-prefix position and batch searches, cached labels keep source/extension generation free of catalog reconstruction, source-read and all construction hash/SHA-compression ledgers, all-collision fallback, history versus summary modes, remote birth payload/path tampering, and false counters with valid source/extension algebra rejected by semantic reconstruction",
   "certificate_checks": "quorum formula independently enumerated through seven auditors and native limits, source/auditor/old-backend domain separation, duplicate votes, altered policy/counts/roots/signatures, historical certificate reuse, and authentic-source false-index rejection by honest raw replay",
   "signature_sizes": {
     "public_key_bytes": 1312,
@@ -77,14 +94,14 @@
   "trust_boundary": "query verifier requires authenticated and fully semantically audited checkpoint; a false-zero index with a self-consistent hash is deliberately accepted before independent replay rejects its root",
   "reference_replay_limit": "the separately implemented synchronous oracle can spend linear work at one tick; signing sessions use the bounded scheduled replica instead",
   "not_validated": [
-    "shared-node, small-catalog and wide-counter archive/scheduler/query/source/auditor integration",
+    "compact archive resumable construction, scheduler and raw-source/auditor/certificate integration",
     "matched persistent-map raw-source and certificate integration",
     "durable auditor state or rollback protection",
     "general probability theorem or full-width independence proof",
     "independent uniform seed sampling",
     "general CT parsing and RFC STH authentication",
     "production cryptographic validation or end-to-end quantum security parameters",
-    "independent live-allocation counter",
+    "independent live-allocation counter for current compact and persistent layouts",
     "production wall-clock latency",
     "performance",
     "novelty"
@@ -93,7 +110,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 74,
+      "passed": 81,
       "failed": 0,
       "ignored": 0
     },
@@ -115,11 +132,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "7b65f373455d1368c519009028324ba9d5896747285e1e22f1a6078e22e59c01",
+  "raw_sha256": "3635566e8bcfaabb41afe81e799ba00279bfd3566ae454f25a2145427fe0988d",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "231b63762b44892e7c513a75e10fd1c5f63b65c37877979b175d0036d478d88a",
+    "check.py": "cf7f68ffdb0807647cdd1adee71e754a53aae5b710fabbc447588e3a5d910443",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "e48415130e60ba92403d8b4a103d43e330b304db60df4b8d32a43549badf2b56",
@@ -128,13 +145,18 @@
     "src/certification.rs": "d7b2bd86e9689b47c4481280ba0c5f5ae4e202ec10a1b677ca3a127be92def4e",
     "src/certification_tests.rs": "b293182c4cfad3e200cb17a3faa32b656586fd374ac1f1799c59094dacf72a3d",
     "src/chronology.rs": "22df351fbb7edced406154c24f13b1af9323b24a8454daeb30128117ce7b7c26",
+    "src/compact_archive.rs": "e194218872c9369e80e4e61fa7d689a6d2522e872a853599b357b58d30c64e33",
+    "src/compact_archive_tests.rs": "5eae7a43a18abd13a4b733faacc03450afec85295b10198d72bad52d68b3c1b1",
+    "src/compact_oracle.rs": "80b70da0b6a317de768df1c84c8cf20e61d177bfe491cdc374b71bd9cbc7a080",
+    "src/compact_protocol.rs": "ecd9973a03705f54ffe5efb4ad9429b34a37eae6d295e9fb15e83320ca5aba3d",
+    "src/compact_query.rs": "21f75516317943cb76a407a029bfee04a9b4b618712cafdbea0edc9b0d79028e",
     "src/counter_build.rs": "0a99f9fec5c9bb3bee20f198161db4fc58641655461f79d5cc56730c00a8a5ce",
-    "src/directory.rs": "e6abe96c73895fd6ae336b3d4bd9994322e3984f4c0d7db430db857adbd1b4cd",
+    "src/directory.rs": "edd866be4f891f662c78082ebf78e9808a5ad42c85f22dba7fbd7b551692dad1",
     "src/groups.rs": "fb298d14ae9d1539d9ee7491d28c65cacea4f56dc0b726d317f1ba972b184725",
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "c615f0141edf14891e58c0839358d07bf42b53ce03c8de1d1e2c75f3e717f3d4",
+    "src/lib.rs": "62686efbbd51a23ca543aadbd11c7a9b0e1650d5d54c4fd93a8c876fd70ff2b8",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
     "src/persistent_map.rs": "85d254cdde83be9f43f5809ba542a85ad41d2c7514fbc1d70dc1e8319d2219da",
     "src/persistent_map_tests.rs": "f28d663c8c7174c581e27767de03e05778b840f484a4aa69e4dc3ac5e5fcee58",
@@ -148,7 +170,7 @@
     "src/scheduled_replay_tests.rs": "d6b78bb5aad336bae6c0b9cfb0c70a49f5dc91d552f2ad21e846839a7f00a90d",
     "src/scheduled_tests.rs": "8785b5e6b28d03fb3e01ff75368d5d2eac889a2432e7fc23432253bc79860686",
     "src/scheduled_verify.rs": "2ec3fdde2ca1f6322fb5b147b4b817382832b6af4e062298eb624eb3894597e2",
-    "src/segments.rs": "cc1d722d400bfa015407053c747cb345587e202e6ff36f71549b3cc832eef708",
+    "src/segments.rs": "380f166836862072207f7c293ae05e895c0ef14b56065012b5965e758fd881f7",
     "src/shared_chronology.rs": "874f921d1ed87a2e6d4a3c80021906dccf003b85658b7f37fcb5ce3cf0e104f5",
     "src/shared_chronology_tests.rs": "2c773138a8f24871b01bf0f065d5ccc0df3eb38ae4e7c5a76bef3c41521ab4b9",
     "src/small_catalog.rs": "d3be0eec817f32d64dfea04e561269ddedae1a2f4e5143c684bfd2f9a1fb8cfb",

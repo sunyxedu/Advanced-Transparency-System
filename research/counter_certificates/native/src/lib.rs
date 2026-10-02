@@ -70,6 +70,14 @@ mod small_catalog;
 pub use small_catalog::{SmallCatalogContext, SmallCatalogEntry, SmallCatalogOpening, SmallGroupCertificate,
     small_catalog_digest, small_catalog_root, verify_small_catalog, verify_small_history,
     verify_small_group, verify_small_group_history};
+mod compact_protocol;
+pub use compact_protocol::{CompactContext, CompactHeader, CompactLargeOpening, CompactTailProof,
+    CompactBirth, CompactGroupCertificate, CompactClaim, CompactQueryProof, CompactHistoryProof,
+    CompactSummaryProof, CompactAnswer, verify_compact_batch, verify_compact_history,
+    verify_compact_summary, verify_compact_latest, verify_compact_suffix_absence,
+    verify_compact_source, verify_compact_extension};
+mod compact_archive;
+pub use compact_archive::{CompactArchive, CompactWork, CompactQueryWork, CompactMemory};
 pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
     Header, HistoryProof, QueryProof, SummaryAnswer, SummaryProof, branch_root, checkpoint, cover,
     verify_batch, verify_chronicle, verify_history, verify_summary};

@@ -102,11 +102,15 @@ impl<T> IndexMut<usize> for Segments<T> {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Positions<'a> { storage: Option<&'a Segments<usize>>, start: usize, len: usize }
+pub(crate) struct Positions<'a> { storage: Option<&'a Segments<usize>>, first: Option<&'a usize>, start: usize, len: usize }
 
 impl<'a> Positions<'a> {
-    pub fn empty() -> Self { Self { storage: None, start: 0, len: 0 } }
-    pub fn all(storage: &'a Segments<usize>) -> Self { Self { storage: Some(storage), start: 0, len: storage.len() } }
+    pub fn empty() -> Self { Self { storage: None, first: None, start: 0, len: 0 } }
+    #[cfg(test)]
+    pub fn all(storage: &'a Segments<usize>) -> Self { Self { storage: Some(storage), first: None, start: 0, len: storage.len() } }
+    pub fn with_first(first: &'a usize, tail: Option<&'a Segments<usize>>) -> Self {
+        Self { storage: tail, first: Some(first), start: 0, len: 1 + tail.map_or(0, Segments::len) }
+    }
     pub fn len(self) -> usize { self.len }
     pub fn is_empty(self) -> bool { self.len == 0 }
     pub fn prefix(self, limit: usize) -> Self { Self { len: self.len.min(limit), ..self } }
@@ -116,7 +120,10 @@ impl<'a> Positions<'a> {
     }
     fn get(self, index: usize) -> Option<&'a usize> {
         if index >= self.len { return None; }
-        self.storage?.get(self.start + index)
+        let at = self.start + index;
+        if let Some(first) = self.first {
+            if at == 0 { Some(first) } else { self.storage?.get(at - 1) }
+        } else { self.storage?.get(at) }
     }
     pub fn last(self) -> Option<&'a usize> { self.get(self.len.checked_sub(1)?) }
     pub fn iter(self) -> impl Iterator<Item = &'a usize> { (0..self.len).map(move |i| self.get(i).unwrap()) }

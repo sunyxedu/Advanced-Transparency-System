@@ -1,4 +1,4 @@
-"""Check scheduled raw-source proofs and native audit certificates; no CT parser or performance claim."""
+"""Check scheduled raw proofs, native audit certificates and compact digest archives; no performance claim."""
 
 import argparse
 import hashlib
@@ -29,7 +29,7 @@ def main():
     dependency = repo / "research/grouped_catalog/native"
     dependency_sources = sorted([dependency / "Cargo.toml", dependency / "Cargo.lock", *dependency.joinpath("src").rglob("*.rs")])
     evidence = {"kind": "counter-group-raw-projection-and-native-audit-certificate-correctness",
-                "scope": "counter rank proofs, resumable complete interval construction with exact step counts and per-stage pauses including atomic birth-reference copies, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory with stable segmented postings and charged descriptor growth, source-closure interval slot reservation, birth certificates, original prefix queries, source inclusion, chronological extension, non-enumerating latest and suffix absence, cached peak-fold checkpoints, index hash-call ledger, streaming semantic replay plus an independent source oracle, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
+                "scope": "counter rank proofs, resumable complete interval construction with exact step counts and per-stage pauses including atomic birth-reference copies, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory with inline first positions, lazy segmented tails and stable posting IDs, source-closure interval slot reservation, birth certificates, original prefix queries, source inclusion, chronological extension, non-enumerating latest and suffix absence, cached peak-fold checkpoints, index hash-call ledger, streaming semantic replay plus an independent source oracle, complete synchronous compact digest archive under a separate profile, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
                 "checkpoint_format": "context-bound left peak fold with separately bound count; ats-counter/checkpoint/v2; separately bound deferred profile with original-count cover verification and shared-prefix fold caching",
                 "small_historical_query_cases": 8020,
                 "historical_extension_cases": 8515,
@@ -56,20 +56,29 @@ def main():
                     "suffix_absence_cases": 15480, "historical_extensions": 8515,
                     "historical_event_inclusions": 8385},
                 "persistent_archive_hash_ledger": "6 + 8*L + D + C - popcount(L), for successful mapped-event construction/publication; excludes subsequent queries, raw/source work, signatures and allocator costs",
-                "shared_chronology_primitive": "separate profile; single-key full groups share chronological roots, indexed headers remain opaque; original-count source and extension algebra, exact-key dense subgroup summaries, and explicit distinction between subgroup membership, ancestor completeness and raw semantic truth; not integrated into counter archives or signers",
+                "shared_chronology_primitive": "separate profile; single-key full groups share chronological roots, indexed headers remain opaque; original-count source and extension algebra, exact-key dense subgroup summaries, and explicit distinction between subgroup membership, ancestor completeness and raw semantic truth; integrated into the synchronous compact digest archive, not scheduled raw archives or signers",
                 "shared_chronology_cases": {"independent_byte_level_node_roots": 636,
                     "independent_original_checkpoints": 264, "source_inclusions": 8580,
                     "chronological_extensions": 8844, "dense_subgroup_certificates": 462},
-                "wide_counter_primitive": "synchronous independent component with 1..256-bit authentication blocks, contiguous packed words, retained internal rank digests only, derived authenticated subtree lengths, exact SHA-256 input/compression accounting and detached select/counter verification; current archives still use their original counter format",
+                "wide_counter_primitive": "synchronous component with 1..256-bit authentication blocks, contiguous packed words, retained internal rank digests only, derived authenticated subtree lengths, exact SHA-256 input/compression accounting and detached select/counter verification; compact digest archives use 256 bits while scheduled raw archives retain their original format",
                 "wide_counter_cases": {"independent_bit_vector_roots": 1988,
                     "select_openings": 12222, "counter_openings": 10234,
                     "retained_original_counter_proofs": 153, "explicit_word_select_fixtures": 262},
                 "wide_counter_cost_ledger": "W leaves, W-1 retained internal nodes, 2W-1 hashes and 3W-2 SHA-256 compressions; packed words ceil(T/64); payload capacities exactly checked on this native target",
-                "small_catalog_primitive": "distinct limit-bound context; full exact catalogs for 2..K keys with K in 2..4; typed group summaries and latest payloads bound in shared indexed chronology; full history reconstruction and small-birth-to-ancestor subgroup certificates; semantic audit still essential; no compact storage, scheduler or complete archive integration",
+                "small_catalog_primitive": "distinct limit-bound context; full exact catalogs for 2..K keys with K in 2..4; typed group summaries and latest payloads bound in shared indexed chronology; full history reconstruction and small-birth-to-ancestor subgroup certificates; integrated compact storage and synchronous digest archive, semantic audit still essential, no scheduled raw integration",
                 "small_catalog_cases": {"independent_source_catalog_roots": 752,
                     "exact_queries_and_histories": 5264, "original_end_boundary_interval_openings": 752,
                     "birth_to_ancestor_certificates": 1638},
                 "small_catalog_checks": "independent profile/group/header/chronology bytes, seven key distributions including marker/key alternation and marker/fresh keys, exact latest-record binding without history enumeration, subgroup versus ancestor completeness, malformed catalogs and native limits, and a false catalog with valid source inclusion and extension rejected by source reconstruction",
+                "compact_archive": "new density/limit/width-bound profile; shared typed chronology with Single, Pair, Small and Large forms; tagged niche-sized interval references, inline first postings, stable directory IDs, cached small headers, 256-bit counters, internal-only birth batches with latest payloads derived from immutable Events, every original checkpoint retained; synchronous only, worst individual append may be linear",
+                "compact_archive_cases": {"independent_byte_level_node_roots": 7424,
+                    "independent_original_checkpoints": 1188, "historical_queries": 9864,
+                    "summary_queries": 9504, "latest_queries": 9864, "suffix_absence_cases": 38016,
+                    "source_inclusions": 3366, "chronological_extensions": 3570,
+                    "forced_collision_query_cases": 108, "query_and_birth_variants": 12,
+                    "rejected_mutation_types": 16, "hot_history_length": 4097},
+                "compact_archive_cost_ledger": "L + G + P + 2*S + 2*H + C + B + 2*L + 2 construction hash calls, where G is group joins, P pair nodes, S small nodes, H large nodes, C wide-counter hashes and B birth-batch hashes; excludes three caller context hashes, query reconstruction, raw/source work, seed generation, signatures and allocation",
+                "compact_archive_checks": "independent source-scanning profile/group/catalog/batch/header/chronology encodings, explicit boolean-vector counter oracle, nine key distributions, original-prefix stability after future appends, bounded original-prefix position and batch searches, cached labels keep source/extension generation free of catalog reconstruction, source-read and all construction hash/SHA-compression ledgers, all-collision fallback, history versus summary modes, remote birth payload/path tampering, and false counters with valid source/extension algebra rejected by semantic reconstruction",
                 "certificate_checks": "quorum formula independently enumerated through seven auditors and native limits, source/auditor/old-backend domain separation, duplicate votes, altered policy/counts/roots/signatures, historical certificate reuse, and authentic-source false-index rejection by honest raw replay",
                 "signature_sizes": {"public_key_bytes": 1312, "signature_bytes": 2420,
                     "quorum_three_plus_source_signature_bytes": 9680},
@@ -77,7 +86,7 @@ def main():
                 "historical_stability": "proofs and checkpoints rechecked after later appends",
                 "trust_boundary": "query verifier requires authenticated and fully semantically audited checkpoint; a false-zero index with a self-consistent hash is deliberately accepted before independent replay rejects its root",
                 "reference_replay_limit": "the separately implemented synchronous oracle can spend linear work at one tick; signing sessions use the bounded scheduled replica instead",
-                "not_validated": ["shared-node, small-catalog and wide-counter archive/scheduler/query/source/auditor integration", "matched persistent-map raw-source and certificate integration", "durable auditor state or rollback protection", "general probability theorem or full-width independence proof", "independent uniform seed sampling", "general CT parsing and RFC STH authentication", "production cryptographic validation or end-to-end quantum security parameters", "independent live-allocation counter", "production wall-clock latency", "performance", "novelty"],
+                "not_validated": ["compact archive resumable construction, scheduler and raw-source/auditor/certificate integration", "matched persistent-map raw-source and certificate integration", "durable auditor state or rollback protection", "general probability theorem or full-width independence proof", "independent uniform seed sampling", "general CT parsing and RFC STH authentication", "production cryptographic validation or end-to-end quantum security parameters", "independent live-allocation counter for current compact and persistent layouts", "production wall-clock latency", "performance", "novelty"],
                 "exit_code": result.returncode,
                 "test_runs": [{"status": status, "passed": int(passed), "failed": int(failed), "ignored": int(ignored)} for status, passed, failed, ignored in summaries],
                 "rustc": subprocess.check_output([str(binary / "rustc"), "-Vv"], text=True),
