@@ -12,6 +12,8 @@ mod protocol;
 mod directory;
 mod archive;
 pub use archive::{ArchiveError, ArchiveMemory, ArchiveWork, EagerArchive, QueryWork};
+mod chronology;
+pub use chronology::{ExtensionProof, IntervalProof, SourceProof, range_cover, verify_extension, verify_interval, verify_source};
 pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
     Header, HistoryProof, QueryProof, branch_root, checkpoint, cover, verify_batch, verify_chronicle,
     verify_history};

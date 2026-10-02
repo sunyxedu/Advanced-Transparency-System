@@ -95,6 +95,7 @@ impl EagerArchive {
     pub fn context(&self) -> Hash { self.context }
     pub fn work(&self) -> ArchiveWork { self.work }
     pub fn distinct(&self) -> usize { self.directory.distinct() }
+    pub(crate) fn source_event(&self, position: usize) -> Option<Event> { self.records.get(position).map(|record| record.event) }
 
     pub(crate) fn node(&self, interval: Interval) -> Result<&Node, ArchiveError> {
         let end = interval.end().ok_or(ArchiveError::InvalidInterval)?;

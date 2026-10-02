@@ -1,11 +1,11 @@
 {
   "kind": "eager-counter-group-historical-query-correctness",
-  "scope": "counter rank proofs, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory, birth certificates, all original prefix query roots, independent source-based replay oracle, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
+  "scope": "counter rank proofs, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory, birth certificates, all original prefix query roots, source inclusion, chronological extension, independent source-based replay oracle, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
   "small_historical_query_cases": 8020,
   "historical_stability": "proofs and checkpoints rechecked after later appends",
   "trust_boundary": "query verifier requires authenticated and fully semantically audited checkpoint; a false-zero index with a self-consistent hash is deliberately accepted before independent replay rejects its root",
   "not_validated": [
-    "interval inclusion and extension APIs",
+    "latest and suffix-absence APIs",
     "production semantic replay or audit certificate integration",
     "general probability theorem or full-width independence proof",
     "independent uniform seed sampling",
@@ -19,7 +19,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 16,
+      "passed": 17,
       "failed": 0,
       "ignored": 0
     },
@@ -41,18 +41,22 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "e527304ab572a4cdb000f034e9d2470477d7e99d691d41f98e01c7e4a075ca3f",
+  "raw_sha256": "d9b7198bd5f50b88bb4595f75404518b0f228d9660840de10b495c7e7c3c62d7",
   "sources_sha256": {
     "Cargo.lock": "855ac128339abc0693c77652cb4e3c42d62a9f1d467cd98bcc88b256d5b4df2d",
     "Cargo.toml": "7412544cbbe3d5117601153555889908a8d2e79720c4b8d4c580b3e838c24cb5",
-    "check.py": "bd2c5a61d803da5ee00fff10731d025b59b1a857e8df3f3321c662c3379dc6de",
-    "src/archive.rs": "f690bd444be8356a1a8ed4e6f5ce5874d22c17ce044046c353cc8f3367563d9b",
+    "check.py": "a1e8a20a29396719c73bfdc75ef93c64be0984a2bedd3207c440df6542b5b1f4",
+    "src/archive.rs": "d1ddb9edecdf8274612da2a2723f60104a09cb528ea319c5554f5face69964c2",
     "src/archive_tests.rs": "733d8e74b115f2edba3abbcb66c3e89732b3670830329f005dd116194eb7c581",
     "src/buckets.rs": "2b76d4e34b1a66539df5d8717e978724b69b0e07b5536c71f9807e576fa3f091",
+    "src/chronology.rs": "d0af3145af0a619e80af6db985cad56d5ad8cb0f776f1d569b460f659f2ed104",
     "src/directory.rs": "a90e3c813a435e9904384d679226ffe0aefdfcf3be7b031c081e91d3dbec1381",
     "src/groups.rs": "fb298d14ae9d1539d9ee7491d28c65cacea4f56dc0b726d317f1ba972b184725",
-    "src/lib.rs": "34ccf90df09c6055593abc6738e17a8da1c0cb4c7eb5bc06dd30e588e59be347",
+    "src/lib.rs": "5619f80d186dd0766215ff03bd080830f62a477be45ea85a3a4d060a4c0caa04",
     "src/protocol.rs": "d703b28c84e799110c6f3132695a9ae9942427a383c8ff47a781a1273245b0ac",
     "src/tests.rs": "6e256e205f2a11f008625dca60f1df9612fa66a5e10718d95377c4da28586a3f"
-  }
+  },
+  "historical_extension_cases": 8515,
+  "historical_source_inclusion_cases": 8385,
+  "metadata_refresh": "Collector scope refreshed from the same successful run after confirming unchanged Cargo/Rust fingerprints and raw log; no additional test run."
 }
