@@ -1,4 +1,4 @@
-"""Check counter openings and finite universal-hash algebra; no log or performance claim."""
+"""Check counter, bucket and occurrence-group primitives; no full log or performance claim."""
 
 import argparse
 import hashlib
@@ -26,8 +26,8 @@ def main():
     raw.write_text(result.stdout)
     summaries = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", result.stdout)
     sources = sorted([here / "Cargo.toml", here / "Cargo.lock", here / "check.py", *here.joinpath("src").glob("*.rs")])
-    evidence = {"kind": "authenticated-packed-unary-counter-correctness",
-                "scope": "exact counter openings via two authenticated rank paths, explicit-bit oracle, immutable roots, malformed proof rejection, native overflow limits, exhaustive pairwise-independence checks for a two-limb two-bit hash family, and native seed encoding/range fixtures",
+    evidence = {"kind": "authenticated-counter-group-primitive-correctness",
+                "scope": "exact counter openings via two authenticated rank paths, explicit-bit oracle, immutable roots, malformed proof rejection, native overflow limits, exhaustive pairwise-independence checks for a two-limb two-bit hash family, native seed encoding/range fixtures, and linear group reconstruction against independent recursive dyadic partitions",
                 "not_validated": ["complete counter/group log relation", "semantic replay and group certificates", "general probability theorem or full-width independence proof", "independent uniform seed sampling", "resumable append controller", "general CT parsing and authentication", "performance", "novelty"],
                 "exit_code": result.returncode,
                 "test_runs": [{"status": status, "passed": int(passed), "failed": int(failed), "ignored": int(ignored)} for status, passed, failed, ignored in summaries],

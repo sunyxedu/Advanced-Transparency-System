@@ -1,4 +1,5 @@
 /// Public parameters for a strongly universal family on four u64 key limbs.
+/// Vector multiply-shift: Thorup, https://arxiv.org/pdf/1504.06804, Section 3.4.
 /// The performance analysis requires independently uniform parameters sampled
 /// AFTER each interval's input is fixed. These are not secret authentication keys.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

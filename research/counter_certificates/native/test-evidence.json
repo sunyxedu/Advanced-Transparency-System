@@ -1,6 +1,6 @@
 {
-  "kind": "authenticated-packed-unary-counter-correctness",
-  "scope": "exact counter openings via two authenticated rank paths, explicit-bit oracle, immutable roots, malformed proof rejection, native overflow limits, exhaustive pairwise-independence checks for a two-limb two-bit hash family, and native seed encoding/range fixtures",
+  "kind": "authenticated-counter-group-primitive-correctness",
+  "scope": "exact counter openings via two authenticated rank paths, explicit-bit oracle, immutable roots, malformed proof rejection, native overflow limits, exhaustive pairwise-independence checks for a two-limb two-bit hash family, native seed encoding/range fixtures, and linear group reconstruction against independent recursive dyadic partitions",
   "not_validated": [
     "complete counter/group log relation",
     "semantic replay and group certificates",
@@ -15,7 +15,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 5,
+      "passed": 8,
       "failed": 0,
       "ignored": 0
     },
@@ -37,13 +37,14 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "0f1970a92d2cdc5a9a1d2d2b9c248d819adde0adc1cec4637325536c1dc11c13",
+  "raw_sha256": "7ac40850051f653a8585fd500a24fc0e3e664e8bc18c71837287002ba1272254",
   "sources_sha256": {
     "Cargo.lock": "855ac128339abc0693c77652cb4e3c42d62a9f1d467cd98bcc88b256d5b4df2d",
     "Cargo.toml": "7412544cbbe3d5117601153555889908a8d2e79720c4b8d4c580b3e838c24cb5",
-    "check.py": "b0d128369d48812b4d6faaf6c3b48531402e556cea4b41f8d51a8a76657366c8",
-    "src/buckets.rs": "0b4bf46cea5b351b4b2775d7ad2ae3b6c34dbe1eb6f63a24e042507716fdbc74",
-    "src/lib.rs": "8f7032fd643d5c11d03bfbd35b4923138152d05f61ef33bddcc9b03081cc4f22",
+    "check.py": "74bd6b6c6d4029ef30a9f76a134f807131fb242eb225d1a56cbc547b251f2c8c",
+    "src/buckets.rs": "2b76d4e34b1a66539df5d8717e978724b69b0e07b5536c71f9807e576fa3f091",
+    "src/groups.rs": "fb298d14ae9d1539d9ee7491d28c65cacea4f56dc0b726d317f1ba972b184725",
+    "src/lib.rs": "43338cf383dd474fb0742a8beee4f12d4e905839eddd8747acd873446b532b9e",
     "src/tests.rs": "6e256e205f2a11f008625dca60f1df9612fa66a5e10718d95377c4da28586a3f"
   }
 }

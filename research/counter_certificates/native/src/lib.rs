@@ -5,6 +5,8 @@ use sha2::{Digest, Sha256};
 
 mod buckets;
 pub use buckets::{BucketSeed, bucket_count};
+mod groups;
+pub use groups::{Group, GroupError, GroupWork, Interval, Occurrence, join_groups, singleton_group, summarize_group};
 
 pub type Hash = [u8; 32];
 
