@@ -18,6 +18,9 @@ mod node_slots;
 mod implicit_inverse;
 pub use implicit_inverse::{ImplicitInverseIndex, InverseIndexError, InverseBuildWork,
     InverseQueryWork, InverseIndexMemory};
+mod perfect_slots;
+pub use perfect_slots::{PerfectSlotError, PerfectSlotBuildWork, PerfectSlotRoot, PerfectSlotOpening,
+    PerfectSlotValue, PerfectSlotMemory, PerfectSlotTable, verify_perfect_slot, verify_perfect_slot_collision};
 mod archive;
 pub use archive::{ArchiveError, ArchiveMemory, ArchiveWork, EagerArchive, QueryWork};
 mod chronology;
