@@ -63,6 +63,9 @@ pub use shared_chronology::{SharedContext, SharedLabel, SharedStep, SharedInterv
     shared_leaf, shared_branch, shared_checkpoint, verify_shared_path, verify_shared_interval,
     verify_shared_source, verify_shared_extension, verify_shared_single_key_summary,
     verify_shared_dense_summary, verify_shared_dense_history};
+mod wide_counter;
+pub use wide_counter::{RankDigest, WideCounterRoot, WideCounterTree, WideBuildWork,
+    WideSelectProof, WideCounterProof, verify_wide_select, verify_wide_counter};
 pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
     Header, HistoryProof, QueryProof, SummaryAnswer, SummaryProof, branch_root, checkpoint, cover,
     verify_batch, verify_chronicle, verify_history, verify_summary};

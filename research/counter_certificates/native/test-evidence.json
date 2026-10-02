@@ -48,6 +48,15 @@
     "chronological_extensions": 8844,
     "dense_subgroup_certificates": 462
   },
+  "wide_counter_primitive": "synchronous independent component with 1..256-bit authentication blocks, contiguous packed words, retained internal rank digests only, derived authenticated subtree lengths, exact SHA-256 input/compression accounting and detached select/counter verification; current archives still use their original counter format",
+  "wide_counter_cases": {
+    "independent_bit_vector_roots": 1988,
+    "select_openings": 12222,
+    "counter_openings": 10234,
+    "retained_original_counter_proofs": 153,
+    "explicit_word_select_fixtures": 262
+  },
+  "wide_counter_cost_ledger": "W leaves, W-1 retained internal nodes, 2W-1 hashes and 3W-2 SHA-256 compressions; packed words ceil(T/64); payload capacities exactly checked on this native target",
   "certificate_checks": "quorum formula independently enumerated through seven auditors and native limits, source/auditor/old-backend domain separation, duplicate votes, altered policy/counts/roots/signatures, historical certificate reuse, and authentic-source false-index rejection by honest raw replay",
   "signature_sizes": {
     "public_key_bytes": 1312,
@@ -59,7 +68,7 @@
   "trust_boundary": "query verifier requires authenticated and fully semantically audited checkpoint; a false-zero index with a self-consistent hash is deliberately accepted before independent replay rejects its root",
   "reference_replay_limit": "the separately implemented synchronous oracle can spend linear work at one tick; signing sessions use the bounded scheduled replica instead",
   "not_validated": [
-    "shared-node storage, counter queries and full source/auditor integration",
+    "shared-node and wide-counter archive/scheduler/query/source/auditor integration",
     "matched persistent-map raw-source and certificate integration",
     "durable auditor state or rollback protection",
     "general probability theorem or full-width independence proof",
@@ -75,7 +84,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 66,
+      "passed": 70,
       "failed": 0,
       "ignored": 0
     },
@@ -97,11 +106,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "01783518d7144eadecb4df097955fd723519e6b132b33e29d4734eb4bbd592de",
+  "raw_sha256": "ff8d5f884078816b5ffc0b9107bf50e998c28c6754c9f7daf2ac8202018b3496",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "d067f67fd0577d2b1c0794f956e73542ce9dffcb2068ae4e44bdd81151893121",
+    "check.py": "74ad907e7016e83035318a5268d8e52f596e828ec4fe548267c20ab50428404a",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "e48415130e60ba92403d8b4a103d43e330b304db60df4b8d32a43549badf2b56",
@@ -116,7 +125,7 @@
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "1d2842b535ba8e40b29075cd10e702eb6210787121bc1150b426b71dd2ff1ac5",
+    "src/lib.rs": "159bdfbed6187cc7aeea6f17dcc77505b77e2a6ca60fbb8236302e058c58aa7b",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
     "src/persistent_map.rs": "a6581a6c47d428c9b50d059417361729c34980adaeb13b95aa5c2fdfed027a59",
     "src/persistent_map_tests.rs": "19340436fd671a549781da8e657574a5b56047056deec9d0f68a9840f7afa0ed",
@@ -133,7 +142,9 @@
     "src/segments.rs": "cc1d722d400bfa015407053c747cb345587e202e6ff36f71549b3cc832eef708",
     "src/shared_chronology.rs": "874f921d1ed87a2e6d4a3c80021906dccf003b85658b7f37fcb5ce3cf0e104f5",
     "src/shared_chronology_tests.rs": "2c773138a8f24871b01bf0f065d5ccc0df3eb38ae4e7c5a76bef3c41521ab4b9",
-    "src/tests.rs": "6e256e205f2a11f008625dca60f1df9612fa66a5e10718d95377c4da28586a3f"
+    "src/tests.rs": "6e256e205f2a11f008625dca60f1df9612fa66a5e10718d95377c4da28586a3f",
+    "src/wide_counter.rs": "ba808f5c316705c903a65645a2f9d5c3127a5254300ceee22deeda569e6bac69",
+    "src/wide_counter_tests.rs": "9644bb09b26b1434e9a5b8937362f3be007c4312ce65cbbf5c767f99667b5801"
   },
   "local_dependency_sources_sha256": {
     "research/grouped_catalog/native/Cargo.lock": "28d2ceafb45ec8bd722fb22c7ce94d7c113b8f642e3000b0b86f305f6a0750eb",
