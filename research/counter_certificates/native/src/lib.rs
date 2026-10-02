@@ -65,6 +65,7 @@ pub use shared_chronology::{SharedContext, SharedLabel, SharedStep, SharedInterv
     verify_shared_dense_summary, verify_shared_dense_history};
 mod wide_counter;
 pub use wide_counter::{RankDigest, WideCounterRoot, WideCounterTree, WideBuildWork,
+    WideCounterBuilder, WideCounterBuildStage, WideCounterJobWork,
     WideSelectProof, WideCounterProof, verify_wide_select, verify_wide_counter};
 mod small_catalog;
 pub use small_catalog::{SmallCatalogContext, SmallCatalogEntry, SmallCatalogOpening, SmallGroupCertificate,
@@ -77,7 +78,8 @@ pub use compact_protocol::{CompactContext, CompactHeader, CompactLargeOpening, C
     verify_compact_summary, verify_compact_latest, verify_compact_suffix_absence,
     verify_compact_source, verify_compact_extension};
 mod compact_archive;
-pub use compact_archive::{CompactArchive, CompactWork, CompactQueryWork, CompactMemory};
+pub use compact_archive::{CompactArchive, CompactWork, CompactQueryWork, CompactMemory,
+    COMPACT_INTERVAL_STEP_FACTOR, CompactIntervalStage};
 pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
     Header, HistoryProof, QueryProof, SummaryAnswer, SummaryProof, branch_root, checkpoint, cover,
     verify_batch, verify_chronicle, verify_history, verify_summary};

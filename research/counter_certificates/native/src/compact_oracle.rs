@@ -46,6 +46,7 @@ fn group(binding: Hash, key: Hash, values: &[Occurrence]) -> Group {
 }
 #[derive(Clone, Copy, Default)]
 pub struct Stats {
+    pub job_steps: usize, pub job_allocations: usize,
     pub merged: usize, pub joins: usize, pub single: usize, pub pair: usize, pub small: usize, pub large: usize,
     pub buckets: usize, pub bucket_additions: usize, pub words: usize, pub markers: usize,
     pub counter_hashes: usize, pub counter_bytes: u128, pub counter_compressions: u128,
@@ -149,6 +150,19 @@ impl Oracle {
                     bytes.extend(nodes[&(start, height - 1)].root); bytes.extend(nodes[&(start + size / 2, height - 1)].root);
                     (digest(&bytes), Some(SharedLabel::Indexed(header_hash)))
                 };
+                if height > 0 {
+                    let d = entries.len(); let g = born.len();
+                    let (steps, allocations) = if d == 1 { (d + 2, 1) }
+                        else if height == 1 { (d + 3, 1) }
+                        else if d <= usize::from(limit) { (2 * d + 5, 3) }
+                        else {
+                            let r = header.unwrap().counters.node.ones - 1;
+                            let p = (size + r + 1).div_ceil(64); let w = (size + r + 1).div_ceil(256);
+                            (2 * d + 2 * r + p + 4 * w + 13 + if g == 0 { 0 } else { 4 * g - 3 },
+                                4 + usize::from(w > 1) + 2 * usize::from(g > 0) + usize::from(g > 1))
+                        };
+                    stats.job_steps += steps; stats.job_allocations += allocations;
+                }
                 nodes.insert((start, height), Node { root, label, entries, header });
             }
             cumulative.push(stats);

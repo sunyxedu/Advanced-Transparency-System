@@ -1,11 +1,13 @@
 use super::*;
 use crate::*;
 #[path = "compact_oracle.rs"]
-mod oracle;
+pub(super) mod oracle;
+use crate::compact_protocol::large_root;
 use oracle::{Oracle, Stats, events, key, seed};
 
 fn check_work(archive: &CompactArchive, expected: Stats, count: usize) {
     let work = archive.work(); let memory = archive.memory();
+    assert_eq!((work.job_steps, work.job_allocations), (expected.job_steps, expected.job_allocations));
     assert_eq!(work.source_hashes, count);
     assert_eq!((work.merged_keys, work.group_joins), (expected.merged, expected.joins));
     assert_eq!((work.single_nodes, work.pair_nodes, work.small_nodes, work.large_nodes), (expected.single, expected.pair, expected.small, expected.large));

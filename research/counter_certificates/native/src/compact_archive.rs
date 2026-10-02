@@ -5,11 +5,16 @@ use crate::{ArchiveError, BatchProof, BucketSeed, Checkpoint, Event, Group, Hash
     Occurrence, SegmentWork, SharedLabel, SmallCatalogEntry, WideCounterTree, join_groups,
     shared_branch, singleton_group, small_catalog_digest};
 use crate::compact_protocol::{CompactContext, CompactHeader, CompactLargeOpening,
-    compact_batch_branch, compact_batch_leaf, large_root};
+    compact_batch_branch, compact_batch_leaf};
 use crate::directory::Directory;
 use crate::node_slots::NodeSlots;
 use crate::protocol::{checkpoint_from_fold, empty_fold, fold_peak};
 use crate::segments::Segments;
+
+#[path = "compact_interval_build.rs"]
+mod build;
+use build::{CompactIntervalJob, CompactNodeProduct};
+pub use build::{COMPACT_INTERVAL_STEP_FACTOR, CompactIntervalStage};
 
 const SINGLE: usize = 0;
 const PAIR: usize = 1;
@@ -52,26 +57,6 @@ fn source_entry(events: &Segments<Event>, group: Group) -> Result<(SmallCatalogE
 #[derive(Debug)]
 struct Batch { entries: Vec<Group>, hashes: Vec<Hash> }
 impl Batch {
-    fn build(context: CompactContext, interval: Interval, entries: Vec<Group>, events: &Segments<Event>, work: &mut CompactWork) -> Result<(Self, Hash), ArchiveError> {
-        let internals = entries.len().saturating_sub(1); capacity::<Hash>(internals)?;
-        let mut batch = Self { entries, hashes: Vec::with_capacity(internals) };
-        let root = if batch.entries.is_empty() { [0; 32] } else { batch.build_range(context, interval, events, 0, batch.entries.len(), work)? };
-        Ok((batch, root))
-    }
-    fn build_range(&mut self, context: CompactContext, interval: Interval, events: &Segments<Event>, lo: usize, hi: usize, work: &mut CompactWork) -> Result<Hash, ArchiveError> {
-        if hi - lo == 1 {
-            let (entry, reads) = source_entry(events, self.entries[lo])?;
-            if entry.group.birth() != Some(interval) { return Err(ArchiveError::Invariant); }
-            work.source_event_reads += reads; work.batch_hashes += 1;
-            Ok(compact_batch_leaf(context, interval, entry))
-        } else {
-            let mid = lo + (hi - lo) / 2;
-            let left = self.build_range(context, interval, events, lo, mid, work)?;
-            let right = self.build_range(context, interval, events, mid, hi, work)?;
-            let root = compact_batch_branch(context, interval, [left, right]);
-            self.hashes.push(root); work.batch_hashes += 1; Ok(root)
-        }
-    }
     fn heap_bytes(&self) -> usize { self.entries.capacity() * std::mem::size_of::<Group>() + self.hashes.capacity() * std::mem::size_of::<Hash>() }
     fn entry(&self, events: &Segments<Event>, index: usize, work: &mut CompactQueryWork) -> Result<SmallCatalogEntry, ArchiveError> {
         let (entry, reads) = source_entry(events, *self.entries.get(index).ok_or(ArchiveError::Invariant)?)?;
@@ -122,6 +107,9 @@ impl Batch {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct CompactWork {
+    pub job_steps: usize, pub job_allocations: usize, pub seed_preview_reads: usize,
+    /// Largest one-job live heap capacity, not the archive/process peak.
+    pub peak_job_bytes: usize,
     pub source_hashes: usize, pub merged_keys: usize, pub group_joins: usize, pub run_key_reads: usize,
     pub source_event_reads: usize, pub single_nodes: usize, pub pair_nodes: usize, pub small_nodes: usize,
     pub large_nodes: usize, pub seed_requests: usize, pub buckets: usize, pub bucket_additions: usize,
@@ -130,6 +118,17 @@ pub struct CompactWork {
     pub large_birth_entries: usize, pub batch_hashes: usize, pub header_hashes: usize,
     pub chronology_hashes: usize, pub publication_hashes: usize, pub storage: SegmentWork,
     pub frontier_items_at_growth: usize,
+}
+impl std::ops::AddAssign for CompactWork {
+    fn add_assign(&mut self, other: Self) {
+        macro_rules! add { ($($field:ident),*) => { $(self.$field += other.$field;)* }; }
+        add!(job_steps, job_allocations, seed_preview_reads, source_hashes, merged_keys, group_joins,
+            run_key_reads, source_event_reads, single_nodes, pair_nodes, small_nodes, large_nodes,
+            seed_requests, buckets, bucket_additions, counter_words, counter_markers, counter_hashes,
+            counter_hashed_bytes, counter_sha256_compressions, large_birth_entries, batch_hashes,
+            header_hashes, chronology_hashes, publication_hashes, storage, frontier_items_at_growth);
+        self.peak_job_bytes = self.peak_job_bytes.max(other.peak_job_bytes);
+    }
 }
 impl CompactWork {
     /// Actual successful-construction index calls; excludes caller context/seed
@@ -207,10 +206,6 @@ impl CompactArchive {
         if interval.height == 0 || interval.end().is_none_or(|end| end > self.len()) { return Err(ArchiveError::InvalidInterval); }
         self.nodes.get(interval).copied().ok_or(ArchiveError::InvalidInterval)
     }
-    fn run_key(&mut self, entry: RunEntry) -> Result<Hash, ArchiveError> {
-        self.work.run_key_reads += 1;
-        self.directory.at(entry.posting).map(|(key, _)| key).ok_or(ArchiveError::Invariant)
-    }
     /// Synchronous carry construction can be linear at one append. The seed
     /// callback is invoked only for fully fixed Large interval inputs.
     pub fn append(&mut self, event: Event, mut seed: impl FnMut(Interval) -> BucketSeed) -> Result<(), ArchiveError> {
@@ -240,87 +235,33 @@ impl CompactArchive {
     }
     fn combine(&mut self, left: Run, right: Run, seed: &mut impl FnMut(Interval) -> BucketSeed) -> Result<Run, ArchiveError> {
         let interval = crate::chronology::parent(left.interval, right.interval).ok_or(ArchiveError::Invariant)?;
-        let count = left.entries.len().checked_add(right.entries.len()).ok_or(ArchiveError::SizeOverflow)?;
-        capacity::<RunEntry>(count)?; let mut entries = Vec::with_capacity(count); let (mut a, mut b) = (0, 0);
-        while a < left.entries.len() || b < right.entries.len() {
-            let entry = if a == left.entries.len() { let entry = right.entries[b]; b += 1; entry }
-            else if b == right.entries.len() { let entry = left.entries[a]; a += 1; entry }
-            else {
-                let x = left.entries[a]; let y = right.entries[b];
-                let key = self.run_key(x)?; let other = self.run_key(y)?;
-                match key.cmp(&other) {
-                    std::cmp::Ordering::Less => { a += 1; x },
-                    std::cmp::Ordering::Greater => { b += 1; y },
-                    std::cmp::Ordering::Equal => {
-                        if x.posting != y.posting { return Err(ArchiveError::Invariant); }
-                        let group = join_groups(&self.context.chronology().binding(), &key, x.group, y.group)?;
-                        if group.birth() != Some(interval) { return Err(ArchiveError::Invariant); }
-                        a += 1; b += 1; self.work.group_joins += 1; RunEntry { group, posting: x.posting }
-                    }
-                }
-            };
-            entries.push(entry); self.work.merged_keys += 1;
-        }
-        let children = [left.root, right.root];
-        let (reference, root) = self.make_node(interval, &entries, children, seed)?;
-        self.nodes.publish(interval, reference)?;
-        Ok(Run { interval, entries, root, before: left.before })
-    }
-    fn make_node(&mut self, interval: Interval, entries: &[RunEntry], children: [Hash; 2], seed: &mut impl FnMut(Interval) -> BucketSeed) -> Result<(NodeRef, Hash), ArchiveError> {
-        let end = interval.end().ok_or(ArchiveError::Invariant)?;
-        if entries.len() == 1 {
-            let group = entries[0].group;
-            if group.count != end - interval.start || group.first != interval.start || group.last != end - 1 { return Err(ArchiveError::Invariant); }
-            let reference = NodeRef::new(self.terminals.len(), SINGLE)?;
-            self.work.storage += self.terminals.push(group.hash)?; self.work.single_nodes += 1;
-            return Ok((reference, group.hash));
-        }
-        if interval.height == 1 {
-            if entries.len() != 2 { return Err(ArchiveError::Invariant); }
-            let root = shared_branch(self.context.chronology(), interval, SharedLabel::Indexed([0; 32]), children).ok_or(ArchiveError::Invariant)?;
-            let reference = NodeRef::new(self.terminals.len(), PAIR)?;
-            self.work.storage += self.terminals.push(root)?; self.work.pair_nodes += 1; self.work.chronology_hashes += 1;
-            return Ok((reference, root));
-        }
-        if entries.len() <= usize::from(self.context.small().max_keys()) {
-            let start = self.small_entries.len(); let mut full = Vec::with_capacity(entries.len());
-            for &entry in entries {
-                let key = self.run_key(entry)?;
-                let last_record = self.events.get(entry.group.last).ok_or(ArchiveError::Invariant)?.record;
-                self.work.source_event_reads += 1;
-                full.push(SmallCatalogEntry { key, group: entry.group, last_record });
-                self.work.storage += self.small_entries.push(SmallEntry { posting: entry.posting, hash: entry.group.hash })?;
+        let mut job = CompactIntervalJob::new(self.context, interval, left.entries, right.entries,
+            [left.root, right.root], &self.directory, seed)?;
+        job.advance(&self.events, &self.directory, usize::MAX)?;
+        let root = job.root().ok_or(ArchiveError::Invariant)?;
+        if job.interval() != interval { return Err(ArchiveError::Invariant); }
+        let product = job.finish()?;
+        let reference = match product.node {
+            CompactNodeProduct::Terminal { kind, root } => {
+                let reference = NodeRef::new(self.terminals.len(), kind)?;
+                self.work.storage += self.terminals.push(root)?; reference
             }
-            let header = small_catalog_digest(self.context.small(), interval, &full).ok_or(ArchiveError::Invariant)?;
-            let root = shared_branch(self.context.chronology(), interval, SharedLabel::Indexed(header), children).ok_or(ArchiveError::Invariant)?;
-            let reference = NodeRef::new(self.small.len(), SMALL)?;
-            self.work.storage += self.small.push(SmallNode { root, header, start, count: entries.len() })?;
-            self.work.small_nodes += 1; self.work.header_hashes += 1; self.work.chronology_hashes += 1;
-            return Ok((reference, root));
-        }
-        self.work.seed_requests += 1; let seed = seed(interval);
-        let buckets = self.context.buckets(entries.len()).ok_or(ArchiveError::SizeOverflow)?;
-        capacity::<usize>(buckets)?; let mut counts = vec![0usize; buckets];
-        let births = entries.iter().filter(|entry| entry.group.birth() == Some(interval)).count();
-        capacity::<Group>(births)?; let mut born = Vec::with_capacity(births);
-        for &entry in entries {
-            let key = self.run_key(entry)?; let bucket = seed.bucket(&key, buckets).ok_or(ArchiveError::Invariant)?;
-            counts[bucket] = counts[bucket].checked_add(entry.group.count).ok_or(ArchiveError::SizeOverflow)?;
-            if entry.group.birth() == Some(interval) { born.push(entry.group); }
-        }
-        let (counters, counter_work) = WideCounterTree::build(&counts, 256)?;
-        self.work.buckets += buckets; self.work.bucket_additions += entries.len(); self.work.counter_words += counter_work.packed_words;
-        self.work.counter_markers += counter_work.marker_writes; self.work.counter_hashes += counter_work.hashes();
-        self.work.counter_hashed_bytes += counter_work.hashed_bytes; self.work.counter_sha256_compressions += counter_work.sha256_compressions;
-        self.work.large_birth_entries += births;
-        let (batch, batch_root) = Batch::build(self.context, interval, born, &self.events, &mut self.work)?;
-        let header = CompactHeader { distinct: entries.len(), seed, counters: counters.root(), births, batch: batch_root };
-        let root = large_root(self.context, interval, CompactLargeOpening { header, children }).ok_or(ArchiveError::Invariant)?;
-        let reference = NodeRef::new(self.large.len(), LARGE)?;
-        self.work.storage += self.large.push(LargeNode { root, distinct: entries.len(), seed, counters, batch })?;
-        self.work.large_nodes += 1; self.work.header_hashes += 1; self.work.chronology_hashes += 1;
-        Ok((reference, root))
+            CompactNodeProduct::Small { root, header, entries } => {
+                let reference = NodeRef::new(self.small.len(), SMALL)?;
+                let start = self.small_entries.len(); let count = entries.len();
+                for entry in entries { self.work.storage += self.small_entries.push(entry)?; }
+                self.work.storage += self.small.push(SmallNode { root, header, start, count })?; reference
+            }
+            CompactNodeProduct::Large(node) => {
+                let reference = NodeRef::new(self.large.len(), LARGE)?;
+                self.work.storage += self.large.push(node)?; reference
+            }
+        };
+        self.work += product.work;
+        self.nodes.publish(interval, reference)?;
+        Ok(Run { interval, entries: product.entries, root, before: left.before })
     }
+
 }
 
 #[path = "compact_query.rs"]

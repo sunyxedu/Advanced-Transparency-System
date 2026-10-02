@@ -3,6 +3,10 @@
 use sha2::{Digest, Sha256};
 use crate::{Error, Hash, integer};
 
+#[path = "wide_counter_build.rs"]
+mod build;
+pub use build::{WideCounterBuilder, WideCounterBuildStage, WideCounterJobWork};
+
 const LEAF_DOMAIN: &[u8] = b"ats-wide/leaf/v1\0";
 const BRANCH_DOMAIN: &[u8] = b"ats-wide/branch/v1\0";
 
