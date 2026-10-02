@@ -14,9 +14,11 @@ mod archive;
 pub use archive::{ArchiveError, ArchiveMemory, ArchiveWork, EagerArchive, QueryWork};
 mod chronology;
 pub use chronology::{ExtensionProof, IntervalProof, SourceProof, range_cover, verify_extension, verify_interval, verify_source};
+mod latest;
+pub use latest::{LatestProof, LatestRecordProof, LatestWork, PositionedEvent, verify_latest, verify_suffix_absence};
 pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
-    Header, HistoryProof, QueryProof, branch_root, checkpoint, cover, verify_batch, verify_chronicle,
-    verify_history};
+    Header, HistoryProof, QueryProof, SummaryAnswer, SummaryProof, branch_root, checkpoint, cover,
+    verify_batch, verify_chronicle, verify_history, verify_summary};
 
 pub type Hash = [u8; 32];
 

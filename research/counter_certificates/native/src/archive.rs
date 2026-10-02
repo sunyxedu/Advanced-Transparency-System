@@ -1,11 +1,11 @@
 use crate::{BatchEntry, BirthProof, BucketSeed, Checkpoint, ChronicleStep, CounterTree, Event,
-    GroupCertificate, Hash, Header, HistoryProof, Interval, Occurrence, QueryProof,
+    Group, GroupCertificate, Hash, Header, HistoryProof, Interval, Occurrence, QueryProof, SummaryProof,
     branch_root, bucket_count, checkpoint, cover, join_groups, singleton_group};
 use crate::directory::Directory;
 use crate::protocol::Batch;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ArchiveError { Failed, OutsideHistory, InvalidInterval, SizeOverflow, Invariant,
+pub enum ArchiveError { Failed, OutsideHistory, InvalidInterval, NotAbsent, SizeOverflow, Invariant,
     Counter(crate::Error), Group(crate::GroupError) }
 impl From<crate::Error> for ArchiveError { fn from(value: crate::Error) -> Self { Self::Counter(value) } }
 impl From<crate::GroupError> for ArchiveError { fn from(value: crate::GroupError) -> Self { Self::Group(value) } }
@@ -217,10 +217,10 @@ impl EagerArchive {
         Ok(path)
     }
 
-    fn group_certificate(&self, interval: Interval, positions: &[usize], work: &mut QueryWork) -> Result<GroupCertificate, ArchiveError> {
+    fn group_certificate(&self, interval: Interval, positions: &[usize], work: &mut QueryWork) -> Result<(Group, GroupCertificate), ArchiveError> {
         let first = positions[0];
-        let (birth, witness) = if positions.len() == 1 {
-            (Interval { start: first, height: 0 }, None)
+        let (group, birth, witness) = if positions.len() == 1 {
+            (Group { count: 1, first, last: first, hash: self.records[first].singleton }, Interval { start: first, height: 0 }, None)
         } else {
             let refs = &self.records[first].born;
             let refs = &refs[..refs.len().min(interval.height as usize)];
@@ -235,16 +235,16 @@ impl EagerArchive {
                 || !interval.contains(birth) { return Err(ArchiveError::Invariant); }
             let witness = BirthProof { header: node.header, children: self.children(birth)?,
                 batch: node.batch.prove(reference.index).ok_or(ArchiveError::Invariant)? };
-            (birth, Some(witness))
+            (group, birth, Some(witness))
         };
-        Ok(GroupCertificate { birth: witness, path: self.chronicle_path(birth, interval)? })
+        Ok((group, GroupCertificate { birth: witness, path: self.chronicle_path(birth, interval)? }))
     }
 
-    fn query(&self, interval: Interval, key: &Hash, postings: &[usize], work: &mut QueryWork) -> Result<QueryProof, ArchiveError> {
+    fn query(&self, interval: Interval, key: &Hash, postings: &[usize], summary_only: bool, work: &mut QueryWork) -> Result<QueryProof, ArchiveError> {
         work.visited += 1;
         if interval.height == 0 {
             let event = self.records[interval.start].event;
-            work.output += usize::from(event.key == *key);
+            work.output += usize::from(!summary_only && event.key == *key);
             return Ok(QueryProof::Leaf(event));
         }
         let node = self.node(interval)?;
@@ -258,16 +258,20 @@ impl EagerArchive {
         if count < matching.len() { return Err(ArchiveError::Invariant); }
         if count == 0 { return Ok(QueryProof::Zero { header: node.header, children: self.children(interval)?, counter }); }
         if count == matching.len() {
-            let certificate = self.group_certificate(interval, matching, work)?;
-            let occurrences = matching.iter().map(|&position| Occurrence { position, record: self.records[position].event.record }).collect();
+            let (group, certificate) = self.group_certificate(interval, matching, work)?;
             work.groups += 1;
+            if summary_only {
+                let singleton_record = (group.count == 1).then(|| self.records[group.first].event.record);
+                return Ok(QueryProof::Claim { header: node.header, children: self.children(interval)?, counter, group, certificate, singleton_record });
+            }
+            let occurrences = matching.iter().map(|&position| Occurrence { position, record: self.records[position].event.record }).collect();
             work.output += matching.len();
             return Ok(QueryProof::Group { header: node.header, children: self.children(interval)?, counter, occurrences, certificate });
         }
         let (a, b) = interval.children().ok_or(ArchiveError::Invariant)?;
         work.splits += 1;
-        Ok(QueryProof::Split { header: node.header_hash, left: Box::new(self.query(a, key, postings, work)?),
-            right: Box::new(self.query(b, key, postings, work)?) })
+        Ok(QueryProof::Split { header: node.header_hash, left: Box::new(self.query(a, key, postings, summary_only, work)?),
+            right: Box::new(self.query(b, key, postings, summary_only, work)?) })
     }
 
     pub fn prove_history(&self, count: usize, key: &Hash) -> Result<(HistoryProof, QueryWork), ArchiveError> {
@@ -276,8 +280,25 @@ impl EagerArchive {
         let (postings, steps) = self.directory.get(key);
         let postings = &postings[..postings.len().min(count)];
         let mut work = QueryWork { directory_bits: steps, searched_position_entries: postings.len(), ..Default::default() };
-        let roots: Result<Vec<_>, _> = cover(count).into_iter().map(|interval| self.query(interval, key, postings, &mut work)).collect();
+        let roots: Result<Vec<_>, _> = cover(count).into_iter().map(|interval| self.query(interval, key, postings, false, &mut work)).collect();
         Ok((HistoryProof { roots: roots? }, work))
+    }
+
+    pub fn prove_summary(&self, count: usize, key: &Hash) -> Result<(SummaryProof, QueryWork), ArchiveError> {
+        if self.failed { return Err(ArchiveError::Failed); }
+        if count > self.len() { return Err(ArchiveError::OutsideHistory); }
+        let (postings, steps) = self.directory.get(key);
+        let postings = &postings[..postings.len().min(count)];
+        let mut work = QueryWork { directory_bits: steps, searched_position_entries: postings.len(), ..Default::default() };
+        let roots: Result<Vec<_>, _> = cover(count).into_iter().map(|interval| self.query(interval, key, postings, true, &mut work)).collect();
+        Ok((SummaryProof { roots: roots? }, work))
+    }
+
+    pub(crate) fn last_position(&self, count: usize, key: &Hash) -> (Option<usize>, usize) {
+        let (positions, steps) = self.directory.get(key);
+        let positions = &positions[..positions.len().min(count)];
+        let index = positions.partition_point(|&p| p < count).checked_sub(1);
+        (index.map(|i| positions[i]), steps)
     }
 
     pub fn memory(&self) -> ArchiveMemory {

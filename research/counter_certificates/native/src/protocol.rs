@@ -221,11 +221,29 @@ pub enum QueryProof {
     Zero { header: Header, children: [Hash; 2], counter: CounterProof },
     Group { header: Header, children: [Hash; 2], counter: CounterProof,
         occurrences: Vec<Occurrence>, certificate: GroupCertificate },
+    /// Summary-only terminal. Full-history verification deliberately rejects it.
+    Claim { header: Header, children: [Hash; 2], counter: CounterProof, group: Group,
+        certificate: GroupCertificate, singleton_record: Option<Hash> },
     Split { header: Hash, left: Box<QueryProof>, right: Box<QueryProof> },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HistoryProof { pub roots: Vec<QueryProof> }
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SummaryProof { pub roots: Vec<QueryProof> }
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct SummaryAnswer { pub count: usize, pub last: Option<usize> }
+
+impl SummaryAnswer {
+    fn include(&mut self, count: usize, last: usize) -> Option<()> {
+        if count == 0 || self.last.is_some_and(|previous| previous >= last) { return None; }
+        self.count = self.count.checked_add(count)?;
+        self.last = Some(last);
+        Some(())
+    }
+}
 
 fn verify_query(context: &Hash, interval: Interval, key: &Hash, proof: &QueryProof, output: &mut Vec<Occurrence>) -> Option<Hash> {
     let end = interval.end()?;
@@ -276,4 +294,59 @@ pub fn verify_history(context: &Hash, checkpoint_value: Checkpoint, key: &Hash, 
         .map(|(interval, node)| verify_query(context, interval, key, node, &mut output)).collect();
     if checkpoint(context, checkpoint_value.count, &roots?)? != checkpoint_value { return None; }
     Some(output)
+}
+
+fn verify_summary_query(context: &Hash, interval: Interval, key: &Hash, proof: &QueryProof, answer: &mut SummaryAnswer) -> Option<Hash> {
+    let end = interval.end()?;
+    if let QueryProof::Leaf(event) = proof {
+        if interval.height != 0 { return None; }
+        let group = singleton_group(context, &event.key, Occurrence { position: interval.start, record: event.record }).ok()?;
+        if event.key == *key { answer.include(1, interval.start)?; }
+        return Some(group.hash);
+    }
+    let (a, b) = interval.children()?;
+    if let QueryProof::Split { header, left, right } = proof {
+        let left = verify_summary_query(context, a, key, left, answer)?;
+        let right = verify_summary_query(context, b, key, right, answer)?;
+        return Some(branch_root(context, interval, *header, [left, right]));
+    }
+    let (header, children, counter) = match proof {
+        QueryProof::Zero { header, children, counter } | QueryProof::Claim { header, children, counter, .. } => (header, children, counter),
+        _ => return None,
+    };
+    if !header.valid(interval) { return None; }
+    let bucket = header.seed.bucket(key, header.counters.counters()?)?;
+    let root = branch_root(context, interval, header.hash(context, interval), *children);
+    match proof {
+        QueryProof::Zero { .. } => {
+            if !verify_counter(header.counters, bucket, 0, counter) { return None; }
+        }
+        QueryProof::Claim { group, certificate, singleton_record, .. } => {
+            if group.count == 0 || group.count > end - interval.start || group.first < interval.start || group.last >= end { return None; }
+            if group.count == 1 {
+                let record = (*singleton_record)?;
+                let computed = singleton_group(context, key, Occurrence { position: group.first, record }).ok()?;
+                if computed != *group { return None; }
+            } else if singleton_record.is_some() { return None; }
+            if !verify_counter(header.counters, bucket, group.count, counter)
+                || !verify_group_certificate(context, key, *group, interval, root, certificate) { return None; }
+            answer.include(group.count, group.last)?;
+        }
+        _ => return None,
+    }
+    Some(root)
+}
+
+/// Authenticates count and last position without expanding a key's history.
+/// Certified birth summaries require the SAME full semantic replay premise
+/// as the full-history verifier. A plain signature on an arbitrary root is
+/// insufficient to establish that a summary contains real source records.
+pub fn verify_summary(context: &Hash, cp: Checkpoint, key: &Hash, proof: &SummaryProof) -> Option<SummaryAnswer> {
+    let intervals = cover(cp.count);
+    if intervals.len() != proof.roots.len() { return None; }
+    let mut answer = SummaryAnswer::default();
+    let roots: Option<Vec<_>> = intervals.into_iter().zip(&proof.roots)
+        .map(|(interval, node)| verify_summary_query(context, interval, key, node, &mut answer)).collect();
+    if answer.count > cp.count || checkpoint(context, cp.count, &roots?)? != cp { return None; }
+    Some(answer)
 }
