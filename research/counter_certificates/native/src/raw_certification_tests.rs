@@ -111,6 +111,80 @@ fn streaming_raw_signers_preserve_certificates_original_queries_and_fail_closed(
     assert_eq!(stream[0].checkpoint().err(), Some(CertificationError::Projection(ProjectionError::Failed)));
     assert_eq!(stream[0].attest(&p, current.checkpoint, &current.source_signature).err(), Some(CertificationError::Projection(ProjectionError::Failed)));
 }
+#[test]
+fn streaming_compact_raw_signers_preserve_certificates_original_queries_and_fail_closed() {
+    use crate::{RawWireMessage, encode_raw_message, decode_raw_message};
+    let keys: Vec<_> = (41..46).map(key).collect();
+    for profile in profiles().into_iter().skip(1) {
+        let ctx = context(profile); let p = policy(ctx, &keys);
+        let mut stream: Vec<_> = keys[1..4].iter().map(|k| RawStreamingCompactSigningSession::new(&p, k.clone(), Mapper { wrong: false }).unwrap()).collect();
+        let mut full = RawSigningSession::new(&p, keys[1].clone(), Mapper { wrong: false }).unwrap();
+        let mut server = RawLogArchive::new(ctx, Mapper { wrong: false }).unwrap(); let mut certificates = Vec::new();
+        assert_eq!(stream[0].signer(), full.signer()); assert!(stream[0].last_advance_work().is_none());
+        for count in 0..=17 {
+            if count > 0 {
+                let raw = input(count - 1); let producer = server.append(&raw, seed).unwrap();
+                let cp = server.checkpoint(count).unwrap(); let transcript = server.transcript(count).unwrap().0;
+                assert_eq!(full.advance(&raw, &transcript, cp).unwrap(), cp);
+                for session in &mut stream {
+                    assert_eq!(session.advance(&raw, &transcript, cp).unwrap(), cp); assert_eq!(session.checkpoint().unwrap(), full.checkpoint().unwrap());
+                    let work = session.last_advance_work().unwrap();
+                    assert!(work.compact_service_steps as u128 <= work.compact_service_bound);
+                    assert_eq!(work.compact_service_bound, producer.compact_service_bound);
+                    assert_eq!(work.projection.source_leaf_hash_bytes + work.source.leaf_hash_bytes, producer.source_leaf_hash_bytes);
+                    assert!(session.replay_memory().index.pending_jobs <= session.replay_memory().index.heights);
+                }
+            }
+            if [0, 1, 7, 17].contains(&count) {
+                let cp = server.checkpoint(count).unwrap(); let source_signature = sign_raw_source(&keys[0], ctx, cp.source()).unwrap();
+                let mut attestations: Vec<_> = stream.iter().map(|s| s.attest(&p, cp, &source_signature).unwrap()).collect();
+                attestations.sort_unstable_by_key(|a| a.signer);
+                let cert = RawReplayCertificate { policy_id: p.id(), checkpoint: cp, source_signature, attestations };
+                let bytes = encode_raw_message(&RawWireMessage::Certificate(cert.clone())).unwrap(); assert_eq!(bytes.len(), 10040);
+                let RawWireMessage::Certificate(decoded) = decode_raw_message(&bytes).unwrap() else { panic!() };
+                assert_eq!(decoded, cert); let (trusted, work) = p.authenticate(&decoded).unwrap();
+                assert_eq!(trusted.checkpoint(), cp); assert_eq!((work.source_signature_checks, work.replay_signature_checks), (1, 3));
+                // A full-state signer's vote can replace the same streaming signer's
+                // vote under the identical policy/message, without a format change.
+                let mut mixed = cert.clone(); let vote = full.attest(&p, cp, &cert.source_signature).unwrap(); let signer = vote.signer;
+                *mixed.attestations.iter_mut().find(|a| a.signer == signer).unwrap() = vote;
+                assert_eq!(p.authenticate(&mixed).unwrap().0, trusted); certificates.push(cert);
+            }
+        }
+        let trusted: Vec<_> = certificates.iter().map(|c| p.authenticate(c).unwrap().0).collect(); let mut queries = 0; let mut extensions = 0;
+        for cp in &trusted { for label in [b"a".as_slice(), b"b", b"c", b"absent"] {
+            let n = cp.checkpoint().source_count; let history = server.prove_history(n, label).unwrap().0;
+            let values = cp.verify_history(label, &history).unwrap();
+            let expected: Vec<_> = (0..n).filter(|&i| match label { b"a" => i % 8 & 1 != 0, b"b" => i % 8 & 2 != 0, b"c" => i % 8 & 4 != 0, _ => false }).collect();
+            assert_eq!(values.iter().map(|r| r.position).collect::<Vec<_>>(), expected);
+            let latest = server.prove_latest(n, label).unwrap().0;
+            assert_eq!(cp.verify_latest(label, &latest).unwrap().map(|r| r.position), expected.last().copied());
+            for start in [0, n / 2, n, n + 1] {
+                assert_eq!(cp.verify_suffix_absence(label, start, &latest), start <= n && expected.last().is_none_or(|&last| last < start));
+            }
+            queries += 1;
+        } }
+        for (i, old) in trusted.iter().enumerate() { for new in &trusted[i..] {
+            let proof = server.prove_extension(old.checkpoint().source_count, new.checkpoint().source_count).unwrap();
+            assert!(old.verify_extension(new, &proof)); extensions += 1;
+        } }
+        assert_eq!((certificates.len(), queries, extensions), (4, 16, 10));
+        let old = &certificates[2]; assert_eq!(stream[0].attest(&p, old.checkpoint, &old.source_signature).err(), Some(CertificationError::ReplayMismatch));
+        let current = &certificates[3]; let mut bad_source = current.source_signature.clone(); bad_source[0] ^= 1;
+        assert_eq!(stream[0].attest(&p, current.checkpoint, &bad_source).err(), Some(CertificationError::InvalidSourceSignature));
+        assert_eq!(RawStreamingCompactSigningSession::new(&p, keys[0].clone(), Mapper { wrong: false }).err(), Some(CertificationError::UnknownSigner));
+        let mut wrong = ctx; wrong.source_format[0] ^= 1; let other = policy(wrong, &keys);
+        assert_eq!(stream[0].attest(&other, current.checkpoint, &current.source_signature).err(), Some(CertificationError::WrongPolicy));
+        let persistent_policy = policy(context(RawIndexProfile::Persistent), &keys);
+        assert!(RawStreamingCompactSigningSession::new(&persistent_policy, keys[1].clone(), Mapper { wrong: false }).is_err());
+        server.append(&input(17), seed).unwrap(); let cp = server.checkpoint(18).unwrap(); let mut transcript = server.transcript(18).unwrap().0;
+        transcript[0].checkpoint.root[0] ^= 1;
+        assert!(stream[0].advance(&input(17), &transcript, cp).is_err()); assert!(stream[0].last_advance_work().is_none());
+        assert_eq!(stream[0].checkpoint().err(), Some(CertificationError::Projection(ProjectionError::Failed)));
+        assert_eq!(stream[0].attest(&p, current.checkpoint, &current.source_signature).err(), Some(CertificationError::Projection(ProjectionError::Failed)));
+    }
+}
+
 fn certificate(policy: &RawReplayPolicy, source: &ReplaySigningKey, sessions: &[RawSigningSession<Mapper>], cp: RawLogCheckpoint) -> RawReplayCertificate {
     let source_signature = sign_raw_source(source, cp.context, cp.source()).unwrap();
     let mut attestations: Vec<_> = sessions.iter().map(|s| s.attest(policy, cp, &source_signature).unwrap()).collect();

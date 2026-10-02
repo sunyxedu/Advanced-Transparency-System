@@ -19,7 +19,7 @@
   },
   "source_adapter": "exact raw bytes, deterministic pinned generic mapper, zero-label marker events, sorted unique label incidences, original raw-boundary checkpoints, independently scanned fixtures and recursive RFC source roots; both raw-byte hash passes explicitly charged",
   "authentication": "ML-DSA-44 source statement plus exact distinct sorted quorum of full raw replay attestations under a pinned source/profile/roster/fault policy; separate domains for legacy ProjectionArchive and matched Compact/Persistent raw backends; current-boundary in-memory signing only; no RFC STH or restart protection",
-  "audit_construction": "full-state sessions independently ingest raw bytes and actual seeds into their own complete archive; an explicit additional Persistent streaming session keeps only current map/source/chronology frontiers; no raw bytes retained; separate source-only oracles remain necessary",
+  "audit_construction": "full-state sessions independently ingest raw bytes and actual seeds into their own complete archive; explicit current-only Persistent and Compact sessions keep current map/frontiers or live runs/jobs/recent roots plus source frontiers; no raw bytes retained; separate source-only oracles remain necessary",
   "audit_cost_checks": "per-record interval-step bounds, separately charged release-transcript scans and raw hashing, identical producer/auditor index capacities at matching prefixes, no retained raw records, and changed deferred seeds rejected at the first affected ready boundary",
   "persistent_map_comparison_primitive": "established path copying in a compressed radix map with per-key hash-chain heads, count and latest record; fixed digest-event representation, original-prefix extraction without current-length searches, inline first posting, lazy segmented tails, explicit copied-node/hash/capacity accounting; chronology supplied by PersistentHistoryArchive; matched raw adapter, own-state auditor and new-domain certification integrated",
   "persistent_map_leaf_indirection": "persistent leaves derive key and latest-record digests from the immutable Event at their own last position; retained leaf fields are count/head/last-position/hash/postings-index; original roots and proof syntax unchanged; one extra terminal source read per nonempty append or query explicitly charged, in addition to emitted-history source reads",
@@ -58,7 +58,7 @@
     "explicit_word_select_fixtures": 262
   },
   "wide_counter_cost_ledger": "W leaves, W-1 retained internal nodes, 2W-1 hashes and 3W-2 SHA-256 compressions; packed words ceil(T/64); payload capacities exactly checked on this native target",
-  "wide_counter_root_replay": "additional root-only primitive, not yet a Compact auditor; owned input counters plus a midpoint-tree DFS stack and four-word leaf buffer; no full packed bit vector, internal proof-node array or historical query service; same root and hash inputs as WideCounterTree",
+  "wide_counter_root_replay": "root-only primitive integrated into the current-only Compact auditor; owned input counters plus a midpoint-tree DFS stack and four-word leaf buffer; no full packed bit vector, internal proof-node array or historical query service; same root and hash inputs as WideCounterTree",
   "wide_counter_root_replay_cost": "exact r+4W service steps; one count read, marker write and index hash at most per step; 2W-1 hashes; ceil(log2 W)+1 frames; input capacity explicitly charged, count initialization and allocator/free latency separate",
   "wide_counter_root_replay_cases": {
     "paused_independent_bit_oracle_builds": 5964,
@@ -162,7 +162,7 @@
     "malformed_child_variants": 6
   },
   "compact_interval_exact_steps": "Single d+2; Pair d+3; Small 2*d+5; Large 2*d+2*r+P+4*W+13+max(0,4*g-3), where g is midpoint group joins, P=ceil((m+r+1)/64) and W=ceil((m+r+1)/256); at most one index hash per service step, native allocation counts and largest single-job live capacity separately charged",
-  "compact_root_interval_replay": "inline-key/group/latest-record builder over already trusted child summaries; no Events archive, postings directory, packed counter array, counter proof nodes or birth proof nodes; root-only counter and batch traversal; used by the new digest-only current-state Compact controller",
+  "compact_root_interval_replay": "inline-key/group/latest-record builder over already trusted child summaries; no Events archive, postings directory, packed counter array, counter proof nodes or birth proof nodes; root-only counter and batch traversal; used by the current-state Compact controller and raw replay",
   "compact_root_interval_cost": "Single d+2; Pair d+3; Small d+4; Large 2*d+2*r+4*W+10+max(0,4*g-3); at most one index hash per step; no more service steps than the full builder; caller-owned child capacities, count and birth-index allocation, stack and fixed-size copying are charged",
   "compact_root_interval_cases": {
     "source_oracle_matched_paused_builds": 5103,
@@ -195,7 +195,7 @@
     "malformed_child_families": 6
   },
   "compact_root_interval_checks": "independent source-only root and exact full inline-group output equality; exact hashes, byte/compression counts, service steps, allocations and final entry-only capacity; zero-budget pauses and missing-root checks; bad order, duplicate keys, missing groups, zero/oversized counts and outside geometry fail closed",
-  "streaming_compact_controller": "additional digest-only current-state reconstruction with four queued runs, one active inline job and four tagged recent roots per height; same release seeds and original ready-cover checkpoint bytes; no events, old checkpoints or proof archive; raw source replay and signing are still separate integration obligations",
+  "streaming_compact_controller": "additional digest-only current-state reconstruction with four queued runs, one active inline job and four tagged recent roots per height; same release seeds and original ready-cover checkpoint bytes; no events, old checkpoints or proof archive; integrated into raw source replay and current-only signing",
   "streaming_compact_cost": "service quota 128*2^b per active height; at most one source-run allocation per append; separately counted actual partial-job hashes, root-cache reads/writes and publication work; live entry capacity bounded by 14*sum_h min(D,2^h) in the checked fixtures; no RSS/allocator or elapsed-time claim",
   "streaming_compact_cases": {
     "small_source_only_checkpoints": 14256,
@@ -303,7 +303,52 @@
     "suffix_predicates": 64,
     "paired_extensions": 10
   },
-  "streaming_persistent_certificate_checks": "same pinned policy, source/replay message bytes and 10034-byte q3 envelope; existing detached verifier accepts own-state streaming attestations; old-boundary signing, wrong source signature, wrong policy, unknown signer and failed replay rejected; no durable recovery or streaming Compact implementation supplied",
+  "streaming_persistent_certificate_checks": "same pinned policy, source/replay message bytes and 10034-byte q3 envelope; existing detached verifier accepts own-state streaming attestations; old-boundary signing, wrong source signature, wrong policy, unknown signer and failed replay rejected; no durable recovery supplied",
+  "streaming_compact_raw_replay": "explicit Compact-only raw auditor owns its live-run scheduler and RFC source frontier; independently maps every raw record and checks every event checkpoint; same profile, original source boundaries, publication schedule and release seeds as complete producer; retains no raw payloads, events or original checkpoint archive",
+  "streaming_compact_raw_cases": {
+    "source_oracle_raw_checkpoints": 1160,
+    "profiles": [
+      [
+        3,
+        2,
+        0
+      ],
+      [
+        4,
+        4,
+        2
+      ],
+      [
+        16,
+        2,
+        4
+      ],
+      [
+        3,
+        4,
+        2
+      ]
+    ],
+    "seed_modes": [
+      "deterministic fixture",
+      "all collisions"
+    ],
+    "malformed_transition_cases": 52,
+    "authentic_source_false_index_rejections": 4,
+    "missing_and_excess_seeds_reject_immediately": true,
+    "changed_seed_release_event": 193,
+    "changed_seed_first_rejected_event": 256
+  },
+  "streaming_compact_raw_cost_checks": "exact independent index/source roots and complete replica checkpoint equality; separate projection/second-source-pass counters, actual current-builder index hash deltas and cumulative service no greater than full builder, equal declared per-event service bounds, exact seed consumption; current/full hash progress need not match; no memory advantage assumed from small fixtures",
+  "streaming_compact_certificate_cases": {
+    "decoded_q3_certificates": 8,
+    "full_state_vote_substitution_certificates": 8,
+    "own_state_signer_advances": 102,
+    "original_histories_and_latest": 32,
+    "suffix_predicates": 128,
+    "paired_extensions": 20
+  },
+  "streaming_compact_certificate_checks": "same pinned policy, source/replay domains and 10040-byte q3 Compact envelope; original history/latest/suffix/extension verification after future appends; old-boundary signing, bad source signature, wrong policy/backend, unknown signer and failed replay rejected; mapper interruption and native count overflow leave raw auditors poisoned; no durable recovery supplied",
   "raw_wire_format": "ATSRAW01 envelope with one-byte message/backend/variant/option tags, fixed digest/seed arrays, big-endian u64 counts/positions/vector lengths and typed u32/u16 fields; uncompressed lossless History/Latest/Extension/Certificate encoding shared by both raw backends; parsing is not authentication",
   "raw_wire_cases": {
     "independent_literal_messages": 2,
@@ -348,7 +393,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 119,
+      "passed": 123,
       "failed": 0,
       "ignored": 0
     },
@@ -370,11 +415,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "fcb6e55a552c9a6d8a9426553010652d01fdc8f2aed104b229dc0f5a8f08ffcd",
+  "raw_sha256": "c5fa421e6de5c2bcac653243da44422c8e41bf49138175a652d96a6ac2e41b62",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "fcb2002052b1ab03b0743ef4459aa78f7089ab3127565736ff8800fe82206c19",
+    "check.py": "80e05c51530f7c10bf5d44294fa0982c5f470f24a6112492383658b792d639a3",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "c9a3b4e8def633bae9d9930453079c95704cc39c40e5f5e1689b8da648b0d184",
@@ -404,7 +449,7 @@
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "0dce294fb26864f37c658fc5bc1f5cbb0f7c005b89a16babec198e612bd7aece",
+    "src/lib.rs": "b4674b6acca5da7732e6e7091902a6269b247a65ed50418ebd558629d361b624",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
     "src/persistent_map.rs": "8b10b430b61975acbea4755af3e280f0960cd50808686b8663286eed4687af0c",
     "src/persistent_map_tests.rs": "f28d663c8c7174c581e27767de03e05778b840f484a4aa69e4dc3ac5e5fcee58",
@@ -412,13 +457,15 @@
     "src/projection_tests.rs": "c58bd7a66c53ff03f36dc50c2019925e42be75aec818594f29278dae3eede6c1",
     "src/protocol.rs": "9a6d66aac542594ed2a81138adcaa94931c9eef6bbf3db5edac0c3a2689ea8f7",
     "src/raw_audit.rs": "4b06e9e41c48b4f3e55a6cf85de109f2f4e91aaf03c0461f84f7aa68987a209b",
-    "src/raw_certification.rs": "18b4d27fabaa79ad9d6c69ce92f69fc86fe0ef4cefcfd70440d8621d809cb294",
-    "src/raw_certification_tests.rs": "dbba9cd8dfd7a2851e9a958033592bfa622c818c1916dd8ba66283673b713999",
+    "src/raw_certification.rs": "e0f15b150c2771ae7e87237d3b86a40b422ed08041d417c7ef18f3269ad0bfa1",
+    "src/raw_certification_tests.rs": "fff39860a758a94ea90cdfedee0d7b6056449f79c75d1447a2dd37511a7df261",
     "src/raw_index.rs": "96434e41cc174eaec0c304f09ed173e143a21d850a715da2d8fbd597ff8de896",
-    "src/raw_log.rs": "28bd474052ef63175a4d4f039e36b6f1c61866472fa32fd5ff6426e23a92fce5",
+    "src/raw_log.rs": "091c88e15f41ec3c61f8fa1fce9229ff34d3edd216902b0c1b8de3be3c0c20b3",
     "src/raw_log_tests.rs": "b0a61e7d777e4fc3a4e117760561557d76a8123182f5579aa2af69aa7ab9c3e0",
-    "src/raw_streaming_audit.rs": "993584ffa1ec6a440b5e40e9a4a47964ca6335f8edcb44e1781733ddef6420c2",
+    "src/raw_streaming_audit.rs": "34b6264eef96325d159ec6cb485655b0f0e143fc0911cc5bcfbb289cf7cf552e",
     "src/raw_streaming_audit_tests.rs": "f35165baded565d0569cb1877337b058c6d530535e1c45ddafd2b007b127244e",
+    "src/raw_streaming_compact.rs": "397a82129e71b8053d6231bb162b42801d4f394cfc71dc659020d678c6b2ddfd",
+    "src/raw_streaming_compact_tests.rs": "523a7f3672c9d04276778ed9e2ab81f2e1d5591b2f056bf2f8697256339ca858",
     "src/raw_test_oracle.rs": "c24d4b74fee8e7fc960d27de170810626633dcef64abdb59fbedae801b8638b9",
     "src/raw_wire.rs": "cf6e19e67a80aff9b4b80cb896a3381584a6e0cd5b2e440669d49ceba3910e09",
     "src/raw_wire_fields.rs": "a7e1b4db699a3c5e6e1959b52c64f1f20b09ebcc6f30fea35e2bc8fbf9a16a02",

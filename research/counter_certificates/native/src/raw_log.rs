@@ -291,6 +291,9 @@ pub use audit::{RawAuditReplica, RawAuditMemory};
 #[path = "raw_streaming_audit.rs"]
 mod streaming_audit;
 pub use streaming_audit::{RawStreamingPersistentAudit, RawStreamingAuditMemory, RawStreamingAuditWork, SourceFrontierWork};
+#[path = "raw_streaming_compact.rs"]
+mod streaming_compact;
+pub use streaming_compact::{RawStreamingCompactAudit, RawStreamingCompactMemory, RawStreamingCompactWork};
 
 #[cfg(test)]
 #[path = "raw_log_tests.rs"]

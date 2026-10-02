@@ -5,13 +5,17 @@ use crate::{ReplayError, StreamingPersistentArchive, StreamingBaselineAppendWork
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SourceFrontierWork { pub leaf_hash_bytes: usize, pub parent_hashes: usize,
     pub root_fold_hashes: usize, pub levels_visited: usize, pub items_at_growth: usize }
-struct SourceFrontier { current: SourceCheckpoint, peaks: Vec<Option<Hash>> }
+pub(super) struct SourceFrontier { current: SourceCheckpoint, peaks: Vec<Option<Hash>> }
 impl SourceFrontier {
-    fn new() -> Self { Self { current: SourceCheckpoint { count: 0, root: Sha256::digest([]).into() }, peaks: Vec::new() } }
+    pub(super) fn new() -> Self { Self { current: SourceCheckpoint { count: 0, root: Sha256::digest([]).into() }, peaks: Vec::new() } }
+    pub(super) fn checkpoint(&self) -> SourceCheckpoint { self.current }
+    pub(super) fn memory(&self) -> (usize, usize, usize) {
+        (self.peaks.capacity() * std::mem::size_of::<Option<Hash>>(), self.peaks.len(), self.peaks.iter().flatten().count())
+    }
     fn branch(left: Hash, right: Hash) -> Hash {
         let mut h = Sha256::new(); h.update([1]); h.update(left); h.update(right); h.finalize().into()
     }
-    fn append(&mut self, input: &[u8]) -> Result<SourceFrontierWork, ProjectionError> {
+    pub(super) fn append(&mut self, input: &[u8]) -> Result<SourceFrontierWork, ProjectionError> {
         let count = self.current.count.checked_add(1).ok_or(ProjectionError::SizeOverflow)?;
         let mut work = SourceFrontierWork { leaf_hash_bytes: input.len().checked_add(1).ok_or(ProjectionError::SizeOverflow)?, ..Default::default() };
         let mut root = source_leaf_digest(input); let mut height = 0usize;
