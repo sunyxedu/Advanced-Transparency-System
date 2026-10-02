@@ -1,4 +1,4 @@
-"""Check scheduled proofs and raw-source correspondence; no CT parser or performance claim."""
+"""Check scheduled raw-source proofs and native audit certificates; no CT parser or performance claim."""
 
 import argparse
 import hashlib
@@ -28,7 +28,7 @@ def main():
     sources = sorted([here / "Cargo.toml", here / "Cargo.lock", here / "check.py", *here.joinpath("src").glob("*.rs")])
     dependency = repo / "research/grouped_catalog/native"
     dependency_sources = sorted([dependency / "Cargo.toml", dependency / "Cargo.lock", *dependency.joinpath("src").rglob("*.rs")])
-    evidence = {"kind": "eager-and-scheduled-counter-group-historical-query-correctness",
+    evidence = {"kind": "counter-group-raw-projection-and-native-audit-certificate-correctness",
                 "scope": "counter rank proofs, resumable complete interval construction with exact step counts and per-stage pauses including atomic birth-reference copies, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory with stable segmented postings and charged descriptor growth, source-closure interval slot reservation, birth certificates, original prefix queries, source inclusion, chronological extension, non-enumerating latest and suffix absence, cached peak-fold checkpoints, index hash-call ledger, streaming semantic replay plus an independent source oracle, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
                 "checkpoint_format": "context-bound left peak fold with separately bound count; ats-counter/checkpoint/v2; separately bound deferred profile with original-count cover verification and shared-prefix fold caching",
                 "small_historical_query_cases": 8020,
@@ -41,10 +41,14 @@ def main():
                     "paired_extensions": 1188, "event_codec_bindings": 2940,
                     "replayed_source_records": 390},
                 "source_adapter": "exact raw bytes, deterministic pinned generic mapper, zero-label marker events, sorted unique label incidences, original raw-boundary checkpoints, independently scanned fixtures and recursive RFC source roots; both raw-byte hash passes explicitly charged",
+                "authentication": "ML-DSA-44 native source statement plus exact distinct sorted quorum of full raw replay attestations under a pinned source/profile/roster/fault policy; current-boundary in-memory signing only; no RFC STH or restart protection",
+                "certificate_checks": "quorum formula independently enumerated through seven auditors and native limits, source/auditor/old-backend domain separation, duplicate votes, altered policy/counts/roots/signatures, historical certificate reuse, and authentic-source false-index rejection by honest raw replay",
+                "signature_sizes": {"public_key_bytes": 1312, "signature_bytes": 2420,
+                    "quorum_three_plus_source_signature_bytes": 9680},
                 "dependency_reuse": "previous local crate's public RFC source archive and mapper interface only; old index tests and frozen performance measurements are not rerun",
                 "historical_stability": "proofs and checkpoints rechecked after later appends",
                 "trust_boundary": "query verifier requires authenticated and fully semantically audited checkpoint; a false-zero index with a self-consistent hash is deliberately accepted before independent replay rejects its root",
-                "not_validated": ["audit certificate integration or durable auditor state", "general probability theorem or full-width independence proof", "independent uniform seed sampling", "worst-case bounded reference replay", "general CT parsing and authentication", "independent live-allocation counter", "production wall-clock latency", "performance", "novelty"],
+                "not_validated": ["durable auditor state or rollback protection", "general probability theorem or full-width independence proof", "independent uniform seed sampling", "worst-case bounded reference replay", "general CT parsing and RFC STH authentication", "production cryptographic validation or end-to-end quantum security parameters", "independent live-allocation counter", "production wall-clock latency", "performance", "novelty"],
                 "exit_code": result.returncode,
                 "test_runs": [{"status": status, "passed": int(passed), "failed": int(failed), "ignored": int(ignored)} for status, passed, failed, ignored in summaries],
                 "rustc": subprocess.check_output([str(binary / "rustc"), "-Vv"], text=True),

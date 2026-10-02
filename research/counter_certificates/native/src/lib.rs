@@ -43,6 +43,10 @@ pub use projection::{MappingError, ProjectionMapper, ProjectionContext, Projecti
     ProjectionEventTranscript, RawRecordResult, projection_key, source_leaf_digest,
     verify_projection_history, verify_projection_latest, verify_projection_suffix_absence,
     verify_projection_extension};
+mod certification;
+pub use certification::{CertificateWork, CertificationError, CertifiedProjection, ReplayAttestation,
+    ReplayCertificate, ReplayPolicy, ReplayPublicKey, ReplaySigningKey, ReplaySigningSession,
+    REPLAY_PUBLIC_KEY_BYTES, REPLAY_SIGNATURE_BYTES, sign_native_source};
 pub use protocol::{BatchEntry, BatchProof, BirthProof, Checkpoint, ChronicleStep, Event, GroupCertificate,
     Header, HistoryProof, QueryProof, SummaryAnswer, SummaryProof, branch_root, checkpoint, cover,
     verify_batch, verify_chronicle, verify_history, verify_summary};

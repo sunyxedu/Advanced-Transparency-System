@@ -1,5 +1,5 @@
 {
-  "kind": "eager-and-scheduled-counter-group-historical-query-correctness",
+  "kind": "counter-group-raw-projection-and-native-audit-certificate-correctness",
   "scope": "counter rank proofs, resumable complete interval construction with exact step counts and per-stage pauses including atomic birth-reference copies, finite universal-hash algebra, linear group reconstruction, compressed exact-key directory with stable segmented postings and charged descriptor growth, source-closure interval slot reservation, birth certificates, original prefix queries, source inclusion, chronological extension, non-enumerating latest and suffix absence, cached peak-fold checkpoints, index hash-call ledger, streaming semantic replay plus an independent source oracle, forced collisions, malformed/tampered proofs, interrupted append rejection and native overflow limits",
   "checkpoint_format": "context-bound left peak fold with separately bound count; ats-counter/checkpoint/v2; separately bound deferred profile with original-count cover verification and shared-prefix fold caching",
   "small_historical_query_cases": 8020,
@@ -17,15 +17,23 @@
     "replayed_source_records": 390
   },
   "source_adapter": "exact raw bytes, deterministic pinned generic mapper, zero-label marker events, sorted unique label incidences, original raw-boundary checkpoints, independently scanned fixtures and recursive RFC source roots; both raw-byte hash passes explicitly charged",
+  "authentication": "ML-DSA-44 native source statement plus exact distinct sorted quorum of full raw replay attestations under a pinned source/profile/roster/fault policy; current-boundary in-memory signing only; no RFC STH or restart protection",
+  "certificate_checks": "quorum formula independently enumerated through seven auditors and native limits, source/auditor/old-backend domain separation, duplicate votes, altered policy/counts/roots/signatures, historical certificate reuse, and authentic-source false-index rejection by honest raw replay",
+  "signature_sizes": {
+    "public_key_bytes": 1312,
+    "signature_bytes": 2420,
+    "quorum_three_plus_source_signature_bytes": 9680
+  },
   "dependency_reuse": "previous local crate's public RFC source archive and mapper interface only; old index tests and frozen performance measurements are not rerun",
   "historical_stability": "proofs and checkpoints rechecked after later appends",
   "trust_boundary": "query verifier requires authenticated and fully semantically audited checkpoint; a false-zero index with a self-consistent hash is deliberately accepted before independent replay rejects its root",
   "not_validated": [
-    "audit certificate integration or durable auditor state",
+    "durable auditor state or rollback protection",
     "general probability theorem or full-width independence proof",
     "independent uniform seed sampling",
     "worst-case bounded reference replay",
-    "general CT parsing and authentication",
+    "general CT parsing and RFC STH authentication",
+    "production cryptographic validation or end-to-end quantum security parameters",
     "independent live-allocation counter",
     "production wall-clock latency",
     "performance",
@@ -35,7 +43,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 46,
+      "passed": 51,
       "failed": 0,
       "ignored": 0
     },
@@ -57,14 +65,16 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "ffb4fd29b52119597d934454a709241864050b1730c597e8c7406459b935bfd8",
+  "raw_sha256": "b6c2b3ecef9c70b15284cb9a2e6fe6571ea14924d52212cdd3b07278c4356b04",
   "sources_sha256": {
-    "Cargo.lock": "2e76d72860d6f90f0100c50eaa066d6ccffc9465b0c111a0817cd9c5d7bf9c55",
-    "Cargo.toml": "ed171c7d7cc552edcaa66a8e15066be49e81d7242873e18af740442995148f55",
-    "check.py": "553f198428493622b49364aa41e85e323a114efcb8fed4d79b036ffa173d8ecd",
+    "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
+    "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
+    "check.py": "e53c62f7a7d18fd6e3329ea21c4c28fcde8eb880f5b80e6fda93fd32542dee10",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/buckets.rs": "2b76d4e34b1a66539df5d8717e978724b69b0e07b5536c71f9807e576fa3f091",
+    "src/certification.rs": "71b5e323ab758c4d8801f8167ae0a7613053d561e067464e70e9054b30d3bbf9",
+    "src/certification_tests.rs": "7f09463a018e3dda2ed25d15375af5bd2269e7871ae25076647595162f50cc52",
     "src/chronology.rs": "22df351fbb7edced406154c24f13b1af9323b24a8454daeb30128117ce7b7c26",
     "src/counter_build.rs": "0a99f9fec5c9bb3bee20f198161db4fc58641655461f79d5cc56730c00a8a5ce",
     "src/directory.rs": "e6abe96c73895fd6ae336b3d4bd9994322e3984f4c0d7db430db857adbd1b4cd",
@@ -72,7 +82,7 @@
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "54d398807da17d5fa665511ff31909b844c0b42c46567057e34e9210caaed142",
+    "src/lib.rs": "0b774b90caedd74d719520b28efe825e42b203a8d888e55fa2ae4db49c9d1314",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
     "src/projection.rs": "845fe897bed64088dc7cacd5f587e61f2d36b46a4859df178d5788044204fefb",
     "src/projection_tests.rs": "86d8bd3f26a35721ff83a1b94afb74a610459c302e5a23045b3a8c00f76e6102",
