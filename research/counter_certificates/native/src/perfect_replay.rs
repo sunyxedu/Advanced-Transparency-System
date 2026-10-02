@@ -3,14 +3,14 @@
 //! are not supplied here. No producer slot/count array or query helper is trusted.
 use std::mem::size_of;
 use crate::{Checkpoint, Event, GroupError, Hash, Interval, Occurrence, PerfectContext, PerfectHeader,
-    PerfectSlotError, PerfectSlotJob, PerfectSlotJobWork, PerfectSlotMode, PerfectSlotProduct, SharedLabel, SmallCatalogEntry,
+    PerfectSlotError, PerfectSlotJob, PerfectSlotJobWork, PerfectSlotMode, PerfectSlotProduct, PerfectSlotRoot, SharedLabel, SmallCatalogEntry,
     join_groups, shared_branch, singleton_group, small_catalog_digest};
 use crate::perfect_protocol::{perfect_batch_branch, perfect_batch_leaf};
 use crate::protocol::{checkpoint_from_fold, empty_fold, fold_peak};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PerfectAuditError {
-    Failed, SizeOverflow, Allocation, Invariant, MissingSeed, ExtraSeed, CyclicSeed, CheckpointMismatch,
+    Failed, SizeOverflow, Allocation, Invariant, MissingSeed, ExtraSeed, CyclicSeed, CheckpointMismatch, WrongPhase, Incomplete,
     Group(GroupError), Slot(PerfectSlotError),
 }
 impl From<GroupError> for PerfectAuditError { fn from(e: GroupError) -> Self { Self::Group(e) } }
@@ -28,6 +28,7 @@ pub struct PerfectAuditWork {
     pub birth_scan_entries: usize, pub batch_hashes: usize, pub peak_batch_depth: usize,
     pub header_hashes: usize, pub chronology_hashes: usize, pub publication_hashes: usize,
     pub source_run_allocations: usize, pub merge_allocations: usize, pub frontier_items_at_growth: usize,
+    pub interval_prepare_steps: usize, pub interval_finalize_steps: usize, pub interval_allocations: usize,
     /// Peak heap of ONE interval build, including its child/result run buffers.
     /// Excludes other frontier runs, array/header, call stack, allocator and RSS.
     pub peak_interval_heap_bytes: usize,
@@ -37,14 +38,32 @@ impl PerfectAuditWork {
         self.source_hashes + self.group_joins + self.slot_hashes + self.batch_hashes
             + self.header_hashes + self.chronology_hashes + self.publication_hashes
     }
-    fn slots(&mut self, w: PerfectSlotJobWork) {
-        self.graph_vertices += w.build.graph_vertices; self.graph_key_hashes += w.build.key_hashes;
-        self.queue_pops += w.build.queue_pops; self.peeled_edges += w.build.peeled_edges;
-        self.orientation_assignments += w.build.orientation_assignments;
-        self.slot_hashes += w.hashes(); self.slot_hashed_bytes += w.hashed_bytes(); self.slot_sha256_compressions += w.sha256_compressions();
-        self.slot_graph_steps += w.graph_steps; self.slot_encoding_steps += w.encoding_steps; self.slot_allocations += w.allocations;
-        self.counter_steps += w.counter_steps;
-        self.counter_markers += w.build.orientation.marker_writes + w.build.counters.marker_writes;
+    fn slot_progress(&mut self, before: PerfectSlotJobWork, after: PerfectSlotJobWork) {
+        self.graph_vertices += after.build.graph_vertices - before.build.graph_vertices;
+        self.graph_key_hashes += after.build.key_hashes - before.build.key_hashes;
+        self.queue_pops += after.build.queue_pops - before.build.queue_pops;
+        self.peeled_edges += after.build.peeled_edges - before.build.peeled_edges;
+        self.orientation_assignments += after.build.orientation_assignments - before.build.orientation_assignments;
+        self.slot_hashes += after.hashes() - before.hashes(); self.slot_hashed_bytes += after.hashed_bytes() - before.hashed_bytes();
+        self.slot_sha256_compressions += after.sha256_compressions() - before.sha256_compressions();
+        self.slot_graph_steps += after.graph_steps - before.graph_steps; self.slot_encoding_steps += after.encoding_steps - before.encoding_steps;
+        self.slot_allocations += after.allocations - before.allocations; self.interval_allocations += after.allocations - before.allocations;
+        self.counter_steps += after.counter_steps - before.counter_steps;
+        self.counter_markers += after.build.orientation.marker_writes + after.build.counters.marker_writes
+            - before.build.orientation.marker_writes - before.build.counters.marker_writes;
+    }
+}
+impl std::ops::AddAssign for PerfectAuditWork {
+    fn add_assign(&mut self, other: Self) {
+        macro_rules! sum { ($($field:ident),*) => { $(self.$field += other.$field;)* }; }
+        sum!(source_hashes, merged_keys, merge_comparisons, group_joins, single_nodes, pair_nodes, small_nodes, large_nodes,
+            seed_reads, graph_vertices, graph_key_hashes, queue_pops, peeled_edges, orientation_assignments,
+            slot_hashes, slot_hashed_bytes, slot_sha256_compressions, slot_graph_steps, slot_encoding_steps, slot_allocations,
+            counter_steps, counter_markers, large_birth_entries, birth_scan_entries, batch_hashes,
+            header_hashes, chronology_hashes, publication_hashes, source_run_allocations, merge_allocations, frontier_items_at_growth,
+            interval_prepare_steps, interval_finalize_steps, interval_allocations);
+        self.peak_batch_depth = self.peak_batch_depth.max(other.peak_batch_depth);
+        self.peak_interval_heap_bytes = self.peak_interval_heap_bytes.max(other.peak_interval_heap_bytes);
     }
 }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -121,83 +140,29 @@ impl StreamingPerfectAudit {
             }
         }
     }
-    fn merge(&mut self, interval: Interval, left: Vec<SmallCatalogEntry>, right: Vec<SmallCatalogEntry>)
-        -> Result<Vec<SmallCatalogEntry>, PerfectAuditError>
-    {
-        let mut entries = reserved(left.len().checked_add(right.len()).ok_or(PerfectAuditError::SizeOverflow)?)?;
-        self.work.merge_allocations += 1;
-        self.work.peak_interval_heap_bytes = self.work.peak_interval_heap_bytes.max(
-            (left.capacity() + right.capacity() + entries.capacity()) * size_of::<SmallCatalogEntry>());
-        let (mut a, mut b) = (0, 0);
-        while a < left.len() || b < right.len() {
-            let entry = if a == left.len() { let entry = right[b]; b += 1; entry }
-            else if b == right.len() { let entry = left[a]; a += 1; entry }
-            else {
-                self.work.merge_comparisons += 1;
-                match left[a].key.cmp(&right[b].key) {
-                    std::cmp::Ordering::Less => { let entry = left[a]; a += 1; entry }
-                    std::cmp::Ordering::Greater => { let entry = right[b]; b += 1; entry }
-                    std::cmp::Ordering::Equal => {
-                        let key = left[a].key;
-                        let group = join_groups(&self.context.chronology().binding(), &key, left[a].group, right[b].group)?;
-                        if group.birth() != Some(interval) { return Err(PerfectAuditError::Invariant); }
-                        self.work.group_joins += 1;
-                        let entry = SmallCatalogEntry { key, group, last_record: right[b].last_record }; a += 1; b += 1; entry
-                    }
-                }
-            };
-            entries.push(entry); self.work.merged_keys += 1;
-        }
-        Ok(entries)
-    }
     fn combine(&mut self, left: Run, right: Run, seeds: &[Hash], cursor: &mut usize) -> Result<Run, PerfectAuditError> {
         let interval = crate::chronology::parent(left.interval, right.interval).ok_or(PerfectAuditError::Invariant)?;
         let children = [left.root, right.root]; let before = left.before;
-        let entries = self.merge(interval, left.entries, right.entries)?;
-        let d = entries.len(); if d == 0 { return Err(PerfectAuditError::Invariant); }
-        let root = if d == 1 { self.work.single_nodes += 1; entries[0].group.hash }
-        else {
-            let header = if interval.height == 1 { self.work.pair_nodes += 1; [0; 32] }
-            else if d <= usize::from(self.context.small().max_keys()) {
-                let header = small_catalog_digest(self.context.small(), interval, &entries).ok_or(PerfectAuditError::Invariant)?;
-                self.work.small_nodes += 1; self.work.header_hashes += 1; header
-            } else {
-                let seed = *seeds.get(*cursor).ok_or(PerfectAuditError::MissingSeed)?; *cursor += 1; self.work.seed_reads += 1;
-                let mut counts = reserved(d)?;
-                for entry in &entries { counts.push((entry.key, entry.group.count)); }
-                let mut job = PerfectSlotJob::new(counts, seed, PerfectSlotMode::Root)?;
-                job.advance_graph(usize::MAX)?;
-                if !job.is_cyclic() { job.advance_encoding(usize::MAX)?; }
-                let work = job.work();
-                self.work.slots(work);
-                self.work.peak_interval_heap_bytes = self.work.peak_interval_heap_bytes.max(
-                    entries.capacity() * size_of::<SmallCatalogEntry>() + work.peak_heap_bytes);
-                if job.is_cyclic() { return Err(PerfectAuditError::CyclicSeed); }
-                let PerfectSlotProduct::Root(slots) = job.finish()? else { return Err(PerfectAuditError::Invariant); };
-                let born = entries.iter().filter(|entry| entry.group.birth() == Some(interval)).count();
-                let mut indices = reserved(born)?;
-                for (i, entry) in entries.iter().enumerate() { if entry.group.birth() == Some(interval) { indices.push(i); } }
-                self.work.birth_scan_entries += 2 * d; self.work.large_birth_entries += born;
-                self.work.peak_interval_heap_bytes = self.work.peak_interval_heap_bytes.max(
-                    entries.capacity() * size_of::<SmallCatalogEntry>() + indices.capacity() * size_of::<usize>());
-                let batch = if born == 0 { [0; 32] } else { self.batch(interval, &entries, &indices, 1) };
-                let header = PerfectHeader { slots, births: born, batch }.hash(self.context, interval).ok_or(PerfectAuditError::Invariant)?;
-                self.work.header_hashes += 2; self.work.large_nodes += 1; header
-            };
-            let root = shared_branch(self.context.chronology(), interval, SharedLabel::Indexed(header), children)
-                .ok_or(PerfectAuditError::Invariant)?; self.work.chronology_hashes += 1; root
-        };
-        Ok(Run { interval, entries, root, before })
-    }
-    fn batch(&mut self, interval: Interval, entries: &[SmallCatalogEntry], indices: &[usize], depth: usize) -> Hash {
-        self.work.peak_batch_depth = self.work.peak_batch_depth.max(depth); self.work.batch_hashes += 1;
-        if indices.len() == 1 { return perfect_batch_leaf(self.context, interval, entries[indices[0]]); }
-        let mid = indices.len() / 2;
-        let a = self.batch(interval, entries, &indices[..mid], depth + 1);
-        let b = self.batch(interval, entries, &indices[mid..], depth + 1);
-        perfect_batch_branch(self.context, interval, [a, b])
+        let mut job = PerfectReplayJob::new(self.context, interval, left.entries, right.entries, children)?;
+        {
+            let guard = WorkGuard { job: &mut job, work: &mut self.work };
+            guard.job.advance_prepare(usize::MAX)?;
+            let seed = if guard.job.needs_seed()? {
+                let seed = seeds.get(*cursor).copied(); *cursor += usize::from(seed.is_some()); seed
+            } else { None };
+            guard.job.bind_seed(seed)?; guard.job.advance_finalize(usize::MAX)?;
+        }
+        let product = job.finish()?;
+        Ok(Run { interval, entries: product.entries, root: product.root, before })
     }
 }
+
+#[path = "perfect_interval_replay.rs"]
+mod interval_job;
+use interval_job::PerfectReplayJob;
+// Preserve partial interval work on success, rejection and stack unwinding.
+struct WorkGuard<'a> { job: &'a mut PerfectReplayJob, work: &'a mut PerfectAuditWork }
+impl Drop for WorkGuard<'_> { fn drop(&mut self) { *self.work += self.job.work(); } }
 
 #[cfg(test)]
 #[path = "perfect_replay_tests.rs"]

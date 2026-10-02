@@ -351,7 +351,43 @@
   "perfect_producer_interval_cost": "successful preparation is d+2 for non-Large, or 2*d+3+R+sum(G_j) for Large; bounded by (32*R+4)*m; finalization is 1 for Single, 2 for Pair, d+4 for Small, or F_slot+(2*ceil(m/64)+2*d+S_G+4)+I+d+max(0,4*g-3)+10 for Large, bounded by 256*m in the pinned native profile; seed derivation/callback latency, allocator/free latency and final pool insertion/descriptor growth are external costs; these are per-interval component guarantees, not a whole append schedule",
   "perfect_producer_interval_checks": "at most one index hash per service step including the typed two-stage header digest; exact phase/allocation/component hash-byte-compression ledgers and unchanged roots/retained representations against source-scanned literal encodings and old synchronous primitives; all four node forms and zero/one/multiple births; zero-budget and wrong-phase calls do not advance, accepted seed appears only after successful graph search, failed jobs expose no root; ordering, geometry, child totals and posting availability validated incrementally; complete archive aggregates exact prepare/finalize/allocation totals on success, returned errors and sampler unwind through a ledger guard, and preserves original historical proofs",
   "perfect_producer_interval_capacity": "actual simultaneous owned child/merged vectors, slot workspaces, G words/positions/select, inverse and birth buffers counted; nested slot and inverse peaks composed only while sibling capacities are fixed, including transient select completion input; output contains only merged rows and the unchanged node representation; external source/directory/pools, inline headers, call stack, allocator and RSS remain separate",
-  "perfect_producer_interval_limits": "trusted semantic child roots and immutable source/posting data are preconditions; no independent reauthentication of supplied child commitments; root-only whole-interval replay, seed-disclosure controller, probabilistic delivery theorem for a native sampler, raw/certificate/wire integration and matched performance remain unfinished; eager append still drains whole jobs; no SOTA or novelty claim",
+  "perfect_producer_interval_limits": "trusted semantic child roots and immutable source/posting data are preconditions; no independent reauthentication of supplied child commitments; complete root-only interval replay checked separately below; seed-disclosure controller, probabilistic delivery theorem for a native sampler, raw/certificate/wire integration and matched performance remain unfinished; eager append still drains whole jobs; no SOTA or novelty claim",
+  "perfect_audit_interval_resumption": "actual own-state eager Perfect auditor now drives complete root-only interval jobs: validated sorted inline source-summary merge and count preparation, Prepared pause before explicit one-step seed binding, a single disclosed graph reconstruction without retry, root-only counters, canonical birth-root stack and separately hashed slot/header/chronology commitments; no producer event archive, posting directory, source representatives, inverse index or proof-node arrays consumed",
+  "perfect_audit_interval_cases": {
+    "source_oracle_matched_small_jobs": 5103,
+    "source_oracle_matched_large_jobs": 105,
+    "excess_capacity_jobs": 9,
+    "budgets": [
+      1,
+      7,
+      "all"
+    ],
+    "small_limits": [
+      2,
+      3,
+      4
+    ],
+    "source_patterns": 9,
+    "largest_interval_events": 4096,
+    "service_and_terminal_stages": 18,
+    "node_forms": 4,
+    "birth_cardinalities": [
+      0,
+      1,
+      "multiple"
+    ],
+    "malformed_child_side_cases": 12,
+    "invalid_interval_shapes": 3,
+    "empty_child_cases": 1,
+    "missing_seed_cases": 1,
+    "extra_seed_forms": 3,
+    "paused_cyclic_seed_rejections": 3,
+    "partial_work_archive_rejections": 2
+  },
+  "perfect_audit_interval_cost": "preparation P=d+2 for non-Large or 2*d+3 for Large; finalization including exactly one seed/absence binding step is 1/2/3 for Single/Pair/Small, or F=G+F_root+d+max(0,4*g-3)+7 for Large; P+F<=80*m in the pinned native profile; successful allocations 1 for non-Large or 11+2*[g>0] for Large; birth groups counted during merge and scanned once instead of twice; allocator/free latency and external checkpoint/frontier publication remain separately charged",
+  "perfect_audit_interval_checks": "all 36 work fields compared against source-derived counts, original synchronous root-only slot reconstruction and literal source-root encodings; exact phase/graph/encoding/hash-byte-compression/counter/batch/allocation totals, <=1 index hash per service or binding step, all phases paused, zero budgets and wrong phases preserve state, roots unavailable until completion, missing/extra/cyclic seeds poison jobs; no graph service before seed binding and no seed retry; eager rejection retains partial failed-job work and disables checkpoint use; all original source-history/endpoint/profile corruption checks retained",
+  "perfect_audit_interval_capacity": "actual child/merged rows, owned count input, nested slot workspaces, birth indices and explicit batch frames measured while simultaneously live; nested peak is composed with the fixed merged sibling capacity; caller excess child capacity included; complete product retains only merged inline source summaries and one root; O(d+log m) native words for one job, with key/hash widths explicit in the theory; other frontier runs, inline headers, allocator and RSS excluded from this interval peak",
+  "perfect_audit_interval_limits": "child commitments and summaries must come from the auditor's own source reconstruction; local shape checks do not authenticate arbitrary supplied children; this is a complete per-interval native service bound, not a worst-case append or delayed-release guarantee; eager API still drains jobs; raw mapping/source authentication, certifications, final controller and matched performance remain separate; no SOTA or novelty claim",
   "perfect_source_replay": "forward-only eager own-state semantic audit from Event and exact accepted Large-seed transcript to each claimed checkpoint; merges private source-derived inline key/group/latest-record runs, reconstructs injective physical assignment/count roots and canonical birth/chronology roots, and compares endpoint; no Event history, original checkpoint array, postings, proof trees, source representatives or inverse helpers retained",
   "perfect_source_replay_cases": {
     "small_source_oracle_checkpoints": 1782,
@@ -637,7 +673,7 @@
   "test_runs": [
     {
       "status": "ok",
-      "passed": 160,
+      "passed": 164,
       "failed": 0,
       "ignored": 0
     },
@@ -659,11 +695,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "3d300f616236aa5513b9e5dc6f8e1594d3f8deeea15b6983e083aec57693667a",
+  "raw_sha256": "839c346309cb06045b36df27839fc15182d7b1471662fa05231f0f36a687140a",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "506cfc9f9f9b44c98f5d5442c9465e274f575350fb132a73abf5fba365da2c33",
+    "check.py": "3d3110e568ff6331415d1644fe8e896c7b5bcadadda0d7fee84703176f68fccb",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "c9a3b4e8def633bae9d9930453079c95704cc39c40e5f5e1689b8da648b0d184",
@@ -706,12 +742,14 @@
     "src/perfect_build.rs": "93f065827b144a655d121a5ac047f87d2ff9f83b24f37e5dedcdd513ff02f553",
     "src/perfect_interval_build.rs": "337449003609340f4d31b0647df8d0fdb9b37da236b5d711b453ae167240b2af",
     "src/perfect_interval_build_tests.rs": "78da7f34a8d1e8f9715089bd1cb217024d8a6279155af4a9847059858da76872",
+    "src/perfect_interval_replay.rs": "d796876b209fc38f97f0de7b5bef00b6be88b00399d88ec20c50d5ef1e6b8d84",
+    "src/perfect_interval_replay_tests.rs": "a94baec1e87c809833c7eb25eeb6000f42b99a24ac1106960ae06f88d8183313",
     "src/perfect_oracle.rs": "645287c8f1abaa61c04168cf5dc8e3b266ac0feaadd5f19b20093935a8b2f998",
     "src/perfect_protocol.rs": "e5ead279a7b46004d1b12c8dbb8ed854ab49a0d2083549193f8d3047868e17bb",
     "src/perfect_protocol_tests.rs": "96527c6ba450ea78e1b6f7c13f0502926fa361be810186a31a4a1c9f24efdeb1",
     "src/perfect_query.rs": "48bbb0ad2b69893e4f1e0089798b3cddbfcab63164e72215c18b35d21897f5b8",
-    "src/perfect_replay.rs": "dec7b48d6a19c19d258b063e529f5971954b4dc3dde2b1aaf31ed93ec148c1f3",
-    "src/perfect_replay_tests.rs": "996c7e4ac9298249086e63bcd7b67ec51c1251d3198aa5e7092a52dab8885dde",
+    "src/perfect_replay.rs": "656bd2d156426808a452c08a24fb20753389766c9d65e980a4bd841d7800212b",
+    "src/perfect_replay_tests.rs": "7fc6a90bf61c8270855b6054065d274d7488bed198e524950b5b001c67d1b095",
     "src/perfect_slot_job.rs": "e4ec8cc90ff55fdb398bc8df9d601a5eab2b003c48317d5911a64b4198c6bfb7",
     "src/perfect_slot_job_tests.rs": "c058c38241157313d383c83f8e527f923c213f385d6bc26bc518b00692f5c086",
     "src/perfect_slot_root.rs": "a3d8e60bae2781d54350930afcf8e5d175f02934244a405d37d4333ca9441168",

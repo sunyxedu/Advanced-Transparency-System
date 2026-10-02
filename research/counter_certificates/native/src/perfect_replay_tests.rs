@@ -32,13 +32,19 @@ fn costs(audit: &StreamingPerfectAudit, producer: &PerfectArchive) {
     assert_eq!(p.slot_hashes - a.slot_hashes, extra_keys);
     assert_eq!(p.slot_hashed_bytes - a.slot_hashed_bytes, extra_keys as u128 * (b"ats-perfect-slots/key/v1\0".len() + 64) as u128);
     assert_eq!(p.slot_sha256_compressions - a.slot_sha256_compressions, 2 * extra_keys as u128);
-    assert_eq!(a.birth_scan_entries, 2 * a.graph_key_hashes);
+    assert_eq!(a.birth_scan_entries, a.graph_key_hashes);
     assert_eq!(a.slot_graph_steps, 2 * a.graph_key_hashes + 2 * a.graph_vertices + a.queue_pops + 4 * a.seed_reads);
     assert_eq!(p.slot_graph_steps, 2 * p.graph_key_hashes + 2 * p.graph_vertices + p.queue_pops + 4 * p.trial_attempts);
     assert_eq!(a.slot_encoding_steps, a.orientation_assignments + a.graph_vertices + a.counter_steps + 4 * a.large_nodes);
     assert_eq!(a.slot_allocations, 9 * a.large_nodes); assert!(a.slot_encoding_steps <= p.slot_encoding_steps);
     assert_eq!(a.merge_allocations, audit.len() - audit.len().count_ones() as usize);
     assert_eq!(a.source_run_allocations, audit.len());
+    assert_eq!(a.interval_prepare_steps, a.merged_keys + a.graph_key_hashes + 2 * a.merge_allocations + a.large_nodes);
+    let nonempty_batches = 2 * a.large_birth_entries - a.batch_hashes;
+    assert_eq!(a.interval_finalize_steps, a.single_nodes + 2 * a.pair_nodes + 3 * a.small_nodes
+        + a.slot_graph_steps + a.slot_encoding_steps + a.birth_scan_entries
+        + 4 * a.large_birth_entries - 3 * nonempty_batches + 7 * a.large_nodes);
+    assert_eq!(a.interval_allocations, a.merge_allocations + 10 * a.large_nodes + 2 * nonempty_batches);
 }
 fn frontier(audit: &StreamingPerfectAudit, reference: &Oracle) {
     let n = audit.len(); let mut expected_entries = 0;
