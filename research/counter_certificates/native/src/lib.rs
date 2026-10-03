@@ -18,6 +18,8 @@ mod node_slots;
 mod implicit_inverse;
 mod representatives;
 mod packed_set;
+mod set_run;
+pub use set_run::{SetRun, SetRunEntry, SetRunPositions, SetRunError, SetRunMemory, SetRunBuilder, SetRunStage, SetRunWork};
 pub use packed_set::{PackedSetError, PackedSetRoot, PackedSetBlockProof, PackedSetOpening,
     PackedSetSlot, PackedSetMemory, PackedSetTable, PackedSetJob, PackedSetMode,
     PackedSetProduct, PackedSetStage, PackedSetWork, verify_packed_set_slot, verify_packed_set_collision};
