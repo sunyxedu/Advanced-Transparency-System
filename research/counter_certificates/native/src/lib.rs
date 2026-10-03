@@ -19,6 +19,12 @@ mod implicit_inverse;
 mod representatives;
 mod packed_set;
 mod set_run;
+mod set_chain_protocol;
+#[cfg(test)]
+pub(crate) mod set_chain_oracle;
+pub use set_chain_protocol::{SetChainContext, SetChainHead, SetChainLeaf, SetChainStep,
+    SetChainSourceProof, SetChainOwner, SetChainExclusion, set_chain_branch,
+    verify_set_chain_path, verify_set_chain_source, verify_set_chain_values, verify_set_chain_exclusion};
 pub use set_run::{SetRun, SetRunEntry, SetRunPositions, SetRunError, SetRunMemory, SetRunBuilder, SetRunStage, SetRunWork};
 pub use packed_set::{PackedSetError, PackedSetRoot, PackedSetBlockProof, PackedSetOpening,
     PackedSetSlot, PackedSetMemory, PackedSetTable, PackedSetJob, PackedSetMode,
