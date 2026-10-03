@@ -800,11 +800,30 @@
     "performance",
     "novelty"
   ],
+  "set_chain_representatives": "standalone resumable Elias-Fano select helper; input representatives already sorted chronologically; high universe H=((m-1)>>b)+d<3d is padded to M=nextpow2(H)<6d; input Vec is rewritten and released, no m-bit representative bitmap or full-width position array retained",
+  "set_chain_representative_cases": {
+    "exhaustive_nonempty_subsets_through_universe_twelve": 8178,
+    "small_paused_jobs": 24534,
+    "small_selections": 135171,
+    "large_paused_jobs": 630,
+    "large_selections": 3204585,
+    "source_slot_inverse_intervals": 2044,
+    "budgets": [
+      1,
+      7,
+      11,
+      "all"
+    ],
+    "maximum_representatives": 65539,
+    "maximum_universe": "usize::MAX"
+  },
+  "set_chain_representative_checks": "literal independent high/low bits; all outer service states; cross-word fields; exact J=d+ceil(db/64)+S+6, conservative J<=200d, zero budgets/completed jobs unchanged; no result before completion, input order/duplicates/outside positions rejected and builder poisoned; counted transferred input capacity, observed per-step workspace peak, final heap capacities and release of excess input capacity; source-coupled existing physical-slot inverse queries unchanged after future appends",
+  "set_chain_representative_limits": "native 64-bit component only; established Elias-Fano and select, no novelty or latency claim; allocation/free latency and input-generation cost separate; not yet integrated with a set-only archive, native chronological run merge, complete schedule, source-chain profile, raw replay, signatures or wire proofs; does not change existing Perfect roots or measured results",
   "exit_code": 0,
   "test_runs": [
     {
       "status": "ok",
-      "passed": 183,
+      "passed": 187,
       "failed": 0,
       "ignored": 0
     },
@@ -826,11 +845,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "240bddaf0efa065ab0650362b9a71360ae3e5a9e2d88979bee0fb879a4b226f6",
+  "raw_sha256": "b47522ab3fe625142e517a2a4853dac9dafbe6abfed88c31aa242eba4fe9ecef",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "fe3f8a0f500f59f42c1713c6f916f009ae83df6b1a5818aef26cfb3b1f8e47ce",
+    "check.py": "8d241e71112f854704293a40acdeacd5eede5ac38d9f66809b1784225cd97096",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "c9a3b4e8def633bae9d9930453079c95704cc39c40e5f5e1689b8da648b0d184",
@@ -864,7 +883,7 @@
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "ab5c10bf8b916d2745c6c82c24379488264f70fb938d0dbc10f0a495e9b1f5b0",
+    "src/lib.rs": "4e41bfb3a2b62abcc8ca245539699d676de41fb9bfabedee4307127851fc32f7",
     "src/map_transition.rs": "570201c07af8e3d02108a4e5f0872739d960da7f7b22a048590a394723f0e3a3",
     "src/map_transition_tests.rs": "9a17ecd557da3a502ce8c9d11e234c8efe7463062db7f4d4bcb9c2fbdc62a3d4",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
@@ -915,6 +934,8 @@
     "src/raw_wire_perfect.rs": "d2349c9269e20650db22ff8ff8f8a3c4b928096cb126153318f6eff0b10d287c",
     "src/raw_wire_tests.rs": "7d5493c131d5616ea1e698aba524b5bc7a65e203cc718f067b2e715676ee176a",
     "src/replay.rs": "d7b32b2da8fc2d7ad27316b8ef01446a7ff0472da08f0f0c78b3b02aca0900b7",
+    "src/representatives.rs": "b584c298e462864fe705b856a81c6ef3bcc4a63cfb708df11e6117668d2ff27c",
+    "src/representatives_tests.rs": "be58b10728b222f5497e6b1e31deb2a62cfec6e803aadd1ee30020f2ee701f02",
     "src/schedule_geometry.rs": "91685c8fc536808eb69521487add81c4e08d3d2f0593c2f735b4c673df09c260",
     "src/scheduled.rs": "7e3dea794d224b5392d8560c4fb13552286cec5110447364a2f0c522337b11ff",
     "src/scheduled_replay.rs": "741194b7a63d9fefec8a57541a238bd192d109b53002f8aa85f4ec6abee6a4a0",
@@ -937,10 +958,12 @@
   "compiled_example_sources_sha256": {
     "examples/capacity_screen.rs": "d5f4c16fa61d67a2706023d662fca2f7af256440b8719e0bd16b3213b5149b06",
     "examples/perfect_raw_capacity_screen.rs": "2e918fa31d258b65b37f3c2362a5175408faee625a312911f9ba68ecf15c85a2",
+    "examples/perfect_raw_latency_screen.rs": "5718aa350dad196d9147bd4dd132cfff2f774b9e18a2ddba640db7c7e82808bc",
     "examples/raw_capacity_screen.rs": "66a72115c63fa72fb808875d5abc983135e9c0c2b72aeaeab7c953c39221069f",
     "examples/raw_current_capacity_screen.rs": "c280bba340a3d797957e91079370034b82e7b0e015f976ee40ad40d6e482766c",
     "examples/raw_query_screen.rs": "e8236f459c5ffd123e679297159b2805dac0b930e2fac59c471640b7f1d7141c",
     "examples/raw_streaming_capacity_screen.rs": "33d5f450739787dd241ac57356a5fa697ec216614dd0ccbf4e318b499bbfda82",
+    "examples/support/perfect_raw_query_shape.rs": "a8ff16a1056b4d4c7473b5ae90a771eaf6a0bc0b0c3954ff1150c236678df3a1",
     "examples/support/raw_query_fixture.rs": "10db66a6c1d1a1f5e9986b5a1b754a43bfca92b438d36ae21e0458b5448ab3bf",
     "examples/support/raw_query_shape.rs": "2bcd6bb6a8f9a3129f11f73d060ca972545ebdb355c547e48c7123373f4e9e3a"
   },

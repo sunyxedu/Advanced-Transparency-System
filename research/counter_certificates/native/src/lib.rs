@@ -16,6 +16,9 @@ mod segments;
 pub use segments::SegmentWork;
 mod node_slots;
 mod implicit_inverse;
+mod representatives;
+pub use representatives::{RepresentativeBuilder, RepresentativeError, RepresentativeIndex,
+    RepresentativeMemory, RepresentativeStage, RepresentativeWork};
 pub use implicit_inverse::{ImplicitInverseIndex, InverseIndexError, InverseBuildWork,
     InverseQueryWork, InverseIndexMemory, ImplicitInverseBuilder, InverseBuildStage, InverseJobWork};
 mod perfect_slots;
