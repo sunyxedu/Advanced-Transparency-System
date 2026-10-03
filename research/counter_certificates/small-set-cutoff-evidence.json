@@ -1,0 +1,756 @@
+{
+  "kind": "small-set-direct-expansion-cost-screen",
+  "passed": true,
+  "scope": "Exact geometry and source-derived component counts; no Direct backend, crypto validation, total cost saving, allocator estimate or timing",
+  "fixed_profile_cost": "Changing branch kinds requires new authenticated grammar and mixed owner paths; existing roots and proofs are untouched",
+  "construction_scope": "All closed FullSet intervals, including jobs not yet started or ready; table row counts are not native service/hash/allocation/retry counts; unchanged run-merging and all common log costs remain charged",
+  "limitations": [
+    "A constant cutoff changes no total asymptotic exponent",
+    "A growing log-squared cutoff loses the original gap-sensitive bound",
+    "Separate per-interval packed Merkle paths retain a quadratic term",
+    "No lower bound for all authentication schemes or cross-catalog sharing",
+    "Large symbolic integer cases are not native log instances or concrete security parameters"
+  ],
+  "pinned_capacity": {
+    "commit": "c7676d33b20b84ec14123610743b46979a6e02a0",
+    "path": "research/counter_certificates/capped-raw-capacity-evidence.json",
+    "sha256": "dcbbb082b5cad1796602ec60a25941cc94c8b594e19b17aaaf077fc553017171"
+  },
+  "sources_sha256": {
+    "research/counter_certificates/check_small_set_cutoff.py": "4ff9bc21c16c3ff013c377c65f10bece62cbc29ca10838b61e16405d07aee63f",
+    "research/counter_certificates/check_hereditary_plain.py": "189e270f79eff5d754be95df349cb4bc5d0cb5d2c32fa34c4d16358c3e772b75",
+    "research/counter_certificates/check_raw_queries.py": "203eaafc3b632430cde2946312ba8c4ea5d209b726bd3e41da1a45ed0e1cf033",
+    "research/counter_certificates/capped-raw-capacity-evidence.json": "dcbbb082b5cad1796602ec60a25941cc94c8b594e19b17aaaf077fc553017171"
+  },
+  "geometry": {
+    "partitions": 4753,
+    "cutoff_checks": 38024
+  },
+  "construction": {
+    "explicit_closure_identities": 66
+  },
+  "symbolic": [
+    {
+      "log2_events": 8,
+      "fixed_cutoff": 64,
+      "original_tables": 255,
+      "remaining_tables": 3,
+      "original_table_rows": 2048,
+      "remaining_table_rows": 512,
+      "unchanged_merge_rows": 2048,
+      "original_window_query_siblings": 2,
+      "remaining_window_query_siblings": 0,
+      "parameterized_block_bits": 256,
+      "parameterized_remaining_query_siblings": 0,
+      "counterexample_gap": 128,
+      "counterexample_scan_leaves": 128,
+      "counterexample_log2_gap_squared": 64
+    },
+    {
+      "log2_events": 16,
+      "fixed_cutoff": 256,
+      "original_tables": 65535,
+      "remaining_tables": 255,
+      "original_table_rows": 1048576,
+      "remaining_table_rows": 524288,
+      "unchanged_merge_rows": 1048576,
+      "original_window_query_siblings": 90,
+      "remaining_window_query_siblings": 78,
+      "parameterized_block_bits": 256,
+      "parameterized_remaining_query_siblings": 78,
+      "counterexample_gap": 512,
+      "counterexample_scan_leaves": 512,
+      "counterexample_log2_gap_squared": 100
+    },
+    {
+      "log2_events": 32,
+      "fixed_cutoff": 1024,
+      "original_tables": 4294967295,
+      "remaining_tables": 4194303,
+      "original_table_rows": 137438953472,
+      "remaining_table_rows": 94489280512,
+      "unchanged_merge_rows": 137438953472,
+      "original_window_query_siblings": 650,
+      "remaining_window_query_siblings": 620,
+      "parameterized_block_bits": 256,
+      "parameterized_remaining_query_siblings": 620,
+      "counterexample_gap": 2048,
+      "counterexample_scan_leaves": 2048,
+      "counterexample_log2_gap_squared": 144
+    },
+    {
+      "log2_events": 64,
+      "fixed_cutoff": 4096,
+      "original_tables": 18446744073709551615,
+      "remaining_tables": 4503599627370495,
+      "original_table_rows": 1180591620717411303424,
+      "remaining_table_rows": 959230691832896684032,
+      "unchanged_merge_rows": 1180591620717411303424,
+      "original_window_query_siblings": 3306,
+      "remaining_window_query_siblings": 3250,
+      "parameterized_block_bits": 256,
+      "parameterized_remaining_query_siblings": 3250,
+      "counterexample_gap": 8192,
+      "counterexample_scan_leaves": 8192,
+      "counterexample_log2_gap_squared": 196
+    },
+    {
+      "log2_events": 128,
+      "fixed_cutoff": 16384,
+      "original_tables": 340282366920938463463374607431768211455,
+      "remaining_tables": 20769187434139310514121985316880383,
+      "original_table_rows": 43556142965880123323311949751266331066368,
+      "remaining_table_rows": 38792189828986984834824705247221576105984,
+      "unchanged_merge_rows": 43556142965880123323311949751266331066368,
+      "original_window_query_siblings": 14762,
+      "remaining_window_query_siblings": 14672,
+      "parameterized_block_bits": 256,
+      "parameterized_remaining_query_siblings": 14672,
+      "counterexample_gap": 32768,
+      "counterexample_scan_leaves": 32768,
+      "counterexample_log2_gap_squared": 256
+    },
+    {
+      "log2_events": 256,
+      "fixed_cutoff": 65536,
+      "original_tables": 115792089237316195423570985008687907853269984665640564039457584007913129639935,
+      "remaining_tables": 1766847064778384329583297500742918515827483896875618958121606201292619775,
+      "original_table_rows": 29642774844752946028434172162224104410437116074403984394101141506025761187823616,
+      "remaining_table_rows": 27790101416955886901657036402085097884784796319753735369469820161899151113584640,
+      "unchanged_merge_rows": 29642774844752946028434172162224104410437116074403984394101141506025761187823616,
+      "original_window_query_siblings": 62250,
+      "remaining_window_query_siblings": 62118,
+      "parameterized_block_bits": 256,
+      "parameterized_remaining_query_siblings": 62118,
+      "counterexample_gap": 131072,
+      "counterexample_scan_leaves": 131072,
+      "counterexample_log2_gap_squared": 324
+    },
+    {
+      "log2_events": 512,
+      "fixed_cutoff": 262144,
+      "original_tables": 13407807929942597099574024998205846127479365820592393377723561443721764030073546976801874298166903427690031858186486050853753882811946569946433649006084095,
+      "remaining_tables": 51146728248377216718956089012931236753385031969422887335676427626502090568823039920051095192592252455482604439493126109519019633529459266458258243583,
+      "original_table_rows": 6864797660130609714981900799081393217269435300143305409394463459185543183397656052122559640661454554977296311391480858037121987999716643812574028291115057152,
+      "remaining_table_rows": 6623457117391642967189568349113687986974806715372642328595439353198551430856332206540125903294450293278875737944124109121754418109101605553538222609005543424,
+      "unchanged_merge_rows": 6864797660130609714981900799081393217269435300143305409394463459185543183397656052122559640661454554977296311391480858037121987999716643812574028291115057152,
+      "original_window_query_siblings": 255530,
+      "remaining_window_query_siblings": 255348,
+      "parameterized_block_bits": 512,
+      "parameterized_remaining_query_siblings": 254364,
+      "counterexample_gap": 524288,
+      "counterexample_scan_leaves": 524288,
+      "counterexample_log2_gap_squared": 400
+    },
+    {
+      "log2_events": 1024,
+      "fixed_cutoff": 1048576,
+      "original_tables": 179769313486231590772930519078902473361797697894230657273430081157732675805500963132708477322407536021120113879871393357658789768814416622492847430639474124377767893424865485276302219601246094119453082952085005768838150682342462881473913110540827237163350510684586298239947245938479716304835356329624224137215,
+      "remaining_tables": 171441377149802771351748007849600289689824769872885377191000062139256168179989779598911740610511337300415147666808503492029943245710770246975753241195177196862953084397187695766737193680997938270047266914448743599737311060278380280946648703137233006633139143642984674682566877306441990189395290689110015,
+      "original_table_rows": 184083777009901148951480851536796132722480842643692193047992403105518260024832986247893480778145316885626996612988306798242600723265962621432675768974821503362834322867062256922933472871676000378319956942935045907290266298718681990629287025193807090855270922941016369397705979841003229496151404881535205516509184,
+      "remaining_table_rows": 180488390740176517136022241155218083255244888685807579902523801482363606508722966985239311231697166165204594335390878931089424927889674288982818820362032020875278964998564947217407428479651078495930895283893345791913503285071832732999808762982990546112003912727324643432907034922233635170054697754942721033764864,
+      "unchanged_merge_rows": 184083777009901148951480851536796132722480842643692193047992403105518260024832986247893480778145316885626996612988306798242600723265962621432675768974821503362834322867062256922933472871676000378319956942935045907290266298718681990629287025193807090855270922941016369397705979841003229496151404881535205516509184,
+      "original_window_query_siblings": 1035306,
+      "remaining_window_query_siblings": 1035066,
+      "parameterized_block_bits": 1024,
+      "parameterized_remaining_query_siblings": 1031058,
+      "counterexample_gap": 2097152,
+      "counterexample_scan_leaves": 2097152,
+      "counterexample_log2_gap_squared": 484
+    }
+  ],
+  "raw_fixtures": [
+    {
+      "raw_records": 4099,
+      "pattern": "fresh",
+      "events": 8198,
+      "distinct": 4100,
+      "classified_full": 8183,
+      "classified_plain": 12,
+      "full_closed_representative_rows": 53246,
+      "fixed_cutoffs": [
+        {
+          "cutoff": 1,
+          "removed_tables": 0,
+          "removed_table_rows": 0,
+          "remaining_tables": 8183,
+          "remaining_table_rows": 53246
+        },
+        {
+          "cutoff": 2,
+          "removed_tables": 4099,
+          "removed_table_rows": 8198,
+          "remaining_tables": 4084,
+          "remaining_table_rows": 45048
+        },
+        {
+          "cutoff": 4,
+          "removed_tables": 6147,
+          "removed_table_rows": 14342,
+          "remaining_tables": 2036,
+          "remaining_table_rows": 38904
+        },
+        {
+          "cutoff": 8,
+          "removed_tables": 7170,
+          "removed_table_rows": 19457,
+          "remaining_tables": 1013,
+          "remaining_table_rows": 33789
+        },
+        {
+          "cutoff": 16,
+          "removed_tables": 7681,
+          "removed_table_rows": 24056,
+          "remaining_tables": 502,
+          "remaining_table_rows": 29190
+        },
+        {
+          "cutoff": 32,
+          "removed_tables": 7936,
+          "removed_table_rows": 28391,
+          "remaining_tables": 247,
+          "remaining_table_rows": 24855
+        },
+        {
+          "cutoff": 64,
+          "removed_tables": 8063,
+          "removed_table_rows": 32582,
+          "remaining_tables": 120,
+          "remaining_table_rows": 20664
+        },
+        {
+          "cutoff": 256,
+          "removed_tables": 8157,
+          "removed_table_rows": 40676,
+          "remaining_tables": 26,
+          "remaining_table_rows": 12570
+        }
+      ],
+      "growing_cutoff": {
+        "final_cutoff": 128,
+        "removed_tables": 8094,
+        "removed_table_rows": 34661,
+        "remaining_tables": 89,
+        "remaining_table_rows": 18585
+      }
+    },
+    {
+      "raw_records": 4099,
+      "pattern": "hot",
+      "events": 8198,
+      "distinct": 2,
+      "classified_full": 4099,
+      "classified_plain": 4096,
+      "full_closed_representative_rows": 8198,
+      "fixed_cutoffs": [
+        {
+          "cutoff": 1,
+          "removed_tables": 0,
+          "removed_table_rows": 0,
+          "remaining_tables": 4099,
+          "remaining_table_rows": 8198
+        },
+        {
+          "cutoff": 2,
+          "removed_tables": 4099,
+          "removed_table_rows": 8198,
+          "remaining_tables": 0,
+          "remaining_table_rows": 0
+        },
+        {
+          "cutoff": 4,
+          "removed_tables": 4099,
+          "removed_table_rows": 8198,
+          "remaining_tables": 0,
+          "remaining_table_rows": 0
+        },
+        {
+          "cutoff": 8,
+          "removed_tables": 4099,
+          "removed_table_rows": 8198,
+          "remaining_tables": 0,
+          "remaining_table_rows": 0
+        },
+        {
+          "cutoff": 16,
+          "removed_tables": 4099,
+          "removed_table_rows": 8198,
+          "remaining_tables": 0,
+          "remaining_table_rows": 0
+        },
+        {
+          "cutoff": 32,
+          "removed_tables": 4099,
+          "removed_table_rows": 8198,
+          "remaining_tables": 0,
+          "remaining_table_rows": 0
+        },
+        {
+          "cutoff": 64,
+          "removed_tables": 4099,
+          "removed_table_rows": 8198,
+          "remaining_tables": 0,
+          "remaining_table_rows": 0
+        },
+        {
+          "cutoff": 256,
+          "removed_tables": 4099,
+          "removed_table_rows": 8198,
+          "remaining_tables": 0,
+          "remaining_table_rows": 0
+        }
+      ],
+      "growing_cutoff": {
+        "final_cutoff": 2,
+        "removed_tables": 4099,
+        "removed_table_rows": 8198,
+        "remaining_tables": 0,
+        "remaining_table_rows": 0
+      }
+    },
+    {
+      "raw_records": 4099,
+      "pattern": "mixed4096",
+      "events": 8198,
+      "distinct": 4097,
+      "classified_full": 8183,
+      "classified_plain": 12,
+      "full_closed_representative_rows": 53246,
+      "fixed_cutoffs": [
+        {
+          "cutoff": 1,
+          "removed_tables": 0,
+          "removed_table_rows": 0,
+          "remaining_tables": 8183,
+          "remaining_table_rows": 53246
+        },
+        {
+          "cutoff": 2,
+          "removed_tables": 4099,
+          "removed_table_rows": 8198,
+          "remaining_tables": 4084,
+          "remaining_table_rows": 45048
+        },
+        {
+          "cutoff": 4,
+          "removed_tables": 6147,
+          "removed_table_rows": 14342,
+          "remaining_tables": 2036,
+          "remaining_table_rows": 38904
+        },
+        {
+          "cutoff": 8,
+          "removed_tables": 7170,
+          "removed_table_rows": 19457,
+          "remaining_tables": 1013,
+          "remaining_table_rows": 33789
+        },
+        {
+          "cutoff": 16,
+          "removed_tables": 7681,
+          "removed_table_rows": 24056,
+          "remaining_tables": 502,
+          "remaining_table_rows": 29190
+        },
+        {
+          "cutoff": 32,
+          "removed_tables": 7936,
+          "removed_table_rows": 28391,
+          "remaining_tables": 247,
+          "remaining_table_rows": 24855
+        },
+        {
+          "cutoff": 64,
+          "removed_tables": 8063,
+          "removed_table_rows": 32582,
+          "remaining_tables": 120,
+          "remaining_table_rows": 20664
+        },
+        {
+          "cutoff": 256,
+          "removed_tables": 8157,
+          "removed_table_rows": 40676,
+          "remaining_tables": 26,
+          "remaining_table_rows": 12570
+        }
+      ],
+      "growing_cutoff": {
+        "final_cutoff": 128,
+        "removed_tables": 8094,
+        "removed_table_rows": 34661,
+        "remaining_tables": 89,
+        "remaining_table_rows": 18585
+      }
+    },
+    {
+      "raw_records": 4099,
+      "pattern": "fanout",
+      "events": 10758,
+      "distinct": 3074,
+      "classified_full": 10722,
+      "classified_plain": 31,
+      "full_closed_representative_rows": 48118,
+      "fixed_cutoffs": [
+        {
+          "cutoff": 1,
+          "removed_tables": 0,
+          "removed_table_rows": 0,
+          "remaining_tables": 10722,
+          "remaining_table_rows": 48118
+        },
+        {
+          "cutoff": 2,
+          "removed_tables": 5378,
+          "removed_table_rows": 10500,
+          "remaining_tables": 5344,
+          "remaining_table_rows": 37618
+        },
+        {
+          "cutoff": 4,
+          "removed_tables": 8066,
+          "removed_table_rows": 18948,
+          "remaining_tables": 2656,
+          "remaining_table_rows": 29170
+        },
+        {
+          "cutoff": 8,
+          "removed_tables": 9408,
+          "removed_table_rows": 24700,
+          "remaining_tables": 1314,
+          "remaining_table_rows": 23418
+        },
+        {
+          "cutoff": 16,
+          "removed_tables": 10077,
+          "removed_table_rows": 29097,
+          "remaining_tables": 645,
+          "remaining_table_rows": 19021
+        },
+        {
+          "cutoff": 32,
+          "removed_tables": 10410,
+          "removed_table_rows": 32808,
+          "remaining_tables": 312,
+          "remaining_table_rows": 15310
+        },
+        {
+          "cutoff": 64,
+          "removed_tables": 10575,
+          "removed_table_rows": 36156,
+          "remaining_tables": 147,
+          "remaining_table_rows": 11962
+        },
+        {
+          "cutoff": 256,
+          "removed_tables": 10695,
+          "removed_table_rows": 42212,
+          "remaining_tables": 27,
+          "remaining_table_rows": 5906
+        }
+      ],
+      "growing_cutoff": {
+        "final_cutoff": 128,
+        "removed_tables": 10601,
+        "removed_table_rows": 37214,
+        "remaining_tables": 121,
+        "remaining_table_rows": 10904
+      }
+    },
+    {
+      "raw_records": 65539,
+      "pattern": "fresh",
+      "events": 131078,
+      "distinct": 65540,
+      "classified_full": 131059,
+      "classified_plain": 16,
+      "full_closed_representative_rows": 1114106,
+      "fixed_cutoffs": [
+        {
+          "cutoff": 1,
+          "removed_tables": 0,
+          "removed_table_rows": 0,
+          "remaining_tables": 131059,
+          "remaining_table_rows": 1114106
+        },
+        {
+          "cutoff": 2,
+          "removed_tables": 65539,
+          "removed_table_rows": 131078,
+          "remaining_tables": 65520,
+          "remaining_table_rows": 983028
+        },
+        {
+          "cutoff": 4,
+          "removed_tables": 98307,
+          "removed_table_rows": 229382,
+          "remaining_tables": 32752,
+          "remaining_table_rows": 884724
+        },
+        {
+          "cutoff": 8,
+          "removed_tables": 114690,
+          "removed_table_rows": 311297,
+          "remaining_tables": 16369,
+          "remaining_table_rows": 802809
+        },
+        {
+          "cutoff": 16,
+          "removed_tables": 122881,
+          "removed_table_rows": 385016,
+          "remaining_tables": 8178,
+          "remaining_table_rows": 729090
+        },
+        {
+          "cutoff": 32,
+          "removed_tables": 126976,
+          "removed_table_rows": 454631,
+          "remaining_tables": 4083,
+          "remaining_table_rows": 659475
+        },
+        {
+          "cutoff": 64,
+          "removed_tables": 129023,
+          "removed_table_rows": 522182,
+          "remaining_tables": 2036,
+          "remaining_table_rows": 591924
+        },
+        {
+          "cutoff": 256,
+          "removed_tables": 130557,
+          "removed_table_rows": 654596,
+          "remaining_tables": 502,
+          "remaining_table_rows": 459510
+        }
+      ],
+      "growing_cutoff": {
+        "final_cutoff": 256,
+        "removed_tables": 130271,
+        "removed_table_rows": 619814,
+        "remaining_tables": 788,
+        "remaining_table_rows": 494292
+      }
+    },
+    {
+      "raw_records": 65539,
+      "pattern": "hot",
+      "events": 131078,
+      "distinct": 2,
+      "classified_full": 65539,
+      "classified_plain": 65536,
+      "full_closed_representative_rows": 131078,
+      "fixed_cutoffs": [
+        {
+          "cutoff": 1,
+          "removed_tables": 0,
+          "removed_table_rows": 0,
+          "remaining_tables": 65539,
+          "remaining_table_rows": 131078
+        },
+        {
+          "cutoff": 2,
+          "removed_tables": 65539,
+          "removed_table_rows": 131078,
+          "remaining_tables": 0,
+          "remaining_table_rows": 0
+        },
+        {
+          "cutoff": 4,
+          "removed_tables": 65539,
+          "removed_table_rows": 131078,
+          "remaining_tables": 0,
+          "remaining_table_rows": 0
+        },
+        {
+          "cutoff": 8,
+          "removed_tables": 65539,
+          "removed_table_rows": 131078,
+          "remaining_tables": 0,
+          "remaining_table_rows": 0
+        },
+        {
+          "cutoff": 16,
+          "removed_tables": 65539,
+          "removed_table_rows": 131078,
+          "remaining_tables": 0,
+          "remaining_table_rows": 0
+        },
+        {
+          "cutoff": 32,
+          "removed_tables": 65539,
+          "removed_table_rows": 131078,
+          "remaining_tables": 0,
+          "remaining_table_rows": 0
+        },
+        {
+          "cutoff": 64,
+          "removed_tables": 65539,
+          "removed_table_rows": 131078,
+          "remaining_tables": 0,
+          "remaining_table_rows": 0
+        },
+        {
+          "cutoff": 256,
+          "removed_tables": 65539,
+          "removed_table_rows": 131078,
+          "remaining_tables": 0,
+          "remaining_table_rows": 0
+        }
+      ],
+      "growing_cutoff": {
+        "final_cutoff": 2,
+        "removed_tables": 65539,
+        "removed_table_rows": 131078,
+        "remaining_tables": 0,
+        "remaining_table_rows": 0
+      }
+    },
+    {
+      "raw_records": 65539,
+      "pattern": "mixed4096",
+      "events": 131078,
+      "distinct": 4097,
+      "classified_full": 131033,
+      "classified_plain": 42,
+      "full_closed_representative_rows": 913376,
+      "fixed_cutoffs": [
+        {
+          "cutoff": 1,
+          "removed_tables": 0,
+          "removed_table_rows": 0,
+          "remaining_tables": 131033,
+          "remaining_table_rows": 913376
+        },
+        {
+          "cutoff": 2,
+          "removed_tables": 65539,
+          "removed_table_rows": 131078,
+          "remaining_tables": 65494,
+          "remaining_table_rows": 782298
+        },
+        {
+          "cutoff": 4,
+          "removed_tables": 98307,
+          "removed_table_rows": 229382,
+          "remaining_tables": 32726,
+          "remaining_table_rows": 683994
+        },
+        {
+          "cutoff": 8,
+          "removed_tables": 114690,
+          "removed_table_rows": 311297,
+          "remaining_tables": 16343,
+          "remaining_table_rows": 602079
+        },
+        {
+          "cutoff": 16,
+          "removed_tables": 122881,
+          "removed_table_rows": 385016,
+          "remaining_tables": 8152,
+          "remaining_table_rows": 528360
+        },
+        {
+          "cutoff": 32,
+          "removed_tables": 126976,
+          "removed_table_rows": 454631,
+          "remaining_tables": 4057,
+          "remaining_table_rows": 458745
+        },
+        {
+          "cutoff": 64,
+          "removed_tables": 129023,
+          "removed_table_rows": 522182,
+          "remaining_tables": 2010,
+          "remaining_table_rows": 391194
+        },
+        {
+          "cutoff": 256,
+          "removed_tables": 130557,
+          "removed_table_rows": 654596,
+          "remaining_tables": 476,
+          "remaining_table_rows": 258780
+        }
+      ],
+      "growing_cutoff": {
+        "final_cutoff": 128,
+        "removed_tables": 130014,
+        "removed_table_rows": 586661,
+        "remaining_tables": 1019,
+        "remaining_table_rows": 326715
+      }
+    },
+    {
+      "raw_records": 65539,
+      "pattern": "fanout",
+      "events": 172038,
+      "distinct": 3074,
+      "classified_full": 171924,
+      "classified_plain": 109,
+      "full_closed_representative_rows": 827776,
+      "fixed_cutoffs": [
+        {
+          "cutoff": 1,
+          "removed_tables": 0,
+          "removed_table_rows": 0,
+          "remaining_tables": 171924,
+          "remaining_table_rows": 827776
+        },
+        {
+          "cutoff": 2,
+          "removed_tables": 86018,
+          "removed_table_rows": 167940,
+          "remaining_tables": 85906,
+          "remaining_table_rows": 659836
+        },
+        {
+          "cutoff": 4,
+          "removed_tables": 129026,
+          "removed_table_rows": 303108,
+          "remaining_tables": 42898,
+          "remaining_table_rows": 524668
+        },
+        {
+          "cutoff": 8,
+          "removed_tables": 150528,
+          "removed_table_rows": 395260,
+          "remaining_tables": 21396,
+          "remaining_table_rows": 432516
+        },
+        {
+          "cutoff": 16,
+          "removed_tables": 161277,
+          "removed_table_rows": 465897,
+          "remaining_tables": 10647,
+          "remaining_table_rows": 361879
+        },
+        {
+          "cutoff": 32,
+          "removed_tables": 166650,
+          "removed_table_rows": 525768,
+          "remaining_tables": 5274,
+          "remaining_table_rows": 302008
+        },
+        {
+          "cutoff": 64,
+          "removed_tables": 169335,
+          "removed_table_rows": 580236,
+          "remaining_tables": 2589,
+          "remaining_table_rows": 247540
+        },
+        {
+          "cutoff": 256,
+          "removed_tables": 171345,
+          "removed_table_rows": 682232,
+          "remaining_tables": 579,
+          "remaining_table_rows": 145544
+        }
+      ],
+      "growing_cutoff": {
+        "final_cutoff": 128,
+        "removed_tables": 170621,
+        "removed_table_rows": 629894,
+        "remaining_tables": 1303,
+        "remaining_table_rows": 197882
+      }
+    }
+  ]
+}
