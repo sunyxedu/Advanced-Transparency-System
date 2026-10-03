@@ -11,11 +11,13 @@ use crate::segments::Segments;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CappedArchiveError {
     InvalidTrials, OutsideHistory, OutsideSource, InvalidTranscript, RootMismatch,
-    Present, SizeOverflow, Allocation, Invariant, Failed,
+    Present, SizeOverflow, Allocation, Invariant, Failed, InvalidSchedule,
+    PreparationDeadline(Interval), FinalizationDeadline(Interval),
     Epoch(HeadEpochError), Kernel(SetChainArchiveError), Fold(SetFoldError), Run(SetRunError),
 }
 impl From<HeadEpochError> for CappedArchiveError { fn from(e: HeadEpochError) -> Self { Self::Epoch(e) } }
 impl From<SetChainArchiveError> for CappedArchiveError { fn from(e: SetChainArchiveError) -> Self { Self::Kernel(e) } }
+impl From<SetIntervalError> for CappedArchiveError { fn from(e: SetIntervalError) -> Self { Self::Kernel(SetChainArchiveError::Interval(e)) } }
 impl From<SetFoldError> for CappedArchiveError { fn from(e: SetFoldError) -> Self { Self::Fold(e) } }
 impl From<SetRunError> for CappedArchiveError { fn from(e: SetRunError) -> Self { Self::Run(e) } }
 impl From<Error> for CappedArchiveError { fn from(_: Error) -> Self { Self::SizeOverflow } }
@@ -102,6 +104,23 @@ fn leaf_front(context: CappedChainContext, leaf: SetChainLeaf, work: &mut Capped
     let run = SetRun::leaf(leaf.position, leaf.event.key)?; work.leaf_run_allocations += 1;
     Ok(Front { interval: run.interval(), root, run: Some(run) })
 }
+fn plain_front(context: CappedChainContext, interval: Interval, left: Front, right: Front,
+    work: &mut CappedChronologyWork) -> Result<Front>
+{
+    if crate::chronology::parent(left.interval, right.interval) != Some(interval) { return Err(CappedArchiveError::Invariant); }
+    for run in [&left.run, &right.run].into_iter().flatten() {
+        work.plain_consumed_runs += 1; work.plain_consumed_rows += run.entries().len();
+    }
+    let root = capped_chain_branch(context, interval, CappedBranch::Plain, [left.root, right.root])
+        .ok_or(CappedArchiveError::Invariant)?;
+    work.plain_nodes += 1;
+    // Plain parents consume rather than retain their children's live key rows.
+    Ok(Front { interval, root, run: None })
+}
+fn full_front(product: SetIntervalProduct, work: &mut CappedChronologyWork) -> (Front, Option<SetIntervalTable>) {
+    work.full_nodes += 1;
+    (Front { interval: product.interval, root: product.root, run: Some(product.run) }, product.table)
+}
 fn combine(context: CappedChainContext, left: Front, right: Front, distinct: usize,
     mode: PackedSetMode, trial_limit: usize, seeds: impl FnMut(Interval, usize) -> Option<Hash>,
     work: &mut CappedChronologyWork) -> Result<(Front, Option<SetIntervalTable>, Option<SetChainSeed>)>
@@ -109,23 +128,15 @@ fn combine(context: CappedChainContext, left: Front, right: Front, distinct: usi
     let interval = crate::chronology::parent(left.interval, right.interval).ok_or(CappedArchiveError::Invariant)?;
     let mass = interval.end().ok_or(CappedArchiveError::Invariant)? - interval.start;
     if mass > distinct {
-        for run in [&left.run, &right.run].into_iter().flatten() {
-            work.plain_consumed_runs += 1; work.plain_consumed_rows += run.entries().len();
-        }
-        let root = capped_chain_branch(context, interval, CappedBranch::Plain, [left.root, right.root])
-            .ok_or(CappedArchiveError::Invariant)?;
-        work.plain_nodes += 1;
-        // Dropping child runs here is essential to the live O(D) mass bound.
-        Ok((Front { interval, root, run: None }, None, None))
+        Ok((plain_front(context, interval, left, right, work)?, None, None))
     } else {
         let a = left.run.ok_or(CappedArchiveError::Invariant)?;
         let b = right.run.ok_or(CappedArchiveError::Invariant)?;
         let product = crate::set_chain_archive::build_interval(context.chain(), (a, left.root), (b, right.root),
             mode, trial_limit, seeds, &mut work.intervals)?;
         if product.interval != interval { return Err(CappedArchiveError::Invariant); }
-        work.full_nodes += 1;
-        Ok((Front { interval, root: product.root, run: Some(product.run) }, product.table,
-            Some(SetChainSeed { interval, seed: product.set.seed })))
+        let seed = SetChainSeed { interval, seed: product.set.seed };
+        let (front, table) = full_front(product, work); Ok((front, table, Some(seed)))
     }
 }
 
@@ -171,34 +182,39 @@ impl CappedChainArchive {
         self.nodes.publish(front.interval, StoredNode { root: front.root, table: id }).map_err(|_| CappedArchiveError::Invariant)?;
         Ok(front)
     }
-    pub fn append(&mut self, event: Event, mut seed: impl FnMut(Interval, usize) -> Option<Hash>) -> Result<CappedArchiveAppend> {
-        if self.failed { return Err(CappedArchiveError::Failed); }
-        self.failed = true;
-        let update = self.heads.append(event)?; let count = update.frame.count;
-        self.work.node_storage += self.nodes.reserve_next(count).map_err(|_| CappedArchiveError::Invariant)?;
-        let full = count.trailing_zeros().min(update.frame.distinct.ilog2()) as usize;
-        let mut seeds = reserve(full)?;
-        self.work.transcript_allocations += usize::from(seeds.capacity() > 0); self.work.transcript_capacity += seeds.capacity();
-        let leaf = leaf_front(self.context, update.leaf, &mut self.work)?;
-        push_frontier(&mut self.frontier, leaf, &mut self.work)?;
-        while front_carries(&self.frontier) {
-            let right = self.frontier.pop().unwrap(); let left = self.frontier.pop().unwrap();
-            let (front, table, disclosure) = combine(self.context, left, right, update.frame.distinct,
-                PackedSetMode::Table, self.trial_limit, &mut seed, &mut self.work)?;
-            if let Some(s) = disclosure { seeds.push(s); }
-            let front = self.accept(front, table)?; push_frontier(&mut self.frontier, front, &mut self.work)?;
-        }
-        if seeds.len() != full { return Err(CappedArchiveError::Invariant); }
-        let chronology = self.publisher.advance(count, |i| {
+    fn ingest(&mut self, event: Event) -> Result<(HeadEpochFrame, Front)> {
+        let update = self.heads.append(event)?;
+        self.work.node_storage += self.nodes.reserve_next(update.frame.count).map_err(|_| CappedArchiveError::Invariant)?;
+        Ok((update.frame, leaf_front(self.context, update.leaf, &mut self.work)?))
+    }
+    fn publish(&mut self, frame: HeadEpochFrame) -> Result<Checkpoint> {
+        let chronology = self.publisher.advance(frame.count, |i| {
             self.work.publication_root_reads += 1;
             if i.height == 0 {
                 self.work.publication_source_reads += 1; let leaf = self.heads.leaf(i.start)?;
                 self.work.leaf_hashes += 1; leaf.hash(self.context.chain())
             } else { self.nodes.get(i).map(|n| n.root) }
         })?;
-        self.current = update.frame.endpoint(chronology).and_then(|e| e.checkpoint(self.context)).ok_or(CappedArchiveError::Invariant)?;
-        self.work.endpoint_hashes += 1; self.work.events += 1; self.failed = false;
-        Ok(CappedArchiveAppend { checkpoint: self.current, seeds })
+        self.current = frame.endpoint(chronology).and_then(|e| e.checkpoint(self.context)).ok_or(CappedArchiveError::Invariant)?;
+        self.work.endpoint_hashes += 1; self.work.events += 1; self.failed = false; Ok(self.current)
+    }
+    pub fn append(&mut self, event: Event, mut seed: impl FnMut(Interval, usize) -> Option<Hash>) -> Result<CappedArchiveAppend> {
+        if self.failed { return Err(CappedArchiveError::Failed); }
+        self.failed = true;
+        let (frame, leaf) = self.ingest(event)?; let count = frame.count;
+        let full = count.trailing_zeros().min(frame.distinct.ilog2()) as usize;
+        let mut seeds = reserve(full)?;
+        self.work.transcript_allocations += usize::from(seeds.capacity() > 0); self.work.transcript_capacity += seeds.capacity();
+        push_frontier(&mut self.frontier, leaf, &mut self.work)?;
+        while front_carries(&self.frontier) {
+            let right = self.frontier.pop().unwrap(); let left = self.frontier.pop().unwrap();
+            let (front, table, disclosure) = combine(self.context, left, right, frame.distinct,
+                PackedSetMode::Table, self.trial_limit, &mut seed, &mut self.work)?;
+            if let Some(s) = disclosure { seeds.push(s); }
+            let front = self.accept(front, table)?; push_frontier(&mut self.frontier, front, &mut self.work)?;
+        }
+        if seeds.len() != full { return Err(CappedArchiveError::Invariant); }
+        Ok(CappedArchiveAppend { checkpoint: self.publish(frame)?, seeds })
     }
 }
 
@@ -208,3 +224,7 @@ pub use query::CappedArchiveQueryWork;
 #[path = "capped_chain_audit.rs"]
 mod audit;
 pub use audit::{CappedChainAudit, CappedAuditWork, CappedAuditMemory};
+#[path = "capped_chain_scheduled.rs"]
+mod scheduled;
+pub use scheduled::{ScheduledCappedChainArchive, ScheduledCappedChainAudit, CappedScheduledAppend,
+    CappedControlWork, CappedControlMemory, ScheduledCappedMemory, ScheduledCappedAuditMemory};

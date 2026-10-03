@@ -53,7 +53,7 @@ impl RootRing {
 #[derive(Debug)]
 pub struct CappedChainAudit {
     context: CappedChainContext, heads: HeadEpochAudit, frontier: Frontier, roots: RootRing,
-    publisher: SetFoldPublisher, current: Checkpoint, work: CappedAuditWork, failed: bool,
+    publisher: SetFoldPublisher, current: Checkpoint, pub(super) work: CappedAuditWork, pub(super) failed: bool,
 }
 impl CappedChainAudit {
     pub fn new(context: CappedChainContext) -> Result<Self> {
@@ -65,6 +65,7 @@ impl CappedChainAudit {
             work: CappedAuditWork { chronology: CappedChronologyWork { endpoint_hashes: 1, ..Default::default() }, ..Default::default() }, failed: false })
     }
     pub fn current(&self) -> Result<Checkpoint> { if self.failed { Err(CappedArchiveError::Failed) } else { Ok(self.current) } }
+    pub fn context(&self) -> CappedChainContext { self.context }
     pub fn work(&self) -> CappedAuditWork {
         CappedAuditWork { heads: self.heads.work(), chronology: CappedChronologyWork {
             publication: self.publisher.work(), ..self.work.chronology }, ..self.work }
@@ -78,6 +79,24 @@ impl CappedChainAudit {
             cached_roots: self.roots.rows.iter().flatten().filter(|r| r.is_some()).count(),
             root_heap_bytes: self.roots.rows.capacity() * size_of::<RootRow>(), publication: self.publisher.memory(), header_bytes: size_of::<Self>() }
     }
+    pub(super) fn ingest(&mut self, event: Event) -> Result<(HeadEpochFrame, Front)> {
+        let update = self.heads.append(event)?;
+        let front = leaf_front(self.context, update.leaf, &mut self.work.chronology)?;
+        self.roots.put(front.interval, front.root, &mut self.work)?; Ok((update.frame, front))
+    }
+    pub(super) fn accept(&mut self, front: Front, table: Option<SetIntervalTable>) -> Result<Front> {
+        if table.is_some() { return Err(CappedArchiveError::Invariant); }
+        self.roots.put(front.interval, front.root, &mut self.work)?; Ok(front)
+    }
+    pub(super) fn publish(&mut self, frame: HeadEpochFrame, expected: Checkpoint) -> Result<Checkpoint> {
+        let chronology = self.publisher.advance(frame.count, |i| {
+            self.work.chronology.publication_root_reads += 1; self.roots.get(i)
+        })?;
+        let checkpoint = frame.endpoint(chronology).and_then(|e| e.checkpoint(self.context)).ok_or(CappedArchiveError::Invariant)?;
+        self.work.chronology.endpoint_hashes += 1;
+        if checkpoint != expected { return Err(CappedArchiveError::RootMismatch); }
+        self.current = checkpoint; self.work.chronology.events += 1; self.failed = false; Ok(checkpoint)
+    }
     /// Full Event replay is required. This API provides neither signatures nor
     /// authenticated raw input; those belong to the enclosing certified log.
     pub fn append(&mut self, event: Event, transcript: &CappedArchiveAppend) -> Result<Checkpoint> {
@@ -87,9 +106,9 @@ impl CappedChainAudit {
         if transcript.checkpoint.count != count || transcript.seeds.len() > count.trailing_zeros() as usize {
             return Err(CappedArchiveError::InvalidTranscript);
         }
-        let update = self.heads.append(event)?;
-        if update.frame.count != count { return Err(CappedArchiveError::Invariant); }
-        let full = count.trailing_zeros().min(update.frame.distinct.ilog2()) as usize;
+        let (frame, front) = self.ingest(event)?;
+        if frame.count != count { return Err(CappedArchiveError::Invariant); }
+        let full = count.trailing_zeros().min(frame.distinct.ilog2()) as usize;
         if transcript.seeds.len() != full { return Err(CappedArchiveError::InvalidTranscript); }
         for (j, seed) in transcript.seeds.iter().enumerate() {
             self.work.transcript_entries += 1;
@@ -98,25 +117,16 @@ impl CappedChainAudit {
                 return Err(CappedArchiveError::InvalidTranscript);
             }
         }
-        let front = leaf_front(self.context, update.leaf, &mut self.work.chronology)?;
-        self.roots.put(front.interval, front.root, &mut self.work)?;
         push_frontier(&mut self.frontier, front, &mut self.work.chronology)?;
         let mut seeds = transcript.seeds.iter();
         while front_carries(&self.frontier) {
             let right = self.frontier.pop().unwrap(); let left = self.frontier.pop().unwrap();
-            let (front, table, _) = combine(self.context, left, right, update.frame.distinct, PackedSetMode::Root, 1,
+            let (front, table, _) = combine(self.context, left, right, frame.distinct, PackedSetMode::Root, 1,
                 |i, t| seeds.next().filter(|s| s.interval == i && t == 0).map(|s| s.seed), &mut self.work.chronology)?;
-            if table.is_some() { return Err(CappedArchiveError::Invariant); }
-            self.roots.put(front.interval, front.root, &mut self.work)?;
+            let front = self.accept(front, table)?;
             push_frontier(&mut self.frontier, front, &mut self.work.chronology)?;
         }
         if seeds.next().is_some() { return Err(CappedArchiveError::InvalidTranscript); }
-        let chronology = self.publisher.advance(count, |i| {
-            self.work.chronology.publication_root_reads += 1; self.roots.get(i)
-        })?;
-        let checkpoint = update.frame.endpoint(chronology).and_then(|e| e.checkpoint(self.context)).ok_or(CappedArchiveError::Invariant)?;
-        self.work.chronology.endpoint_hashes += 1;
-        if checkpoint != transcript.checkpoint { return Err(CappedArchiveError::RootMismatch); }
-        self.current = checkpoint; self.work.chronology.events += 1; self.failed = false; Ok(checkpoint)
+        self.publish(frame, transcript.checkpoint)
     }
 }

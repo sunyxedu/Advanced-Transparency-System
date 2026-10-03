@@ -26,6 +26,8 @@ mod capped_chain_archive;
 pub use capped_chain_archive::{CappedChainArchive, CappedArchiveError, CappedArchiveAppend,
     CappedChronologyWork, CappedArchiveWork, CappedArchiveMemory, CappedArchiveQueryWork,
     CappedChainAudit, CappedAuditWork, CappedAuditMemory};
+pub use capped_chain_archive::{ScheduledCappedChainArchive, ScheduledCappedChainAudit, CappedScheduledAppend,
+    CappedControlWork, CappedControlMemory, ScheduledCappedMemory, ScheduledCappedAuditMemory};
 pub use capped_chain::{CappedChainContext, CappedBranch, CappedStep, CappedSourceProof,
     capped_chain_branch, verify_capped_chain_path, CappedGapSibling, CappedGapStep, CappedGapAnchor,
     CappedGapProof, CappedOriginalSourceProof, CappedEndpoint, CappedClaim, CappedQueryProof, CappedSourceQuery,

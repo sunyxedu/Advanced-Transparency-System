@@ -35,7 +35,7 @@ pub struct SetChainIntervalWork {
     pub hashes: usize, pub hashed_bytes: u128, pub sha256_compressions: u128, pub peak_heap_bytes: usize,
 }
 impl SetChainIntervalWork {
-    fn include(&mut self, w: SetIntervalWork, complete: bool) {
+    pub(crate) fn include(&mut self, w: SetIntervalWork, complete: bool) {
         self.jobs += 1; self.completed += usize::from(complete);
         self.prepare_steps += w.prepare_steps; self.finalize_steps += w.finalize_steps;
         self.trials += w.trials; self.seed_requests += w.seed_requests; self.distinct_rows += w.keys_copied;
@@ -44,10 +44,10 @@ impl SetChainIntervalWork {
         self.hashes += w.hashes(); self.hashed_bytes += w.hashed_bytes(); self.sha256_compressions += w.sha256_compressions();
         self.peak_heap_bytes = self.peak_heap_bytes.max(w.peak_heap_bytes);
     }
-    fn snapshot(job: &SetIntervalJob) -> Self {
+    pub(crate) fn snapshot(job: &SetIntervalJob) -> Self {
         let mut result = Self::default(); result.include(job.work(), job.complete()); result
     }
-    fn include_delta(&mut self, before: Self, after: Self) {
+    pub(crate) fn include_delta(&mut self, before: Self, after: Self) {
         macro_rules! add { ($($f:ident),*) => { $(self.$f += after.$f - before.$f;)* }; }
         add!(jobs, completed, prepare_steps, finalize_steps, trials, seed_requests, distinct_rows,
             allocations, hashes, hashed_bytes, sha256_compressions);
