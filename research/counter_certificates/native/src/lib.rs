@@ -17,6 +17,10 @@ pub use segments::SegmentWork;
 mod node_slots;
 mod implicit_inverse;
 mod representatives;
+mod packed_set;
+pub use packed_set::{PackedSetError, PackedSetRoot, PackedSetBlockProof, PackedSetOpening,
+    PackedSetSlot, PackedSetMemory, PackedSetTable, PackedSetJob, PackedSetMode,
+    PackedSetProduct, PackedSetStage, PackedSetWork, verify_packed_set_slot, verify_packed_set_collision};
 pub use representatives::{RepresentativeBuilder, RepresentativeError, RepresentativeIndex,
     RepresentativeMemory, RepresentativeStage, RepresentativeWork};
 pub use implicit_inverse::{ImplicitInverseIndex, InverseIndexError, InverseBuildWork,
