@@ -11,6 +11,7 @@ use crate::segments::{Positions, Segments};
 pub enum SetChainArchiveError {
     InvalidTrials, OutsideHistory, OutsideSource, InvalidTranscript, RootMismatch,
     Present, SizeOverflow, Allocation, Invariant, Failed,
+    PreparationDeadline(Interval), FinalizationDeadline(Interval),
     Interval(SetIntervalError), Run(SetRunError), Fold(SetFoldError),
 }
 impl From<SetIntervalError> for SetChainArchiveError { fn from(e: SetIntervalError) -> Self { Self::Interval(e) } }
@@ -42,6 +43,15 @@ impl SetChainIntervalWork {
             + w.representatives.low_allocations + w.representatives.select.allocations + w.inverse.allocations;
         self.hashes += w.hashes(); self.hashed_bytes += w.hashed_bytes(); self.sha256_compressions += w.sha256_compressions();
         self.peak_heap_bytes = self.peak_heap_bytes.max(w.peak_heap_bytes);
+    }
+    fn snapshot(job: &SetIntervalJob) -> Self {
+        let mut result = Self::default(); result.include(job.work(), job.complete()); result
+    }
+    fn include_delta(&mut self, before: Self, after: Self) {
+        macro_rules! add { ($($f:ident),*) => { $(self.$f += after.$f - before.$f;)* }; }
+        add!(jobs, completed, prepare_steps, finalize_steps, trials, seed_requests, distinct_rows,
+            allocations, hashes, hashed_bytes, sha256_compressions);
+        self.peak_heap_bytes = self.peak_heap_bytes.max(after.peak_heap_bytes);
     }
 }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -78,7 +88,7 @@ pub struct SetChainQueryWork {
     pub representative_selects: usize, pub inverse_forward_calls: usize, pub inverse_mark_reads: usize,
     pub inverse_shortcut_reads: usize, pub anchor_inspections: usize, pub prefix_record_reads: usize,
     pub opening_blocks: usize, pub opening_siblings: usize, pub path_steps: usize, pub exclusions: usize,
-    pub geometry_intervals: usize, pub parent_checks: usize, pub output_records: usize,
+    pub geometry_intervals: usize, pub parent_checks: usize, pub output_records: usize, pub disclosure_reads: usize,
     pub allocations: usize, pub capacity_bytes: usize,
 }
 impl SetChainQueryWork {
@@ -178,9 +188,7 @@ impl SetChainArchive {
                 + self.frontier.iter().map(|(r, _)| r.memory().heap_bytes).sum::<usize>(),
             publication: self.publisher.memory(), header_bytes: size_of::<Self>() }
     }
-    pub fn append(&mut self, event: Event, mut seed: impl FnMut(Interval, usize) -> Option<Hash>) -> Result<SetChainAppend> {
-        if self.failed { return Err(SetChainArchiveError::Failed); }
-        self.failed = true;
+    fn ingest(&mut self, event: Event) -> Result<(SetRun, Hash)> {
         let position = self.source.len(); let count = position.checked_add(1).ok_or(SetChainArchiveError::SizeOverflow)?;
         let (positions, branches) = self.directory.get(&event.key);
         self.work.head_branches += branches; self.work.head_key_comparisons += usize::from(self.directory.distinct() > 0);
@@ -192,20 +200,17 @@ impl SetChainArchive {
         self.work.source_storage += self.source.push(SourceEntry { event, count: leaf.count, chain: leaf.chain })?;
         self.directory.append(event.key, position)?;
         self.work.node_storage += self.nodes.reserve_next(count).map_err(|_| SetChainArchiveError::Invariant)?;
-        let mut disclosures = reserve(count.trailing_zeros() as usize)?;
-        self.work.transcript_allocations += usize::from(disclosures.capacity() > 0);
-        self.work.transcript_capacity += disclosures.capacity();
         let root = leaf.hash(self.context).ok_or(SetChainArchiveError::Invariant)?; self.work.leaf_hashes += 1;
         let run = SetRun::leaf(position, event.key)?; self.work.leaf_run_allocations += 1;
-        push_frontier(&mut self.frontier, (run, root), &mut self.work)?;
-        while front_carries(&self.frontier) {
-            let right = self.frontier.pop().unwrap(); let left = self.frontier.pop().unwrap();
-            let p = build_interval(self.context, left, right, PackedSetMode::Table, self.trial_limit, &mut seed, &mut self.work.intervals)?;
-            disclosures.push(SetChainSeed { interval: p.interval, seed: p.set.seed });
-            self.nodes.publish(p.interval, StoredNode { root: p.root, table: p.table.ok_or(SetChainArchiveError::Invariant)? })
-                .map_err(|_| SetChainArchiveError::Invariant)?;
-            push_frontier(&mut self.frontier, (p.run, p.root), &mut self.work)?;
-        }
+        Ok((run, root))
+    }
+    fn accept(&mut self, product: SetIntervalProduct) -> Result<(SetRun, Hash)> {
+        self.nodes.publish(product.interval, StoredNode { root: product.root,
+            table: product.table.ok_or(SetChainArchiveError::Invariant)? }).map_err(|_| SetChainArchiveError::Invariant)?;
+        Ok((product.run, product.root))
+    }
+    fn publish(&mut self) -> Result<Checkpoint> {
+        let count = self.source.len();
         let checkpoint = self.publisher.advance(count, |i| {
             self.work.publication_root_reads += 1;
             if i.height == 0 {
@@ -213,7 +218,23 @@ impl SetChainArchive {
                 self.work.leaf_hashes += 1; leaf.hash(self.context)
             } else { self.nodes.get(i).map(|n| n.root) }
         })?;
-        self.work.events += 1; self.failed = false; Ok(SetChainAppend { checkpoint, seeds: disclosures })
+        self.work.events += 1; self.failed = false; Ok(checkpoint)
+    }
+    pub fn append(&mut self, event: Event, mut seed: impl FnMut(Interval, usize) -> Option<Hash>) -> Result<SetChainAppend> {
+        if self.failed { return Err(SetChainArchiveError::Failed); }
+        self.failed = true;
+        let (run, root) = self.ingest(event)?; let count = self.source.len();
+        let mut disclosures = reserve(count.trailing_zeros() as usize)?;
+        self.work.transcript_allocations += usize::from(disclosures.capacity() > 0);
+        self.work.transcript_capacity += disclosures.capacity();
+        push_frontier(&mut self.frontier, (run, root), &mut self.work)?;
+        while front_carries(&self.frontier) {
+            let right = self.frontier.pop().unwrap(); let left = self.frontier.pop().unwrap();
+            let p = build_interval(self.context, left, right, PackedSetMode::Table, self.trial_limit, &mut seed, &mut self.work.intervals)?;
+            disclosures.push(SetChainSeed { interval: p.interval, seed: p.set.seed });
+            let ready = self.accept(p)?; push_frontier(&mut self.frontier, ready, &mut self.work)?;
+        }
+        Ok(SetChainAppend { checkpoint: self.publish()?, seeds: disclosures })
     }
 }
 
@@ -222,6 +243,10 @@ mod query;
 #[path = "set_chain_audit.rs"]
 mod audit;
 pub use audit::{SetChainAudit, SetChainAuditMemory, SetChainAuditWork};
+#[path = "set_chain_scheduled.rs"]
+mod scheduled;
+pub use scheduled::{ScheduledSetChainArchive, ScheduledSetChainAudit, SetChainScheduledAppend,
+    SetChainControlWork, SetChainControlMemory, ScheduledSetChainMemory, ScheduledSetChainAuditMemory};
 #[cfg(test)]
 #[path = "set_chain_archive_tests.rs"]
 mod tests;

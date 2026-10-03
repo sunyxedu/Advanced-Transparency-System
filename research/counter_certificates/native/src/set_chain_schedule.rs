@@ -1,6 +1,6 @@
-//! Prospective scheduling geometry/service bounds for the all-set grammar.
-//! No scheduled producer or auditor is implemented by this module. In
-//! particular these bounds do not establish continued delivery for SHA seeds.
+//! Geometry and service bounds for the event-driven all-set controllers.
+//! The conditional demand model is checked separately from actual construction.
+//! These bounds do not establish continued delivery for concrete SHA seeds.
 use crate::{Interval, SetChainContext};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

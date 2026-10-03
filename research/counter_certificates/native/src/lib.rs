@@ -27,6 +27,8 @@ pub use set_chain_schedule::{SetChainSchedule, SetChainServiceWindow};
 pub use set_chain_archive::{SetChainArchive, SetChainArchiveError, SetChainAppend, SetChainSeed,
     SetChainBuildWork, SetChainIntervalWork, SetChainQueryWork, SetChainArchiveMemory,
     SetChainAudit, SetChainAuditMemory, SetChainAuditWork};
+pub use set_chain_archive::{ScheduledSetChainArchive, ScheduledSetChainAudit, SetChainScheduledAppend,
+    SetChainControlWork, SetChainControlMemory, ScheduledSetChainMemory, ScheduledSetChainAuditMemory};
 mod set_chain_extension;
 pub use set_chain_extension::{SetOriginalExtensionProof, SetExtensionWork, verify_set_chain_original_extension,
     verify_set_chain_original_extension_with_work};

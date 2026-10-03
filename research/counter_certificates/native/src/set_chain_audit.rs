@@ -47,7 +47,8 @@ impl RootRing {
 #[derive(Debug)]
 pub struct SetChainAudit {
     context: SetChainContext, heads: Segments<SetChainHead>, directory: Directory,
-    frontier: Frontier, roots: RootRing, publisher: SetFoldPublisher, work: SetChainAuditWork, failed: bool,
+    frontier: Frontier, roots: RootRing, publisher: SetFoldPublisher,
+    pub(super) work: SetChainAuditWork, pub(super) failed: bool,
 }
 impl SetChainAudit {
     pub fn new(context: SetChainContext) -> Self {
@@ -73,22 +74,9 @@ impl SetChainAudit {
                 + self.frontier.iter().map(|(r, _)| r.memory().heap_bytes).sum::<usize>(),
             root_heap_bytes: self.roots.rows.capacity() * size_of::<RootRow>(), publication: self.publisher.memory(), header_bytes: size_of::<Self>() }
     }
-    /// The event comes from this auditor's source feed. Only selected seeds and
-    /// the proposed checkpoint come from the producer. No certificate is issued
-    /// here; external source authentication and a signing policy are separate.
-    pub fn append(&mut self, event: Event, transcript: &SetChainAppend) -> Result<Checkpoint> {
-        if self.failed { return Err(SetChainArchiveError::Failed); }
-        self.failed = true;
+    pub(super) fn ingest(&mut self, event: Event) -> Result<(SetRun, Hash)> {
         let position = self.publisher.current()?.count;
-        let count = position.checked_add(1).ok_or(SetChainArchiveError::SizeOverflow)?;
-        if transcript.checkpoint.count != count || transcript.seeds.len() != count.trailing_zeros() as usize {
-            return Err(SetChainArchiveError::InvalidTranscript);
-        }
-        for (j, seed) in transcript.seeds.iter().enumerate() {
-            self.work.transcript_entries += 1;
-            let height = (j + 1) as u32; let expected = Interval { start: count - (1usize << height), height };
-            if seed.interval != expected { return Err(SetChainArchiveError::InvalidTranscript); }
-        }
+        position.checked_add(1).ok_or(SetChainArchiveError::SizeOverflow)?;
         let (ids, branches) = self.directory.get(&event.key); let id = ids.last().copied();
         self.work.build.head_branches += branches;
         self.work.build.head_key_comparisons += usize::from(self.directory.distinct() > 0);
@@ -105,6 +93,35 @@ impl SetChainAudit {
         let root = leaf.hash(self.context).ok_or(SetChainArchiveError::Invariant)?; self.work.build.leaf_hashes += 1;
         let run = SetRun::leaf(position, event.key)?; self.work.build.leaf_run_allocations += 1;
         self.roots.put(run.interval(), root, &mut self.work)?;
+        Ok((run, root))
+    }
+    pub(super) fn accept(&mut self, product: SetIntervalProduct) -> Result<(SetRun, Hash)> {
+        if product.table.is_some() { return Err(SetChainArchiveError::Invariant); }
+        self.roots.put(product.interval, product.root, &mut self.work)?; Ok((product.run, product.root))
+    }
+    pub(super) fn publish(&mut self, expected: Checkpoint) -> Result<Checkpoint> {
+        let checkpoint = self.publisher.advance(expected.count, |i| {
+            self.work.build.publication_root_reads += 1; self.roots.get(i)
+        })?;
+        if checkpoint != expected { return Err(SetChainArchiveError::RootMismatch); }
+        self.work.build.events += 1; self.failed = false; Ok(checkpoint)
+    }
+    /// The event comes from this auditor's source feed. Only selected seeds and
+    /// the proposed checkpoint come from the producer. No certificate is issued
+    /// here; external source authentication and a signing policy are separate.
+    pub fn append(&mut self, event: Event, transcript: &SetChainAppend) -> Result<Checkpoint> {
+        if self.failed { return Err(SetChainArchiveError::Failed); }
+        self.failed = true;
+        let count = self.publisher.current()?.count.checked_add(1).ok_or(SetChainArchiveError::SizeOverflow)?;
+        if transcript.checkpoint.count != count || transcript.seeds.len() != count.trailing_zeros() as usize {
+            return Err(SetChainArchiveError::InvalidTranscript);
+        }
+        for (j, seed) in transcript.seeds.iter().enumerate() {
+            self.work.transcript_entries += 1;
+            let height = (j + 1) as u32; let expected = Interval { start: count - (1usize << height), height };
+            if seed.interval != expected { return Err(SetChainArchiveError::InvalidTranscript); }
+        }
+        let (run, root) = self.ingest(event)?;
         push_frontier(&mut self.frontier, (run, root), &mut self.work.build)?;
         let mut seeds = transcript.seeds.iter();
         while front_carries(&self.frontier) {
@@ -112,16 +129,10 @@ impl SetChainAudit {
             let seed = seeds.next().ok_or(SetChainArchiveError::InvalidTranscript)?;
             let product = build_interval(self.context, left, right, PackedSetMode::Root, 1,
                 |i, t| (i == seed.interval && t == 0).then_some(seed.seed), &mut self.work.build.intervals)?;
-            if product.table.is_some() { return Err(SetChainArchiveError::Invariant); }
-            self.roots.put(product.interval, product.root, &mut self.work)?;
-            push_frontier(&mut self.frontier, (product.run, product.root), &mut self.work.build)?;
+            let ready = self.accept(product)?; push_frontier(&mut self.frontier, ready, &mut self.work.build)?;
         }
         if seeds.next().is_some() { return Err(SetChainArchiveError::InvalidTranscript); }
-        let checkpoint = self.publisher.advance(count, |i| {
-            self.work.build.publication_root_reads += 1; self.roots.get(i)
-        })?;
-        if checkpoint != transcript.checkpoint { return Err(SetChainArchiveError::RootMismatch); }
-        self.work.build.events += 1; self.failed = false; Ok(checkpoint)
+        self.publish(transcript.checkpoint)
     }
 }
 
