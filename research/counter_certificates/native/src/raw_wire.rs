@@ -7,7 +7,7 @@ const MAGIC: &[u8; 8] = b"ATSRAW01";
 pub enum WireError { Truncated, Tag, Length, Integer, Depth, Trailing, Allocation }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RawWireMessage { History(RawHistoryProof), Latest(RawLatestProof), Extension(RawExtensionProof), Certificate(RawReplayCertificate),
-    PerfectTranscript(Vec<RawPerfectEventTranscript>) }
+    PerfectTranscript(Vec<RawPerfectEventTranscript>), SetChainTranscript(Vec<SetChainScheduledAppend>) }
 
 struct Reader<'a> { remaining: &'a [u8] }
 impl<'a> Reader<'a> {
@@ -106,6 +106,8 @@ macro_rules! choices {
 mod encoding;
 #[path = "raw_wire_perfect.rs"]
 mod perfect_encoding;
+#[path = "raw_wire_set_chain.rs"]
+mod set_chain_encoding;
 
 /// Uncompressed typed encoding. It includes every proof field; policy keys and
 /// query/checkpoint arguments are supplied separately as in detached verification.

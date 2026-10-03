@@ -5,8 +5,37 @@ use crate::{CompactQueryProof, Occurrence, PersistentHistoryArchive, ScheduledCo
     ScheduledPerfectArchive, ScheduledPerfectContext, PerfectQueryProof,
     verify_scheduled_perfect_extension, verify_scheduled_perfect_history, verify_scheduled_perfect_latest};
 use std::borrow::Cow;
+use crate::{SetChainContext, SetChainSchedule, ScheduledSetChainArchive,
+    verify_set_chain_gap_history, verify_set_chain_gap_latest, verify_set_chain_original_extension};
 
-pub(super) enum Index { Compact(ScheduledCompactArchive), Persistent(PersistentHistoryArchive), Perfect(ScheduledPerfectArchive) }
+pub(super) enum Index { Compact(ScheduledCompactArchive), Persistent(PersistentHistoryArchive), Perfect(ScheduledPerfectArchive), SetChain(ScheduledSetChainArchive) }
+pub(super) fn set_chain_context(context: RawLogContext, bound: Hash) -> Option<SetChainSchedule> {
+    match context.profile {
+        RawIndexProfile::SetChain { failure_bits } => SetChainSchedule::new(SetChainContext::new(bound), failure_bits), _ => None,
+    }
+}
+pub(super) fn set_chain_descriptors(work: SetChainBuildWork, control: SetChainControlWork) -> usize {
+    work.source_storage.descriptor_items_at_growth + work.node_storage.descriptor_items_at_growth
+        + work.directory_storage.descriptor_items_at_growth + work.publication.records.descriptor_items_at_growth
+        + work.publication.tails.descriptor_items_at_growth + work.publication.active_items_at_growth + control.level_items_at_growth
+}
+pub(super) fn set_chain_delta(before: SetChainBuildWork, after: SetChainBuildWork,
+    cb: SetChainControlWork, ca: SetChainControlWork, work: &mut RawAppendWork)
+{
+    work.index_hashes += after.hashes() - before.hashes();
+    work.set_chain_service_steps += after.intervals.prepare_steps + after.intervals.finalize_steps
+        - before.intervals.prepare_steps - before.intervals.finalize_steps;
+    work.set_chain_control_visits += ca.prepare_visits + ca.finalize_visits - cb.prepare_visits - cb.finalize_visits;
+    work.set_chain_event_checks += ca.release_checks + ca.phase_checks + ca.disclosure_checks
+        - cb.release_checks - cb.phase_checks - cb.disclosure_checks;
+    work.set_chain_directory_branches += after.head_branches + after.directory_traversal.search_branches + after.directory_traversal.insertion_inspections
+        - before.head_branches - before.directory_traversal.search_branches - before.directory_traversal.insertion_inspections;
+    work.set_chain_key_comparisons += after.head_key_comparisons + after.directory_traversal.key_comparisons
+        - before.head_key_comparisons - before.directory_traversal.key_comparisons;
+    work.set_chain_differing_bytes += after.directory_traversal.differing_bytes - before.directory_traversal.differing_bytes;
+    work.set_chain_source_reads += after.source_reads - before.source_reads;
+    work.index_descriptors_at_growth += set_chain_descriptors(after, ca) - set_chain_descriptors(before, cb);
+}
 pub(super) fn perfect_context(context: RawLogContext, bound: Hash) -> Option<ScheduledPerfectContext> {
     match context.profile {
         RawIndexProfile::Perfect { max_keys, failure_bits } => ScheduledPerfectContext::new(bound, max_keys, failure_bits),
@@ -26,15 +55,18 @@ impl Index {
             RawIndexProfile::Compact { .. } => (Self::Compact(ScheduledCompactArchive::new(compact_context(context, bound).ok_or(ArchiveError::InvalidInterval)?)), 4),
             RawIndexProfile::Persistent => (Self::Persistent(PersistentHistoryArchive::new(bound)), 0),
             RawIndexProfile::Perfect { .. } => (Self::Perfect(ScheduledPerfectArchive::new(perfect_context(context, bound).ok_or(ArchiveError::InvalidInterval)?)), 4),
+            RawIndexProfile::SetChain { .. } => (Self::SetChain(ScheduledSetChainArchive::new(set_chain_context(context, bound).ok_or(ArchiveError::InvalidInterval)?)), 1),
         })
     }
-    pub fn len(&self) -> usize { match self { Self::Compact(a) => a.len(), Self::Persistent(a) => a.len(), Self::Perfect(a) => a.len() } }
-    pub fn hashes(&self) -> usize { match self { Self::Compact(a) => a.index_hashes(), Self::Persistent(a) => a.index_hashes(), Self::Perfect(a) => a.index_hashes() } }
+    pub fn len(&self) -> usize { match self { Self::Compact(a) => a.len(), Self::Persistent(a) => a.len(), Self::Perfect(a) => a.len(), Self::SetChain(a) => a.len() } }
+    pub fn hashes(&self) -> usize { match self { Self::Compact(a) => a.index_hashes(), Self::Persistent(a) => a.index_hashes(), Self::Perfect(a) => a.index_hashes(), Self::SetChain(a) => a.work().hashes() } }
     pub fn memory(&self) -> RawIndexMemory { match self {
         Self::Compact(a) => RawIndexMemory::Compact(a.memory()), Self::Persistent(a) => RawIndexMemory::Persistent(a.memory()), Self::Perfect(a) => RawIndexMemory::Perfect(a.memory()),
+        Self::SetChain(a) => RawIndexMemory::SetChain(a.memory()),
     } }
     pub fn checkpoint(&self, count: usize) -> Result<Checkpoint, ProjectionError> { Ok(match self {
         Self::Compact(a) => a.checkpoint(count)?, Self::Persistent(a) => a.checkpoint(count)?, Self::Perfect(a) => a.checkpoint(count)?,
+        Self::SetChain(a) => a.checkpoint(count)?,
     }) }
     pub fn append(&mut self, event: Event, sample: &mut impl FnMut(Interval) -> BucketSeed, work: &mut RawAppendWork) -> Result<(), ProjectionError> {
         match self {
@@ -57,7 +89,7 @@ impl Index {
                 work.index_descriptors_at_growth += step.map.storage.descriptor_items_at_growth
                     + step.chronology.storage.descriptor_items_at_growth + step.chronology.frontier_items_at_growth;
             }
-            Self::Perfect(_) => return Err(ProjectionError::IndexProfileMismatch),
+            Self::Perfect(_) | Self::SetChain(_) => return Err(ProjectionError::IndexProfileMismatch),
         }
         Ok(())
     }
@@ -68,6 +100,13 @@ impl Index {
         work.perfect_service_bound = work.perfect_service_bound.checked_add(step.job_step_limit).ok_or(ProjectionError::SizeOverflow)?;
         work.perfect_height_visits += step.height_visits; work.index_hashes += 1 + step.job_hashes + step.publication_hashes;
         work.index_descriptors_at_growth += step.storage_descriptors_at_growth + step.level_items_at_growth; Ok(())
+    }
+    pub fn append_set_chain(&mut self, event: Event, sample: &mut impl FnMut(Interval, usize) -> Option<Hash>, work: &mut RawAppendWork) -> Result<(), ProjectionError> {
+        let Self::SetChain(a) = self else { return Err(ProjectionError::IndexProfileMismatch); };
+        let before = a.work(); let cb = a.control_work(); let step = a.append(event, sample)?;
+        set_chain_delta(before, a.work(), cb, a.control_work(), work);
+        work.set_chain_service_bound = work.set_chain_service_bound.checked_add(a.schedule().producer_step_limit(step.checkpoint.count))
+            .ok_or(ProjectionError::SizeOverflow)?; Ok(())
     }
     pub fn history(&self, count: usize, key: &Hash, mut emit: impl FnMut(usize) -> Result<(), ProjectionError>) -> Result<(RawIndexHistoryProof, RawQueryWork), ProjectionError> {
         let mut visited = 0;
@@ -86,6 +125,11 @@ impl Index {
                 let (proof, work) = a.prove_history(count, key)?;
                 for (interval, node) in a.context().cover(count).into_iter().zip(&proof.roots) { perfect_history_outputs(interval, key, node, &mut emit)?; visited += 1; }
                 (RawIndexHistoryProof::Perfect(proof), RawIndexQueryWork::Perfect(work))
+            }
+            Self::SetChain(a) => {
+                let (gap, values, work) = a.history(count, key)?; visited = 1;
+                for value in &values { emit(value.position)?; }
+                (RawIndexHistoryProof::SetChain(RawSetChainHistoryProof { gap, values }), RawIndexQueryWork::SetChain(work))
             }
         };
         Ok((proof, RawQueryWork { index, extraction_nodes: visited, metadata_lookups: 0, returned_bytes: 0 }))
@@ -112,6 +156,11 @@ impl Index {
                 }
                 (RawIndexLatestProof::Perfect(proof), last, RawIndexQueryWork::Perfect(work))
             }
+            Self::SetChain(a) => {
+                let (proof, work) = a.latest(count, key)?; visited = 1;
+                let last = proof.anchor.as_ref().map(|anchor| anchor.leaf.position);
+                (RawIndexLatestProof::SetChain(proof), last, RawIndexQueryWork::SetChain(work))
+            }
         };
         Ok((proof, latest, RawQueryWork { index, extraction_nodes: visited, metadata_lookups: 0, returned_bytes: 0 }))
     }
@@ -119,6 +168,7 @@ impl Index {
         Self::Compact(a) => RawIndexExtensionProof::Compact(a.prove_extension(old, new)?.0),
         Self::Persistent(a) => RawIndexExtensionProof::Persistent(a.prove_extension(old, new)?),
         Self::Perfect(a) => RawIndexExtensionProof::Perfect(a.prove_extension(old, new)?.0),
+        Self::SetChain(a) => RawIndexExtensionProof::SetChain(a.extension(old, new)?.0),
     }) }
     pub fn transcript(&self, count: usize) -> Result<(RawEventTranscript, RawTranscriptWork), ProjectionError> {
         let checkpoint = self.checkpoint(count)?;
@@ -129,7 +179,7 @@ impl Index {
                 (seeds, work)
             }
             Self::Persistent(a) => (Vec::new(), RawTranscriptWork { checkpoint_rehashes: usize::from(count != 0 && count != a.len()), ..Default::default() }),
-            Self::Perfect(_) => return Err(ProjectionError::IndexProfileMismatch),
+            Self::Perfect(_) | Self::SetChain(_) => return Err(ProjectionError::IndexProfileMismatch),
         };
         Ok((RawEventTranscript { seeds, checkpoint }, work))
     }
@@ -139,6 +189,11 @@ impl Index {
         Ok((RawPerfectEventTranscript { disclosure, checkpoint }, RawTranscriptWork {
             seed_reads: usize::from(disclosure.is_some_and(|r| r.seed.is_some())), ..Default::default()
         }))
+    }
+    pub fn set_chain_transcript(&self, count: usize) -> Result<(SetChainScheduledAppend, RawTranscriptWork), ProjectionError> {
+        let Self::SetChain(a) = self else { return Err(ProjectionError::IndexProfileMismatch); };
+        let (entry, _) = a.transcript(count)?;
+        let work = RawTranscriptWork { seed_reads: entry.disclosures.len(), ..Default::default() }; Ok((entry, work))
     }
 }
 
@@ -210,6 +265,9 @@ pub(super) fn verify_history<'a>(context: RawLogContext, bound: Hash, cp: Checkp
         (RawIndexProfile::Compact { .. }, RawIndexHistoryProof::Compact(proof)) => Some(Cow::Owned(verify_scheduled_compact_history(compact_context(context, bound)?, cp, key, proof)?)),
         (RawIndexProfile::Persistent, RawIndexHistoryProof::Persistent(proof)) => Some(Cow::Borrowed(verify_baseline_history(&bound, cp, key, proof)?)),
         (RawIndexProfile::Perfect { .. }, RawIndexHistoryProof::Perfect(proof)) => Some(Cow::Owned(verify_scheduled_perfect_history(perfect_context(context, bound)?, cp, key, proof)?)),
+        (RawIndexProfile::SetChain { .. }, RawIndexHistoryProof::SetChain(proof)) =>
+            verify_set_chain_gap_history(set_chain_context(context, bound)?.context(), cp, key, &proof.gap, &proof.values)
+                .then_some(Cow::Borrowed(proof.values.as_slice())),
         _ => None,
     }
 }
@@ -218,6 +276,9 @@ pub(super) fn verify_latest(context: RawLogContext, bound: Hash, cp: Checkpoint,
         (RawIndexProfile::Compact { .. }, RawIndexLatestProof::Compact(proof)) => verify_scheduled_compact_latest(compact_context(context, bound)?, cp, key, proof),
         (RawIndexProfile::Persistent, RawIndexLatestProof::Persistent(proof)) => verify_baseline_latest(&bound, cp, key, proof),
         (RawIndexProfile::Perfect { .. }, RawIndexLatestProof::Perfect(proof)) => verify_scheduled_perfect_latest(perfect_context(context, bound)?, cp, key, proof),
+        (RawIndexProfile::SetChain { .. }, RawIndexLatestProof::SetChain(proof)) =>
+            Some(verify_set_chain_gap_latest(set_chain_context(context, bound)?.context(), cp, key, proof)?
+                .map(|leaf| Occurrence { position: leaf.position, record: leaf.event.record })),
         _ => None,
     }
 }
@@ -226,6 +287,8 @@ pub(super) fn verify_extension(context: RawLogContext, bound: Hash, old: Checkpo
         (RawIndexProfile::Compact { .. }, RawIndexExtensionProof::Compact(proof)) => compact_context(context, bound).is_some_and(|c| verify_scheduled_compact_extension(c, old, new, proof)),
         (RawIndexProfile::Persistent, RawIndexExtensionProof::Persistent(proof)) => verify_baseline_extension(&bound, old, new, proof),
         (RawIndexProfile::Perfect { .. }, RawIndexExtensionProof::Perfect(proof)) => perfect_context(context, bound).is_some_and(|c| verify_scheduled_perfect_extension(c, old, new, proof)),
+        (RawIndexProfile::SetChain { .. }, RawIndexExtensionProof::SetChain(proof)) =>
+            set_chain_context(context, bound).is_some_and(|c| verify_set_chain_original_extension(c.context(), old, new, proof)),
         _ => false,
     }
 }

@@ -26,9 +26,9 @@ fields!(MapHistoryProof { map: MapProof, occurrences: Vec<Occurrence> });
 fields!(BaselineHistoryProof { history: MapHistoryProof, chronology: Hash });
 fields!(BaselineLatestProof { map: MapProof, chronology: Hash });
 fields!(BaselineExtensionProof { old_map: Hash, new_map: Hash, old_roots: Vec<Hash>, suffix_roots: Vec<Hash> });
-choices!(RawIndexHistoryProof, 9, { 0 => Compact(CompactHistoryProof), 1 => Persistent(BaselineHistoryProof), 2 => Perfect(PerfectHistoryProof) });
-choices!(RawIndexLatestProof, 9, { 0 => Compact(CompactSummaryProof), 1 => Persistent(BaselineLatestProof), 2 => Perfect(PerfectSummaryProof) });
-choices!(RawIndexExtensionProof, 25, { 0 => Compact(SharedExtensionProof), 1 => Persistent(BaselineExtensionProof), 2 => Perfect(SharedExtensionProof) });
+choices!(RawIndexHistoryProof, 9, { 0 => Compact(CompactHistoryProof), 1 => Persistent(BaselineHistoryProof), 2 => Perfect(PerfectHistoryProof), 3 => SetChain(RawSetChainHistoryProof) });
+choices!(RawIndexLatestProof, 9, { 0 => Compact(CompactSummaryProof), 1 => Persistent(BaselineLatestProof), 2 => Perfect(PerfectSummaryProof), 3 => SetChain(SetGapProof) });
+choices!(RawIndexExtensionProof, 25, { 0 => Compact(SharedExtensionProof), 1 => Persistent(BaselineExtensionProof), 2 => Perfect(SharedExtensionProof), 3 => SetChain(SetOriginalExtensionProof) });
 fields!(RawRecordResult { position: usize, ordinal: usize, leaf_input: Vec<u8> });
 fields!(RawHistoryProof { index: RawIndexHistoryProof, records: Vec<RawRecordResult> });
 fields!(RawLatestProof { index: RawIndexLatestProof, record: Option<RawRecordResult> });
@@ -38,7 +38,7 @@ fields!(Checkpoint { count: usize, root: Hash });
 fields!(RawLogCheckpoint { context: RawLogContext, source_count: usize, source_root: Hash, index: Checkpoint });
 fields!(ReplayAttestation { signer: Hash, signature: Vec<u8> });
 fields!(RawReplayCertificate { policy_id: Hash, checkpoint: RawLogCheckpoint, source_signature: Vec<u8>, attestations: Vec<ReplayAttestation> });
-choices!(RawWireMessage, 9, { 0 => History(RawHistoryProof), 1 => Latest(RawLatestProof), 2 => Extension(RawExtensionProof), 3 => Certificate(RawReplayCertificate), 4 => PerfectTranscript(Vec<RawPerfectEventTranscript>) });
+choices!(RawWireMessage, 9, { 0 => History(RawHistoryProof), 1 => Latest(RawLatestProof), 2 => Extension(RawExtensionProof), 3 => Certificate(RawReplayCertificate), 4 => PerfectTranscript(Vec<RawPerfectEventTranscript>), 5 => SetChainTranscript(Vec<SetChainScheduledAppend>) });
 
 impl Wire for RawIndexProfile {
     const MIN: usize = 1;
@@ -47,13 +47,15 @@ impl Wire for RawIndexProfile {
             Self::Compact { density, max_keys, base_height } => { 0u8.put(out, depth)?; density.put(out, depth)?; max_keys.put(out, depth)?; base_height.put(out, depth) }
             Self::Persistent => 1u8.put(out, depth),
             Self::Perfect { max_keys, failure_bits } => { 2u8.put(out, depth)?; max_keys.put(out, depth)?; failure_bits.put(out, depth) }
+            Self::SetChain { failure_bits } => { 3u8.put(out, depth)?; failure_bits.put(out, depth) }
         }
     }
     fn get(input: &mut Reader<'_>, depth: u32) -> Result<Self, WireError> {
         match u8::get(input, depth)? {
             0 => Ok(Self::Compact { density: u8::get(input, depth)?, max_keys: u8::get(input, depth)?, base_height: u32::get(input, depth)? }),
             1 => Ok(Self::Persistent),
-            2 => Ok(Self::Perfect { max_keys: u8::get(input, depth)?, failure_bits: u16::get(input, depth)? }), _ => Err(WireError::Tag),
+            2 => Ok(Self::Perfect { max_keys: u8::get(input, depth)?, failure_bits: u16::get(input, depth)? }),
+            3 => Ok(Self::SetChain { failure_bits: u16::get(input, depth)? }), _ => Err(WireError::Tag),
         }
     }
 }

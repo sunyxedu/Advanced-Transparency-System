@@ -195,6 +195,7 @@ fn encoded_context(ctx: RawLogContext) -> Vec<u8> {
     let mut bytes = Vec::new(); bytes.extend(ctx.source_id); bytes.extend(ctx.source_format); bytes.extend(ctx.mapper_id);
     match ctx.profile { RawIndexProfile::Persistent => bytes.push(1),
         RawIndexProfile::Perfect { max_keys, failure_bits } => { bytes.extend([2, max_keys]); bytes.extend(failure_bits.to_be_bytes()); }
+        RawIndexProfile::SetChain { failure_bits } => { bytes.push(3); bytes.extend(failure_bits.to_be_bytes()); }
         RawIndexProfile::Compact { density, max_keys, base_height } => { bytes.extend([0, density, max_keys]); bytes.extend(base_height.to_be_bytes()); } }
     bytes
 }
@@ -471,3 +472,6 @@ fn raw_perfect_signers_refuse_authentic_source_false_mapping_and_stay_poisoned()
     assert_eq!(p.authenticate(&cert).err(), Some(CertificationError::InvalidQuorum)); cert.attestations = vec![vote; 3];
     assert_eq!(p.authenticate(&cert).err(), Some(CertificationError::InvalidQuorum));
 }
+
+#[path = "raw_set_chain_certification_tests.rs"]
+mod set_chain;

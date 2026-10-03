@@ -114,10 +114,12 @@ pub use raw_log::{RawIndexProfile, RawLogContext, RawLogCheckpoint, RawSetupWork
     RawStreamingPersistentAudit, RawStreamingAuditMemory, RawStreamingAuditWork, SourceFrontierWork,
     RawStreamingCompactAudit, RawStreamingCompactMemory, RawStreamingCompactWork,
     RawStreamingPerfectAudit, RawStreamingPerfectMemory, RawStreamingPerfectWork,
+    RawStreamingSetChainAudit, RawStreamingSetChainMemory, RawStreamingSetChainWork, RawSetChainHistoryProof,
     raw_log_key, verify_raw_history, verify_raw_latest, verify_raw_suffix_absence, verify_raw_extension};
 mod raw_certification;
 pub use raw_certification::{RawReplayPolicy, RawReplayCertificate, CertifiedRawLog,
-    RawSigningSession, RawStreamingSigningSession, RawStreamingCompactSigningSession, RawStreamingPerfectSigningSession, sign_raw_source};
+    RawSigningSession, RawStreamingSigningSession, RawStreamingCompactSigningSession, RawStreamingPerfectSigningSession,
+    RawStreamingSetChainSigningSession, sign_raw_source};
 mod raw_wire;
 pub use raw_wire::{RawWireMessage, WireError, encode_raw_message, decode_raw_message};
 pub use certification::{CertificateWork, CertificationError, CertifiedProjection, ReplayAttestation,

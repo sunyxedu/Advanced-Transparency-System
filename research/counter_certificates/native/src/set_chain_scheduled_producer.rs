@@ -10,6 +10,10 @@ impl ScheduledSetChainArchive {
         Self { core: SetChainArchive::new(schedule.context(), 1).expect("positive internal cap"), schedule, control: Controller::default() }
     }
     pub fn context(&self) -> SetChainContext { self.schedule.context() }
+    /// Ingested logical events, including private partial state after failure.
+    /// Current/authentication use must instead require current() to succeed.
+    pub fn len(&self) -> usize { self.core.source.len() }
+    pub fn is_empty(&self) -> bool { self.len() == 0 }
     pub fn schedule(&self) -> SetChainSchedule { self.schedule }
     pub fn current(&self) -> Result<Checkpoint> { self.core.current() }
     pub fn checkpoint(&self, count: usize) -> Result<Checkpoint> { self.core.checkpoint(count) }

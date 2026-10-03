@@ -100,7 +100,7 @@ impl fmt::Display for ProducerMemory {
                 small_nodes: a.small_nodes, small_entries: a.small_entries, large_nodes: a.large_nodes, table_buffers: a.table_buffers,
                 representative_buffers: a.representative_buffers, inverse_buffers: a.inverse_buffers, batch_buffers: a.batch_buffers,
                 frontier: a.frontier, levels: m.levels, queued_runs: m.queued_runs, active_jobs: m.active_jobs, publication: m.publication })?; }
-            RawIndexMemory::Compact(_) => unreachable!(),
+            RawIndexMemory::Compact(_) | RawIndexMemory::SetChain(_) => unreachable!(),
         }
         f.write_char('}')
     }

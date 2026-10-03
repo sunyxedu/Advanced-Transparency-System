@@ -9,6 +9,7 @@ use crate::raw_log::valid_shape;
 use crate::{RawStreamingPersistentAudit, RawStreamingAuditMemory, RawStreamingAuditWork};
 use crate::{RawStreamingCompactAudit, RawStreamingCompactMemory, RawStreamingCompactWork};
 use crate::{RawPerfectEventTranscript, RawStreamingPerfectAudit, RawStreamingPerfectMemory, RawStreamingPerfectWork};
+use crate::{SetChainScheduledAppend, RawStreamingSetChainAudit, RawStreamingSetChainMemory, RawStreamingSetChainWork};
 use ats_grouped_catalog_research::{SourceCheckpoint, source_leaf_digest, verify_source_inclusion};
 use ml_dsa::Keypair;
 use sha2::{Digest, Sha256};
@@ -205,6 +206,31 @@ impl<M: ProjectionMapper> RawStreamingPerfectSigningSession<M> {
     pub fn replay_memory(&self) -> RawStreamingPerfectMemory { self.replay.memory() }
     pub fn last_advance_work(&self) -> Option<RawStreamingPerfectWork> { self.last_work }
     pub fn advance(&mut self, input: &[u8], transcript: &[RawPerfectEventTranscript], claimed: RawLogCheckpoint) -> Result<RawLogCheckpoint, CertificationError> {
+        self.last_work = None; let (cp, work) = self.replay.advance(input, transcript, claimed)?;
+        self.last_work = Some(work); Ok(cp)
+    }
+    pub fn attest(&self, policy: &RawReplayPolicy, cp: RawLogCheckpoint, source_signature: &[u8]) -> Result<ReplayAttestation, CertificationError> {
+        if policy.id != self.policy_id { return Err(CertificationError::WrongPolicy); }
+        if self.replay.checkpoint()? != cp { return Err(CertificationError::ReplayMismatch); }
+        policy.source(cp, source_signature)?;
+        Ok(ReplayAttestation { signer: self.signer, signature: sign(&self.key, &replay_message(self.policy_id, cp))? })
+    }
+}
+
+/// Same pinned source/replay policy with independent current-only set-chain audit.
+pub struct RawStreamingSetChainSigningSession<M> { policy_id: Hash, signer: Hash, key: ReplaySigningKey,
+    replay: RawStreamingSetChainAudit<M>, last_work: Option<RawStreamingSetChainWork> }
+impl<M: ProjectionMapper> RawStreamingSetChainSigningSession<M> {
+    pub fn new(policy: &RawReplayPolicy, key: ReplaySigningKey, mapper: M) -> Result<Self, CertificationError> {
+        let signer = ReplayPublicKey::from_verifying_key(&key.verifying_key()).id();
+        if policy.signer(signer, &mut CertificateWork::default()).is_none() { return Err(CertificationError::UnknownSigner); }
+        Ok(Self { policy_id: policy.id, signer, key, replay: RawStreamingSetChainAudit::new(policy.context, mapper)?, last_work: None })
+    }
+    pub fn signer(&self) -> Hash { self.signer }
+    pub fn checkpoint(&self) -> Result<RawLogCheckpoint, CertificationError> { Ok(self.replay.checkpoint()?) }
+    pub fn replay_memory(&self) -> RawStreamingSetChainMemory { self.replay.memory() }
+    pub fn last_advance_work(&self) -> Option<RawStreamingSetChainWork> { self.last_work }
+    pub fn advance(&mut self, input: &[u8], transcript: &[SetChainScheduledAppend], claimed: RawLogCheckpoint) -> Result<RawLogCheckpoint, CertificationError> {
         self.last_work = None; let (cp, work) = self.replay.advance(input, transcript, claimed)?;
         self.last_work = Some(work); Ok(cp)
     }

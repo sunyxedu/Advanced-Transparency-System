@@ -40,7 +40,7 @@ fn raw_backends_match_source_only_roots_original_queries_and_own_state_auditors(
             match profile {
                 RawIndexProfile::Persistent => assert_eq!(tw, RawTranscriptWork { checkpoint_rehashes: work.events - 1, ..Default::default() }),
                 RawIndexProfile::Compact { .. } => assert_eq!(tw.checkpoint_rehashes, 0),
-                RawIndexProfile::Perfect { .. } => unreachable!("separate typed replay tests"),
+                RawIndexProfile::Perfect { .. } | RawIndexProfile::SetChain { .. } => unreachable!("separate typed replay tests"),
             }
             cps.push(cp); works.push(work); memories.push(memory); transcripts.push(transcript); boundaries += 1;
             if [1, 7, 17, 33].contains(&(position + 1)) {
@@ -75,7 +75,7 @@ fn raw_backends_match_source_only_roots_original_queries_and_own_state_auditors(
                 assert_eq!(lw.metadata_lookups, usize::from(!expected.is_empty()));
                 assert_eq!(lw.returned_bytes, expected.last().map_or(0, |r| r.leaf_input.len()));
                 match lw.index { RawIndexQueryWork::Compact(w) => assert_eq!(w.output, 0), RawIndexQueryWork::Persistent(w) => assert_eq!(w.posting_reads, 0),
-                    RawIndexQueryWork::Perfect(_) => unreachable!("separate typed replay tests") }
+                    RawIndexQueryWork::Perfect(_) | RawIndexQueryWork::SetChain(_) => unreachable!("separate typed replay tests") }
                 for start in [0, count / 2, count, count + 1] {
                     let absent = start <= count && expected.last().is_none_or(|r| r.position < start);
                     assert_eq!(verify_raw_suffix_absence(ctx, cp, label, start, &latest), absent);
@@ -90,7 +90,7 @@ fn raw_backends_match_source_only_roots_original_queries_and_own_state_auditors(
         let source_events: Vec<_> = fixtures.iter().enumerate().flat_map(|(i, f)| oracle::events(ctx, i, f)).collect();
         for (position, event) in source_events.iter().enumerate() {
             let actual = match &archive.index {
-                index::Index::Perfect(_) => unreachable!("separate typed replay tests"),
+                index::Index::Perfect(_) | index::Index::SetChain(_) => unreachable!("separate typed replay tests"),
                 index::Index::Compact(a) => verify_scheduled_compact_source(a.context(), cps.last().unwrap().index, position, &a.prove_source(event_count, position).unwrap().0),
                 index::Index::Persistent(a) => verify_baseline_source(&oracle::binding(ctx), cps.last().unwrap().index, position, &a.prove_source(event_count, position).unwrap()),
             };
@@ -208,7 +208,7 @@ fn raw_auditors_reject_count_seed_checkpoint_and_source_transcript_changes() {
         let fixtures: Vec<_> = (0..17).map(fixture).collect();
         for f in &fixtures { archive.append(&f.raw, |i| seed(i, false)).unwrap(); }
         let point = match profile {
-            RawIndexProfile::Perfect { .. } => unreachable!("separate typed replay tests"),
+            RawIndexProfile::Perfect { .. } | RawIndexProfile::SetChain { .. } => unreachable!("separate typed replay tests"),
             RawIndexProfile::Persistent => 4,
             RawIndexProfile::Compact { .. } => (0..17).find(|&i| archive.transcript(i + 1).unwrap().0.iter().any(|e| !e.seeds.is_empty())).unwrap(),
         };

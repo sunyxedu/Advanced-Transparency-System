@@ -61,7 +61,7 @@ impl Current {
     fn new(ctx: RawLogContext) -> Self { match ctx.profile {
         RawIndexProfile::Persistent => Self::Persistent(RawStreamingPersistentAudit::new(ctx, Mapper).unwrap()),
         RawIndexProfile::Compact { .. } => Self::Compact(RawStreamingCompactAudit::new(ctx, Mapper).unwrap()),
-        RawIndexProfile::Perfect { .. } => panic!("frozen driver supports Compact/Persistent only"),
+        RawIndexProfile::Perfect { .. } | RawIndexProfile::SetChain { .. } => panic!("frozen driver supports Compact/Persistent only"),
     } }
     fn setup(&self) -> RawSetupWork { match self { Self::Persistent(a) => a.setup_work(), Self::Compact(a) => a.setup_work() } }
     fn memory(&self) -> Memory { match self { Self::Persistent(a) => Memory::Persistent(a.memory()), Self::Compact(a) => Memory::Compact(a.memory()) } }
