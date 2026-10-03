@@ -1,0 +1,157 @@
+{
+  "checks": {
+    "ef_subsets": 16369,
+    "entropy_counterexample_sizes": 7,
+    "false_chain_root_accepts_truncated_history": 1,
+    "false_set_root_accepts_conflicting_answers": 1,
+    "gap_partitions": 131841,
+    "history_checks": 43197,
+    "independent_merges": 256,
+    "inverse_permutation_queries": 161252,
+    "large_integer_gap_partitions": 1260,
+    "latest_checks": 43197,
+    "leaf_exclusions": 60733,
+    "occupant_inverse_checks": 14813,
+    "occupied_exclusions": 7272,
+    "preserved_old_proofs": 182,
+    "rejected_mutations": 29,
+    "run_checks": 15297,
+    "source_checks": 32877,
+    "source_sequences": 1162,
+    "suffix_checks": 112687,
+    "zero_exclusions": 8477
+  },
+  "errors": 0,
+  "failures": 0,
+  "payload_rows": [
+    {
+      "distinct": 257,
+      "events": 257,
+      "fixture": "fresh",
+      "graph_trials": 281,
+      "interval_distinct_total": 2305,
+      "inverse_payload_bits": 3984,
+      "merge_child_reads": 2048,
+      "representative_ef_bits": 3841,
+      "set_cell_bits": 16384
+    },
+    {
+      "distinct": 1,
+      "events": 257,
+      "fixture": "hot",
+      "graph_trials": 255,
+      "interval_distinct_total": 512,
+      "inverse_payload_bits": 255,
+      "merge_child_reads": 510,
+      "representative_ef_bits": 757,
+      "set_cell_bits": 2040
+    },
+    {
+      "distinct": 11,
+      "events": 257,
+      "fixture": "cycle11",
+      "graph_trials": 276,
+      "interval_distinct_total": 1366,
+      "inverse_payload_bits": 2034,
+      "merge_child_reads": 1354,
+      "representative_ef_bits": 2404,
+      "set_cell_bits": 10112
+    },
+    {
+      "distinct": 16,
+      "events": 257,
+      "fixture": "runs",
+      "graph_trials": 259,
+      "interval_distinct_total": 621,
+      "inverse_payload_bits": 398,
+      "merge_child_reads": 604,
+      "representative_ef_bits": 1203,
+      "set_cell_bits": 3096
+    },
+    {
+      "distinct": 18,
+      "events": 257,
+      "fixture": "hot_singletons",
+      "graph_trials": 261,
+      "interval_distinct_total": 640,
+      "inverse_payload_bits": 428,
+      "merge_child_reads": 622,
+      "representative_ef_bits": 1245,
+      "set_cell_bits": 3456
+    },
+    {
+      "distinct": 31,
+      "events": 257,
+      "fixture": "zigzag",
+      "graph_trials": 290,
+      "interval_distinct_total": 1746,
+      "inverse_payload_bits": 2842,
+      "merge_child_reads": 1714,
+      "representative_ef_bits": 3079,
+      "set_cell_bits": 12032
+    },
+    {
+      "ef_to_phi_ratio": 1.5957446808510638,
+      "fixture": "symbolic_hot_singletons",
+      "interval_distinct_total": "47",
+      "log2_events": 4,
+      "representative_ef_bits": "75",
+      "scope": "exact integer counts; not an allocated model or native profile"
+    },
+    {
+      "ef_to_phi_ratio": 2.1251629726205996,
+      "fixture": "symbolic_hot_singletons",
+      "interval_distinct_total": "767",
+      "log2_events": 8,
+      "representative_ef_bits": "1630",
+      "scope": "exact integer counts; not an allocated model or native profile"
+    },
+    {
+      "ef_to_phi_ratio": 2.624998092641666,
+      "fixture": "symbolic_hot_singletons",
+      "interval_distinct_total": "196607",
+      "log2_events": 16,
+      "representative_ef_bits": "516093",
+      "scope": "exact integer counts; not an allocated model or native profile"
+    },
+    {
+      "ef_to_phi_ratio": 3.083333333262191,
+      "fixture": "symbolic_hot_singletons",
+      "interval_distinct_total": "12884901887",
+      "log2_events": 32,
+      "representative_ef_bits": "39728447484",
+      "scope": "exact integer counts; not an allocated model or native profile"
+    },
+    {
+      "ef_to_phi_ratio": 3.5052083333333335,
+      "fixture": "symbolic_hot_singletons",
+      "interval_distinct_total": "55340232221128654847",
+      "log2_events": 64,
+      "representative_ef_bits": "193979043150102003707",
+      "scope": "exact integer counts; not an allocated model or native profile"
+    },
+    {
+      "ef_to_phi_ratio": 3.8984375,
+      "fixture": "symbolic_hot_singletons",
+      "interval_distinct_total": "1020847100762815390390123822295304634367",
+      "log2_events": 128,
+      "representative_ef_bits": "3979708619380038123473998338479351660538",
+      "scope": "exact integer counts; not an allocated model or native profile"
+    },
+    {
+      "ef_to_phi_ratio": 4.270833333333333,
+      "fixture": "symbolic_hot_singletons",
+      "interval_distinct_total": "347376267711948586270712955026063723559809953996921692118372752023739388919807",
+      "log2_events": 256,
+      "representative_ef_bits": "1483586143353113753864503245423813819370021678528519726755550295101386973511673",
+      "scope": "exact integer counts; not an allocated model or native profile"
+    }
+  ],
+  "python": "3.12.3",
+  "scope": "detached digest-event relation and finite cost identities; no efficient archive, raw certification, full wire, security parameter, or timing claim",
+  "source_sha256": {
+    "research/set_chain/check.py": "8456eebfdbb591ebc81280a55bed901b6d45bd4d9e62de8f4f4441ea612094dc",
+    "research/set_chain/model.py": "01a4bb2f3c45829c948a4a8b385fddcdc0da6c8355e426d920fe9947ba2c8173"
+  },
+  "tests": 9
+}
