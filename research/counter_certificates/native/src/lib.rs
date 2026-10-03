@@ -21,6 +21,14 @@ mod representatives;
 mod packed_set;
 mod set_run;
 mod set_chain_protocol;
+mod capped_chain;
+pub use capped_chain::{CappedChainContext, CappedBranch, CappedStep, CappedSourceProof,
+    capped_chain_branch, verify_capped_chain_path, CappedGapSibling, CappedGapStep, CappedGapAnchor,
+    CappedGapProof, CappedOriginalSourceProof, CappedEndpoint, CappedClaim, CappedQueryProof, CappedSourceQuery,
+    verify_capped_gap_latest, verify_capped_range_absence, verify_capped_original_source,
+    verify_capped_latest, verify_capped_history, verify_capped_suffix_absence, verify_capped_source,
+    CappedOriginalExtensionProof, CappedExtensionWork, CappedExtensionProof,
+    verify_capped_original_extension, verify_capped_original_extension_with_work, verify_capped_extension};
 mod head_snapshot;
 pub use head_snapshot::{HeadSnapshotError, HeadSnapshotHashWork, HeadSnapshotRoot, HeadSnapshotOpening,
     HeadSnapshotProof, HeadSnapshotQueryWork, HeadSnapshotBuilder, HeadSnapshotBuildWork,
