@@ -144,7 +144,7 @@ struct JobLedger<'a> { job: Option<SetIntervalJob>, ledger: &'a mut SetChainInte
 impl Drop for JobLedger<'_> { fn drop(&mut self) {
     if let Some(job) = &self.job { self.ledger.include(job.work(), job.complete()); }
 } }
-fn build_interval(context: SetChainContext, left: (SetRun, Hash), right: (SetRun, Hash), mode: PackedSetMode,
+pub(crate) fn build_interval(context: SetChainContext, left: (SetRun, Hash), right: (SetRun, Hash), mode: PackedSetMode,
     cap: usize, seeds: impl FnMut(Interval, usize) -> Option<Hash>, ledger: &mut SetChainIntervalWork) -> Result<SetIntervalProduct>
 {
     let job = SetIntervalJob::new(context, left, right, mode, cap)?;

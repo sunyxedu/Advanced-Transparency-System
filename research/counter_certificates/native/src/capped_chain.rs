@@ -75,3 +75,6 @@ mod oracle;
 #[cfg(test)]
 #[path = "capped_chain_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "capped_chain_archive_tests.rs"]
+mod archive_tests;
