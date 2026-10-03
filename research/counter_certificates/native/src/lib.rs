@@ -30,6 +30,9 @@ pub use capped_chain::{CappedChainContext, CappedBranch, CappedStep, CappedSourc
     CappedOriginalExtensionProof, CappedExtensionWork, CappedExtensionProof,
     verify_capped_original_extension, verify_capped_original_extension_with_work, verify_capped_extension};
 mod head_snapshot;
+mod head_capture;
+pub use head_capture::{HeadCapture, HeadCaptureError, HeadCaptureWork, HeadCaptureLookupWork,
+    HeadCaptureMemory, CapturedHead};
 pub use head_snapshot::{HeadSnapshotError, HeadSnapshotHashWork, HeadSnapshotRoot, HeadSnapshotOpening,
     HeadSnapshotProof, HeadSnapshotQueryWork, HeadSnapshotBuilder, HeadSnapshotBuildWork,
     HeadSnapshotMode, HeadSnapshotProduct, HeadSnapshotMemory, HeadSnapshot,
