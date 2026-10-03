@@ -12,6 +12,7 @@ mod groups;
 pub use groups::{Group, GroupError, GroupWork, Interval, Occurrence, join_groups, singleton_group, summarize_group};
 mod protocol;
 mod directory;
+pub use directory::DirectoryWork;
 mod segments;
 pub use segments::SegmentWork;
 mod node_slots;
@@ -20,6 +21,10 @@ mod representatives;
 mod packed_set;
 mod set_run;
 mod set_chain_protocol;
+mod set_chain_archive;
+pub use set_chain_archive::{SetChainArchive, SetChainArchiveError, SetChainAppend, SetChainSeed,
+    SetChainBuildWork, SetChainIntervalWork, SetChainQueryWork, SetChainArchiveMemory,
+    SetChainAudit, SetChainAuditMemory, SetChainAuditWork};
 mod set_chain_extension;
 pub use set_chain_extension::{SetOriginalExtensionProof, SetExtensionWork, verify_set_chain_original_extension,
     verify_set_chain_original_extension_with_work};

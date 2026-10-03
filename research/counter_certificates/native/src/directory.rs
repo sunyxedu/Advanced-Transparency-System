@@ -13,9 +13,19 @@ impl Leaf {
 }
 
 /// Unauthenticated server helper. Compressed bit paths have at most 256
-/// branches; no lookup depends on the number of later source appends.
+/// branches. This width bound is independent of future source size; an actual
+/// lookup path can grow when future appends introduce additional distinct keys.
 #[derive(Debug, Default)]
-pub(crate) struct Directory { root: Option<usize>, leaves: Segments<Leaf>, branches: Segments<Branch>, work: SegmentWork, tail_allocations: usize }
+pub(crate) struct Directory { root: Option<usize>, leaves: Segments<Leaf>, branches: Segments<Branch>, work: SegmentWork, tail_allocations: usize, traversal: DirectoryWork }
+
+/// Native digest-key traversal ledger. A key comparison charges its full
+/// 32-byte width; differing_bytes counts the additional insertion-cut scan.
+/// These are deterministic width bounds, not an expected log(distinct) claim.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DirectoryWork {
+    pub appends: usize, pub search_branches: usize, pub insertion_inspections: usize,
+    pub key_comparisons: usize, pub differing_bytes: usize,
+}
 
 fn bit(key: &Hash, at: u16) -> usize { (key[at as usize / 8] >> (7 - at % 8) & 1) as usize }
 fn leaf_ref(index: usize) -> Result<usize, Error> { index.checked_mul(2).and_then(|i| i.checked_add(1)).ok_or(Error::SizeOverflow) }
@@ -44,12 +54,15 @@ impl Directory {
     }
 
     pub fn append(&mut self, key: Hash, position: usize) -> Result<usize, Error> {
-        let Some((existing, _)) = self.find(&key) else {
+        self.traversal.appends += 1;
+        let Some((existing, steps)) = self.find(&key) else {
             self.work.items += 1; // Inline first position, without a tail allocation.
             self.work += self.leaves.push(Leaf { key, first: position, tail: None })?;
             self.root = Some(leaf_ref(0)?);
             return Ok(0);
         };
+        self.traversal.search_branches += steps;
+        self.traversal.key_comparisons += 1;
         if self.leaves[existing].key == key {
             let leaf = &mut self.leaves[existing];
             debug_assert!(leaf.positions().last().is_none_or(|&p| p < position));
@@ -58,10 +71,15 @@ impl Directory {
             return Ok(existing);
         }
         let differing = self.leaves[existing].key.iter().zip(&key).enumerate()
-            .find_map(|(i, (&a, &b))| (a != b).then(|| (8 * i) as u16 + (a ^ b).leading_zeros() as u16)).unwrap();
+            .find_map(|(i, (&a, &b))| {
+                self.traversal.differing_bytes += 1;
+                (a != b).then(|| (8 * i) as u16 + (a ^ b).leading_zeros() as u16)
+            }).unwrap();
         let mut at = self.root.unwrap();
         let mut parent = None;
-        while at & 1 == 0 && self.branches[at / 2].bit < differing {
+        while at & 1 == 0 {
+            self.traversal.insertion_inspections += 1;
+            if self.branches[at / 2].bit >= differing { break; }
             let direction = bit(&key, self.branches[at / 2].bit);
             parent = Some((at / 2, direction));
             at = self.branches[at / 2].children[direction];
@@ -81,6 +99,7 @@ impl Directory {
 
     pub fn distinct(&self) -> usize { self.leaves.len() }
     pub fn work(&self) -> SegmentWork { self.work }
+    pub fn traversal_work(&self) -> DirectoryWork { self.traversal }
     pub fn tail_allocations(&self) -> usize { self.tail_allocations }
     pub fn retained_positions(&self) -> usize { self.leaves.iter().map(|leaf| leaf.positions().len()).sum() }
     pub fn heap_bytes(&self) -> usize {
@@ -93,6 +112,19 @@ impl Directory {
 mod tests {
     use std::collections::BTreeMap;
     use super::*;
+
+    #[test]
+    fn append_ledger_counts_first_and_last_bit_insertions_and_repeat_searches() {
+        let mut d = Directory::default(); let zero = [0; 32]; let mut high = zero; high[0] = 128;
+        let mut low = zero; low[31] = 1;
+        d.append(zero, 0).unwrap();
+        assert_eq!(d.traversal_work(), DirectoryWork { appends: 1, ..Default::default() });
+        d.append(high, 1).unwrap(); d.append(low, 2).unwrap(); d.append(zero, 3).unwrap();
+        assert_eq!(d.traversal_work(), DirectoryWork { appends: 4, search_branches: 3,
+            insertion_inspections: 1, key_comparisons: 3, differing_bytes: 33 });
+        assert_eq!(d.get(&zero).0.iter().copied().collect::<Vec<_>>(), [0, 3]);
+        assert_eq!(d.tail_allocations(), 1);
+    }
 
     #[test]
     fn compressed_directory_matches_exact_postings_and_handles_all_256_branch_bits() {
