@@ -23,6 +23,11 @@ impl SetRun {
     }
     pub fn interval(&self) -> Interval { self.interval }
     pub fn entries(&self) -> &[SetRunEntry] { &self.entries }
+    pub(crate) fn chronological_head(&self) -> usize { self.head }
+    pub(crate) fn chronological_entry(&self, ordinal: usize) -> Result<(SetRunEntry, Option<usize>), SetRunError> {
+        let entry = checked_entry(self, ordinal)?;
+        Ok((entry, (entry.next != END).then_some(entry.next)))
+    }
     pub fn chronological_positions(&self) -> SetRunPositions<'_> {
         SetRunPositions { run: self, next: self.head, remaining: self.entries.len() }
     }

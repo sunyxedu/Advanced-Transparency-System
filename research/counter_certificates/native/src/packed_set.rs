@@ -5,10 +5,10 @@ use std::mem::size_of;
 use sha2::{Digest, Sha256};
 use crate::Hash;
 
-const KEY_DOMAIN: &[u8] = b"ats-packed-set/key/v1\0";
+pub(crate) const KEY_DOMAIN: &[u8] = b"ats-packed-set/key/v1\0";
 const BLOCK_DOMAIN: &[u8] = b"ats-packed-set/block/v1\0";
 const NODE_DOMAIN: &[u8] = b"ats-packed-set/node/v1\0";
-const ROOT_DOMAIN: &[u8] = b"ats-packed-set/root/v1\0";
+pub(crate) const ROOT_DOMAIN: &[u8] = b"ats-packed-set/root/v1\0";
 const CELLS_PER_BLOCK: usize = 128;
 const OCCUPANCY: u64 = 0xaaaaaaaaaaaaaaaa;
 type Block = [u64; 4];
@@ -140,8 +140,10 @@ impl PackedSetTable {
         PackedSetSlot { vertex: ends[side], occupied: values[side] & 2 != 0 }
     }
     pub fn ordinal(&self, key: &Hash) -> Option<usize> {
-        let slot = self.slot(key);
-        if !slot.occupied { return None; }
+        self.ordinal_for_slot(self.slot(key))
+    }
+    pub(crate) fn ordinal_for_slot(&self, slot: PackedSetSlot) -> Option<usize> {
+        if !slot.occupied || slot.vertex >= geometry(self.distinct)?.vertices { return None; }
         let block = slot.vertex / CELLS_PER_BLOCK;
         let word = slot.vertex % CELLS_PER_BLOCK / 32;
         let mut before = *self.ranks.get(block)?;

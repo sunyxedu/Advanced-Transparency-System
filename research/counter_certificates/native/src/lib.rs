@@ -20,6 +20,9 @@ mod representatives;
 mod packed_set;
 mod set_run;
 mod set_chain_protocol;
+mod set_interval;
+pub use set_interval::{SetIntervalError, SetIntervalMemory, SetIntervalTable, SetIntervalLookup,
+    SetIntervalQueryWork, SetIntervalProduct, SetIntervalStage, SetIntervalWork, SetIntervalJob};
 #[cfg(test)]
 pub(crate) mod set_chain_oracle;
 pub use set_chain_protocol::{SetChainContext, SetChainHead, SetChainLeaf, SetChainStep,

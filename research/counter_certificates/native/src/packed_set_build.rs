@@ -76,6 +76,7 @@ impl PackedSetJob {
                 peak_heap_bytes: input_capacity_bytes, peak_graph_heap_bytes: input_capacity_bytes, ..Default::default() } })
     }
     pub fn stage(&self) -> PackedSetStage { self.stage }
+    pub(crate) fn seed(&self) -> Hash { self.seed }
     pub fn graph_ready(&self) -> bool { self.stage == PackedSetStage::GraphReady }
     pub fn is_cyclic(&self) -> bool { self.stage == PackedSetStage::Cyclic }
     pub fn complete(&self) -> bool { self.stage == PackedSetStage::Complete }
