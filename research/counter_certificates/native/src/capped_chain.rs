@@ -71,7 +71,7 @@ pub use extension::{CappedOriginalExtensionProof, CappedExtensionWork, CappedExt
 
 #[cfg(test)]
 #[path = "capped_chain_oracle.rs"]
-mod oracle;
+pub(crate) mod oracle;
 #[cfg(test)]
 #[path = "capped_chain_tests.rs"]
 mod tests;

@@ -66,7 +66,7 @@ mod tests {
         for size in 0..literal.len() { assert!(decode_raw_message(&literal[..size]).is_err()); }
         for at in [9, 57, 105, 197] { let mut bad = literal.clone(); bad[at..at + 8].fill(255); assert!(decode_raw_message(&bad).is_err()); }
         let mut bad = literal.clone(); bad.push(0); assert_eq!(decode_raw_message(&bad), Err(WireError::Trailing));
-        let mut bad = literal; bad[8] = 6; assert_eq!(decode_raw_message(&bad), Err(WireError::Tag));
+        let mut bad = literal; bad[8] = 255; assert_eq!(decode_raw_message(&bad), Err(WireError::Tag));
         assert_eq!(SetChainExclusion::MIN, 113); assert_eq!(PackedSetOpening::MIN, 96);
         assert_eq!(SetChainScheduledAppend::MIN, 48); assert_eq!(SetChainSeed::MIN, 44);
         // Generated honest gaps exercise every nested variant; fuzzing here

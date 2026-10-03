@@ -20,7 +20,7 @@ impl fmt::Display for Work {
         write!(f, "{{\"extraction_nodes\":{},\"metadata_lookups\":{},\"returned_bytes\":{},\"index\":",
             w.extraction_nodes, w.metadata_lookups, w.returned_bytes)?;
         match w.index {
-            RawIndexQueryWork::Perfect(_) | RawIndexQueryWork::SetChain(_) => panic!("frozen driver supports Compact/Persistent only"),
+            RawIndexQueryWork::Perfect(_) | RawIndexQueryWork::SetChain(_) | RawIndexQueryWork::CappedChain(_) => panic!("frozen driver supports Compact/Persistent only"),
             RawIndexQueryWork::Compact(w) => write!(f, "{}", Counts(&[
                 ("directory_bits", w.directory_bits), ("visited", w.visited), ("splits", w.splits),
                 ("counter_openings", w.counter_openings), ("groups", w.groups), ("small_catalogs", w.small_catalogs),
@@ -110,7 +110,7 @@ impl Shape {
         s.bytes = 10 + match message {
             RawWireMessage::History(proof) => {
                 let index = match &proof.index {
-                    RawIndexHistoryProof::Perfect(_) | RawIndexHistoryProof::SetChain(_) => panic!("frozen driver supports Compact/Persistent only"),
+                    RawIndexHistoryProof::Perfect(_) | RawIndexHistoryProof::SetChain(_) | RawIndexHistoryProof::CappedChain(_) => panic!("frozen driver supports Compact/Persistent only"),
                     RawIndexHistoryProof::Compact(proof) => s.compact(&proof.roots),
                     RawIndexHistoryProof::Persistent(proof) => {
                         s.occurrences += proof.history.occurrences.len();
@@ -121,7 +121,7 @@ impl Shape {
             }
             RawWireMessage::Latest(proof) => {
                 let index = match &proof.index {
-                    RawIndexLatestProof::Perfect(_) | RawIndexLatestProof::SetChain(_) => panic!("frozen driver supports Compact/Persistent only"),
+                    RawIndexLatestProof::Perfect(_) | RawIndexLatestProof::SetChain(_) | RawIndexLatestProof::CappedChain(_) => panic!("frozen driver supports Compact/Persistent only"),
                     RawIndexLatestProof::Compact(proof) => s.compact(&proof.roots),
                     RawIndexLatestProof::Persistent(proof) => s.map(&proof.map) + 32,
                 };
@@ -133,7 +133,7 @@ impl Shape {
     pub fn check_work(&self, work: RawQueryWork, history: bool) {
         assert_eq!((self.records, self.raw_bytes), (work.metadata_lookups, work.returned_bytes));
         match work.index {
-            RawIndexQueryWork::Perfect(_) | RawIndexQueryWork::SetChain(_) => panic!("frozen driver supports Compact/Persistent only"),
+            RawIndexQueryWork::Perfect(_) | RawIndexQueryWork::SetChain(_) | RawIndexQueryWork::CappedChain(_) => panic!("frozen driver supports Compact/Persistent only"),
             RawIndexQueryWork::Compact(w) => {
                 assert_eq!(self.nodes.iter().sum::<usize>(), w.visited);
                 assert_eq!(self.nodes[6], w.splits); assert_eq!(self.nodes[5], w.groups);

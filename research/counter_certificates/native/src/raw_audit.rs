@@ -16,7 +16,7 @@ impl<M: ProjectionMapper> RawAuditReplica<M> {
     pub fn new(context: RawLogContext, mapper: M) -> Result<Self, ProjectionError> {
         // These profiles disclose after the producer's search window. Replay
         // must use their independent current-only later-window auditors.
-        if matches!(context.profile, RawIndexProfile::Perfect { .. } | RawIndexProfile::SetChain { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
+        if matches!(context.profile, RawIndexProfile::Perfect { .. } | RawIndexProfile::SetChain { .. } | RawIndexProfile::CappedChain { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
         let (bound, marker, index, current, setup) = initialize(context, mapper.id())?;
         Ok(Self { context, bound, marker, mapper, index, source: SourceArchive::new(), current, setup, failed: false })
     }

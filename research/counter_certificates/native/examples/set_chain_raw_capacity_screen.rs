@@ -102,7 +102,7 @@ impl fmt::Display for ProducerMemory {
                 source: a.source_heap_bytes, directory: a.directory_heap_bytes, nodes: a.node_heap_bytes,
                 helpers: a.helper_heap_bytes, frontier: a.frontier_heap_bytes, publication: a.publication.heap_bytes(),
                 levels: c.row_heap_bytes, queued_runs: c.queue_heap_bytes, active_jobs: c.job_heap_bytes })?; }
-            RawIndexMemory::Compact(_) | RawIndexMemory::Perfect(_) => unreachable!(),
+            RawIndexMemory::Compact(_) | RawIndexMemory::Perfect(_) | RawIndexMemory::CappedChain(_) => unreachable!(),
         }
         f.write_char('}')
     }

@@ -35,7 +35,7 @@ pub(super) fn endpoint_hash(context: Hash, e: CappedEndpoint) -> Checkpoint {
         &(e.snapshot.distinct as u64).to_be_bytes(), &e.snapshot.hash]) }
 }
 
-pub(super) struct Node {
+pub(crate) struct Node {
     pub interval: Interval, pub root: Hash, pub set: Option<PackedSetTable>,
     pub children: Option<Box<[Node; 2]>>, pub leaf: Option<SetChainLeaf>,
 }
@@ -104,13 +104,14 @@ impl Node {
     }
 }
 
-pub(super) struct Fixture {
+pub(crate) struct Fixture {
     pub context: CappedChainContext, pub leaves: Vec<SetChainLeaf>, pub distinct: Vec<usize>,
     pub tree: Node, pub folds: SetFoldPublisher, pub cuts: Vec<usize>, pub snapshots: BTreeMap<usize, HeadSnapshot>,
 }
 impl Fixture {
-    pub fn new(mut source: Vec<Event>) -> Self {
-        let log = [143; 32]; let context = CappedChainContext::new(log);
+    pub fn new(source: Vec<Event>) -> Self { Self::for_log([143; 32], source) }
+    pub fn for_log(log: Hash, mut source: Vec<Event>) -> Self {
+        let context = CappedChainContext::new(log);
         let inner_log = hash(&[b"ats-capped-chain/profile/v1\0", &log, &1u64.to_be_bytes()]);
         assert_eq!(context.binding(), old::binding(inner_log));
         assert_ne!(context.binding(), old::binding(log));

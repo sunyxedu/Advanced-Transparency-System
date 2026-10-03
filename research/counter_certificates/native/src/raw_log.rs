@@ -11,6 +11,8 @@ use crate::{ArchiveError, BaselineExtensionProof, BaselineHistoryProof, Baseline
 use crate::segments::Segments;
 use crate::{SetGapProof, SetOriginalExtensionProof, SetChainQueryWork, ScheduledSetChainMemory,
     SetChainScheduledAppend, SetChainBuildWork, SetChainControlWork, Occurrence};
+use crate::{CappedQueryProof, CappedExtensionProof, CappedArchiveQueryWork, ScheduledCappedMemory,
+    CappedScheduledAppend, CappedArchiveWork, CappedControlWork};
 
 const KEY_DOMAIN: &[u8] = b"ats-raw/key/v1\0";
 const EVENT_DOMAIN: &[u8] = b"ats-raw/event/v1\0";
@@ -19,19 +21,21 @@ pub enum RawIndexProfile {
     Compact { density: u8, max_keys: u8, base_height: u32 }, Persistent,
     Perfect { max_keys: u8, failure_bits: u16 },
     SetChain { failure_bits: u16 },
+    CappedChain { failure_bits: u16 },
 }
 impl RawIndexProfile {
     pub(crate) fn valid(self) -> bool { match self {
         Self::Compact { density, max_keys, base_height } => [3, 4, 8, 16].contains(&density) && (2..=4).contains(&max_keys) && base_height < usize::BITS,
         Self::Persistent => true,
         Self::Perfect { max_keys, failure_bits } => (2..=4).contains(&max_keys) && failure_bits != 0,
-        Self::SetChain { failure_bits } => failure_bits != 0,
+        Self::SetChain { failure_bits } | Self::CappedChain { failure_bits } => failure_bits != 0,
     } }
     fn encode(self, bytes: &mut Vec<u8>) { match self {
         Self::Compact { density, max_keys, base_height } => { bytes.extend([0, density, max_keys]); bytes.extend(base_height.to_be_bytes()); },
         Self::Persistent => bytes.push(1),
         Self::Perfect { max_keys, failure_bits } => { bytes.extend([2, max_keys]); bytes.extend(failure_bits.to_be_bytes()); }
         Self::SetChain { failure_bits } => { bytes.push(3); bytes.extend(failure_bits.to_be_bytes()); }
+        Self::CappedChain { failure_bits } => { bytes.push(4); bytes.extend(failure_bits.to_be_bytes()); }
     } }
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -87,6 +91,7 @@ pub struct RawAppendWork {
     pub set_chain_service_steps: usize, pub set_chain_service_bound: u128, pub set_chain_control_visits: usize,
     pub set_chain_event_checks: usize, pub set_chain_directory_branches: usize, pub set_chain_key_comparisons: usize,
     pub set_chain_differing_bytes: usize, pub set_chain_source_reads: usize,
+    pub capped: RawCappedWork,
     pub persistent_branch_reads: usize, pub persistent_copied_branches: usize,
     pub persistent_key_bytes: usize, pub persistent_source_event_reads: usize, pub persistent_chronology_parents: usize,
     pub seed_transcript_height_visits: usize, pub seed_transcript_reads: usize,
@@ -94,17 +99,21 @@ pub struct RawAppendWork {
     pub source_descriptor_bytes_bound: usize, pub retained_record_bytes: usize, pub storage: SegmentWork,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RawIndexQueryWork { Compact(CompactQueryWork), Persistent(MapQueryWork), Perfect(PerfectQueryWork), SetChain(SetChainQueryWork) }
+pub enum RawIndexQueryWork { Compact(CompactQueryWork), Persistent(MapQueryWork), Perfect(PerfectQueryWork), SetChain(SetChainQueryWork), CappedChain(CappedArchiveQueryWork) }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RawQueryWork { pub index: RawIndexQueryWork, pub extraction_nodes: usize,
     pub metadata_lookups: usize, pub returned_bytes: usize }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct RawTranscriptWork { pub height_visits: usize, pub seed_reads: usize, pub checkpoint_rehashes: usize }
+pub struct RawTranscriptWork { pub height_visits: usize, pub seed_reads: usize, pub checkpoint_rehashes: usize,
+    /// Additional capped transcript extraction work; construction is separate.
+    pub metadata_reads: usize, pub geometry_intervals: usize, pub allocations: usize, pub capacity_bytes: usize,
+    pub hashed_bytes: u128, pub sha256_compressions: u128 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RawIndexMemory { Compact(ScheduledCompactMemory), Persistent(BaselineMemory), Perfect(ScheduledPerfectMemory), SetChain(ScheduledSetChainMemory) }
+pub enum RawIndexMemory { Compact(ScheduledCompactMemory), Persistent(BaselineMemory), Perfect(ScheduledPerfectMemory), SetChain(ScheduledSetChainMemory), CappedChain(ScheduledCappedMemory) }
 impl RawIndexMemory { pub fn heap_bytes(self) -> usize { match self {
     Self::Compact(value) => value.heap_bytes(), Self::Persistent(value) => value.heap_bytes(), Self::Perfect(value) => value.heap_bytes(),
     Self::SetChain(value) => value.heap_bytes(),
+    Self::CappedChain(value) => value.heap_bytes(),
 } } }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RawLogMemory { pub index: RawIndexMemory, pub source_tree: usize, pub boundaries: usize,
@@ -112,13 +121,15 @@ pub struct RawLogMemory { pub index: RawIndexMemory, pub source_tree: usize, pub
 impl RawLogMemory { pub fn heap_bytes(self) -> usize { self.index.heap_bytes() + self.source_tree + self.boundaries + self.event_metadata + self.record_descriptors + self.record_payloads } }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum RawIndexHistoryProof { Compact(CompactHistoryProof), Persistent(BaselineHistoryProof), Perfect(PerfectHistoryProof), SetChain(RawSetChainHistoryProof) }
+pub enum RawIndexHistoryProof { Compact(CompactHistoryProof), Persistent(BaselineHistoryProof), Perfect(PerfectHistoryProof), SetChain(RawSetChainHistoryProof), CappedChain(RawCappedHistoryProof) }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RawSetChainHistoryProof { pub gap: SetGapProof, pub values: Vec<Occurrence> }
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum RawIndexLatestProof { Compact(CompactSummaryProof), Persistent(BaselineLatestProof), Perfect(PerfectSummaryProof), SetChain(SetGapProof) }
+pub struct RawCappedHistoryProof { pub query: CappedQueryProof, pub values: Vec<Occurrence> }
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum RawIndexExtensionProof { Compact(SharedExtensionProof), Persistent(BaselineExtensionProof), Perfect(SharedExtensionProof), SetChain(SetOriginalExtensionProof) }
+pub enum RawIndexLatestProof { Compact(CompactSummaryProof), Persistent(BaselineLatestProof), Perfect(PerfectSummaryProof), SetChain(SetGapProof), CappedChain(CappedQueryProof) }
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RawIndexExtensionProof { Compact(SharedExtensionProof), Persistent(BaselineExtensionProof), Perfect(SharedExtensionProof), SetChain(SetOriginalExtensionProof), CappedChain(CappedExtensionProof) }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RawHistoryProof { pub index: RawIndexHistoryProof, pub records: Vec<RawRecordResult> }
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -162,6 +173,9 @@ impl Prepared {
 #[path = "raw_index.rs"]
 mod index;
 use index::Index;
+#[path = "raw_capped_work.rs"]
+mod capped_work;
+pub use capped_work::RawCappedWork;
 
 fn initialize(context: RawLogContext, mapper_id: Hash) -> Result<(Hash, Hash, Index, RawLogCheckpoint, RawSetupWork), ProjectionError> {
     if mapper_id != context.mapper_id { return Err(ProjectionError::MapperMismatch); }
@@ -209,6 +223,9 @@ impl<M: ProjectionMapper> RawLogArchive<M> {
     pub fn set_chain_construction_work(&self) -> Option<(SetChainBuildWork, SetChainControlWork)> {
         match &self.index { Index::SetChain(index) => Some((index.work(), index.control_work())), _ => None }
     }
+    pub fn capped_construction_work(&self) -> Option<(CappedArchiveWork, CappedControlWork)> {
+        match &self.index { Index::CappedChain(index) => Some((index.work(), index.control_work())), _ => None }
+    }
     pub fn checkpoint(&self, count: usize) -> Result<RawLogCheckpoint, ProjectionError> {
         if self.failed { return Err(ProjectionError::Failed); }
         if count == 0 { return Ok(self.empty); }
@@ -221,7 +238,7 @@ impl<M: ProjectionMapper> RawLogArchive<M> {
     }
     pub fn append(&mut self, input: &[u8], mut sample: impl FnMut(Interval) -> BucketSeed) -> Result<RawAppendWork, ProjectionError> {
         if self.failed { return Err(ProjectionError::Failed); }
-        if matches!(self.context.profile, RawIndexProfile::Perfect { .. } | RawIndexProfile::SetChain { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
+        if matches!(self.context.profile, RawIndexProfile::Perfect { .. } | RawIndexProfile::SetChain { .. } | RawIndexProfile::CappedChain { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
         self.append_with(input, |index, event, work| index.append(event, &mut sample, work))
     }
     pub fn append_perfect(&mut self, input: &[u8], mut sample: impl FnMut(Interval, usize) -> Option<Hash>) -> Result<RawAppendWork, ProjectionError> {
@@ -233,6 +250,11 @@ impl<M: ProjectionMapper> RawLogArchive<M> {
         if self.failed { return Err(ProjectionError::Failed); }
         if !matches!(self.context.profile, RawIndexProfile::SetChain { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
         self.append_with(input, |index, event, work| index.append_set_chain(event, &mut sample, work))
+    }
+    pub fn append_capped(&mut self, input: &[u8], mut sample: impl FnMut(Interval, usize) -> Option<Hash>) -> Result<RawAppendWork, ProjectionError> {
+        if self.failed { return Err(ProjectionError::Failed); }
+        if !matches!(self.context.profile, RawIndexProfile::CappedChain { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
+        self.append_with(input, |index, event, work| index.append_capped(event, &mut sample, work))
     }
     fn append_with(&mut self, input: &[u8], mut append: impl FnMut(&mut Index, Event, &mut RawAppendWork) -> Result<(), ProjectionError>)
         -> Result<RawAppendWork, ProjectionError>
@@ -287,7 +309,7 @@ impl<M: ProjectionMapper> RawLogArchive<M> {
         Ok(RawExtensionProof { source: self.source.prove_consistency(old, new)?.hashes, index: self.index.extension(a.index.count, b.index.count)? })
     }
     pub fn transcript(&self, count: usize) -> Result<(Vec<RawEventTranscript>, RawTranscriptWork), ProjectionError> {
-        if matches!(self.context.profile, RawIndexProfile::Perfect { .. } | RawIndexProfile::SetChain { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
+        if matches!(self.context.profile, RawIndexProfile::Perfect { .. } | RawIndexProfile::SetChain { .. } | RawIndexProfile::CappedChain { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
         let current = self.checkpoint(count)?; if count == 0 { return Ok((Vec::new(), RawTranscriptWork::default())); }
         let prior = self.checkpoint(count - 1)?; let mut entries = Vec::new(); let mut work = RawTranscriptWork::default();
         for tick in prior.index.count + 1..=current.index.count {
@@ -314,6 +336,22 @@ impl<M: ProjectionMapper> RawLogArchive<M> {
             let (entry, step) = self.index.set_chain_transcript(tick)?; entries.push(entry);
             work.seed_reads += step.seed_reads;
         }
+        Ok((entries, work))
+    }
+    pub fn capped_transcript(&self, count: usize) -> Result<(Vec<CappedScheduledAppend>, RawTranscriptWork), ProjectionError> {
+        if !matches!(self.context.profile, RawIndexProfile::CappedChain { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
+        let current = self.checkpoint(count)?; if count == 0 { return Ok((Vec::new(), RawTranscriptWork::default())); }
+        let prior = self.checkpoint(count - 1)?; let mut entries = Vec::with_capacity(current.index.count - prior.index.count); let mut work = RawTranscriptWork::default();
+        for tick in prior.index.count + 1..=current.index.count {
+            let (entry, step) = self.index.capped_transcript(tick)?; entries.push(entry);
+            work.seed_reads += step.seed_reads; work.checkpoint_rehashes += step.checkpoint_rehashes;
+            work.metadata_reads += step.metadata_reads; work.geometry_intervals += step.geometry_intervals;
+            work.allocations += step.allocations; work.capacity_bytes += step.capacity_bytes;
+            work.hashed_bytes += step.hashed_bytes; work.sha256_compressions += step.sha256_compressions;
+        }
+        // Also charge the outer per-record vector, independently of seed vectors.
+        work.allocations += usize::from(entries.capacity() > 0);
+        work.capacity_bytes += entries.capacity() * std::mem::size_of::<CappedScheduledAppend>();
         Ok((entries, work))
     }
 }
@@ -370,6 +408,9 @@ pub use streaming_perfect::{RawStreamingPerfectAudit, RawStreamingPerfectMemory,
 #[path = "raw_streaming_set_chain.rs"]
 mod streaming_set_chain;
 pub use streaming_set_chain::{RawStreamingSetChainAudit, RawStreamingSetChainMemory, RawStreamingSetChainWork};
+#[path = "raw_streaming_capped.rs"]
+mod streaming_capped;
+pub use streaming_capped::{RawStreamingCappedAudit, RawStreamingCappedMemory, RawStreamingCappedWork};
 
 #[cfg(test)]
 #[path = "raw_log_tests.rs"]
@@ -380,3 +421,7 @@ mod perfect_tests;
 #[cfg(test)]
 #[path = "raw_set_chain_tests.rs"]
 mod set_chain_tests;
+
+#[cfg(test)]
+#[path = "raw_capped_tests.rs"]
+mod capped_tests;

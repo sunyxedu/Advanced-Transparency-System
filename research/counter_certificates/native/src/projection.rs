@@ -65,7 +65,9 @@ pub enum ProjectionError {
     TranscriptMismatch, IndexProfileMismatch, Index(ArchiveError), Replay(ReplayError), Source(SourceError),
     Perfect(crate::PerfectArchiveError), PerfectAudit(crate::PerfectAuditError),
     SetChain(crate::SetChainArchiveError),
+    CappedChain(crate::CappedArchiveError),
 }
+impl From<crate::CappedArchiveError> for ProjectionError { fn from(error: crate::CappedArchiveError) -> Self { Self::CappedChain(error) } }
 impl From<crate::SetChainArchiveError> for ProjectionError { fn from(error: crate::SetChainArchiveError) -> Self { Self::SetChain(error) } }
 impl From<crate::PerfectArchiveError> for ProjectionError { fn from(error: crate::PerfectArchiveError) -> Self { Self::Perfect(error) } }
 impl From<crate::PerfectAuditError> for ProjectionError { fn from(error: crate::PerfectAuditError) -> Self { Self::PerfectAudit(error) } }
