@@ -113,6 +113,7 @@ pub enum HeadSnapshotProof {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct HeadSnapshotQueryWork {
     pub key_comparisons: usize, pub key_bytes: usize, pub rows_read: usize, pub nodes_read: usize,
+    pub source_reads: usize,
     pub path_steps: usize, pub perfect_pieces: usize, pub sibling_swaps: usize,
     pub openings: usize, pub allocations: usize, pub capacity_bytes: usize, pub hashes: HeadSnapshotHashWork,
 }
@@ -196,6 +197,10 @@ pub fn verify_head_snapshot_suffix_absence(context: SetChainContext, root: HeadS
 #[path = "head_snapshot_build.rs"]
 mod build;
 pub use build::{HeadSnapshotBuilder, HeadSnapshotBuildWork, HeadSnapshotMode, HeadSnapshotProduct, HeadSnapshotMemory};
+
+#[path = "head_snapshot_store.rs"]
+mod position_store;
+pub use position_store::{HeadSnapshotStore, HeadSnapshotStoreWork, HeadSnapshotStoreMemory};
 
 #[derive(Debug)]
 pub struct HeadSnapshot {

@@ -33,6 +33,7 @@ mod head_snapshot;
 pub use head_snapshot::{HeadSnapshotError, HeadSnapshotHashWork, HeadSnapshotRoot, HeadSnapshotOpening,
     HeadSnapshotProof, HeadSnapshotQueryWork, HeadSnapshotBuilder, HeadSnapshotBuildWork,
     HeadSnapshotMode, HeadSnapshotProduct, HeadSnapshotMemory, HeadSnapshot,
+    HeadSnapshotStore, HeadSnapshotStoreWork, HeadSnapshotStoreMemory,
     set_chain_stage_context, set_chain_stage_event, verify_set_chain_stage_head,
     verify_head_snapshot, verify_head_snapshot_with_work, verify_head_snapshot_history,
     verify_head_snapshot_suffix_absence};
