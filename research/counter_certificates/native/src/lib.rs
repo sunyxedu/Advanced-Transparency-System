@@ -20,6 +20,10 @@ mod representatives;
 mod packed_set;
 mod set_run;
 mod set_chain_protocol;
+mod set_chain_folds;
+pub use set_chain_folds::{SetFoldError, SetReadyRange, SetFoldSuffix, SetFoldMode, SetFoldWork,
+    SetFoldQueryWork, SetFoldMemory, SetFoldPublisher, set_chain_ready_at, set_chain_anchor_interval,
+    set_chain_checkpoint, verify_set_chain_fold_suffix};
 mod set_interval;
 pub use set_interval::{SetIntervalError, SetIntervalMemory, SetIntervalTable, SetIntervalLookup,
     SetIntervalQueryWork, SetIntervalProduct, SetIntervalStage, SetIntervalWork, SetIntervalJob};
