@@ -134,16 +134,23 @@ pub enum SetChainExclusion {
 pub fn verify_set_chain_exclusion(context: SetChainContext, interval: Interval, root: Hash,
     key: &Hash, proof: &SetChainExclusion) -> bool
 {
+    checked_exclusion_root(context, interval, key, proof) == Some(root)
+}
+pub(crate) fn checked_exclusion_root(context: SetChainContext, interval: Interval,
+    key: &Hash, proof: &SetChainExclusion) -> Option<Hash>
+{
     match proof {
-        SetChainExclusion::Leaf(leaf) => interval.height == 0 && interval.start == leaf.position
-            && interval.end().is_some() && leaf.event.key != *key && leaf.hash(context) == Some(root),
+        SetChainExclusion::Leaf(leaf) => {
+            if interval.height != 0 || interval.start != leaf.position || leaf.event.key == *key { return None; }
+            interval.end()?; leaf.hash(context)
+        }
         SetChainExclusion::Branch { set, children, query, owner } => {
-            if set_chain_branch(context, interval, *set, *children) != Some(root) { return false; }
-            let Some(slot) = verify_packed_set_slot(*set, key, query) else { return false; };
-            if !slot.occupied { return owner.is_none(); }
-            let Some(owner) = owner else { return false; };
-            let Some(leaf) = verify_set_chain_source(context, interval, root, &owner.source) else { return false; };
-            leaf.event.key != *key && verify_packed_set_slot(*set, &leaf.event.key, &owner.slot) == Some(slot)
+            let root = set_chain_branch(context, interval, *set, *children)?;
+            let slot = verify_packed_set_slot(*set, key, query)?;
+            if !slot.occupied { return owner.is_none().then_some(root); }
+            let owner = owner.as_ref()?;
+            let leaf = verify_set_chain_source(context, interval, root, &owner.source)?;
+            (leaf.event.key != *key && verify_packed_set_slot(*set, &leaf.event.key, &owner.slot) == Some(slot)).then_some(root)
         }
     }
 }
