@@ -21,6 +21,13 @@ mod representatives;
 mod packed_set;
 mod set_run;
 mod set_chain_protocol;
+mod head_snapshot;
+pub use head_snapshot::{HeadSnapshotError, HeadSnapshotHashWork, HeadSnapshotRoot, HeadSnapshotOpening,
+    HeadSnapshotProof, HeadSnapshotQueryWork, HeadSnapshotBuilder, HeadSnapshotBuildWork,
+    HeadSnapshotMode, HeadSnapshotProduct, HeadSnapshotMemory, HeadSnapshot,
+    set_chain_stage_context, set_chain_stage_event, verify_set_chain_stage_head,
+    verify_head_snapshot, verify_head_snapshot_with_work, verify_head_snapshot_history,
+    verify_head_snapshot_suffix_absence};
 mod set_chain_archive;
 mod set_chain_schedule;
 pub use set_chain_schedule::{SetChainSchedule, SetChainServiceWindow};
