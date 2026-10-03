@@ -20,6 +20,9 @@ mod representatives;
 mod packed_set;
 mod set_run;
 mod set_chain_protocol;
+mod set_chain_extension;
+pub use set_chain_extension::{SetOriginalExtensionProof, SetExtensionWork, verify_set_chain_original_extension,
+    verify_set_chain_original_extension_with_work};
 mod set_chain_gap;
 pub use set_chain_gap::{SetGapSibling, SetGapStep, SetGapAnchor, SetGapProof, SetOriginalSourceProof,
     verify_set_chain_gap_latest, verify_set_chain_gap_history, verify_set_chain_gap_suffix_absence, verify_set_chain_original_source};
