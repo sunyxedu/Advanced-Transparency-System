@@ -173,6 +173,33 @@ impl HeadSnapshotStore {
         work.sibling_swaps += siblings.len() / 2; siblings.reverse(); work.openings += 1;
         Ok(HeadSnapshotOpening { rank, head, siblings })
     }
+    fn locate(&self, span: Span, key: &Hash, source: &mut impl FnMut(usize) -> Option<SetChainLeaf>,
+        work: &mut HeadSnapshotQueryWork) -> Result<(usize, Option<SetChainLeaf>)>
+    {
+        let (mut lo, mut hi) = (0, span.root.distinct);
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2; let row = self.row(span, mid, source, work)?;
+            if compare(&row.event.key, key, &mut work.key_comparisons, &mut work.key_bytes) == Ordering::Less { lo = mid + 1; }
+            else { hi = mid; }
+        }
+        if lo < span.root.distinct {
+            let row = self.row(span, lo, source, work)?;
+            if compare(&row.event.key, key, &mut work.key_comparisons, &mut work.key_bytes) == Ordering::Equal {
+                return Ok((lo, Some(row)));
+            }
+        }
+        Ok((lo, None))
+    }
+    /// Unauthenticated producer lookup of the original snapshot row, with no
+    /// proof allocation or hashing. Canonical immutable source access is required.
+    /// An externally checked answer still needs query() and root authentication.
+    pub fn get_head(&self, index: usize, key: &Hash, mut source: impl FnMut(usize) -> Option<SetChainLeaf>)
+        -> Result<(Option<SetChainLeaf>, HeadSnapshotQueryWork)>
+    {
+        let span = *self.snapshots.get(index).ok_or(HeadSnapshotError::OutsideRows)?;
+        let mut work = HeadSnapshotQueryWork::default(); let (_, answer) = self.locate(span, key, &mut source, &mut work)?;
+        Ok((answer, work))
+    }
     /// Original descriptor queries use only local rank bounds and immutable
     /// source positions. Future pool growth cannot enlarge the O(log D) search
     /// or opening. Each position read entails one separately counted source read.
@@ -182,18 +209,8 @@ impl HeadSnapshotStore {
         let span = *self.snapshots.get(index).ok_or(HeadSnapshotError::OutsideRows)?;
         let mut work = HeadSnapshotQueryWork::default();
         if span.root.distinct == 0 { return Ok((HeadSnapshotProof::Empty, work)); }
-        let (mut lo, mut hi) = (0, span.root.distinct);
-        while lo < hi {
-            let mid = lo + (hi - lo) / 2; let row = self.row(span, mid, &mut source, &mut work)?;
-            if compare(&row.event.key, key, &mut work.key_comparisons, &mut work.key_bytes) == Ordering::Less { lo = mid + 1; }
-            else { hi = mid; }
-        }
-        if lo < span.root.distinct {
-            let row = self.row(span, lo, &mut source, &mut work)?;
-            if compare(&row.event.key, key, &mut work.key_comparisons, &mut work.key_bytes) == Ordering::Equal {
-                return Ok((HeadSnapshotProof::Present(self.opening(span, lo, &mut source, &mut work)?), work));
-            }
-        }
+        let (lo, found) = self.locate(span, key, &mut source, &mut work)?;
+        if found.is_some() { return Ok((HeadSnapshotProof::Present(self.opening(span, lo, &mut source, &mut work)?), work)); }
         let before = if lo == 0 { None } else { Some(self.opening(span, lo - 1, &mut source, &mut work)?) };
         let after = if lo == span.root.distinct { None } else { Some(self.opening(span, lo, &mut source, &mut work)?) };
         Ok((HeadSnapshotProof::Absent { before, after }, work))

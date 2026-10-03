@@ -10,6 +10,17 @@ pub struct HeadSnapshotBuildWork {
     pub frontier_growths: usize, pub frontier_items_at_growth: usize, pub frontier_peak: usize,
     pub row_storage: SegmentWork, pub node_storage: SegmentWork, pub hashes: HeadSnapshotHashWork,
 }
+impl std::ops::AddAssign for HeadSnapshotBuildWork {
+    fn add_assign(&mut self, other: Self) {
+        macro_rules! add { ($($f:ident),*) => { $(self.$f += other.$f;)* }; }
+        add!(rows, key_comparisons, key_bytes, carries, final_folds, node_writes,
+            frontier_growths, frontier_items_at_growth);
+        self.frontier_peak = self.frontier_peak.max(other.frontier_peak);
+        self.row_storage += other.row_storage; self.node_storage += other.node_storage;
+        self.hashes.global_leaves += other.hashes.global_leaves; self.hashes.branches += other.hashes.branches;
+        self.hashes.empty += other.hashes.empty; self.hashes.descriptors += other.hashes.descriptors;
+    }
+}
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct HeadSnapshotMemory {
     pub rows: usize, pub perfect_nodes: usize, pub row_heap_bytes: usize, pub node_heap_bytes: usize,
@@ -97,20 +108,38 @@ impl HeadSnapshotBuilder {
     /// Returns final work including the right-to-left peak fold and descriptor.
     /// A separate call does not make this O(log D) finishing work disappear from
     /// the last capture tick's budget. Empty snapshots use exactly two hashes.
-    pub fn finish(mut self) -> Result<(HeadSnapshotProduct, HeadSnapshotBuildWork)> {
+    fn finish_root(&mut self) -> Result<HeadSnapshotRoot> {
         if self.failed { return Err(HeadSnapshotError::Failed); }
         if self.seen != self.expected { return Err(HeadSnapshotError::Incomplete); }
+        self.failed = true;
         let tree = if let Some((_, mut hash)) = self.frontier.pop() {
             while let Some((_, left)) = self.frontier.pop() {
                 hash = branch(self.context, left, hash, &mut self.work.hashes); self.work.final_folds += 1;
             }
             hash
         } else { empty(self.context, &mut self.work.hashes) };
-        let root = descriptor(self.context, self.cut, self.expected, tree, &mut self.work.hashes);
+        Ok(descriptor(self.context, self.cut, self.expected, tree, &mut self.work.hashes))
+    }
+    pub fn finish(mut self) -> Result<(HeadSnapshotProduct, HeadSnapshotBuildWork)> {
+        let root = self.finish_root()?;
         let product = match self.storage {
             Some(storage) => HeadSnapshotProduct::Table(HeadSnapshot { context: self.context, root, rows: storage.rows, nodes: storage.nodes }),
             None => HeadSnapshotProduct::Root(root),
         };
         Ok((product, self.work))
+    }
+    /// Current-only stage transition. Finalizes this complete root and reuses
+    /// its now-empty frontier for the next increasing source cut. No root/table
+    /// history or per-stage frontier allocation is introduced. Returned work
+    /// belongs to the completed stage; the next stage starts a fresh ledger.
+    pub fn finish_root_and_restart(mut self, cut: usize, distinct: usize)
+        -> Result<(HeadSnapshotRoot, HeadSnapshotBuildWork, Self)>
+    {
+        if self.storage.is_some() || !valid_shape(cut, distinct) || cut <= self.cut || distinct < self.expected
+            || distinct - self.expected > cut - self.cut { return Err(HeadSnapshotError::InvalidShape); }
+        let root = self.finish_root()?; let work = self.work;
+        self.cut = cut; self.expected = distinct; self.seen = 0; self.previous = None;
+        self.work = HeadSnapshotBuildWork::default(); self.failed = false;
+        Ok((root, work, self))
     }
 }
