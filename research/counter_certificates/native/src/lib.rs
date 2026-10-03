@@ -22,6 +22,8 @@ mod packed_set;
 mod set_run;
 mod set_chain_protocol;
 mod set_chain_archive;
+mod set_chain_schedule;
+pub use set_chain_schedule::{SetChainSchedule, SetChainServiceWindow};
 pub use set_chain_archive::{SetChainArchive, SetChainArchiveError, SetChainAppend, SetChainSeed,
     SetChainBuildWork, SetChainIntervalWork, SetChainQueryWork, SetChainArchiveMemory,
     SetChainAudit, SetChainAuditMemory, SetChainAuditWork};

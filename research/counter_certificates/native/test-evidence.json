@@ -1009,11 +1009,30 @@
   "set_chain_eager_capacity": "reports actual retained capacities for immutable source, directory/postings, node slots, helpers, live runs, root ring, heads and publication state; memory reporting scans retained state and is not called from hot append/query paths; interval peak is that one job's transferred/owned heap, not total archive-plus-workspace peak or RSS; auditing still needs D current heads and O(D*(1+log(L/D))) live rows plus O(log L) root/fold state; does not claim dominance over Persistent current-map state",
   "set_chain_eager_failure_checks": "missing seed, exhausted explicit cap and seed callback unwind poison current use while preserving original history/source/extension proofs; RAII retains partial interval service and seed-request ledgers; malformed disclosure arities/order/geometry/count, cyclic seed, changed raw Event digest or checkpoint rejected by own-state audit; an alternate valid seed is rejected at its first affected delayed checkpoint rather than falsely claimed immediately visible",
   "set_chain_eager_limits": "native fixed-width eager digest-event composition only; no production RNG, probabilistic schedule, raw-source mapper/RFC root/certificates/wire integration for this profile, matched complete performance, end-to-end quantum security parameters, novelty priority or SOTA improvement; context setup and seed generation, allocator/free latency, serialization and external source authentication remain separate",
+  "set_chain_schedule_geometry": "prospective all-set service model only, not a scheduled producer/auditor; mass-two intervals prepare/disclose at e+1 and finalize/replay at e+2, larger intervals retain separate quarter-mass preparation/finalization windows before e+m; constant-time arithmetic identifies at most two preparation releases and two disclosures, including coincident mass-two/mass-four demands",
+  "set_chain_schedule_model_cases": {
+    "disclosure_windows": 4087,
+    "preparation_releases": 4088,
+    "enumeration_through_tick": 4101,
+    "coincident_disclosure_ticks": 1024,
+    "exhaustive_demand_families": 3,
+    "integer_demand_and_budget_assignments": 38494,
+    "feasible_assignments": 9350,
+    "overloaded_assignments": 29144,
+    "tail_parameter_extremes": [
+      1,
+      128,
+      65535
+    ]
+  },
+  "set_chain_schedule_model_checks": "independently enumerated closed source intervals and tick windows; child readiness before release, all kernel-derived quota inequalities, per-window constant count bit length, grouped laminarity and height order with equal deadlines, normalized contained mass bounded per original source height; identical-window jobs are both charged; demand criterion agrees with per-unit deadline selection and per-height batch service for every enumerated work assignment; invalid/native-limit geometry and arithmetic rejected or bounded",
+  "set_chain_schedule_model_bound": "prospective shared preparation 128*s+540*H+256 plus at most 920*H table finalization, root-only auditor at most 196*H, H=bit_length(n); deterministic interval service limits with conditional all-time continued delivery only under independent geometric domination of fresh uniform-endpoint graphs and explicit caps s+2*bit_length(e)+2; fixed native seeds and finite demand tests do not prove the randomness or probability premise",
+  "set_chain_schedule_model_limits": "no actual scheduled controller, callback/deadline failure composition, raw/certificate/wire integration or timing result; each active-height visit must be charged to executed service or a one-time event, because polling all heights every append would itself add O(L log L) work and erase the distinct-sensitive interval-body claim; context/root grammar unchanged by availability-budget configuration; allocator/source/directory/controller/fold work separate; no SOTA or novelty claim",
   "exit_code": 0,
   "test_runs": [
     {
       "status": "ok",
-      "passed": 223,
+      "passed": 226,
       "failed": 0,
       "ignored": 0
     },
@@ -1035,11 +1054,11 @@
     "/home/hemlix/Advanced-Transparency-System/tmp/counter-certificate-2026-10-01/native-target"
   ],
   "raw_log": "tmp/counter-certificate-2026-10-01/counter-tests.log",
-  "raw_sha256": "031adfc8de14982fb5671c28c3c75996b87eb757370e1a84aa027af3955e5596",
+  "raw_sha256": "d250255a909059c60f3591b3aa836dd897b4a779dcbc13fb3497a6bf14c6e2fe",
   "sources_sha256": {
     "Cargo.lock": "2538865a45c0c7c55e0d26aaa9b053c516b71a1e6a9e4a2b0103fe6e556a4005",
     "Cargo.toml": "00e7fc10c01a1825ea15f2b8047687a11a2db26190924cbae8361685ab5c2a9b",
-    "check.py": "f42ea9dea68b24860399a4157d10f0a03612da538a4ff176d996fb01f73f816f",
+    "check.py": "4c45d5d06aceb38a8df39345fe2d3036e24de9edea0448def5e8586d77ee7fdb",
     "src/archive.rs": "ad7332a29369022378a8c058697fc41489395d1f766b5a4f4ef48fb2f931da65",
     "src/archive_tests.rs": "b48a564b96012bff8d757cc8f9e16aea8a615d39db60362852e9378850044689",
     "src/baseline_archive.rs": "c9a3b4e8def633bae9d9930453079c95704cc39c40e5f5e1689b8da648b0d184",
@@ -1073,7 +1092,7 @@
     "src/interval_build.rs": "6659640b46b345e7f90e999b719c55eb6a25ec1681573c884f8f822509a7fa8c",
     "src/interval_build_tests.rs": "68dcc007bb8f6526c70a5ed357c5e3ac80e6d4d9889e5d07a9eef843f4e52b01",
     "src/latest.rs": "89c26ded4ed8130e0bedb346d7d4c77135a02e1964eed2656490fce26cbd8064",
-    "src/lib.rs": "55e5ef9e96cbbd5b40c0f7aee810489f4fc1ef4add6f890ad0b51dc33018f497",
+    "src/lib.rs": "82632dad8cc03ba1edeb630a26c75cb3d97508deccff40873cd7fb24a3285d3c",
     "src/map_transition.rs": "570201c07af8e3d02108a4e5f0872739d960da7f7b22a048590a394723f0e3a3",
     "src/map_transition_tests.rs": "9a17ecd557da3a502ce8c9d11e234c8efe7463062db7f4d4bcb9c2fbdc62a3d4",
     "src/node_slots.rs": "0fa06301d46912961c59977a1744d23b43e25e1b1d3a55943de8e1a4a8894358",
@@ -1151,6 +1170,8 @@
     "src/set_chain_oracle.rs": "7994af6cb6327f2c5a37cf998a3c857f2971c4382674c72e0b7da95add86765c",
     "src/set_chain_protocol.rs": "3279640dc1357534f8e80a4ffba653875fbca34c3c28dd753084de60fff2777d",
     "src/set_chain_protocol_tests.rs": "7b4a297b7ba01c6ff29d758f649bd872e6585c06bee03ebdcbd857aad77784c7",
+    "src/set_chain_schedule.rs": "2c997f7fdbad46dc06d414375c37722959a631138fb28d16e09fa5d3fe0f3c5e",
+    "src/set_chain_schedule_tests.rs": "8d88efe428f2f6cbf2131c6b4dbb3234ad1e789ebb3dc824e3b8ed88bc9deea1",
     "src/set_interval.rs": "c95ec922e84dd56bf02e61c46fda131328edce9479483e47e34d38e5216caa3a",
     "src/set_interval_build.rs": "58d0a4008e9eefdd61eadbd2b47d55a968015da6daa491ac01702b08c062c152",
     "src/set_interval_tests.rs": "44d945692d52dffc33d0c6a9531b0b40d2b068f0d085235e5d531df9f1ec6bcf",
