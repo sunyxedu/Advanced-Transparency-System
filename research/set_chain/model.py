@@ -57,9 +57,11 @@ def ready(interval, count):
     return interval.end + (interval.mass if interval.height else 0) <= count
 
 
-def cover(count):
+def ready_range(start, count):
     """Greedy arithmetic cover; tests use a separate leaf-reduction oracle."""
-    result, start = [], 0
+    if not 0 <= start <= count:
+        raise ValueError("invalid ready range")
+    result = []
     while start < count:
         height = (count - start).bit_length() - 1
         if start:
@@ -72,6 +74,24 @@ def cover(count):
     return tuple(result)
 
 
+def cover(count):
+    return ready_range(0, count)
+
+
+def anchor_interval(count, position):
+    if not 0 <= position < count:
+        raise ValueError("anchor outside prefix")
+    current = Interval(position, 0)
+    height = 1
+    while True:
+        mass = 1 << height
+        candidate = Interval(position - position % mass, height)
+        if not ready(candidate, count):
+            return current
+        current = candidate
+        height += 1
+
+
 def checkpoint(context, count, roots):
     intervals = cover(count)
     if len(intervals) != len(roots):
@@ -80,6 +100,72 @@ def checkpoint(context, count, roots):
     for interval, root in zip(intervals, roots):
         folded = digest(b"fold", context, interval.frame(), folded, root)
     return digest(b"checkpoint", context, number(count), folded)
+
+
+@dataclass(frozen=True)
+class FoldRecord:
+    interval: Interval
+    root: bytes
+    folded: bytes
+    previous: int | None
+
+
+class HistoricalFolds:
+    """Persistent fold records; Python object overhead is not a memory result."""
+    def __init__(self, context):
+        self.context = context
+        self.empty = digest(b"empty", context)
+        self.records, self.active, self.tails = [], [], [None]
+        self.roots = [digest(b"checkpoint", context, number(0), self.empty)]
+        self.removed = self.inspected = 0
+        self.failed = False
+
+    def advance(self, count, root):
+        if self.failed:
+            raise ValueError("failed publication")
+        if count != len(self.tails):
+            raise ValueError("nonconsecutive publication")
+        self.failed = True
+        valuation = (count & -count).bit_length() - 1
+        height = min(valuation, count.bit_length() - 2)
+        start = count - (1 << (height + 1)) if height >= 1 else count - 1
+        while self.active:
+            self.inspected += 1
+            if self.records[self.active[-1]].interval.start < start:
+                break
+            self.active.pop()
+            self.removed += 1
+        previous = self.active[-1] if self.active else None
+        if previous is not None and self.records[previous].interval.end != start:
+            raise ValueError("bad publication cut")
+        folded = self.records[previous].folded if previous is not None else self.empty
+        for interval in ready_range(start, count):
+            node_root = root(interval)
+            folded = digest(b"fold", self.context, interval.frame(), folded, node_root)
+            record = FoldRecord(interval, node_root, folded, previous)
+            previous = len(self.records)
+            self.records.append(record)
+            self.active.append(previous)
+        self.tails.append(previous)
+        self.roots.append(digest(b"checkpoint", self.context, number(count), folded))
+        self.failed = False
+        return self.roots[-1]
+
+    def suffix(self, count, start):
+        if not 0 <= count < len(self.tails) or not 0 <= start <= count:
+            raise ValueError("old fold outside archive")
+        current, suffix = self.tails[count], []
+        while current is not None:
+            record = self.records[current]
+            if record.interval.start < start:
+                break
+            suffix.append(record)
+            current = record.previous
+        suffix.reverse()
+        if (suffix and suffix[0].interval.start != start) or (not suffix and start != count):
+            raise ValueError("cut is not an original cover boundary")
+        prefix = self.records[current].folded if current is not None else self.empty
+        return prefix, tuple(suffix)
 
 
 def empty_chain(context, label):
@@ -512,11 +598,20 @@ class Query:
     parts: tuple
 
 
+@dataclass(frozen=True)
+class GapQuery:
+    count: int
+    position: int | None
+    prefix: bytes
+    parts: tuple
+
+
 class Archive:
     """Unoptimized reference: all runs/catalogs remain stored deliberately."""
     def __init__(self, context):
         self.context = context
         self.leaves, self.heads, self.nodes, self.postings = [], {}, {}, {}
+        self.folds = HistoricalFolds(context)
 
     def append(self, label, record):
         position = len(self.leaves)
@@ -533,39 +628,48 @@ class Archive:
             interval = Interval(position + 1 - (1 << height), height)
             self.nodes[interval] = Node(self, interval, children=tuple(self.nodes[i] for i in interval.children()))
             height += 1
+        self.folds.advance(position + 1, lambda interval: self.nodes[interval].root)
 
     def checkpoint(self, count):
         if not 0 <= count <= len(self.leaves):
             raise ValueError("checkpoint outside history")
         return checkpoint(self.context, count, [self.nodes[i].root for i in cover(count)])
 
-    def query(self, count, label):
+    def _anchor(self, count, label):
         if not 0 <= count <= len(self.leaves):
             raise ValueError("query outside history")
         positions = self.postings.get(label, [])
-        end = bisect_left(positions, count)
-        anchor = positions[end - 1] if end else None
+        # Posting ordinal j cannot refer to a source position smaller than j.
+        # This cap prevents future appends from inflating old-prefix search.
+        end = bisect_left(positions, count, hi=min(count, len(positions)))
+        return positions[end - 1] if end else None
 
-        def visit(node):
-            interval = node.interval
-            if anchor is None or interval.start > anchor:
-                return node.exclude(label)
-            if interval.end <= anchor:
-                return Opaque(node.root)
-            if interval.height == 0:
-                return node.leaf
-            return Visit(node.table.descriptor, visit(node.left), visit(node.right))
-        return Query(count, anchor, tuple(visit(self.nodes[i]) for i in cover(count)))
+    @staticmethod
+    def _visit(node, label, anchor):
+        interval = node.interval
+        if anchor is None or interval.start > anchor:
+            return node.exclude(label)
+        if interval.end <= anchor:
+            return Opaque(node.root)
+        if interval.height == 0:
+            return node.leaf
+        return Visit(node.table.descriptor, Archive._visit(node.left, label, anchor),
+                     Archive._visit(node.right, label, anchor))
+
+    def query(self, count, label):
+        anchor = self._anchor(count, label)
+        return Query(count, anchor, tuple(self._visit(self.nodes[i], label, anchor) for i in cover(count)))
+
+    def gap_query(self, count, label):
+        anchor = self._anchor(count, label)
+        start = 0 if anchor is None else anchor_interval(count, anchor).start
+        prefix, records = self.folds.suffix(count, start)
+        parts = tuple(self._visit(self.nodes[record.interval], label, anchor) for record in records)
+        return GapQuery(count, anchor, prefix, parts)
 
 
-def verify_latest(context, expected, count, label, proof):
-    if proof.count != count or len(label) != 32 or count < 0:
-        raise ValueError("wrong query endpoint")
-    anchor = proof.position
-    if anchor is not None and not 0 <= anchor < count:
-        raise ValueError("anchor outside prefix")
-    intervals = cover(count)
-    if len(proof.parts) != len(intervals):
+def verify_parts(context, label, anchor, intervals, parts):
+    if len(parts) != len(intervals):
         raise ValueError("wrong original cover")
     found = []
 
@@ -586,16 +690,43 @@ def verify_latest(context, expected, count, label, proof):
         left, right = interval.children()
         return branch_root(context, interval, part.descriptor, visit(left, part.left), visit(right, part.right))
 
-    roots = [visit(interval, part) for interval, part in zip(intervals, proof.parts)]
-    if checkpoint(context, count, roots) != expected:
-        raise ValueError("checkpoint mismatch")
+    roots = [visit(interval, part) for interval, part in zip(intervals, parts)]
     if len(found) != (anchor is not None):
         raise ValueError("missing or repeated anchor")
-    return found[0] if found else None
+    return roots, found[0] if found else None
 
 
-def verify_history(context, expected, count, label, proof, occurrences):
-    anchor = verify_latest(context, expected, count, label, proof)
+def validate_endpoint(count, label, proof):
+    if proof.count != count or len(label) != 32 or count < 0:
+        raise ValueError("wrong query endpoint")
+    if proof.position is not None and not 0 <= proof.position < count:
+        raise ValueError("anchor outside prefix")
+
+
+def verify_latest(context, expected, count, label, proof):
+    validate_endpoint(count, label, proof)
+    roots, found = verify_parts(context, label, proof.position, cover(count), proof.parts)
+    if checkpoint(context, count, roots) != expected:
+        raise ValueError("checkpoint mismatch")
+    return found
+
+
+def verify_gap_latest(context, expected, count, label, proof):
+    validate_endpoint(count, label, proof)
+    start = 0 if proof.position is None else anchor_interval(count, proof.position).start
+    intervals = ready_range(start, count)
+    roots, found = verify_parts(context, label, proof.position, intervals, proof.parts)
+    if len(proof.prefix) != 32 or (start == 0 and proof.prefix != digest(b"empty", context)):
+        raise ValueError("wrong prefix fold")
+    folded = proof.prefix
+    for interval, root in zip(intervals, roots):
+        folded = digest(b"fold", context, interval.frame(), folded, root)
+    if digest(b"checkpoint", context, number(count), folded) != expected:
+        raise ValueError("checkpoint mismatch")
+    return found
+
+
+def verify_chain(context, count, label, anchor, occurrences):
     if anchor is None:
         if occurrences:
             raise ValueError("history for absent key")
@@ -611,6 +742,16 @@ def verify_history(context, expected, count, label, proof, occurrences):
     if head != anchor.head or occurrences[-1] != (anchor.position, anchor.record):
         raise ValueError("history chain mismatch")
     return anchor
+
+
+def verify_history(context, expected, count, label, proof, occurrences):
+    anchor = verify_latest(context, expected, count, label, proof)
+    return verify_chain(context, count, label, anchor, occurrences)
+
+
+def verify_gap_history(context, expected, count, label, proof, occurrences):
+    anchor = verify_gap_latest(context, expected, count, label, proof)
+    return verify_chain(context, count, label, anchor, occurrences)
 
 
 def exclusion_intervals(count, anchor):

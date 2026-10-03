@@ -4,8 +4,12 @@
     "entropy_counterexample_sizes": 7,
     "false_chain_root_accepts_truncated_history": 1,
     "false_set_root_accepts_conflicting_answers": 1,
+    "gap_history_checks": 43197,
+    "gap_latest_checks": 43197,
     "gap_partitions": 131841,
+    "historical_fold_suffixes": 402,
     "history_checks": 43197,
+    "incremental_fold_checkpoints": 4097,
     "independent_merges": 256,
     "inverse_permutation_queries": 161252,
     "large_integer_gap_partitions": 1260,
@@ -13,8 +17,9 @@
     "leaf_exclusions": 60733,
     "occupant_inverse_checks": 14813,
     "occupied_exclusions": 7272,
+    "preserved_old_gap_proofs": 182,
     "preserved_old_proofs": 182,
-    "rejected_mutations": 29,
+    "rejected_mutations": 49,
     "run_checks": 15297,
     "source_checks": 32877,
     "source_sequences": 1162,
@@ -91,6 +96,14 @@
       "set_cell_bits": 12032
     },
     {
+      "events": 4097,
+      "fixture": "persistent_fold_records",
+      "inspected_active_entries": 14298,
+      "records": 10227,
+      "removed_active_entries": 10213,
+      "scope": "counted immutable records; Python memory and elapsed time excluded"
+    },
+    {
       "ef_to_phi_ratio": 1.5957446808510638,
       "fixture": "symbolic_hot_singletons",
       "interval_distinct_total": "47",
@@ -150,8 +163,8 @@
   "python": "3.12.3",
   "scope": "detached digest-event relation and finite cost identities; no efficient archive, raw certification, full wire, security parameter, or timing claim",
   "source_sha256": {
-    "research/set_chain/check.py": "8456eebfdbb591ebc81280a55bed901b6d45bd4d9e62de8f4f4441ea612094dc",
-    "research/set_chain/model.py": "01a4bb2f3c45829c948a4a8b385fddcdc0da6c8355e426d920fe9947ba2c8173"
+    "research/set_chain/check.py": "b436a0190fe8818b3741a122479a73ba0d3bda4670c854afb61dc0dfef4c50d9",
+    "research/set_chain/model.py": "0cbdbc73e027e4052cc15268c2da98fcbf183d6217d47d63abfd2ea5f9ed0e00"
   },
-  "tests": 9
+  "tests": 11
 }

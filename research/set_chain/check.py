@@ -10,10 +10,11 @@ import platform
 import unittest
 
 from model import (
-    Archive, EliasFano, Exclusion, Inverse, Interval, LeafExclusion, Query, Run,
-    Visit, branch_root, cover, empty_chain,
+    Archive, EliasFano, Exclusion, HistoricalFolds, Inverse, Interval, Leaf,
+    LeafExclusion, Opaque, Query, Run, Visit, anchor_interval, branch_root,
+    checkpoint, cover, digest, empty_chain, ready_range,
     exclusion_intervals, key, merge_runs, next_chain,
-    source_root, value, verify_history, verify_latest,
+    source_root, value, verify_gap_history, verify_gap_latest, verify_history, verify_latest,
 )
 
 
@@ -77,6 +78,25 @@ def mutate_first(proof, predicate, transform):
     return changed
 
 
+def proof_units(proof):
+    """Hash/address/payload objects, NOT a serialization or byte measurement."""
+    def part_units(part):
+        if isinstance(part, Opaque):
+            return 1
+        if isinstance(part, Leaf):
+            return 5
+        if isinstance(part, LeafExclusion):
+            return 5
+        if isinstance(part, Visit):
+            return 3 + part_units(part.left) + part_units(part.right)
+        if isinstance(part, Exclusion):
+            cells = sum(2 + len(p.siblings) for p in part.query + part.owner)
+            source = 5 + 4 * len(part.occupant.steps) if part.occupant else 0
+            return 5 + cells + source
+        raise AssertionError("unknown proof shape")
+    return 3 + sum(part_units(part) for part in proof.parts)
+
+
 class Checks(unittest.TestCase):
     def rejected(self, call):
         with self.assertRaises(ValueError):
@@ -89,6 +109,7 @@ class Checks(unittest.TestCase):
         labels = sorted(set(sequence) | {max(sequence, default=-1) + 1})
         for count in prefixes:
             cp = archive.checkpoint(count)
+            self.assertEqual(archive.folds.roots[count], cp)
             for label in labels:
                 expected = tuple((i, value(i)) for i in range(count) if sequence[i] == label)
                 proof = archive.query(count, key(label))
@@ -96,6 +117,15 @@ class Checks(unittest.TestCase):
                 self.assertEqual(result.position if result else None, expected[-1][0] if expected else None)
                 self.assertEqual(result.count if result else 0, len(expected))
                 self.assertEqual(verify_history(CONTEXT, cp, count, key(label), proof, expected), result)
+                gap_proof = archive.gap_query(count, key(label))
+                self.assertEqual(verify_gap_latest(CONTEXT, cp, count, key(label), gap_proof), result)
+                self.assertEqual(verify_gap_history(CONTEXT, cp, count, key(label), gap_proof, expected), result)
+                gap = count - expected[-1][0] - 1 if expected else count
+                self.assertLessEqual(proof_units(gap_proof), 200 * (1 + gap.bit_length()) ** 2)
+                if expected and gap == 0:
+                    self.assertEqual(proof_units(gap_proof), 8)
+                COUNTS["gap_latest_checks"] += 1
+                COUNTS["gap_history_checks"] += 1
                 for part in proof.parts:
                     classify(part)
                 COUNTS["latest_checks"] += 1
@@ -166,13 +196,17 @@ class Checks(unittest.TestCase):
         archive = make(tuple(i % 5 for i in range(25)))
         saved = {(count, label): (archive.checkpoint(count), archive.query(count, key(label)))
                  for count in range(26) for label in range(7)}
+        saved_gap = {(count, label): archive.gap_query(count, key(label)) for count, label in saved}
         for position in range(25, 97):
             archive.append(key(position % 9), value(position))
         for (count, label), (root, proof) in saved.items():
             self.assertEqual(archive.checkpoint(count), root)
             self.assertEqual(archive.query(count, key(label)), proof)
             verify_latest(CONTEXT, root, count, key(label), proof)
+            self.assertEqual(archive.gap_query(count, key(label)), saved_gap[count, label])
+            verify_gap_latest(CONTEXT, root, count, key(label), saved_gap[count, label])
             COUNTS["preserved_old_proofs"] += 1
+            COUNTS["preserved_old_gap_proofs"] += 1
 
     def test_gap_geometry_against_leaf_reduction(self):
         for count in range(513):
@@ -202,7 +236,87 @@ class Checks(unittest.TestCase):
                     pieces = exclusion_intervals(count, anchor)
                     self.assertEqual(sum(i.mass for i in pieces), gap)
                     self.assertLessEqual(max(Counter(i.height for i in pieces).values(), default=0), 4)
+                    if anchor is not None:
+                        containing = next(i for i in cover(count) if i.start <= anchor < i.end)
+                        self.assertEqual(anchor_interval(count, anchor), containing)
+                        self.assertLessEqual(containing.mass, max(1, gap))
+                        suffix = tuple(i for i in cover(count) if i.start >= containing.start)
+                        self.assertEqual(ready_range(containing.start, count), suffix)
                     COUNTS["large_integer_gap_partitions"] += 1
+
+    def test_persistent_folds_have_linear_records_and_repair_only_the_suffix(self):
+        folds = HistoricalFolds(CONTEXT)
+        def root(interval):
+            return digest(b"fold-fixture", interval.frame())
+        saved = []
+        for count in range(1, 4098):
+            before, removed, inspected = len(folds.records), folds.removed, folds.inspected
+            published = folds.advance(count, root)
+            intervals = cover(count)
+            self.assertEqual(published, checkpoint(CONTEXT, count, [root(i) for i in intervals]))
+            self.assertEqual(tuple(folds.records[i].interval for i in folds.active), intervals)
+            new = len(folds.records) - before
+            valuation = (count & -count).bit_length() - 1
+            self.assertLessEqual(new, 3 * (valuation + 1))
+            self.assertLessEqual(folds.inspected - inspected, folds.removed - removed + 1)
+            self.assertLessEqual(folds.removed, len(folds.records))
+            self.assertLessEqual(len(folds.records), 3 * (2 * count - count.bit_count()))
+            self.assertEqual(len(folds.tails), count + 1)
+            if count < 128 or count in {255, 256, 257, 1023, 1024, 1025, 4097}:
+                for anchor in [0, count // 2, count - 1]:
+                    containing = anchor_interval(count, anchor)
+                    prefix, suffix = folds.suffix(count, containing.start)
+                    self.assertEqual(tuple(r.interval for r in suffix), tuple(i for i in intervals if i.start >= containing.start))
+                    folded = digest(b"empty", CONTEXT)
+                    for interval in intervals:
+                        if interval == containing:
+                            break
+                        folded = digest(b"fold", CONTEXT, interval.frame(), folded, root(interval))
+                    self.assertEqual(prefix, folded)
+                    gap = count - anchor - 1
+                    self.assertLessEqual(len(suffix), 3 * (1 + gap.bit_length()))
+                    saved.append((count, containing.start, prefix, suffix))
+                    COUNTS["historical_fold_suffixes"] += 1
+            COUNTS["incremental_fold_checkpoints"] += 1
+        for count, start, prefix, suffix in saved:
+            self.assertEqual(folds.suffix(count, start), (prefix, suffix))
+        ROWS.append({"fixture": "persistent_fold_records", "events": 4097,
+                     "records": len(folds.records), "removed_active_entries": folds.removed,
+                     "inspected_active_entries": folds.inspected,
+                     "scope": "counted immutable records; Python memory and elapsed time excluded"})
+        self.rejected(lambda: folds.suffix(4098, 0))
+        self.rejected(lambda: folds.suffix(4097, 1))
+        self.rejected(lambda: folds.advance(5000, root))
+        broken = HistoricalFolds(CONTEXT)
+        def unavailable(_):
+            raise ValueError("missing interval root")
+        self.rejected(lambda: broken.advance(1, unavailable))
+        self.rejected(lambda: broken.advance(1, root))
+
+    def test_gap_proof_rejects_bad_prefix_cuts_and_endpoint_splicing(self):
+        archive = make(tuple(i % 5 for i in range(97)))
+        cp, label = archive.checkpoint(65), key(4)
+        proof = archive.gap_query(65, label)
+        self.assertEqual(proof.position, 64)
+        self.assertEqual(proof_units(proof), 8)
+        wrongs = [replace(proof, prefix=bytes(32)), replace(proof, prefix=proof.prefix[:-1]),
+                  replace(proof, parts=()), replace(proof, count=64),
+                  replace(proof, position=63), replace(proof, position=None),
+                  replace(proof, parts=proof.parts + proof.parts)]
+        for wrong in wrongs:
+            self.rejected(lambda: verify_gap_latest(CONTEXT, cp, 65, label, wrong))
+        self.rejected(lambda: verify_gap_latest(bytes([3]) * 32, cp, 65, label, proof))
+        self.rejected(lambda: verify_gap_latest(CONTEXT, cp, 65, key(3), proof))
+        self.rejected(lambda: verify_gap_latest(CONTEXT, archive.checkpoint(66), 65, label, proof))
+        old = archive.gap_query(64, key(3))
+        self.rejected(lambda: verify_gap_latest(CONTEXT, cp, 65, label, replace(proof, prefix=old.prefix)))
+        absent = archive.gap_query(65, key(99))
+        self.rejected(lambda: verify_gap_latest(CONTEXT, cp, 65, key(99), replace(absent, prefix=proof.prefix)))
+        self.rejected(lambda: verify_gap_latest(CONTEXT, cp, 65, key(99), replace(absent, parts=absent.parts[1:])))
+        empty = archive.gap_query(0, key(99))
+        self.rejected(lambda: verify_gap_latest(CONTEXT, archive.checkpoint(0), 0, key(99), replace(empty, prefix=proof.prefix)))
+        occurrences = tuple((i, value(i)) for i in range(65) if i % 5 == 4)
+        self.rejected(lambda: verify_gap_history(CONTEXT, cp, 65, label, proof, occurrences[1:]))
 
     def test_ef_all_small_subsets_and_linear_merge(self):
         for universe in range(1, 14):
