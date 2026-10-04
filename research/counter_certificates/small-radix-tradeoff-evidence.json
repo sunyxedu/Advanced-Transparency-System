@@ -1,0 +1,6731 @@
+{
+  "kind": "small-radix-buffer-full-inverse-tradeoff-screen",
+  "passed": true,
+  "sources_sha256": {
+    "research/counter_certificates/check_small_radix_tradeoff.py": "b61631b91fd6ef96285065d0a599e2fadd93eb0bec4b84e7d75173bbe9c429c6",
+    "research/counter_certificates/check_radix_buffer_cost.py": "bca3a55ac5d42fa079b0a62a74cc6b1e9d363c2b233f3e3ade55592d77703500",
+    "research/counter_certificates/check_buffered_trie_cost.py": "f6644950c7cace00e477a1637a4f0da55b118b32488355219cd19ddfa48b5291",
+    "research/counter_certificates/check_radix_select_phases.py": "b85bb93f2e12b846113f01ec27d7b696778f4e8ca427445ee734930021541de0"
+  },
+  "scope": "Parameter/retained-layout and ideal-set latestness screen; not a new cryptographic implementation, native runtime comparison or SOTA result",
+  "layout": "Counts field reservations conditional on accepted two-choice table geometry; no random graph or inverse array contents are built",
+  "query_cost": "The ideal-set oracle forces one genuine owner per nonempty negative buffer; these are conservative occupied-slot source-recovery counts, not actual random table-slot outcomes or wire bytes",
+  "source_select": "Checked Elias--Fano encoding with Python popcount select; constant-time succinct bitvector select is still a primitive premise",
+  "storage": "Full reference vectors/sets in the oracle are excluded from representation claims; layout components do not include a completed native header/wire encoding or process allocator overhead",
+  "symbolic": [
+    {
+      "parameter_family": "epsilon_1_over_2",
+      "key_bits": 16,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 8,
+      "capacity": 4,
+      "version_budget_per_event": [
+        9,
+        1
+      ],
+      "row_budget_per_event": [
+        27,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        81,
+        2
+      ],
+      "construction_unit_expression": [
+        60,
+        1
+      ],
+      "proof_unit_expression": 188,
+      "source_select_expression": 96,
+      "target_space_factor": [
+        10,
+        1
+      ],
+      "normalized_construction": [
+        15,
+        8
+      ],
+      "normalized_query": [
+        47,
+        32
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_2",
+      "key_bits": 16,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 8,
+      "capacity": 16,
+      "version_budget_per_event": [
+        3,
+        1
+      ],
+      "row_budget_per_event": [
+        45,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        225,
+        2
+      ],
+      "construction_unit_expression": [
+        66,
+        1
+      ],
+      "proof_unit_expression": 200,
+      "source_select_expression": 192,
+      "target_space_factor": [
+        10,
+        1
+      ],
+      "normalized_construction": [
+        33,
+        16
+      ],
+      "normalized_query": [
+        25,
+        16
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_3",
+      "key_bits": 16,
+      "digit_bits": 1,
+      "radix": 2,
+      "height": 16,
+      "capacity": 4,
+      "version_budget_per_event": [
+        9,
+        1
+      ],
+      "row_budget_per_event": [
+        27,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        81,
+        2
+      ],
+      "construction_unit_expression": [
+        60,
+        1
+      ],
+      "proof_unit_expression": 356,
+      "source_select_expression": 320,
+      "target_space_factor": [
+        10,
+        1
+      ],
+      "normalized_construction": [
+        15,
+        8
+      ],
+      "normalized_query": [
+        89,
+        64
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_3",
+      "key_bits": 16,
+      "digit_bits": 1,
+      "radix": 2,
+      "height": 16,
+      "capacity": 16,
+      "version_budget_per_event": [
+        3,
+        1
+      ],
+      "row_budget_per_event": [
+        45,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        225,
+        2
+      ],
+      "construction_unit_expression": [
+        66,
+        1
+      ],
+      "proof_unit_expression": 368,
+      "source_select_expression": 512,
+      "target_space_factor": [
+        10,
+        1
+      ],
+      "normalized_construction": [
+        33,
+        16
+      ],
+      "normalized_query": [
+        23,
+        16
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_4",
+      "key_bits": 16,
+      "digit_bits": 1,
+      "radix": 2,
+      "height": 16,
+      "capacity": 4,
+      "version_budget_per_event": [
+        9,
+        1
+      ],
+      "row_budget_per_event": [
+        27,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        81,
+        2
+      ],
+      "construction_unit_expression": [
+        60,
+        1
+      ],
+      "proof_unit_expression": 356,
+      "source_select_expression": 320,
+      "target_space_factor": [
+        10,
+        1
+      ],
+      "normalized_construction": [
+        15,
+        8
+      ],
+      "normalized_query": [
+        89,
+        64
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_4",
+      "key_bits": 16,
+      "digit_bits": 1,
+      "radix": 2,
+      "height": 16,
+      "capacity": 16,
+      "version_budget_per_event": [
+        3,
+        1
+      ],
+      "row_budget_per_event": [
+        45,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        225,
+        2
+      ],
+      "construction_unit_expression": [
+        66,
+        1
+      ],
+      "proof_unit_expression": 368,
+      "source_select_expression": 512,
+      "target_space_factor": [
+        10,
+        1
+      ],
+      "normalized_construction": [
+        33,
+        16
+      ],
+      "normalized_query": [
+        23,
+        16
+      ]
+    },
+    {
+      "parameter_family": "log_key_width_radix",
+      "key_bits": 16,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 6,
+      "capacity": 8,
+      "version_budget_per_event": [
+        7,
+        1
+      ],
+      "row_budget_per_event": [
+        49,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        98,
+        1
+      ],
+      "construction_unit_expression": [
+        78,
+        1
+      ],
+      "proof_unit_expression": 152,
+      "source_select_expression": 84,
+      "target_space_factor": [
+        40,
+        3
+      ],
+      "normalized_construction": [
+        117,
+        64
+      ],
+      "normalized_query": [
+        57,
+        32
+      ]
+    },
+    {
+      "parameter_family": "log_key_width_radix",
+      "key_bits": 16,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 6,
+      "capacity": 16,
+      "version_budget_per_event": [
+        4,
+        1
+      ],
+      "row_budget_per_event": [
+        60,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        150,
+        1
+      ],
+      "construction_unit_expression": [
+        83,
+        1
+      ],
+      "proof_unit_expression": 160,
+      "source_select_expression": 132,
+      "target_space_factor": [
+        40,
+        3
+      ],
+      "normalized_construction": [
+        249,
+        128
+      ],
+      "normalized_query": [
+        15,
+        8
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_2",
+      "key_bits": 256,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 64,
+      "capacity": 29,
+      "version_budget_per_event": [
+        1053,
+        29
+      ],
+      "row_budget_per_event": [
+        29484,
+        29
+      ],
+      "full_inverse_word_budget_per_event": [
+        36855,
+        232
+      ],
+      "construction_unit_expression": [
+        38985,
+        29
+      ],
+      "proof_unit_expression": 16989,
+      "source_select_expression": 5952,
+      "target_space_factor": [
+        36,
+        1
+      ],
+      "normalized_construction": [
+        38985,
+        29696
+      ],
+      "normalized_query": [
+        16989,
+        16384
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_2",
+      "key_bits": 256,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 64,
+      "capacity": 256,
+      "version_budget_per_event": [
+        5,
+        1
+      ],
+      "row_budget_per_event": [
+        1275,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        11475,
+        32
+      ],
+      "construction_unit_expression": [
+        1540,
+        1
+      ],
+      "proof_unit_expression": 17216,
+      "source_select_expression": 20480,
+      "target_space_factor": [
+        36,
+        1
+      ],
+      "normalized_construction": [
+        385,
+        256
+      ],
+      "normalized_query": [
+        269,
+        256
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_3",
+      "key_bits": 256,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 128,
+      "capacity": 29,
+      "version_budget_per_event": [
+        541,
+        29
+      ],
+      "row_budget_per_event": [
+        15148,
+        29
+      ],
+      "full_inverse_word_budget_per_event": [
+        18935,
+        232
+      ],
+      "construction_unit_expression": [
+        23625,
+        29
+      ],
+      "proof_unit_expression": 33693,
+      "source_select_expression": 20096,
+      "target_space_factor": [
+        18,
+        1
+      ],
+      "normalized_construction": [
+        23625,
+        14848
+      ],
+      "normalized_query": [
+        33693,
+        32768
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_3",
+      "key_bits": 256,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 128,
+      "capacity": 256,
+      "version_budget_per_event": [
+        3,
+        1
+      ],
+      "row_budget_per_event": [
+        765,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        6885,
+        32
+      ],
+      "construction_unit_expression": [
+        1026,
+        1
+      ],
+      "proof_unit_expression": 33920,
+      "source_select_expression": 49152,
+      "target_space_factor": [
+        18,
+        1
+      ],
+      "normalized_construction": [
+        513,
+        256
+      ],
+      "normalized_query": [
+        265,
+        256
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_4",
+      "key_bits": 256,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 128,
+      "capacity": 29,
+      "version_budget_per_event": [
+        541,
+        29
+      ],
+      "row_budget_per_event": [
+        15148,
+        29
+      ],
+      "full_inverse_word_budget_per_event": [
+        18935,
+        232
+      ],
+      "construction_unit_expression": [
+        23625,
+        29
+      ],
+      "proof_unit_expression": 33693,
+      "source_select_expression": 20096,
+      "target_space_factor": [
+        18,
+        1
+      ],
+      "normalized_construction": [
+        23625,
+        14848
+      ],
+      "normalized_query": [
+        33693,
+        32768
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_4",
+      "key_bits": 256,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 128,
+      "capacity": 256,
+      "version_budget_per_event": [
+        3,
+        1
+      ],
+      "row_budget_per_event": [
+        765,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        6885,
+        32
+      ],
+      "construction_unit_expression": [
+        1026,
+        1
+      ],
+      "proof_unit_expression": 33920,
+      "source_select_expression": 49152,
+      "target_space_factor": [
+        18,
+        1
+      ],
+      "normalized_construction": [
+        513,
+        256
+      ],
+      "normalized_query": [
+        265,
+        256
+      ]
+    },
+    {
+      "parameter_family": "log_key_width_radix",
+      "key_bits": 256,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 64,
+      "capacity": 29,
+      "version_budget_per_event": [
+        1053,
+        29
+      ],
+      "row_budget_per_event": [
+        29484,
+        29
+      ],
+      "full_inverse_word_budget_per_event": [
+        36855,
+        232
+      ],
+      "construction_unit_expression": [
+        38985,
+        29
+      ],
+      "proof_unit_expression": 16989,
+      "source_select_expression": 5952,
+      "target_space_factor": [
+        36,
+        1
+      ],
+      "normalized_construction": [
+        38985,
+        29696
+      ],
+      "normalized_query": [
+        16989,
+        16384
+      ]
+    },
+    {
+      "parameter_family": "log_key_width_radix",
+      "key_bits": 256,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 64,
+      "capacity": 256,
+      "version_budget_per_event": [
+        5,
+        1
+      ],
+      "row_budget_per_event": [
+        1275,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        11475,
+        32
+      ],
+      "construction_unit_expression": [
+        1540,
+        1
+      ],
+      "proof_unit_expression": 17216,
+      "source_select_expression": 20480,
+      "target_space_factor": [
+        36,
+        1
+      ],
+      "normalized_construction": [
+        385,
+        256
+      ],
+      "normalized_query": [
+        269,
+        256
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_2",
+      "key_bits": 4096,
+      "digit_bits": 6,
+      "radix": 64,
+      "height": 683,
+      "capacity": 316,
+      "version_budget_per_event": [
+        11007,
+        79
+      ],
+      "row_budget_per_event": [
+        3467205,
+        79
+      ],
+      "full_inverse_word_budget_per_event": [
+        31204845,
+        40448
+      ],
+      "construction_unit_expression": [
+        3812724,
+        79
+      ],
+      "proof_unit_expression": 2805397,
+      "source_select_expression": 682317,
+      "target_space_factor": [
+        416,
+        3
+      ],
+      "normalized_construction": [
+        2859543,
+        2588672
+      ],
+      "normalized_query": [
+        8416191,
+        8388608
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_2",
+      "key_bits": 4096,
+      "digit_bits": 6,
+      "radix": 64,
+      "height": 683,
+      "capacity": 4096,
+      "version_budget_per_event": [
+        747,
+        64
+      ],
+      "row_budget_per_event": [
+        3058965,
+        64
+      ],
+      "full_inverse_word_budget_per_event": [
+        39766545,
+        32768
+      ],
+      "construction_unit_expression": [
+        3322539,
+        64
+      ],
+      "proof_unit_expression": 2809177,
+      "source_select_expression": 3264057,
+      "target_space_factor": [
+        416,
+        3
+      ],
+      "normalized_construction": [
+        9967617,
+        8388608
+      ],
+      "normalized_query": [
+        8427531,
+        8388608
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_3",
+      "key_bits": 4096,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 1024,
+      "capacity": 316,
+      "version_budget_per_event": [
+        4175,
+        79
+      ],
+      "row_budget_per_event": [
+        1315125,
+        79
+      ],
+      "full_inverse_word_budget_per_event": [
+        11836125,
+        40448
+      ],
+      "construction_unit_expression": [
+        1646980,
+        79
+      ],
+      "proof_unit_expression": 4203836,
+      "source_select_expression": 1372160,
+      "target_space_factor": [
+        52,
+        1
+      ],
+      "normalized_construction": [
+        411745,
+        323584
+      ],
+      "normalized_query": [
+        1050959,
+        1048576
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_3",
+      "key_bits": 4096,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 1024,
+      "capacity": 4096,
+      "version_budget_per_event": [
+        5,
+        1
+      ],
+      "row_budget_per_event": [
+        20475,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        266175,
+        512
+      ],
+      "construction_unit_expression": [
+        24580,
+        1
+      ],
+      "proof_unit_expression": 4207616,
+      "source_select_expression": 5242880,
+      "target_space_factor": [
+        52,
+        1
+      ],
+      "normalized_construction": [
+        6145,
+        4096
+      ],
+      "normalized_query": [
+        4109,
+        4096
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_4",
+      "key_bits": 4096,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 1366,
+      "capacity": 316,
+      "version_budget_per_event": [
+        2811,
+        79
+      ],
+      "row_budget_per_event": [
+        885465,
+        79
+      ],
+      "full_inverse_word_budget_per_event": [
+        7969185,
+        40448
+      ],
+      "construction_unit_expression": [
+        1214592,
+        79
+      ],
+      "proof_unit_expression": 5606380,
+      "source_select_expression": 2297612,
+      "target_space_factor": [
+        104,
+        3
+      ],
+      "normalized_construction": [
+        28467,
+        20224
+      ],
+      "normalized_query": [
+        4204785,
+        4194304
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_4",
+      "key_bits": 4096,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 1366,
+      "capacity": 4096,
+      "version_budget_per_event": [
+        939,
+        256
+      ],
+      "row_budget_per_event": [
+        3845205,
+        256
+      ],
+      "full_inverse_word_budget_per_event": [
+        49987665,
+        131072
+      ],
+      "construction_unit_expression": [
+        4895403,
+        256
+      ],
+      "proof_unit_expression": 5610160,
+      "source_select_expression": 7461092,
+      "target_space_factor": [
+        104,
+        3
+      ],
+      "normalized_construction": [
+        14686209,
+        8388608
+      ],
+      "normalized_query": [
+        1051905,
+        1048576
+      ]
+    },
+    {
+      "parameter_family": "log_key_width_radix",
+      "key_bits": 4096,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 1024,
+      "capacity": 316,
+      "version_budget_per_event": [
+        4175,
+        79
+      ],
+      "row_budget_per_event": [
+        1315125,
+        79
+      ],
+      "full_inverse_word_budget_per_event": [
+        11836125,
+        40448
+      ],
+      "construction_unit_expression": [
+        1646980,
+        79
+      ],
+      "proof_unit_expression": 4203836,
+      "source_select_expression": 1372160,
+      "target_space_factor": [
+        52,
+        1
+      ],
+      "normalized_construction": [
+        411745,
+        323584
+      ],
+      "normalized_query": [
+        1050959,
+        1048576
+      ]
+    },
+    {
+      "parameter_family": "log_key_width_radix",
+      "key_bits": 4096,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 1024,
+      "capacity": 4096,
+      "version_budget_per_event": [
+        5,
+        1
+      ],
+      "row_budget_per_event": [
+        20475,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        266175,
+        512
+      ],
+      "construction_unit_expression": [
+        24580,
+        1
+      ],
+      "proof_unit_expression": 4207616,
+      "source_select_expression": 5242880,
+      "target_space_factor": [
+        52,
+        1
+      ],
+      "normalized_construction": [
+        6145,
+        4096
+      ],
+      "normalized_query": [
+        4109,
+        4096
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_2",
+      "key_bits": 65536,
+      "digit_bits": 8,
+      "radix": 256,
+      "height": 8192,
+      "capacity": 3856,
+      "version_budget_per_event": [
+        131313,
+        241
+      ],
+      "row_budget_per_event": [
+        506211615,
+        241
+      ],
+      "full_inverse_word_budget_per_event": [
+        1518634845,
+        493568
+      ],
+      "construction_unit_expression": [
+        522268176,
+        241
+      ],
+      "proof_unit_expression": 536981264,
+      "source_select_expression": 98697216,
+      "target_space_factor": [
+        544,
+        1
+      ],
+      "normalized_construction": [
+        32641761,
+        31588352
+      ],
+      "normalized_query": [
+        33561329,
+        33554432
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_2",
+      "key_bits": 65536,
+      "digit_bits": 8,
+      "radix": 256,
+      "height": 8192,
+      "capacity": 65536,
+      "version_budget_per_event": [
+        33,
+        1
+      ],
+      "row_budget_per_event": [
+        2162655,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        36765135,
+        8192
+      ],
+      "construction_unit_expression": [
+        2228256,
+        1
+      ],
+      "proof_unit_expression": 537042944,
+      "source_select_expression": 603979776,
+      "target_space_factor": [
+        544,
+        1
+      ],
+      "normalized_construction": [
+        69633,
+        65536
+      ],
+      "normalized_query": [
+        65557,
+        65536
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_3",
+      "key_bits": 65536,
+      "digit_bits": 5,
+      "radix": 32,
+      "height": 13108,
+      "capacity": 3856,
+      "version_budget_per_event": [
+        26457,
+        241
+      ],
+      "row_budget_per_event": [
+        101991735,
+        241
+      ],
+      "full_inverse_word_budget_per_event": [
+        305975205,
+        493568
+      ],
+      "construction_unit_expression": [
+        117838584,
+        241
+      ],
+      "proof_unit_expression": 859180824,
+      "source_select_expression": 222364112,
+      "target_space_factor": [
+        544,
+        5
+      ],
+      "normalized_construction": [
+        73649115,
+        63176704
+      ],
+      "normalized_query": [
+        536988015,
+        536870912
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_3",
+      "key_bits": 65536,
+      "digit_bits": 5,
+      "radix": 32,
+      "height": 13108,
+      "capacity": 65536,
+      "version_budget_per_event": [
+        3789,
+        512
+      ],
+      "row_budget_per_event": [
+        248312115,
+        512
+      ],
+      "full_inverse_word_budget_per_event": [
+        4221305955,
+        4194304
+      ],
+      "construction_unit_expression": [
+        281873613,
+        512
+      ],
+      "proof_unit_expression": 859242504,
+      "source_select_expression": 1030865552,
+      "target_space_factor": [
+        544,
+        5
+      ],
+      "normalized_construction": [
+        1409368065,
+        1073741824
+      ],
+      "normalized_query": [
+        537026565,
+        536870912
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_4",
+      "key_bits": 65536,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 16384,
+      "capacity": 3856,
+      "version_budget_per_event": [
+        16625,
+        241
+      ],
+      "row_budget_per_event": [
+        64089375,
+        241
+      ],
+      "full_inverse_word_budget_per_event": [
+        192268125,
+        493568
+      ],
+      "construction_unit_expression": [
+        79916560,
+        241
+      ],
+      "proof_unit_expression": 1073893136,
+      "source_select_expression": 331612160,
+      "target_space_factor": [
+        68,
+        1
+      ],
+      "normalized_construction": [
+        4994785,
+        3948544
+      ],
+      "normalized_query": [
+        67118321,
+        67108864
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_4",
+      "key_bits": 65536,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 16384,
+      "capacity": 65536,
+      "version_budget_per_event": [
+        5,
+        1
+      ],
+      "row_budget_per_event": [
+        327675,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        5570475,
+        8192
+      ],
+      "construction_unit_expression": [
+        393220,
+        1
+      ],
+      "proof_unit_expression": 1073954816,
+      "source_select_expression": 1342177280,
+      "target_space_factor": [
+        68,
+        1
+      ],
+      "normalized_construction": [
+        98305,
+        65536
+      ],
+      "normalized_query": [
+        65549,
+        65536
+      ]
+    },
+    {
+      "parameter_family": "log_key_width_radix",
+      "key_bits": 65536,
+      "digit_bits": 5,
+      "radix": 32,
+      "height": 13108,
+      "capacity": 3856,
+      "version_budget_per_event": [
+        26457,
+        241
+      ],
+      "row_budget_per_event": [
+        101991735,
+        241
+      ],
+      "full_inverse_word_budget_per_event": [
+        305975205,
+        493568
+      ],
+      "construction_unit_expression": [
+        117838584,
+        241
+      ],
+      "proof_unit_expression": 859180824,
+      "source_select_expression": 222364112,
+      "target_space_factor": [
+        544,
+        5
+      ],
+      "normalized_construction": [
+        73649115,
+        63176704
+      ],
+      "normalized_query": [
+        536988015,
+        536870912
+      ]
+    },
+    {
+      "parameter_family": "log_key_width_radix",
+      "key_bits": 65536,
+      "digit_bits": 5,
+      "radix": 32,
+      "height": 13108,
+      "capacity": 65536,
+      "version_budget_per_event": [
+        3789,
+        512
+      ],
+      "row_budget_per_event": [
+        248312115,
+        512
+      ],
+      "full_inverse_word_budget_per_event": [
+        4221305955,
+        4194304
+      ],
+      "construction_unit_expression": [
+        281873613,
+        512
+      ],
+      "proof_unit_expression": 859242504,
+      "source_select_expression": 1030865552,
+      "target_space_factor": [
+        544,
+        5
+      ],
+      "normalized_construction": [
+        1409368065,
+        1073741824
+      ],
+      "normalized_query": [
+        537026565,
+        536870912
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_2",
+      "key_bits": 16777216,
+      "digit_bits": 12,
+      "radix": 4096,
+      "height": 1398102,
+      "capacity": 671089,
+      "version_budget_per_event": [
+        5727296881,
+        671089
+      ],
+      "row_budget_per_event": [
+        3843520209276528,
+        671089
+      ],
+      "full_inverse_word_budget_per_event": [
+        1201100065398915,
+        21990244352
+      ],
+      "construction_unit_expression": [
+        3854790668307425,
+        671089
+      ],
+      "proof_unit_expression": 23456283682855,
+      "source_select_expression": 2892940075482,
+      "target_space_factor": [
+        25600,
+        3
+      ],
+      "normalized_construction": [
+        11564372004922275,
+        11529221230821376
+      ],
+      "normalized_query": [
+        70368851048565,
+        70368744177664
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_2",
+      "key_bits": 16777216,
+      "digit_bits": 12,
+      "radix": 4096,
+      "height": 1398102,
+      "capacity": 16777216,
+      "version_budget_per_event": [
+        701099,
+        2048
+      ],
+      "row_budget_per_event": [
+        11762488659285,
+        2048
+      ],
+      "full_inverse_word_budget_per_event": [
+        294062216482125,
+        4294967296
+      ],
+      "construction_unit_expression": [
+        11796849797803,
+        2048
+      ],
+      "proof_unit_expression": 23456299788982,
+      "source_select_expression": 25410948446436,
+      "target_space_factor": [
+        25600,
+        3
+      ],
+      "normalized_construction": [
+        35390549393409,
+        35184372088832
+      ],
+      "normalized_query": [
+        35184449683473,
+        35184372088832
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_3",
+      "key_bits": 16777216,
+      "digit_bits": 8,
+      "radix": 256,
+      "height": 2097152,
+      "capacity": 671089,
+      "version_budget_per_event": [
+        537542001,
+        671089
+      ],
+      "row_budget_per_event": [
+        360737986367088,
+        671089
+      ],
+      "full_inverse_word_budget_per_event": [
+        112730620739715,
+        21990244352
+      ],
+      "construction_unit_expression": [
+        371998065888225,
+        671089
+      ],
+      "proof_unit_expression": 35184400022897,
+      "source_select_expression": 5805422149632,
+      "target_space_factor": [
+        800,
+        1
+      ],
+      "normalized_construction": [
+        371998065888225,
+        360288163463168
+      ],
+      "normalized_query": [
+        35184400022897,
+        35184372088832
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_3",
+      "key_bits": 16777216,
+      "digit_bits": 8,
+      "radix": 256,
+      "height": 2097152,
+      "capacity": 16777216,
+      "version_budget_per_event": [
+        33,
+        1
+      ],
+      "row_budget_per_event": [
+        553648095,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        13841202375,
+        2097152
+      ],
+      "construction_unit_expression": [
+        570425376,
+        1
+      ],
+      "proof_unit_expression": 35184416129024,
+      "source_select_expression": 39582418599936,
+      "target_space_factor": [
+        800,
+        1
+      ],
+      "normalized_construction": [
+        17825793,
+        16777216
+      ],
+      "normalized_query": [
+        16777237,
+        16777216
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_4",
+      "key_bits": 16777216,
+      "digit_bits": 6,
+      "radix": 64,
+      "height": 2796203,
+      "capacity": 671089,
+      "version_budget_per_event": [
+        179628081,
+        671089
+      ],
+      "row_budget_per_event": [
+        120546249622128,
+        671089
+      ],
+      "full_inverse_word_budget_per_event": [
+        37670703006915,
+        21990244352
+      ],
+      "construction_unit_expression": [
+        131805613315425,
+        671089
+      ],
+      "proof_unit_expression": 46912533140170,
+      "source_select_expression": 9695252292276,
+      "target_space_factor": [
+        800,
+        3
+      ],
+      "normalized_construction": [
+        395416839946275,
+        360288163463168
+      ],
+      "normalized_query": [
+        70368799710255,
+        70368744177664
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_4",
+      "key_bits": 16777216,
+      "digit_bits": 6,
+      "radix": 64,
+      "height": 2796203,
+      "capacity": 16777216,
+      "version_budget_per_event": [
+        3058347,
+        262144
+      ],
+      "row_budget_per_event": [
+        51310545163605,
+        262144
+      ],
+      "full_inverse_word_budget_per_event": [
+        1282763629090125,
+        549755813888
+      ],
+      "construction_unit_expression": [
+        55708597529259,
+        262144
+      ],
+      "proof_unit_expression": 46912549246297,
+      "source_select_expression": 54731252928057,
+      "target_space_factor": [
+        800,
+        3
+      ],
+      "normalized_construction": [
+        167125792587777,
+        140737488355328
+      ],
+      "normalized_query": [
+        140737647738891,
+        140737488355328
+      ]
+    },
+    {
+      "parameter_family": "log_key_width_radix",
+      "key_bits": 16777216,
+      "digit_bits": 5,
+      "radix": 32,
+      "height": 3355444,
+      "capacity": 671089,
+      "version_budget_per_event": [
+        108045297,
+        671089
+      ],
+      "row_budget_per_event": [
+        72507902273136,
+        671089
+      ],
+      "full_inverse_word_budget_per_event": [
+        22658719460355,
+        21990244352
+      ],
+      "construction_unit_expression": [
+        83767122800865,
+        671089
+      ],
+      "proof_unit_expression": 56295042989433,
+      "source_select_expression": 13510805995652,
+      "target_space_factor": [
+        160,
+        1
+      ],
+      "normalized_construction": [
+        418835614004325,
+        360288163463168
+      ],
+      "normalized_query": [
+        281475214947165,
+        281474976710656
+      ]
+    },
+    {
+      "parameter_family": "log_key_width_radix",
+      "key_bits": 16777216,
+      "digit_bits": 5,
+      "radix": 32,
+      "height": 3355444,
+      "capacity": 16777216,
+      "version_budget_per_event": [
+        969933,
+        131072
+      ],
+      "row_budget_per_event": [
+        16272774476595,
+        131072
+      ],
+      "full_inverse_word_budget_per_event": [
+        406819361914875,
+        274877906944
+      ],
+      "construction_unit_expression": [
+        18471799540941,
+        131072
+      ],
+      "proof_unit_expression": 56295059095560,
+      "source_select_expression": 67554013201040,
+      "target_space_factor": [
+        160,
+        1
+      ],
+      "normalized_construction": [
+        92358997704705,
+        70368744177664
+      ],
+      "normalized_query": [
+        35184411934725,
+        35184372088832
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_2",
+      "key_bits": 4294967296,
+      "digit_bits": 16,
+      "radix": 65536,
+      "height": 268435456,
+      "capacity": 130150525,
+      "version_budget_per_event": [
+        17592316194941,
+        130150525
+      ],
+      "row_budget_per_event": [
+        2289649171145257299084,
+        130150525
+      ],
+      "full_inverse_word_budget_per_event": [
+        15455131905230486768817,
+        17468507763507200
+      ],
+      "construction_unit_expression": [
+        2290208198578191768841,
+        130150525
+      ],
+      "proof_unit_expression": 1152921510374142077,
+      "source_select_expression": 106994609564942336,
+      "target_space_factor": [
+        135168,
+        1
+      ],
+      "normalized_construction": [
+        2290208198578191768841,
+        2289632249578415718400
+      ],
+      "normalized_query": [
+        1152921510374142077,
+        1152921504606846976
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_2",
+      "key_bits": 4294967296,
+      "digit_bits": 16,
+      "radix": 65536,
+      "height": 268435456,
+      "capacity": 4294967296,
+      "version_budget_per_event": [
+        4097,
+        1
+      ],
+      "row_budget_per_event": [
+        17596481007615,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        580683873251295,
+        536870912
+      ],
+      "construction_unit_expression": [
+        17600775983104,
+        1
+      ],
+      "proof_unit_expression": 1152921514538958848,
+      "source_select_expression": 1224979098644774912,
+      "target_space_factor": [
+        135168,
+        1
+      ],
+      "normalized_construction": [
+        4297064449,
+        4294967296
+      ],
+      "normalized_query": [
+        4294967333,
+        4294967296
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_3",
+      "key_bits": 4294967296,
+      "digit_bits": 10,
+      "radix": 1024,
+      "height": 429496730,
+      "capacity": 130150525,
+      "version_budget_per_event": [
+        87986960409,
+        26030105
+      ],
+      "row_budget_per_event": [
+        11451549002398604316,
+        26030105
+      ],
+      "full_inverse_word_budget_per_event": [
+        77297955766190579133,
+        3493701552701440
+      ],
+      "construction_unit_expression": [
+        11563347628032941109,
+        26030105
+      ],
+      "proof_unit_expression": 1844674415661543555,
+      "source_select_expression": 240366665975976150,
+      "target_space_factor": [
+        16896,
+        5
+      ],
+      "normalized_construction": [
+        11563347628032941109,
+        11448161247892078592
+      ],
+      "normalized_query": [
+        9223372078307717775,
+        9223372036854775808
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_3",
+      "key_bits": 4294967296,
+      "digit_bits": 10,
+      "radix": 1024,
+      "height": 429496730,
+      "capacity": 4294967296,
+      "version_budget_per_event": [
+        216845517,
+        2097152
+      ],
+      "row_budget_per_event": [
+        931344403582366515,
+        2097152
+      ],
+      "full_inverse_word_budget_per_event": [
+        30734365318218094995,
+        1125899906842624
+      ],
+      "construction_unit_expression": [
+        940351603268701389,
+        2097152
+      ],
+      "proof_unit_expression": 1844674419826360326,
+      "source_select_expression": 2029141850169634980,
+      "target_space_factor": [
+        16896,
+        5
+      ],
+      "normalized_construction": [
+        4701758016343506945,
+        4611686018427387904
+      ],
+      "normalized_query": [
+        4611686049565900815,
+        4611686018427387904
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_4",
+      "key_bits": 4294967296,
+      "digit_bits": 8,
+      "radix": 256,
+      "height": 536870912,
+      "capacity": 130150525,
+      "version_budget_per_event": [
+        137569103997,
+        130150525
+      ],
+      "row_budget_per_event": [
+        17904690971420044428,
+        130150525
+      ],
+      "full_inverse_word_budget_per_event": [
+        120856664057085299889,
+        17468507763507200
+      ],
+      "construction_unit_expression": [
+        18463683494860332297,
+        130150525
+      ],
+      "proof_unit_expression": 2305843016323166333,
+      "source_select_expression": 358104407205740544,
+      "target_space_factor": [
+        1056,
+        1
+      ],
+      "normalized_construction": [
+        18463683494860332297,
+        17887751949831372800
+      ],
+      "normalized_query": [
+        2305843016323166333,
+        2305843009213693952
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_4",
+      "key_bits": 4294967296,
+      "digit_bits": 8,
+      "radix": 256,
+      "height": 536870912,
+      "capacity": 4294967296,
+      "version_budget_per_event": [
+        33,
+        1
+      ],
+      "row_budget_per_event": [
+        141733920735,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        4677219384255,
+        536870912
+      ],
+      "construction_unit_expression": [
+        146028888096,
+        1
+      ],
+      "proof_unit_expression": 2305843020487983104,
+      "source_select_expression": 2594073385365405696,
+      "target_space_factor": [
+        1056,
+        1
+      ],
+      "normalized_construction": [
+        4563402753,
+        4294967296
+      ],
+      "normalized_query": [
+        4294967317,
+        4294967296
+      ]
+    },
+    {
+      "parameter_family": "log_key_width_radix",
+      "key_bits": 4294967296,
+      "digit_bits": 6,
+      "radix": 64,
+      "height": 715827883,
+      "capacity": 130150525,
+      "version_budget_per_event": [
+        45943135037,
+        130150525
+      ],
+      "row_budget_per_event": [
+        5979523099268309388,
+        130150525
+      ],
+      "full_inverse_word_budget_per_event": [
+        40361780920061088369,
+        17468507763507200
+      ],
+      "construction_unit_expression": [
+        6538515439456659337,
+        130150525
+      ],
+      "proof_unit_expression": 3074457355054171606,
+      "source_select_expression": 605574932862350264,
+      "target_space_factor": [
+        352,
+        1
+      ],
+      "normalized_construction": [
+        19615546318369978011,
+        17887751949831372800
+      ],
+      "normalized_query": [
+        4611686032581257409,
+        4611686018427387904
+      ]
+    },
+    {
+      "parameter_family": "log_key_width_radix",
+      "key_bits": 4294967296,
+      "digit_bits": 6,
+      "radix": 64,
+      "height": 715827883,
+      "capacity": 4294967296,
+      "version_budget_per_event": [
+        782936747,
+        67108864
+      ],
+      "row_budget_per_event": [
+        3362687722418689365,
+        67108864
+      ],
+      "full_inverse_word_budget_per_event": [
+        110968694839816749045,
+        36028797018963968
+      ],
+      "construction_unit_expression": [
+        3650918100069165739,
+        67108864
+      ],
+      "proof_unit_expression": 3074457359218988377,
+      "source_select_expression": 3586866905130176057,
+      "target_space_factor": [
+        352,
+        1
+      ],
+      "normalized_construction": [
+        10952754300207497217,
+        9223372036854775808
+      ],
+      "normalized_query": [
+        9223372077656965131,
+        9223372036854775808
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_2",
+      "key_bits": 18446744073709551616,
+      "digit_bits": 32,
+      "radix": 4294967296,
+      "height": 576460752303423488,
+      "capacity": 283796062672454641,
+      "version_budget_per_event": [
+        2475880078854556612470703089,
+        283796062672454641
+      ],
+      "row_budget_per_event": [
+        702645018028089684484558106228041674260382960,
+        283796062672454641
+      ],
+      "full_inverse_word_budget_per_event": [
+        1273544095175912553128261567538325534596944115,
+        20449661473614090406686602586750976
+      ],
+      "construction_unit_expression": [
+        702645023263203026681525407765129098737584353,
+        283796062672454641
+      ],
+      "proof_unit_expression": 10633823966279327004843300380141880305,
+      "source_select_expression": 495904290735141691479444585764093952,
+      "target_space_factor": [
+        8724152320,
+        1
+      ],
+      "normalized_construction": [
+        702645023263203026681525407765129098737584353,
+        702645017947549481772050382651555558528647168
+      ],
+      "normalized_query": [
+        10633823966279327004843300380141880305,
+        10633823966279326983230456482242756608
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_2",
+      "key_bits": 18446744073709551616,
+      "digit_bits": 32,
+      "radix": 4294967296,
+      "height": 576460752303423488,
+      "capacity": 18446744073709551616,
+      "version_budget_per_event": [
+        134217729,
+        1
+      ],
+      "row_budget_per_event": [
+        2475880097017504623373582335,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        160932206306137800519282851775,
+        2305843009213693952
+      ],
+      "construction_unit_expression": [
+        2475880115464248697351569408,
+        1
+      ],
+      "proof_unit_expression": 10633823966279327023006248391178977280,
+      "source_select_expression": 10966130965225555951456408247312842752,
+      "target_space_factor": [
+        8724152320,
+        1
+      ],
+      "normalized_construction": [
+        18446744348587458561,
+        18446744073709551616
+      ],
+      "normalized_query": [
+        18446744073709551685,
+        18446744073709551616
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_3",
+      "key_bits": 18446744073709551616,
+      "digit_bits": 21,
+      "radix": 2097152,
+      "height": 878416384462359601,
+      "capacity": 283796062672454641,
+      "version_budget_per_event": [
+        1842172961304069034410993,
+        283796062672454641
+      ],
+      "row_budget_per_event": [
+        522801433179750932053443975979557909857520,
+        283796062672454641
+      ],
+      "full_inverse_word_budget_per_event": [
+        947577597638298564346867206462948711616755,
+        20449661473614090406686602586750976
+      ],
+      "construction_unit_expression": [
+        522806668293088180944933726561895514474721,
+        283796062672454641
+      ],
+      "proof_unit_expression": 16203922234330403049580161477756469483,
+      "source_select_expression": 1020906455789314770303827234140237442,
+      "target_space_factor": [
+        136314880,
+        21
+      ],
+      "normalized_construction": [
+        10978940034154851799843608257799805803969141,
+        10978828405430460652688287228930555602010112
+      ],
+      "normalized_query": [
+        340282366920938464041183391032885859143,
+        340282366920938463463374607431768211456
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_3",
+      "key_bits": 18446744073709551616,
+      "digit_bits": 21,
+      "radix": 2097152,
+      "height": 878416384462359601,
+      "capacity": 18446744073709551616,
+      "version_budget_per_event": [
+        878425180555381809,
+        8796093022208
+      ],
+      "row_budget_per_event": [
+        16204084493607232238942505816517571535,
+        8796093022208
+      ],
+      "full_inverse_word_budget_per_event": [
+        1053265492084470095531262878073642149775,
+        20282409603651670423947251286016
+      ],
+      "construction_unit_expression": [
+        16204246752884061454062738959545601073,
+        8796093022208
+      ],
+      "proof_unit_expression": 16203922234330403067743109488793566458,
+      "source_select_expression": 16975537578822326980307521387699544417,
+      "target_space_factor": [
+        136314880,
+        21
+      ],
+      "normalized_construction": [
+        340289181810565290535317518150457622533,
+        340282366920938463463374607431768211456
+      ],
+      "normalized_query": [
+        170141183460469232211302649632332447809,
+        170141183460469231731687303715884105728
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_4",
+      "key_bits": 18446744073709551616,
+      "digit_bits": 16,
+      "radix": 65536,
+      "height": 1152921504606846976,
+      "capacity": 283796062672454641,
+      "version_budget_per_event": [
+        75558147521976995873777,
+        283796062672454641
+      ],
+      "row_budget_per_event": [
+        21443104769561556774526094514756197975280,
+        283796062672454641
+      ],
+      "full_inverse_word_budget_per_event": [
+        38865627394830321653828546307995608830195,
+        20449661473614090406686602586750976
+      ],
+      "construction_unit_expression": [
+        21448339882898802132786217532909725518049,
+        283796062672454641
+      ],
+      "proof_unit_expression": 21267647932558653990956060623901754353,
+      "source_select_expression": 1656422579362741319410792701668360192,
+      "target_space_factor": [
+        266240,
+        1
+      ],
+      "normalized_construction": [
+        21448339882898802132786217532909725518049,
+        21443024229356368462281810994004991410176
+      ],
+      "normalized_query": [
+        21267647932558653990956060623901754353,
+        21267647932558653966460912964485513216
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_4",
+      "key_bits": 18446744073709551616,
+      "digit_bits": 16,
+      "radix": 65536,
+      "height": 1152921504606846976,
+      "capacity": 18446744073709551616,
+      "version_budget_per_event": [
+        4097,
+        1
+      ],
+      "row_budget_per_event": [
+        75576310469988032966655,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        4912460180549222142832575,
+        2305843009213693952
+      ],
+      "construction_unit_expression": [
+        75594757214061742526464,
+        1
+      ],
+      "proof_unit_expression": 21267647932558654009119008634938851328,
+      "source_select_expression": 22596875928343569839364720024765857792,
+      "target_space_factor": [
+        266240,
+        1
+      ],
+      "normalized_construction": [
+        18455751272964292609,
+        18446744073709551616
+      ],
+      "normalized_query": [
+        18446744073709551653,
+        18446744073709551616
+      ]
+    },
+    {
+      "parameter_family": "log_key_width_radix",
+      "key_bits": 18446744073709551616,
+      "digit_bits": 7,
+      "radix": 128,
+      "height": 2635249153387078803,
+      "capacity": 283796062672454641,
+      "version_budget_per_event": [
+        337595687696218541425,
+        283796062672454641
+      ],
+      "row_budget_per_event": [
+        95808326943386460983111936985273462000,
+        283796062672454641
+      ],
+      "full_inverse_word_budget_per_event": [
+        173652592584887960531890385785808149875,
+        20449661473614090406686602586750976
+      ],
+      "construction_unit_expression": [
+        101043440280631668802131286577246340065,
+        283796062672454641
+      ],
+      "proof_unit_expression": 48611766702991209111279404160505395925,
+      "source_select_expression": 7692411434319488034011373514241987532,
+      "target_space_factor": [
+        8320,
+        7
+      ],
+      "normalized_construction": [
+        707304081964421681614919006040724380455,
+        670094507167386514446306593562655981568
+      ],
+      "normalized_query": [
+        340282366920938463778955829123537771475,
+        340282366920938463463374607431768211456
+      ]
+    },
+    {
+      "parameter_family": "log_key_width_radix",
+      "key_bits": 18446744073709551616,
+      "digit_bits": 7,
+      "radix": 128,
+      "height": 2635249153387078803,
+      "capacity": 18446744073709551616,
+      "version_budget_per_event": [
+        2779364341462934675,
+        144115188075855872
+      ],
+      "row_budget_per_event": [
+        51270222694561040822400868036285750125,
+        144115188075855872
+      ],
+      "full_inverse_word_budget_per_event": [
+        3332564475146467653456056422358573758125,
+        332306998946228968225951765070086144
+      ],
+      "construction_unit_expression": [
+        53928678686130872573623095651696452755,
+        144115188075855872
+      ],
+      "proof_unit_expression": 48611766702991209129442352171542492900,
+      "source_select_expression": 55556304803418524664022455974919908457,
+      "target_space_factor": [
+        8320,
+        7
+      ],
+      "normalized_construction": [
+        377500750802916108015361669561875169285,
+        340282366920938463463374607431768211456
+      ],
+      "normalized_query": [
+        85070591730234615976524116300199362575,
+        85070591730234615865843651857942052864
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_2",
+      "key_bits": 340282366920938463463374607431768211456,
+      "digit_bits": 64,
+      "radix": 18446744073709551616,
+      "height": 5316911983139663491615228241121378304,
+      "capacity": 2637847805588670259406004708773396989,
+      "version_budget_per_event": [
+        98079714615416886937572057543208458011005308528523936253,
+        2637847805588670259406004708773396989
+      ],
+      "row_budget_per_event": [
+        258719359971040465413331994215210604913709401787288085671565641464162246404381003507974205964,
+        2637847805588670259406004708773396989
+      ],
+      "full_inverse_word_budget_per_event": [
+        7826260639123974078753292825010120798639709404065464591564860654290907953732525356116219730411,
+        28050409214466132612299172724972845904991589275861887590208190391687053312
+      ],
+      "construction_unit_expression": [
+        258719359971040466310945089078126848703442358217252928503802765572570895053647708390234387465,
+        2637847805588670259406004708773396989
+      ],
+      "proof_unit_expression": 1809251394333065553493296640760748560576848285042859264297381503469791150589,
+      "source_select_expression": 42294757643687215579482346374373119205735536987940847125049794416525443072,
+      "target_space_factor": [
+        37181718523570814976,
+        1
+      ],
+      "normalized_construction": [
+        258719359971040466310945089078126848703442358217252928503802765572570895053647708390234387465,
+        258719359971040465406373753169761641883156763478680700754180630538175633211414120709903876096
+      ],
+      "normalized_query": [
+        1809251394333065553493296640760748560576848285042859264297381503469791150589,
+        1809251394333065553493296640760748560207343510400633813116524750123642650624
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_2",
+      "key_bits": 340282366920938463463374607431768211456,
+      "digit_bits": 64,
+      "radix": 18446744073709551616,
+      "height": 5316911983139663491615228241121378304,
+      "capacity": 340282366920938463463374607431768211456,
+      "version_budget_per_event": [
+        288230376151711745,
+        1
+      ],
+      "row_budget_per_event": [
+        98079714615416887275216576658558251214685680875367038975,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        12652283185388778458502938388954014406694452832922348027775,
+        42535295865117307932921825928971026432
+      ],
+      "construction_unit_expression": [
+        98079714615416887615498943579496714678636749059438673920,
+        1
+      ],
+      "proof_unit_expression": 1809251394333065553493296640760748560914492804158209057501350106192785965056,
+      "source_select_expression": 1837520947369519702766629400772635256460583252750643716446470449344324567040,
+      "target_space_factor": [
+        37181718523570814976,
+        1
+      ],
+      "normalized_construction": [
+        340282366920938465824557848866590818305,
+        340282366920938463463374607431768211456
+      ],
+      "normalized_query": [
+        340282366920938463463374607431768211589,
+        340282366920938463463374607431768211456
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_3",
+      "key_bits": 340282366920938463463374607431768211456,
+      "digit_bits": 42,
+      "radix": 4398046511104,
+      "height": 8101961117165201511032728748375433607,
+      "capacity": 2637847805588670259406004708773396989,
+      "version_budget_per_event": [
+        35632801824451318520200190306008782487918313669117,
+        2637847805588670259406004708773396989
+      ],
+      "row_budget_per_event": [
+        93993908099604876581228435692981814396805666837706283535764123838088426384570316419596,
+        2637847805588670259406004708773396989
+      ],
+      "full_inverse_word_budget_per_event": [
+        2843315720013047516582160179712699885503371421840615076956864746102174898133252071692779,
+        28050409214466132612299172724972845904991589275861887590208190391687053312
+      ],
+      "construction_unit_expression": [
+        93993908100502489676091351936575387995270401555566013585186496182733247448232156066825,
+        2637847805588670259406004708773396989
+      ],
+      "proof_unit_expression": 2756954505650385605323118690683045425769161320517977561541416138985283578310,
+      "source_select_expression": 87013514297935758307540290901956583208418449907091713105400139214488239772,
+      "target_space_factor": [
+        94557999988736,
+        7
+      ],
+      "normalized_construction": [
+        1973872070110552283197918390668083147900678432666886285288916419837398196412875277403325,
+        1973872070091556285143842721326916823449377162770696264298863453202633920375168767623168
+      ],
+      "normalized_query": [
+        28948022309329048855892746252171976970576193865438764396184869459345477572255,
+        28948022309329048855892746252171976963317496166410141009864396001978282409984
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_3",
+      "key_bits": 340282366920938463463374607431768211456,
+      "digit_bits": 42,
+      "radix": 4398046511104,
+      "height": 8101961117165201511032728748375433607,
+      "capacity": 340282366920938463463374607431768211456,
+      "version_budget_per_event": [
+        8101961117242572763488065015556628871,
+        77371252455336267181195264
+      ],
+      "row_budget_per_event": [
+        2756954505676713678240257987357524932298546947168105621350121095900885917305,
+        77371252455336267181195264
+      ],
+      "full_inverse_word_budget_per_event": [
+        355647131232296064492993280369120716266512556184685625154165621371214283332345,
+        3291009114642412084309938365114701009965471731267159726697218048
+      ],
+      "construction_unit_expression": [
+        2756954505703041751157397284032004439235668477482237169474779167478395724167,
+        77371252455336267181195264
+      ],
+      "proof_unit_expression": 2756954505650385605323118690683045426106805839633327354745384741708278392777,
+      "source_select_expression": 2822596279594442405449859611889784602187960010268907803065441301568129832241,
+      "target_space_factor": [
+        94557999988736,
+        7
+      ],
+      "normalized_construction": [
+        57896044619763876774305342964672093223949038027126980558970362517046310207507,
+        57896044618658097711785492504343953926634992332820282019728792003956564819968
+      ],
+      "normalized_query": [
+        57896044618658097711785492504343953948242922632299874449653079575873846248317,
+        57896044618658097711785492504343953926634992332820282019728792003956564819968
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_4",
+      "key_bits": 340282366920938463463374607431768211456,
+      "digit_bits": 32,
+      "radix": 4294967296,
+      "height": 10633823966279326983230456482242756608,
+      "capacity": 2637847805588670259406004708773396989,
+      "version_budget_per_event": [
+        45671926169228563999453821281789849073021288957,
+        2637847805588670259406004708773396989
+      ],
+      "row_budget_per_event": [
+        120475590222507330714872957350245928528338744780619633882513677485819666495221461516,
+        2637847805588670259406004708773396989
+      ],
+      "full_inverse_word_budget_per_event": [
+        3644386604230846754124906959844939337982247029613743924946038743946044911480449210859,
+        28050409214466132612299172724972845904991589275861887590208190391687053312
+      ],
+      "construction_unit_expression": [
+        120475591120120425577789200943819455818813666076169770903413052676655452466476348425,
+        2637847805588670259406004708773396989
+      ],
+      "proof_unit_expression": 3618502788666131106986593281521497120810776355359191394871982394799040692733,
+      "source_select_expression": 141128621360282729705630212772519630917950558675901500909990987274414718976,
+      "target_space_factor": [
+        17314086912,
+        1
+      ],
+      "normalized_construction": [
+        120475591120120425577789200943819455818813666076169770903413052676655452466476348425,
+        120475590215549089669423994221613575649986399094891129412772427563637324241648484352
+      ],
+      "normalized_query": [
+        3618502788666131106986593281521497120810776355359191394871982394799040692733,
+        3618502788666131106986593281521497120414687020801267626233049500247285301248
+      ]
+    },
+    {
+      "parameter_family": "epsilon_1_over_4",
+      "key_bits": 340282366920938463463374607431768211456,
+      "digit_bits": 32,
+      "radix": 4294967296,
+      "height": 10633823966279326983230456482242756608,
+      "capacity": 340282366920938463463374607431768211456,
+      "version_budget_per_event": [
+        134217729,
+        1
+      ],
+      "row_budget_per_event": [
+        45671926506873083114803614485758451795881885695,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        5891678519386627721809666268662840281668763254655,
+        42535295865117307932921825928971026432
+      ],
+      "construction_unit_expression": [
+        45671926847155450035742077949133059227918532608,
+        1
+      ],
+      "proof_unit_expression": 3618502788666131106986593281521497121148420874474541188075950997522035507200,
+      "source_select_expression": 3731581000811947704079924321569043905427645990201307239552832297130012966912,
+      "target_space_factor": [
+        17314086912,
+        1
+      ],
+      "normalized_construction": [
+        340282371991540864376292213418581032961,
+        340282366920938463463374607431768211456
+      ],
+      "normalized_query": [
+        340282366920938463463374607431768211525,
+        340282366920938463463374607431768211456
+      ]
+    },
+    {
+      "parameter_family": "log_key_width_radix",
+      "key_bits": 340282366920938463463374607431768211456,
+      "digit_bits": 8,
+      "radix": 256,
+      "height": 42535295865117307932921825928971026432,
+      "capacity": 2637847805588670259406004708773396989,
+      "version_budget_per_event": [
+        10891673589275619501087393442525356163581,
+        2637847805588670259406004708773396989
+      ],
+      "row_budget_per_event": [
+        28730577276658768758122985223296218467674670897676148462489765709888780694028,
+        2637847805588670259406004708773396989
+      ],
+      "full_inverse_word_budget_per_event": [
+        869099962618927754933220303004710608647158794654703490990315412724135615994347,
+        28050409214466132612299172724972845904991589275861887590208190391687053312
+      ],
+      "construction_unit_expression": [
+        29628190371521685001716558750495349558415111085249379197291808682764705330185,
+        2637847805588670259406004708773396989
+      ],
+      "proof_unit_expression": 14474011154664524427946373126085988482214344777257184178319587742774537945597,
+      "source_select_expression": 1921453031190930083942493331660639943827309867504081363477357511690390863872,
+      "target_space_factor": [
+        4128,
+        1
+      ],
+      "normalized_construction": [
+        29628190371521685001716558750495349558415111085249379197291808682764705330185,
+        28723619035613319794994352870372194206711387418482572892373186961087542591488
+      ],
+      "normalized_query": [
+        14474011154664524427946373126085988482214344777257184178319587742774537945597,
+        14474011154664524427946373126085988481658748083205070504932198000989141204992
+      ]
+    },
+    {
+      "parameter_family": "log_key_width_radix",
+      "key_bits": 340282366920938463463374607431768211456,
+      "digit_bits": 8,
+      "radix": 256,
+      "height": 42535295865117307932921825928971026432,
+      "capacity": 340282366920938463463374607431768211456,
+      "version_budget_per_event": [
+        33,
+        1
+      ],
+      "row_budget_per_event": [
+        11229318108390969294291362045248350978015,
+        1
+      ],
+      "full_inverse_word_budget_per_event": [
+        1448582035982435038963585703837037276163935,
+        42535295865117307932921825928971026432
+      ],
+      "construction_unit_expression": [
+        11569600475311907757754736652680119189536,
+        1
+      ],
+      "proof_unit_expression": 14474011154664524427946373126085988482551989296372533971523556345497532760064,
+      "source_select_expression": 16283262548997589981439669766846737041866091593605704318048722751112783855616,
+      "target_space_factor": [
+        4128,
+        1
+      ],
+      "normalized_construction": [
+        361550014853497117429835520396253724673,
+        340282366920938463463374607431768211456
+      ],
+      "normalized_query": [
+        340282366920938463463374607431768211477,
+        340282366920938463463374607431768211456
+      ]
+    }
+  ],
+  "exhaustive": {
+    "streams": 13312,
+    "appended_events": 50176,
+    "original_checkpoints": 63488,
+    "node_interval_predicates": 187072,
+    "old_source_locations": 101376,
+    "checked_claims": 2338816,
+    "rejected_wrong_latest_claims": 1724416,
+    "queries": 614400
+  },
+  "patterns": [
+    {
+      "pattern": "hot",
+      "events": 257,
+      "key_bits": 6,
+      "digit_bits": 1,
+      "radix": 2,
+      "height": 6,
+      "padding_bits": 0,
+      "capacity": 2,
+      "block_size": 2,
+      "flushes": 768,
+      "movements": 1536,
+      "versions": 1025,
+      "buffer_rows": 129,
+      "local_rows": 129,
+      "local_nodes": 129,
+      "distinct_rows": 129,
+      "child_directory_entries": 1536,
+      "live_buffer_rows": 1,
+      "indexed_nodes": 6,
+      "indexed_symbols": 1537,
+      "index_descriptor_slots": 12,
+      "index_raw_payload_bits": 3584,
+      "index_rebuilt_fields": 3572,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 27,
+        "old_source_locations": 2,
+        "checked_claims": 222,
+        "rejected_wrong_latest_claims": 162,
+        "queries": 60
+      },
+      "layout": {
+        "nonempty_buffers": 129,
+        "public_table_raw_bits": 1032,
+        "public_table_allocated_bits": 33024,
+        "private_inverse_raw_bits": 1032,
+        "private_inverse_padded_bits": 8256,
+        "table_merkle_hashes": 129,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 2,
+        "snapshot_versions": 1025,
+        "child_directory_slots": 1536
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 1,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "hot",
+      "events": 257,
+      "key_bits": 6,
+      "digit_bits": 1,
+      "radix": 2,
+      "height": 6,
+      "padding_bits": 0,
+      "capacity": 6,
+      "block_size": 6,
+      "flushes": 252,
+      "movements": 1512,
+      "versions": 509,
+      "buffer_rows": 645,
+      "local_rows": 645,
+      "local_nodes": 215,
+      "distinct_rows": 215,
+      "child_directory_entries": 504,
+      "live_buffer_rows": 5,
+      "indexed_nodes": 6,
+      "indexed_symbols": 1517,
+      "index_descriptor_slots": 12,
+      "index_raw_payload_bits": 3584,
+      "index_rebuilt_fields": 3572,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 30,
+        "old_source_locations": 16,
+        "checked_claims": 222,
+        "rejected_wrong_latest_claims": 162,
+        "queries": 60
+      },
+      "layout": {
+        "nonempty_buffers": 215,
+        "public_table_raw_bits": 1720,
+        "public_table_allocated_bits": 55040,
+        "private_inverse_raw_bits": 2580,
+        "private_inverse_padded_bits": 13760,
+        "table_merkle_hashes": 215,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 3,
+        "snapshot_versions": 509,
+        "child_directory_slots": 504
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 5,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "cycle",
+      "events": 257,
+      "key_bits": 6,
+      "digit_bits": 1,
+      "radix": 2,
+      "height": 6,
+      "padding_bits": 0,
+      "capacity": 2,
+      "block_size": 2,
+      "flushes": 768,
+      "movements": 1536,
+      "versions": 1153,
+      "buffer_rows": 129,
+      "local_rows": 129,
+      "local_nodes": 129,
+      "distinct_rows": 129,
+      "child_directory_entries": 1536,
+      "live_buffer_rows": 1,
+      "indexed_nodes": 63,
+      "indexed_symbols": 1537,
+      "index_descriptor_slots": 126,
+      "index_raw_payload_bits": 5120,
+      "index_rebuilt_fields": 3267,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 255,
+        "old_source_locations": 2,
+        "checked_claims": 313,
+        "rejected_wrong_latest_claims": 253,
+        "queries": 60
+      },
+      "layout": {
+        "nonempty_buffers": 129,
+        "public_table_raw_bits": 1032,
+        "public_table_allocated_bits": 33024,
+        "private_inverse_raw_bits": 1032,
+        "private_inverse_padded_bits": 8256,
+        "table_merkle_hashes": 129,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 2,
+        "snapshot_versions": 1153,
+        "child_directory_slots": 1536
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 1,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "cycle",
+      "events": 257,
+      "key_bits": 6,
+      "digit_bits": 1,
+      "radix": 2,
+      "height": 6,
+      "padding_bits": 0,
+      "capacity": 6,
+      "block_size": 6,
+      "flushes": 222,
+      "movements": 1332,
+      "versions": 613,
+      "buffer_rows": 1219,
+      "local_rows": 1219,
+      "local_nodes": 406,
+      "distinct_rows": 1187,
+      "child_directory_entries": 444,
+      "live_buffer_rows": 65,
+      "indexed_nodes": 63,
+      "indexed_symbols": 1397,
+      "index_descriptor_slots": 126,
+      "index_raw_payload_bits": 5120,
+      "index_rebuilt_fields": 3267,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 299,
+        "old_source_locations": 322,
+        "checked_claims": 313,
+        "rejected_wrong_latest_claims": 253,
+        "queries": 60
+      },
+      "layout": {
+        "nonempty_buffers": 406,
+        "public_table_raw_bits": 10872,
+        "public_table_allocated_bits": 103936,
+        "private_inverse_raw_bits": 16308,
+        "private_inverse_padded_bits": 28736,
+        "table_merkle_hashes": 406,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 3,
+        "snapshot_versions": 613,
+        "child_directory_slots": 444
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 5,
+        "positive_rows": 5,
+        "inverse_packed_reads": 5,
+        "owner_source_selects": 10,
+        "positive_source_selects": 20
+      }
+    },
+    {
+      "pattern": "random",
+      "events": 257,
+      "key_bits": 6,
+      "digit_bits": 1,
+      "radix": 2,
+      "height": 6,
+      "padding_bits": 0,
+      "capacity": 2,
+      "block_size": 2,
+      "flushes": 736,
+      "movements": 1472,
+      "versions": 1363,
+      "buffer_rows": 613,
+      "local_rows": 613,
+      "local_nodes": 613,
+      "distinct_rows": 613,
+      "child_directory_entries": 1472,
+      "live_buffer_rows": 37,
+      "indexed_nodes": 63,
+      "indexed_symbols": 1509,
+      "index_descriptor_slots": 126,
+      "index_raw_payload_bits": 6376,
+      "index_rebuilt_fields": 4274,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 362,
+        "old_source_locations": 120,
+        "checked_claims": 379,
+        "rejected_wrong_latest_claims": 301,
+        "queries": 78
+      },
+      "layout": {
+        "nonempty_buffers": 613,
+        "public_table_raw_bits": 4904,
+        "public_table_allocated_bits": 156928,
+        "private_inverse_raw_bits": 4904,
+        "private_inverse_padded_bits": 39232,
+        "table_merkle_hashes": 613,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 2,
+        "snapshot_versions": 1363,
+        "child_directory_slots": 1472
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 4,
+        "positive_rows": 1,
+        "inverse_packed_reads": 4,
+        "owner_source_selects": 10,
+        "positive_source_selects": 5
+      }
+    },
+    {
+      "pattern": "random",
+      "events": 257,
+      "key_bits": 6,
+      "digit_bits": 1,
+      "radix": 2,
+      "height": 6,
+      "padding_bits": 0,
+      "capacity": 6,
+      "block_size": 6,
+      "flushes": 200,
+      "movements": 1200,
+      "versions": 648,
+      "buffer_rows": 1566,
+      "local_rows": 1566,
+      "local_nodes": 522,
+      "distinct_rows": 1377,
+      "child_directory_entries": 400,
+      "live_buffer_rows": 167,
+      "indexed_nodes": 43,
+      "indexed_symbols": 1305,
+      "index_descriptor_slots": 86,
+      "index_raw_payload_bits": 5373,
+      "index_rebuilt_fields": 3630,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 362,
+        "old_source_locations": 520,
+        "checked_claims": 379,
+        "rejected_wrong_latest_claims": 301,
+        "queries": 78
+      },
+      "layout": {
+        "nonempty_buffers": 522,
+        "public_table_raw_bits": 13152,
+        "public_table_allocated_bits": 133632,
+        "private_inverse_raw_bits": 19728,
+        "private_inverse_padded_bits": 36544,
+        "table_merkle_hashes": 522,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 3,
+        "snapshot_versions": 648,
+        "child_directory_slots": 400
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 5,
+        "positive_rows": 5,
+        "inverse_packed_reads": 5,
+        "owner_source_selects": 12,
+        "positive_source_selects": 16
+      }
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 257,
+      "key_bits": 6,
+      "digit_bits": 1,
+      "radix": 2,
+      "height": 6,
+      "padding_bits": 0,
+      "capacity": 2,
+      "block_size": 2,
+      "flushes": 768,
+      "movements": 1536,
+      "versions": 1145,
+      "buffer_rows": 217,
+      "local_rows": 217,
+      "local_nodes": 217,
+      "distinct_rows": 217,
+      "child_directory_entries": 1536,
+      "live_buffer_rows": 1,
+      "indexed_nodes": 7,
+      "indexed_symbols": 1537,
+      "index_descriptor_slots": 14,
+      "index_raw_payload_bits": 4480,
+      "index_rebuilt_fields": 3887,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 31,
+        "old_source_locations": 2,
+        "checked_claims": 270,
+        "rejected_wrong_latest_claims": 210,
+        "queries": 60
+      },
+      "layout": {
+        "nonempty_buffers": 217,
+        "public_table_raw_bits": 1736,
+        "public_table_allocated_bits": 55552,
+        "private_inverse_raw_bits": 1736,
+        "private_inverse_padded_bits": 13888,
+        "table_merkle_hashes": 217,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 2,
+        "snapshot_versions": 1145,
+        "child_directory_slots": 1536
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 1,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 257,
+      "key_bits": 6,
+      "digit_bits": 1,
+      "radix": 2,
+      "height": 6,
+      "padding_bits": 0,
+      "capacity": 6,
+      "block_size": 6,
+      "flushes": 252,
+      "movements": 1512,
+      "versions": 590,
+      "buffer_rows": 838,
+      "local_rows": 838,
+      "local_nodes": 280,
+      "distinct_rows": 583,
+      "child_directory_entries": 504,
+      "live_buffer_rows": 5,
+      "indexed_nodes": 7,
+      "indexed_symbols": 1517,
+      "index_descriptor_slots": 14,
+      "index_raw_payload_bits": 4480,
+      "index_rebuilt_fields": 3887,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 38,
+        "old_source_locations": 28,
+        "checked_claims": 270,
+        "rejected_wrong_latest_claims": 210,
+        "queries": 60
+      },
+      "layout": {
+        "nonempty_buffers": 280,
+        "public_table_raw_bits": 5160,
+        "public_table_allocated_bits": 71680,
+        "private_inverse_raw_bits": 7740,
+        "private_inverse_padded_bits": 17920,
+        "table_merkle_hashes": 280,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 3,
+        "snapshot_versions": 590,
+        "child_directory_slots": 504
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 5,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 25
+      }
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 257,
+      "key_bits": 6,
+      "digit_bits": 1,
+      "radix": 2,
+      "height": 6,
+      "padding_bits": 0,
+      "capacity": 2,
+      "block_size": 2,
+      "flushes": 768,
+      "movements": 1536,
+      "versions": 1217,
+      "buffer_rows": 257,
+      "local_rows": 257,
+      "local_nodes": 257,
+      "distinct_rows": 257,
+      "child_directory_entries": 1536,
+      "live_buffer_rows": 1,
+      "indexed_nodes": 37,
+      "indexed_symbols": 1537,
+      "index_descriptor_slots": 74,
+      "index_raw_payload_bits": 4480,
+      "index_rebuilt_fields": 3350,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 151,
+        "old_source_locations": 2,
+        "checked_claims": 255,
+        "rejected_wrong_latest_claims": 195,
+        "queries": 60
+      },
+      "layout": {
+        "nonempty_buffers": 257,
+        "public_table_raw_bits": 2056,
+        "public_table_allocated_bits": 65792,
+        "private_inverse_raw_bits": 2056,
+        "private_inverse_padded_bits": 16448,
+        "table_merkle_hashes": 257,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 2,
+        "snapshot_versions": 1217,
+        "child_directory_slots": 1536
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 1,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 257,
+      "key_bits": 6,
+      "digit_bits": 1,
+      "radix": 2,
+      "height": 6,
+      "padding_bits": 0,
+      "capacity": 6,
+      "block_size": 6,
+      "flushes": 238,
+      "movements": 1428,
+      "versions": 602,
+      "buffer_rows": 1015,
+      "local_rows": 1015,
+      "local_nodes": 339,
+      "distinct_rows": 785,
+      "child_directory_entries": 476,
+      "live_buffer_rows": 35,
+      "indexed_nodes": 37,
+      "indexed_symbols": 1463,
+      "index_descriptor_slots": 74,
+      "index_raw_payload_bits": 4480,
+      "index_rebuilt_fields": 3350,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 176,
+        "old_source_locations": 172,
+        "checked_claims": 255,
+        "rejected_wrong_latest_claims": 195,
+        "queries": 60
+      },
+      "layout": {
+        "nonempty_buffers": 339,
+        "public_table_raw_bits": 7136,
+        "public_table_allocated_bits": 86784,
+        "private_inverse_raw_bits": 10704,
+        "private_inverse_padded_bits": 21696,
+        "table_merkle_hashes": 339,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 3,
+        "snapshot_versions": 602,
+        "child_directory_slots": 476
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 5,
+        "positive_rows": 5,
+        "inverse_packed_reads": 5,
+        "owner_source_selects": 10,
+        "positive_source_selects": 20
+      }
+    },
+    {
+      "pattern": "hot",
+      "events": 513,
+      "key_bits": 8,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 4,
+      "block_size": 4,
+      "flushes": 512,
+      "movements": 2048,
+      "versions": 1025,
+      "buffer_rows": 769,
+      "local_rows": 769,
+      "local_nodes": 385,
+      "distinct_rows": 385,
+      "child_directory_entries": 2048,
+      "live_buffer_rows": 1,
+      "indexed_nodes": 4,
+      "indexed_symbols": 2049,
+      "index_descriptor_slots": 16,
+      "index_raw_payload_bits": 5120,
+      "index_rebuilt_fields": 5112,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 19,
+        "old_source_locations": 2,
+        "checked_claims": 243,
+        "rejected_wrong_latest_claims": 177,
+        "queries": 66
+      },
+      "layout": {
+        "nonempty_buffers": 385,
+        "public_table_raw_bits": 3080,
+        "public_table_allocated_bits": 98560,
+        "private_inverse_raw_bits": 4620,
+        "private_inverse_padded_bits": 24640,
+        "table_merkle_hashes": 385,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 3,
+        "snapshot_versions": 1025,
+        "child_directory_slots": 2048
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 1,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "hot",
+      "events": 513,
+      "key_bits": 8,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 8,
+      "block_size": 8,
+      "flushes": 256,
+      "movements": 2048,
+      "versions": 769,
+      "buffer_rows": 1793,
+      "local_rows": 1793,
+      "local_nodes": 449,
+      "distinct_rows": 449,
+      "child_directory_entries": 1024,
+      "live_buffer_rows": 1,
+      "indexed_nodes": 4,
+      "indexed_symbols": 2049,
+      "index_descriptor_slots": 16,
+      "index_raw_payload_bits": 5120,
+      "index_rebuilt_fields": 5112,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 19,
+        "old_source_locations": 2,
+        "checked_claims": 243,
+        "rejected_wrong_latest_claims": 177,
+        "queries": 66
+      },
+      "layout": {
+        "nonempty_buffers": 449,
+        "public_table_raw_bits": 3592,
+        "public_table_allocated_bits": 114944,
+        "private_inverse_raw_bits": 7184,
+        "private_inverse_padded_bits": 28736,
+        "table_merkle_hashes": 449,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 769,
+        "child_directory_slots": 1024
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 1,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "cycle",
+      "events": 513,
+      "key_bits": 8,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 4,
+      "block_size": 4,
+      "flushes": 512,
+      "movements": 2048,
+      "versions": 1409,
+      "buffer_rows": 769,
+      "local_rows": 769,
+      "local_nodes": 385,
+      "distinct_rows": 769,
+      "child_directory_entries": 2048,
+      "live_buffer_rows": 1,
+      "indexed_nodes": 85,
+      "indexed_symbols": 2049,
+      "index_descriptor_slots": 340,
+      "index_raw_payload_bits": 9088,
+      "index_rebuilt_fields": 4311,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 301,
+        "old_source_locations": 2,
+        "checked_claims": 285,
+        "rejected_wrong_latest_claims": 219,
+        "queries": 66
+      },
+      "layout": {
+        "nonempty_buffers": 385,
+        "public_table_raw_bits": 7176,
+        "public_table_allocated_bits": 98560,
+        "private_inverse_raw_bits": 10764,
+        "private_inverse_padded_bits": 24640,
+        "table_merkle_hashes": 385,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 3,
+        "snapshot_versions": 1409,
+        "child_directory_slots": 2048
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 1,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "cycle",
+      "events": 513,
+      "key_bits": 8,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 8,
+      "block_size": 8,
+      "flushes": 256,
+      "movements": 2048,
+      "versions": 1025,
+      "buffer_rows": 2049,
+      "local_rows": 2049,
+      "local_nodes": 513,
+      "distinct_rows": 2049,
+      "child_directory_entries": 1024,
+      "live_buffer_rows": 1,
+      "indexed_nodes": 85,
+      "indexed_symbols": 2049,
+      "index_descriptor_slots": 340,
+      "index_raw_payload_bits": 9088,
+      "index_rebuilt_fields": 4311,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 397,
+        "old_source_locations": 386,
+        "checked_claims": 285,
+        "rejected_wrong_latest_claims": 219,
+        "queries": 66
+      },
+      "layout": {
+        "nonempty_buffers": 513,
+        "public_table_raw_bits": 19976,
+        "public_table_allocated_bits": 131328,
+        "private_inverse_raw_bits": 39952,
+        "private_inverse_padded_bits": 45120,
+        "table_merkle_hashes": 513,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 1025,
+        "child_directory_slots": 1024
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 4,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 12
+      }
+    },
+    {
+      "pattern": "random",
+      "events": 513,
+      "key_bits": 8,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 4,
+      "block_size": 4,
+      "flushes": 471,
+      "movements": 1884,
+      "versions": 1807,
+      "buffer_rows": 2350,
+      "local_rows": 2350,
+      "local_nodes": 1192,
+      "distinct_rows": 2249,
+      "child_directory_entries": 1884,
+      "live_buffer_rows": 129,
+      "indexed_nodes": 83,
+      "indexed_symbols": 2009,
+      "index_descriptor_slots": 332,
+      "index_raw_payload_bits": 10740,
+      "index_rebuilt_fields": 5399,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 585,
+        "old_source_locations": 490,
+        "checked_claims": 393,
+        "rejected_wrong_latest_claims": 303,
+        "queries": 90
+      },
+      "layout": {
+        "nonempty_buffers": 1192,
+        "public_table_raw_bits": 20520,
+        "public_table_allocated_bits": 305152,
+        "private_inverse_raw_bits": 30780,
+        "private_inverse_padded_bits": 76288,
+        "table_merkle_hashes": 1192,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 3,
+        "snapshot_versions": 1807,
+        "child_directory_slots": 1884
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 4,
+        "positive_rows": 3,
+        "inverse_packed_reads": 4,
+        "owner_source_selects": 6,
+        "positive_source_selects": 9
+      }
+    },
+    {
+      "pattern": "random",
+      "events": 513,
+      "key_bits": 8,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 8,
+      "block_size": 8,
+      "flushes": 200,
+      "movements": 1600,
+      "versions": 1245,
+      "buffer_rows": 4112,
+      "local_rows": 4112,
+      "local_nodes": 1038,
+      "distinct_rows": 3767,
+      "child_directory_entries": 800,
+      "live_buffer_rows": 345,
+      "indexed_nodes": 42,
+      "indexed_symbols": 1726,
+      "index_descriptor_slots": 168,
+      "index_raw_payload_bits": 9512,
+      "index_rebuilt_fields": 4861,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 577,
+        "old_source_locations": 1058,
+        "checked_claims": 393,
+        "rejected_wrong_latest_claims": 303,
+        "queries": 90
+      },
+      "layout": {
+        "nonempty_buffers": 1038,
+        "public_table_raw_bits": 37672,
+        "public_table_allocated_bits": 265728,
+        "private_inverse_raw_bits": 75344,
+        "private_inverse_padded_bits": 88768,
+        "table_merkle_hashes": 1038,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 1245,
+        "child_directory_slots": 800
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 4,
+        "positive_rows": 7,
+        "inverse_packed_reads": 4,
+        "owner_source_selects": 6,
+        "positive_source_selects": 21
+      }
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 513,
+      "key_bits": 8,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 4,
+      "block_size": 4,
+      "flushes": 512,
+      "movements": 2048,
+      "versions": 1251,
+      "buffer_rows": 769,
+      "local_rows": 769,
+      "local_nodes": 385,
+      "distinct_rows": 669,
+      "child_directory_entries": 2048,
+      "live_buffer_rows": 1,
+      "indexed_nodes": 4,
+      "indexed_symbols": 2049,
+      "index_descriptor_slots": 16,
+      "index_raw_payload_bits": 6656,
+      "index_rebuilt_fields": 5365,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 19,
+        "old_source_locations": 2,
+        "checked_claims": 312,
+        "rejected_wrong_latest_claims": 240,
+        "queries": 72
+      },
+      "layout": {
+        "nonempty_buffers": 385,
+        "public_table_raw_bits": 5848,
+        "public_table_allocated_bits": 98560,
+        "private_inverse_raw_bits": 8772,
+        "private_inverse_padded_bits": 24640,
+        "table_merkle_hashes": 385,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 3,
+        "snapshot_versions": 1251,
+        "child_directory_slots": 2048
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 1,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 513,
+      "key_bits": 8,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 8,
+      "block_size": 8,
+      "flushes": 256,
+      "movements": 2048,
+      "versions": 937,
+      "buffer_rows": 1793,
+      "local_rows": 1793,
+      "local_nodes": 449,
+      "distinct_rows": 1147,
+      "child_directory_entries": 1024,
+      "live_buffer_rows": 1,
+      "indexed_nodes": 4,
+      "indexed_symbols": 2049,
+      "index_descriptor_slots": 16,
+      "index_raw_payload_bits": 6656,
+      "index_rebuilt_fields": 5365,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 19,
+        "old_source_locations": 2,
+        "checked_claims": 312,
+        "rejected_wrong_latest_claims": 240,
+        "queries": 72
+      },
+      "layout": {
+        "nonempty_buffers": 449,
+        "public_table_raw_bits": 10568,
+        "public_table_allocated_bits": 114944,
+        "private_inverse_raw_bits": 21136,
+        "private_inverse_padded_bits": 28736,
+        "table_merkle_hashes": 449,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 937,
+        "child_directory_slots": 1024
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 1,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 513,
+      "key_bits": 8,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 4,
+      "block_size": 4,
+      "flushes": 512,
+      "movements": 2048,
+      "versions": 1345,
+      "buffer_rows": 1025,
+      "local_rows": 1025,
+      "local_nodes": 513,
+      "distinct_rows": 833,
+      "child_directory_entries": 2048,
+      "live_buffer_rows": 1,
+      "indexed_nodes": 46,
+      "indexed_symbols": 2049,
+      "index_descriptor_slots": 184,
+      "index_raw_payload_bits": 7424,
+      "index_rebuilt_fields": 4644,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 166,
+        "old_source_locations": 2,
+        "checked_claims": 277,
+        "rejected_wrong_latest_claims": 211,
+        "queries": 66
+      },
+      "layout": {
+        "nonempty_buffers": 513,
+        "public_table_raw_bits": 6664,
+        "public_table_allocated_bits": 131328,
+        "private_inverse_raw_bits": 9996,
+        "private_inverse_padded_bits": 32832,
+        "table_merkle_hashes": 513,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 3,
+        "snapshot_versions": 1345,
+        "child_directory_slots": 2048
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 1,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 513,
+      "key_bits": 8,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 8,
+      "block_size": 8,
+      "flushes": 256,
+      "movements": 2048,
+      "versions": 961,
+      "buffer_rows": 2177,
+      "local_rows": 2177,
+      "local_nodes": 545,
+      "distinct_rows": 1505,
+      "child_directory_entries": 1024,
+      "live_buffer_rows": 1,
+      "indexed_nodes": 46,
+      "indexed_symbols": 2049,
+      "index_descriptor_slots": 184,
+      "index_raw_payload_bits": 7424,
+      "index_rebuilt_fields": 4644,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 214,
+        "old_source_locations": 194,
+        "checked_claims": 277,
+        "rejected_wrong_latest_claims": 211,
+        "queries": 66
+      },
+      "layout": {
+        "nonempty_buffers": 545,
+        "public_table_raw_bits": 13064,
+        "public_table_allocated_bits": 139520,
+        "private_inverse_raw_bits": 26128,
+        "private_inverse_padded_bits": 34880,
+        "table_merkle_hashes": 545,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 961,
+        "child_directory_slots": 1024
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 4,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 12
+      }
+    },
+    {
+      "pattern": "hot",
+      "events": 1027,
+      "key_bits": 12,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 8,
+      "block_size": 8,
+      "flushes": 512,
+      "movements": 4096,
+      "versions": 1539,
+      "buffer_rows": 3590,
+      "local_rows": 3590,
+      "local_nodes": 899,
+      "distinct_rows": 899,
+      "child_directory_entries": 4096,
+      "live_buffer_rows": 3,
+      "indexed_nodes": 4,
+      "indexed_symbols": 4099,
+      "index_descriptor_slots": 32,
+      "index_raw_payload_bits": 10240,
+      "index_rebuilt_fields": 10232,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 21,
+        "old_source_locations": 7,
+        "checked_claims": 264,
+        "rejected_wrong_latest_claims": 192,
+        "queries": 72
+      },
+      "layout": {
+        "nonempty_buffers": 899,
+        "public_table_raw_bits": 7192,
+        "public_table_allocated_bits": 230144,
+        "private_inverse_raw_bits": 14384,
+        "private_inverse_padded_bits": 57536,
+        "table_merkle_hashes": 899,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 1539,
+        "child_directory_slots": 4096
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "hot",
+      "events": 1027,
+      "key_bits": 12,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 12,
+      "block_size": 12,
+      "flushes": 340,
+      "movements": 4080,
+      "versions": 1367,
+      "buffer_rows": 5638,
+      "local_rows": 5638,
+      "local_nodes": 942,
+      "distinct_rows": 942,
+      "child_directory_entries": 2720,
+      "live_buffer_rows": 7,
+      "indexed_nodes": 4,
+      "indexed_symbols": 4087,
+      "index_descriptor_slots": 32,
+      "index_raw_payload_bits": 10240,
+      "index_rebuilt_fields": 10232,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 22,
+        "old_source_locations": 27,
+        "checked_claims": 264,
+        "rejected_wrong_latest_claims": 192,
+        "queries": 72
+      },
+      "layout": {
+        "nonempty_buffers": 942,
+        "public_table_raw_bits": 7536,
+        "public_table_allocated_bits": 241152,
+        "private_inverse_raw_bits": 15072,
+        "private_inverse_padded_bits": 60288,
+        "table_merkle_hashes": 942,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 1367,
+        "child_directory_slots": 2720
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 9,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "cycle",
+      "events": 1027,
+      "key_bits": 12,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 8,
+      "block_size": 8,
+      "flushes": 512,
+      "movements": 4096,
+      "versions": 2435,
+      "buffer_rows": 3590,
+      "local_rows": 3590,
+      "local_nodes": 899,
+      "distinct_rows": 3590,
+      "child_directory_entries": 4096,
+      "live_buffer_rows": 3,
+      "indexed_nodes": 147,
+      "indexed_symbols": 4099,
+      "index_descriptor_slots": 1176,
+      "index_raw_payload_bits": 19500,
+      "index_rebuilt_fields": 7902,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 411,
+        "old_source_locations": 7,
+        "checked_claims": 353,
+        "rejected_wrong_latest_claims": 257,
+        "queries": 96
+      },
+      "layout": {
+        "nonempty_buffers": 899,
+        "public_table_raw_bits": 35896,
+        "public_table_allocated_bits": 230144,
+        "private_inverse_raw_bits": 71792,
+        "private_inverse_padded_bits": 82112,
+        "table_merkle_hashes": 899,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 2435,
+        "child_directory_slots": 4096
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "cycle",
+      "events": 1027,
+      "key_bits": 12,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 12,
+      "block_size": 12,
+      "flushes": 247,
+      "movements": 2964,
+      "versions": 1363,
+      "buffer_rows": 7258,
+      "local_rows": 7258,
+      "local_nodes": 1206,
+      "distinct_rows": 7258,
+      "child_directory_entries": 1976,
+      "live_buffer_rows": 1027,
+      "indexed_nodes": 19,
+      "indexed_symbols": 3055,
+      "index_descriptor_slots": 152,
+      "index_raw_payload_bits": 14300,
+      "index_rebuilt_fields": 6992,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 791,
+        "old_source_locations": 2823,
+        "checked_claims": 353,
+        "rejected_wrong_latest_claims": 257,
+        "queries": 96
+      },
+      "layout": {
+        "nonempty_buffers": 1206,
+        "public_table_raw_bits": 75120,
+        "public_table_allocated_bits": 308736,
+        "private_inverse_raw_bits": 150240,
+        "private_inverse_padded_bits": 157120,
+        "table_merkle_hashes": 1206,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 1363,
+        "child_directory_slots": 1976
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 3,
+        "positive_rows": 8,
+        "inverse_packed_reads": 3,
+        "owner_source_selects": 3,
+        "positive_source_selects": 24
+      }
+    },
+    {
+      "pattern": "random",
+      "events": 1027,
+      "key_bits": 12,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 8,
+      "block_size": 8,
+      "flushes": 345,
+      "movements": 2760,
+      "versions": 2813,
+      "buffer_rows": 9074,
+      "local_rows": 9074,
+      "local_nodes": 2538,
+      "distinct_rows": 8930,
+      "child_directory_entries": 2760,
+      "live_buffer_rows": 1027,
+      "indexed_nodes": 70,
+      "indexed_symbols": 3015,
+      "index_descriptor_slots": 560,
+      "index_raw_payload_bits": 20132,
+      "index_rebuilt_fields": 8258,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 2380,
+        "old_source_locations": 2823,
+        "checked_claims": 371,
+        "rejected_wrong_latest_claims": 269,
+        "queries": 102
+      },
+      "layout": {
+        "nonempty_buffers": 2538,
+        "public_table_raw_bits": 88472,
+        "public_table_allocated_bits": 649728,
+        "private_inverse_raw_bits": 176944,
+        "private_inverse_padded_bits": 217344,
+        "table_merkle_hashes": 2538,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 2813,
+        "child_directory_slots": 2760
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 4,
+        "positive_rows": 5,
+        "inverse_packed_reads": 4,
+        "owner_source_selects": 6,
+        "positive_source_selects": 12
+      }
+    },
+    {
+      "pattern": "random",
+      "events": 1027,
+      "key_bits": 12,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 12,
+      "block_size": 12,
+      "flushes": 223,
+      "movements": 2676,
+      "versions": 2446,
+      "buffer_rows": 11935,
+      "local_rows": 11935,
+      "local_nodes": 2287,
+      "distinct_rows": 11745,
+      "child_directory_entries": 1784,
+      "live_buffer_rows": 1027,
+      "indexed_nodes": 64,
+      "indexed_symbols": 2940,
+      "index_descriptor_slots": 512,
+      "index_raw_payload_bits": 19693,
+      "index_rebuilt_fields": 8086,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 2032,
+        "old_source_locations": 2823,
+        "checked_claims": 371,
+        "rejected_wrong_latest_claims": 269,
+        "queries": 102
+      },
+      "layout": {
+        "nonempty_buffers": 2287,
+        "public_table_raw_bits": 127960,
+        "public_table_allocated_bits": 585472,
+        "private_inverse_raw_bits": 255920,
+        "private_inverse_padded_bits": 283584,
+        "table_merkle_hashes": 2287,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 2446,
+        "child_directory_slots": 1784
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 4,
+        "positive_rows": 9,
+        "inverse_packed_reads": 4,
+        "owner_source_selects": 6,
+        "positive_source_selects": 16
+      }
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 1027,
+      "key_bits": 12,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 8,
+      "block_size": 8,
+      "flushes": 512,
+      "movements": 4096,
+      "versions": 1879,
+      "buffer_rows": 3590,
+      "local_rows": 3590,
+      "local_nodes": 899,
+      "distinct_rows": 2292,
+      "child_directory_entries": 4096,
+      "live_buffer_rows": 3,
+      "indexed_nodes": 4,
+      "indexed_symbols": 4099,
+      "index_descriptor_slots": 32,
+      "index_raw_payload_bits": 13312,
+      "index_rebuilt_fields": 10741,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 21,
+        "old_source_locations": 7,
+        "checked_claims": 296,
+        "rejected_wrong_latest_claims": 224,
+        "queries": 72
+      },
+      "layout": {
+        "nonempty_buffers": 899,
+        "public_table_raw_bits": 20664,
+        "public_table_allocated_bits": 230144,
+        "private_inverse_raw_bits": 41328,
+        "private_inverse_padded_bits": 57536,
+        "table_merkle_hashes": 899,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 1879,
+        "child_directory_slots": 4096
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 1027,
+      "key_bits": 12,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 12,
+      "block_size": 12,
+      "flushes": 340,
+      "movements": 4080,
+      "versions": 1614,
+      "buffer_rows": 5638,
+      "local_rows": 5638,
+      "local_nodes": 942,
+      "distinct_rows": 2812,
+      "child_directory_entries": 2720,
+      "live_buffer_rows": 7,
+      "indexed_nodes": 4,
+      "indexed_symbols": 4087,
+      "index_descriptor_slots": 32,
+      "index_raw_payload_bits": 12800,
+      "index_rebuilt_fields": 10485,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 22,
+        "old_source_locations": 27,
+        "checked_claims": 296,
+        "rejected_wrong_latest_claims": 224,
+        "queries": 72
+      },
+      "layout": {
+        "nonempty_buffers": 942,
+        "public_table_raw_bits": 24696,
+        "public_table_allocated_bits": 241152,
+        "private_inverse_raw_bits": 49392,
+        "private_inverse_padded_bits": 60288,
+        "table_merkle_hashes": 942,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 1614,
+        "child_directory_slots": 2720
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 9,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 1027,
+      "key_bits": 12,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 8,
+      "block_size": 8,
+      "flushes": 512,
+      "movements": 4096,
+      "versions": 2115,
+      "buffer_rows": 4102,
+      "local_rows": 4102,
+      "local_nodes": 1027,
+      "distinct_rows": 2757,
+      "child_directory_entries": 4096,
+      "live_buffer_rows": 3,
+      "indexed_nodes": 77,
+      "indexed_symbols": 4099,
+      "index_descriptor_slots": 616,
+      "index_raw_payload_bits": 15885,
+      "index_rebuilt_fields": 9062,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 223,
+        "old_source_locations": 7,
+        "checked_claims": 312,
+        "rejected_wrong_latest_claims": 228,
+        "queries": 84
+      },
+      "layout": {
+        "nonempty_buffers": 1027,
+        "public_table_raw_bits": 24104,
+        "public_table_allocated_bits": 262912,
+        "private_inverse_raw_bits": 48208,
+        "private_inverse_padded_bits": 65728,
+        "table_merkle_hashes": 1027,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 2115,
+        "child_directory_slots": 4096
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 1027,
+      "key_bits": 12,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 4,
+      "padding_bits": 0,
+      "capacity": 12,
+      "block_size": 12,
+      "flushes": 292,
+      "movements": 3504,
+      "versions": 1448,
+      "buffer_rows": 6874,
+      "local_rows": 6874,
+      "local_nodes": 1138,
+      "distinct_rows": 4525,
+      "child_directory_entries": 2336,
+      "live_buffer_rows": 523,
+      "indexed_nodes": 13,
+      "indexed_symbols": 3559,
+      "index_descriptor_slots": 104,
+      "index_raw_payload_bits": 13285,
+      "index_rebuilt_fields": 8607,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 415,
+        "old_source_locations": 1443,
+        "checked_claims": 312,
+        "rejected_wrong_latest_claims": 228,
+        "queries": 84
+      },
+      "layout": {
+        "nonempty_buffers": 1138,
+        "public_table_raw_bits": 45064,
+        "public_table_allocated_bits": 291328,
+        "private_inverse_raw_bits": 90128,
+        "private_inverse_padded_bits": 101824,
+        "table_merkle_hashes": 1138,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 1448,
+        "child_directory_slots": 2336
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 3,
+        "positive_rows": 9,
+        "inverse_packed_reads": 3,
+        "owner_source_selects": 3,
+        "positive_source_selects": 24
+      }
+    },
+    {
+      "pattern": "hot",
+      "events": 2051,
+      "key_bits": 16,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 6,
+      "padding_bits": 2,
+      "capacity": 8,
+      "block_size": 8,
+      "flushes": 1536,
+      "movements": 12288,
+      "versions": 3587,
+      "buffer_rows": 7174,
+      "local_rows": 7174,
+      "local_nodes": 1795,
+      "distinct_rows": 1795,
+      "child_directory_entries": 12288,
+      "live_buffer_rows": 3,
+      "indexed_nodes": 6,
+      "indexed_symbols": 12291,
+      "index_descriptor_slots": 48,
+      "index_raw_payload_bits": 28672,
+      "index_rebuilt_fields": 28660,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 29,
+        "old_source_locations": 7,
+        "checked_claims": 264,
+        "rejected_wrong_latest_claims": 192,
+        "queries": 72
+      },
+      "layout": {
+        "nonempty_buffers": 1795,
+        "public_table_raw_bits": 14360,
+        "public_table_allocated_bits": 459520,
+        "private_inverse_raw_bits": 28720,
+        "private_inverse_padded_bits": 114880,
+        "table_merkle_hashes": 1795,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 3587,
+        "child_directory_slots": 12288
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "hot",
+      "events": 2051,
+      "key_bits": 16,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 6,
+      "padding_bits": 2,
+      "capacity": 16,
+      "block_size": 16,
+      "flushes": 768,
+      "movements": 12288,
+      "versions": 2819,
+      "buffer_rows": 15366,
+      "local_rows": 15366,
+      "local_nodes": 1923,
+      "distinct_rows": 1923,
+      "child_directory_entries": 6144,
+      "live_buffer_rows": 3,
+      "indexed_nodes": 6,
+      "indexed_symbols": 12291,
+      "index_descriptor_slots": 48,
+      "index_raw_payload_bits": 28672,
+      "index_rebuilt_fields": 28660,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 29,
+        "old_source_locations": 7,
+        "checked_claims": 264,
+        "rejected_wrong_latest_claims": 192,
+        "queries": 72
+      },
+      "layout": {
+        "nonempty_buffers": 1923,
+        "public_table_raw_bits": 15384,
+        "public_table_allocated_bits": 492288,
+        "private_inverse_raw_bits": 38460,
+        "private_inverse_padded_bits": 123072,
+        "table_merkle_hashes": 1923,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 5,
+        "snapshot_versions": 2819,
+        "child_directory_slots": 6144
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "cycle",
+      "events": 2051,
+      "key_bits": 16,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 6,
+      "padding_bits": 2,
+      "capacity": 8,
+      "block_size": 8,
+      "flushes": 1280,
+      "movements": 10240,
+      "versions": 4099,
+      "buffer_rows": 9222,
+      "local_rows": 9222,
+      "local_nodes": 2819,
+      "distinct_rows": 9222,
+      "child_directory_entries": 10240,
+      "live_buffer_rows": 2051,
+      "indexed_nodes": 148,
+      "indexed_symbols": 10243,
+      "index_descriptor_slots": 1184,
+      "index_raw_payload_bits": 45056,
+      "index_rebuilt_fields": 23257,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 6047,
+        "old_source_locations": 5639,
+        "checked_claims": 349,
+        "rejected_wrong_latest_claims": 253,
+        "queries": 96
+      },
+      "layout": {
+        "nonempty_buffers": 2819,
+        "public_table_raw_bits": 88120,
+        "public_table_allocated_bits": 721664,
+        "private_inverse_raw_bits": 176240,
+        "private_inverse_padded_bits": 229568,
+        "table_merkle_hashes": 2819,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 4099,
+        "child_directory_slots": 10240
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 10
+      }
+    },
+    {
+      "pattern": "cycle",
+      "events": 2051,
+      "key_bits": 16,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 6,
+      "padding_bits": 2,
+      "capacity": 16,
+      "block_size": 16,
+      "flushes": 640,
+      "movements": 10240,
+      "versions": 3587,
+      "buffer_rows": 17414,
+      "local_rows": 17414,
+      "local_nodes": 2947,
+      "distinct_rows": 17414,
+      "child_directory_entries": 5120,
+      "live_buffer_rows": 2051,
+      "indexed_nodes": 148,
+      "indexed_symbols": 10243,
+      "index_descriptor_slots": 1184,
+      "index_raw_payload_bits": 45056,
+      "index_rebuilt_fields": 23257,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 6047,
+        "old_source_locations": 5639,
+        "checked_claims": 349,
+        "rejected_wrong_latest_claims": 253,
+        "queries": 96
+      },
+      "layout": {
+        "nonempty_buffers": 2947,
+        "public_table_raw_bits": 175160,
+        "public_table_allocated_bits": 754432,
+        "private_inverse_raw_bits": 437900,
+        "private_inverse_padded_bits": 499968,
+        "table_merkle_hashes": 2947,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 5,
+        "snapshot_versions": 3587,
+        "child_directory_slots": 5120
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 10
+      }
+    },
+    {
+      "pattern": "random",
+      "events": 2051,
+      "key_bits": 16,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 6,
+      "padding_bits": 2,
+      "capacity": 8,
+      "block_size": 8,
+      "flushes": 742,
+      "movements": 5936,
+      "versions": 5992,
+      "buffer_rows": 19954,
+      "local_rows": 19954,
+      "local_nodes": 5416,
+      "distinct_rows": 19910,
+      "child_directory_entries": 5936,
+      "live_buffer_rows": 2051,
+      "indexed_nodes": 83,
+      "indexed_symbols": 6199,
+      "index_descriptor_slots": 664,
+      "index_raw_payload_bits": 43075,
+      "index_rebuilt_fields": 17876,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 3866,
+        "old_source_locations": 5639,
+        "checked_claims": 362,
+        "rejected_wrong_latest_claims": 260,
+        "queries": 102
+      },
+      "layout": {
+        "nonempty_buffers": 5416,
+        "public_table_raw_bits": 197672,
+        "public_table_allocated_bits": 1386496,
+        "private_inverse_raw_bits": 395344,
+        "private_inverse_padded_bits": 470464,
+        "table_merkle_hashes": 5416,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 5992,
+        "child_directory_slots": 5936
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 4,
+        "positive_rows": 7,
+        "inverse_packed_reads": 4,
+        "owner_source_selects": 6,
+        "positive_source_selects": 21
+      }
+    },
+    {
+      "pattern": "random",
+      "events": 2051,
+      "key_bits": 16,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 6,
+      "padding_bits": 2,
+      "capacity": 16,
+      "block_size": 16,
+      "flushes": 349,
+      "movements": 5584,
+      "versions": 4518,
+      "buffer_rows": 30486,
+      "local_rows": 30486,
+      "local_nodes": 4283,
+      "distinct_rows": 30434,
+      "child_directory_entries": 2792,
+      "live_buffer_rows": 2051,
+      "indexed_nodes": 73,
+      "indexed_symbols": 6083,
+      "index_descriptor_slots": 584,
+      "index_raw_payload_bits": 42436,
+      "index_rebuilt_fields": 17629,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 2980,
+        "old_source_locations": 5639,
+        "checked_claims": 362,
+        "rejected_wrong_latest_claims": 260,
+        "queries": 102
+      },
+      "layout": {
+        "nonempty_buffers": 4283,
+        "public_table_raw_bits": 313392,
+        "public_table_allocated_bits": 1096448,
+        "private_inverse_raw_bits": 783480,
+        "private_inverse_padded_bits": 880704,
+        "table_merkle_hashes": 4283,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 5,
+        "snapshot_versions": 4518,
+        "child_directory_slots": 2792
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 4,
+        "positive_rows": 15,
+        "inverse_packed_reads": 4,
+        "owner_source_selects": 6,
+        "positive_source_selects": 30
+      }
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 2051,
+      "key_bits": 16,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 6,
+      "padding_bits": 2,
+      "capacity": 8,
+      "block_size": 8,
+      "flushes": 1535,
+      "movements": 12280,
+      "versions": 4091,
+      "buffer_rows": 8902,
+      "local_rows": 8902,
+      "local_nodes": 2227,
+      "distinct_rows": 5120,
+      "child_directory_entries": 12280,
+      "live_buffer_rows": 11,
+      "indexed_nodes": 7,
+      "indexed_symbols": 12291,
+      "index_descriptor_slots": 56,
+      "index_raw_payload_bits": 36352,
+      "index_rebuilt_fields": 31727,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 41,
+        "old_source_locations": 39,
+        "checked_claims": 333,
+        "rejected_wrong_latest_claims": 255,
+        "queries": 78
+      },
+      "layout": {
+        "nonempty_buffers": 2227,
+        "public_table_raw_bits": 45712,
+        "public_table_allocated_bits": 570112,
+        "private_inverse_raw_bits": 91424,
+        "private_inverse_padded_bits": 142528,
+        "table_merkle_hashes": 2227,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 4091,
+        "child_directory_slots": 12280
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 2,
+        "positive_rows": 7,
+        "inverse_packed_reads": 2,
+        "owner_source_selects": 5,
+        "positive_source_selects": 35
+      }
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 2051,
+      "key_bits": 16,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 6,
+      "padding_bits": 2,
+      "capacity": 16,
+      "block_size": 16,
+      "flushes": 767,
+      "movements": 12272,
+      "versions": 3073,
+      "buffer_rows": 17174,
+      "local_rows": 17174,
+      "local_nodes": 2149,
+      "distinct_rows": 6469,
+      "child_directory_entries": 6136,
+      "live_buffer_rows": 19,
+      "indexed_nodes": 7,
+      "indexed_symbols": 12291,
+      "index_descriptor_slots": 56,
+      "index_raw_payload_bits": 36352,
+      "index_rebuilt_fields": 31727,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 41,
+        "old_source_locations": 71,
+        "checked_claims": 333,
+        "rejected_wrong_latest_claims": 255,
+        "queries": 78
+      },
+      "layout": {
+        "nonempty_buffers": 2149,
+        "public_table_raw_bits": 55992,
+        "public_table_allocated_bits": 550144,
+        "private_inverse_raw_bits": 139980,
+        "private_inverse_padded_bits": 231104,
+        "table_merkle_hashes": 2149,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 5,
+        "snapshot_versions": 3073,
+        "child_directory_slots": 6136
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 2,
+        "positive_rows": 15,
+        "inverse_packed_reads": 2,
+        "owner_source_selects": 5,
+        "positive_source_selects": 75
+      }
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 2051,
+      "key_bits": 16,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 6,
+      "padding_bits": 2,
+      "capacity": 8,
+      "block_size": 8,
+      "flushes": 1408,
+      "movements": 11264,
+      "versions": 4099,
+      "buffer_rows": 9222,
+      "local_rows": 9222,
+      "local_nodes": 2563,
+      "distinct_rows": 6533,
+      "child_directory_entries": 11264,
+      "live_buffer_rows": 1027,
+      "indexed_nodes": 80,
+      "indexed_symbols": 11267,
+      "index_descriptor_slots": 640,
+      "index_raw_payload_bits": 39936,
+      "index_rebuilt_fields": 25952,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 3051,
+        "old_source_locations": 2823,
+        "checked_claims": 312,
+        "rejected_wrong_latest_claims": 228,
+        "queries": 84
+      },
+      "layout": {
+        "nonempty_buffers": 2563,
+        "public_table_raw_bits": 56360,
+        "public_table_allocated_bits": 656128,
+        "private_inverse_raw_bits": 112720,
+        "private_inverse_padded_bits": 164032,
+        "table_merkle_hashes": 2563,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 4099,
+        "child_directory_slots": 11264
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 10
+      }
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 2051,
+      "key_bits": 16,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 6,
+      "padding_bits": 2,
+      "capacity": 16,
+      "block_size": 16,
+      "flushes": 704,
+      "movements": 11264,
+      "versions": 3331,
+      "buffer_rows": 17414,
+      "local_rows": 17414,
+      "local_nodes": 2563,
+      "distinct_rows": 10693,
+      "child_directory_entries": 5632,
+      "live_buffer_rows": 1027,
+      "indexed_nodes": 80,
+      "indexed_symbols": 11267,
+      "index_descriptor_slots": 640,
+      "index_raw_payload_bits": 39936,
+      "index_rebuilt_fields": 25952,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 3051,
+        "old_source_locations": 2823,
+        "checked_claims": 312,
+        "rejected_wrong_latest_claims": 228,
+        "queries": 84
+      },
+      "layout": {
+        "nonempty_buffers": 2563,
+        "public_table_raw_bits": 99880,
+        "public_table_allocated_bits": 656128,
+        "private_inverse_raw_bits": 249700,
+        "private_inverse_padded_bits": 336064,
+        "table_merkle_hashes": 2563,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 5,
+        "snapshot_versions": 3331,
+        "child_directory_slots": 5632
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 10
+      }
+    },
+    {
+      "pattern": "hot",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 16,
+      "padding_bits": 0,
+      "capacity": 6,
+      "block_size": 6,
+      "flushes": 2736,
+      "movements": 16416,
+      "versions": 3763,
+      "buffer_rows": 2566,
+      "local_rows": 2566,
+      "local_nodes": 856,
+      "distinct_rows": 856,
+      "child_directory_entries": 10944,
+      "live_buffer_rows": 1,
+      "indexed_nodes": 16,
+      "indexed_symbols": 16417,
+      "index_descriptor_slots": 64,
+      "index_raw_payload_bits": 65536,
+      "index_rebuilt_fields": 65504,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 69,
+        "old_source_locations": 9,
+        "checked_claims": 264,
+        "rejected_wrong_latest_claims": 192,
+        "queries": 72
+      },
+      "layout": {
+        "nonempty_buffers": 856,
+        "public_table_raw_bits": 6848,
+        "public_table_allocated_bits": 219136,
+        "private_inverse_raw_bits": 10272,
+        "private_inverse_padded_bits": 54784,
+        "table_merkle_hashes": 856,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 3,
+        "snapshot_versions": 3763,
+        "child_directory_slots": 10944
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 4,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "hot",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 16,
+      "padding_bits": 0,
+      "capacity": 32,
+      "block_size": 32,
+      "flushes": 512,
+      "movements": 16384,
+      "versions": 1539,
+      "buffer_rows": 15878,
+      "local_rows": 15878,
+      "local_nodes": 995,
+      "distinct_rows": 995,
+      "child_directory_entries": 2048,
+      "live_buffer_rows": 3,
+      "indexed_nodes": 16,
+      "indexed_symbols": 16387,
+      "index_descriptor_slots": 64,
+      "index_raw_payload_bits": 34816,
+      "index_rebuilt_fields": 34784,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 69,
+        "old_source_locations": 7,
+        "checked_claims": 264,
+        "rejected_wrong_latest_claims": 192,
+        "queries": 72
+      },
+      "layout": {
+        "nonempty_buffers": 995,
+        "public_table_raw_bits": 7960,
+        "public_table_allocated_bits": 254720,
+        "private_inverse_raw_bits": 23880,
+        "private_inverse_padded_bits": 63680,
+        "table_merkle_hashes": 995,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 6,
+        "snapshot_versions": 1539,
+        "child_directory_slots": 2048
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "cycle",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 16,
+      "padding_bits": 0,
+      "capacity": 6,
+      "block_size": 6,
+      "flushes": 2507,
+      "movements": 15042,
+      "versions": 3705,
+      "buffer_rows": 4446,
+      "local_rows": 4446,
+      "local_nodes": 1426,
+      "distinct_rows": 4446,
+      "child_directory_entries": 10028,
+      "live_buffer_rows": 1027,
+      "indexed_nodes": 96,
+      "indexed_symbols": 15299,
+      "index_descriptor_slots": 384,
+      "index_raw_payload_bits": 60184,
+      "index_rebuilt_fields": 51730,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 1519,
+        "old_source_locations": 2823,
+        "checked_claims": 349,
+        "rejected_wrong_latest_claims": 253,
+        "queries": 96
+      },
+      "layout": {
+        "nonempty_buffers": 1426,
+        "public_table_raw_bits": 41040,
+        "public_table_allocated_bits": 365056,
+        "private_inverse_raw_bits": 61560,
+        "private_inverse_padded_bits": 102208,
+        "table_merkle_hashes": 1426,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 3,
+        "snapshot_versions": 3705,
+        "child_directory_slots": 10028
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 5,
+        "positive_rows": 4,
+        "inverse_packed_reads": 5,
+        "owner_source_selects": 50,
+        "positive_source_selects": 60
+      }
+    },
+    {
+      "pattern": "cycle",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 16,
+      "padding_bits": 0,
+      "capacity": 32,
+      "block_size": 32,
+      "flushes": 448,
+      "movements": 14336,
+      "versions": 1507,
+      "buffer_rows": 16902,
+      "local_rows": 16902,
+      "local_nodes": 1059,
+      "distinct_rows": 16902,
+      "child_directory_entries": 1792,
+      "live_buffer_rows": 1027,
+      "indexed_nodes": 32,
+      "indexed_symbols": 14339,
+      "index_descriptor_slots": 128,
+      "index_raw_payload_bits": 36864,
+      "index_rebuilt_fields": 30593,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 460,
+        "old_source_locations": 2823,
+        "checked_claims": 349,
+        "rejected_wrong_latest_claims": 253,
+        "queries": 96
+      },
+      "layout": {
+        "nonempty_buffers": 1059,
+        "public_table_raw_bits": 174904,
+        "public_table_allocated_bits": 271104,
+        "private_inverse_raw_bits": 524712,
+        "private_inverse_padded_bits": 528640,
+        "table_merkle_hashes": 1059,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 6,
+        "snapshot_versions": 1507,
+        "child_directory_slots": 1792
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 16,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 224
+      }
+    },
+    {
+      "pattern": "random",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 16,
+      "padding_bits": 0,
+      "capacity": 6,
+      "block_size": 6,
+      "flushes": 669,
+      "movements": 4014,
+      "versions": 3222,
+      "buffer_rows": 7890,
+      "local_rows": 7890,
+      "local_nodes": 2763,
+      "distinct_rows": 7890,
+      "child_directory_entries": 2676,
+      "live_buffer_rows": 1027,
+      "indexed_nodes": 115,
+      "indexed_symbols": 4250,
+      "index_descriptor_slots": 460,
+      "index_raw_payload_bits": 23397,
+      "index_rebuilt_fields": 11847,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 2320,
+        "old_source_locations": 2823,
+        "checked_claims": 362,
+        "rejected_wrong_latest_claims": 260,
+        "queries": 102
+      },
+      "layout": {
+        "nonempty_buffers": 2763,
+        "public_table_raw_bits": 78712,
+        "public_table_allocated_bits": 707328,
+        "private_inverse_raw_bits": 118068,
+        "private_inverse_padded_bits": 206464,
+        "table_merkle_hashes": 2763,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 3,
+        "snapshot_versions": 3222,
+        "child_directory_slots": 2676
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 5,
+        "positive_rows": 5,
+        "inverse_packed_reads": 5,
+        "owner_source_selects": 12,
+        "positive_source_selects": 16
+      }
+    },
+    {
+      "pattern": "random",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 16,
+      "padding_bits": 0,
+      "capacity": 32,
+      "block_size": 32,
+      "flushes": 83,
+      "movements": 2656,
+      "versions": 1359,
+      "buffer_rows": 20582,
+      "local_rows": 20582,
+      "local_nodes": 1321,
+      "distinct_rows": 20582,
+      "child_directory_entries": 332,
+      "live_buffer_rows": 1027,
+      "indexed_nodes": 21,
+      "indexed_symbols": 3011,
+      "index_descriptor_slots": 84,
+      "index_raw_payload_bits": 17448,
+      "index_rebuilt_fields": 9063,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 456,
+        "old_source_locations": 2823,
+        "checked_claims": 362,
+        "rejected_wrong_latest_claims": 260,
+        "queries": 102
+      },
+      "layout": {
+        "nonempty_buffers": 1321,
+        "public_table_raw_bits": 216128,
+        "public_table_allocated_bits": 338176,
+        "private_inverse_raw_bits": 648384,
+        "private_inverse_padded_bits": 653056,
+        "table_merkle_hashes": 1321,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 6,
+        "snapshot_versions": 1359,
+        "child_directory_slots": 332
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 4,
+        "positive_rows": 30,
+        "inverse_packed_reads": 4,
+        "owner_source_selects": 6,
+        "positive_source_selects": 60
+      }
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 16,
+      "padding_bits": 0,
+      "capacity": 6,
+      "block_size": 6,
+      "flushes": 2736,
+      "movements": 16416,
+      "versions": 4164,
+      "buffer_rows": 2566,
+      "local_rows": 2566,
+      "local_nodes": 856,
+      "distinct_rows": 1898,
+      "child_directory_entries": 10944,
+      "live_buffer_rows": 1,
+      "indexed_nodes": 16,
+      "indexed_symbols": 16417,
+      "index_descriptor_slots": 64,
+      "index_raw_payload_bits": 68096,
+      "index_rebuilt_fields": 64989,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 69,
+        "old_source_locations": 9,
+        "checked_claims": 333,
+        "rejected_wrong_latest_claims": 255,
+        "queries": 78
+      },
+      "layout": {
+        "nonempty_buffers": 856,
+        "public_table_raw_bits": 17424,
+        "public_table_allocated_bits": 219136,
+        "private_inverse_raw_bits": 26136,
+        "private_inverse_padded_bits": 54784,
+        "table_merkle_hashes": 856,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 3,
+        "snapshot_versions": 4164,
+        "child_directory_slots": 10944
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 4,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 16,
+      "padding_bits": 0,
+      "capacity": 32,
+      "block_size": 32,
+      "flushes": 512,
+      "movements": 16384,
+      "versions": 1635,
+      "buffer_rows": 15878,
+      "local_rows": 15878,
+      "local_nodes": 995,
+      "distinct_rows": 3625,
+      "child_directory_entries": 2048,
+      "live_buffer_rows": 3,
+      "indexed_nodes": 16,
+      "indexed_symbols": 16387,
+      "index_descriptor_slots": 64,
+      "index_raw_payload_bits": 37888,
+      "index_rebuilt_fields": 35293,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 69,
+        "old_source_locations": 7,
+        "checked_claims": 333,
+        "rejected_wrong_latest_claims": 255,
+        "queries": 78
+      },
+      "layout": {
+        "nonempty_buffers": 995,
+        "public_table_raw_bits": 29928,
+        "public_table_allocated_bits": 254720,
+        "private_inverse_raw_bits": 89784,
+        "private_inverse_padded_bits": 120960,
+        "table_merkle_hashes": 995,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 6,
+        "snapshot_versions": 1635,
+        "child_directory_slots": 2048
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 16,
+      "padding_bits": 0,
+      "capacity": 6,
+      "block_size": 6,
+      "flushes": 2609,
+      "movements": 15654,
+      "versions": 3892,
+      "buffer_rows": 3976,
+      "local_rows": 3976,
+      "local_nodes": 1312,
+      "distinct_rows": 3120,
+      "child_directory_entries": 10436,
+      "live_buffer_rows": 517,
+      "indexed_nodes": 69,
+      "indexed_symbols": 15787,
+      "index_descriptor_slots": 276,
+      "index_raw_payload_bits": 41344,
+      "index_rebuilt_fields": 35550,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 850,
+        "old_source_locations": 1425,
+        "checked_claims": 312,
+        "rejected_wrong_latest_claims": 228,
+        "queries": 84
+      },
+      "layout": {
+        "nonempty_buffers": 1312,
+        "public_table_raw_bits": 28384,
+        "public_table_allocated_bits": 335872,
+        "private_inverse_raw_bits": 42576,
+        "private_inverse_padded_bits": 83968,
+        "table_merkle_hashes": 1312,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 3,
+        "snapshot_versions": 3892,
+        "child_directory_slots": 10436
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 5,
+        "positive_rows": 4,
+        "inverse_packed_reads": 5,
+        "owner_source_selects": 40,
+        "positive_source_selects": 60
+      }
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 2,
+      "radix": 4,
+      "height": 16,
+      "padding_bits": 0,
+      "capacity": 32,
+      "block_size": 32,
+      "flushes": 480,
+      "movements": 15360,
+      "versions": 1555,
+      "buffer_rows": 16902,
+      "local_rows": 16902,
+      "local_nodes": 1059,
+      "distinct_rows": 9461,
+      "child_directory_entries": 1920,
+      "live_buffer_rows": 515,
+      "indexed_nodes": 37,
+      "indexed_symbols": 15363,
+      "index_descriptor_slots": 148,
+      "index_raw_payload_bits": 37376,
+      "index_rebuilt_fields": 32662,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 317,
+        "old_source_locations": 1415,
+        "checked_claims": 312,
+        "rejected_wrong_latest_claims": 228,
+        "queries": 84
+      },
+      "layout": {
+        "nonempty_buffers": 1059,
+        "public_table_raw_bits": 93608,
+        "public_table_allocated_bits": 271104,
+        "private_inverse_raw_bits": 280824,
+        "private_inverse_padded_bits": 287936,
+        "table_merkle_hashes": 1059,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 6,
+        "snapshot_versions": 1555,
+        "child_directory_slots": 1920
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 16,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 224
+      }
+    },
+    {
+      "pattern": "hot",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 8,
+      "padding_bits": 0,
+      "capacity": 16,
+      "block_size": 16,
+      "flushes": 512,
+      "movements": 8192,
+      "versions": 1539,
+      "buffer_rows": 7686,
+      "local_rows": 7686,
+      "local_nodes": 963,
+      "distinct_rows": 963,
+      "child_directory_entries": 8192,
+      "live_buffer_rows": 3,
+      "indexed_nodes": 8,
+      "indexed_symbols": 8195,
+      "index_descriptor_slots": 128,
+      "index_raw_payload_bits": 18432,
+      "index_rebuilt_fields": 18416,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 37,
+        "old_source_locations": 7,
+        "checked_claims": 264,
+        "rejected_wrong_latest_claims": 192,
+        "queries": 72
+      },
+      "layout": {
+        "nonempty_buffers": 963,
+        "public_table_raw_bits": 7704,
+        "public_table_allocated_bits": 246528,
+        "private_inverse_raw_bits": 19260,
+        "private_inverse_padded_bits": 61632,
+        "table_merkle_hashes": 963,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 5,
+        "snapshot_versions": 1539,
+        "child_directory_slots": 8192
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "hot",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 8,
+      "padding_bits": 0,
+      "capacity": 32,
+      "block_size": 32,
+      "flushes": 256,
+      "movements": 8192,
+      "versions": 1283,
+      "buffer_rows": 15878,
+      "local_rows": 15878,
+      "local_nodes": 995,
+      "distinct_rows": 995,
+      "child_directory_entries": 4096,
+      "live_buffer_rows": 3,
+      "indexed_nodes": 8,
+      "indexed_symbols": 8195,
+      "index_descriptor_slots": 128,
+      "index_raw_payload_bits": 18432,
+      "index_rebuilt_fields": 18416,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 37,
+        "old_source_locations": 7,
+        "checked_claims": 264,
+        "rejected_wrong_latest_claims": 192,
+        "queries": 72
+      },
+      "layout": {
+        "nonempty_buffers": 995,
+        "public_table_raw_bits": 7960,
+        "public_table_allocated_bits": 254720,
+        "private_inverse_raw_bits": 23880,
+        "private_inverse_padded_bits": 63680,
+        "table_merkle_hashes": 995,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 6,
+        "snapshot_versions": 1283,
+        "child_directory_slots": 4096
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "cycle",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 8,
+      "padding_bits": 0,
+      "capacity": 16,
+      "block_size": 16,
+      "flushes": 512,
+      "movements": 8192,
+      "versions": 2499,
+      "buffer_rows": 7686,
+      "local_rows": 7686,
+      "local_nodes": 963,
+      "distinct_rows": 7686,
+      "child_directory_entries": 8192,
+      "live_buffer_rows": 3,
+      "indexed_nodes": 74,
+      "indexed_symbols": 8195,
+      "index_descriptor_slots": 1184,
+      "index_raw_payload_bits": 28672,
+      "index_rebuilt_fields": 17261,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 216,
+        "old_source_locations": 7,
+        "checked_claims": 349,
+        "rejected_wrong_latest_claims": 253,
+        "queries": 96
+      },
+      "layout": {
+        "nonempty_buffers": 963,
+        "public_table_raw_bits": 79416,
+        "public_table_allocated_bits": 246528,
+        "private_inverse_raw_bits": 198540,
+        "private_inverse_padded_bits": 217344,
+        "table_merkle_hashes": 963,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 5,
+        "snapshot_versions": 2499,
+        "child_directory_slots": 8192
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "cycle",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 8,
+      "padding_bits": 0,
+      "capacity": 32,
+      "block_size": 32,
+      "flushes": 224,
+      "movements": 7168,
+      "versions": 1283,
+      "buffer_rows": 16902,
+      "local_rows": 16902,
+      "local_nodes": 1059,
+      "distinct_rows": 16902,
+      "child_directory_entries": 3584,
+      "live_buffer_rows": 1027,
+      "indexed_nodes": 10,
+      "indexed_symbols": 7171,
+      "index_descriptor_slots": 160,
+      "index_raw_payload_bits": 22528,
+      "index_rebuilt_fields": 16301,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 392,
+        "old_source_locations": 2823,
+        "checked_claims": 349,
+        "rejected_wrong_latest_claims": 253,
+        "queries": 96
+      },
+      "layout": {
+        "nonempty_buffers": 1059,
+        "public_table_raw_bits": 174904,
+        "public_table_allocated_bits": 271104,
+        "private_inverse_raw_bits": 524712,
+        "private_inverse_padded_bits": 528640,
+        "table_merkle_hashes": 1059,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 6,
+        "snapshot_versions": 1283,
+        "child_directory_slots": 3584
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 16,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 112
+      }
+    },
+    {
+      "pattern": "random",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 8,
+      "padding_bits": 0,
+      "capacity": 16,
+      "block_size": 16,
+      "flushes": 121,
+      "movements": 1936,
+      "versions": 2278,
+      "buffer_rows": 14288,
+      "local_rows": 14288,
+      "local_nodes": 2187,
+      "distinct_rows": 14288,
+      "child_directory_entries": 1936,
+      "live_buffer_rows": 1027,
+      "indexed_nodes": 17,
+      "indexed_symbols": 2051,
+      "index_descriptor_slots": 272,
+      "index_raw_payload_bits": 17854,
+      "index_rebuilt_fields": 6212,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 1708,
+        "old_source_locations": 2823,
+        "checked_claims": 362,
+        "rejected_wrong_latest_claims": 260,
+        "queries": 102
+      },
+      "layout": {
+        "nonempty_buffers": 2187,
+        "public_table_raw_bits": 147112,
+        "public_table_allocated_bits": 559872,
+        "private_inverse_raw_bits": 367780,
+        "private_inverse_padded_bits": 422208,
+        "table_merkle_hashes": 2187,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 5,
+        "snapshot_versions": 2278,
+        "child_directory_slots": 1936
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 3,
+        "positive_rows": 6,
+        "inverse_packed_reads": 3,
+        "owner_source_selects": 3,
+        "positive_source_selects": 12
+      }
+    },
+    {
+      "pattern": "random",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 8,
+      "padding_bits": 0,
+      "capacity": 32,
+      "block_size": 32,
+      "flushes": 57,
+      "movements": 1824,
+      "versions": 1822,
+      "buffer_rows": 23672,
+      "local_rows": 23672,
+      "local_nodes": 1782,
+      "distinct_rows": 23672,
+      "child_directory_entries": 912,
+      "live_buffer_rows": 1027,
+      "indexed_nodes": 17,
+      "indexed_symbols": 2051,
+      "index_descriptor_slots": 272,
+      "index_raw_payload_bits": 17854,
+      "index_rebuilt_fields": 6212,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 1307,
+        "old_source_locations": 2823,
+        "checked_claims": 362,
+        "rejected_wrong_latest_claims": 260,
+        "queries": 102
+      },
+      "layout": {
+        "nonempty_buffers": 1782,
+        "public_table_raw_bits": 248584,
+        "public_table_allocated_bits": 456192,
+        "private_inverse_raw_bits": 745752,
+        "private_inverse_padded_bits": 759744,
+        "table_merkle_hashes": 1782,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 6,
+        "snapshot_versions": 1822,
+        "child_directory_slots": 912
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 3,
+        "positive_rows": 29,
+        "inverse_packed_reads": 3,
+        "owner_source_selects": 3,
+        "positive_source_selects": 29
+      }
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 8,
+      "padding_bits": 0,
+      "capacity": 16,
+      "block_size": 16,
+      "flushes": 512,
+      "movements": 8192,
+      "versions": 1729,
+      "buffer_rows": 7686,
+      "local_rows": 7686,
+      "local_nodes": 963,
+      "distinct_rows": 3157,
+      "child_directory_entries": 8192,
+      "live_buffer_rows": 3,
+      "indexed_nodes": 8,
+      "indexed_symbols": 8195,
+      "index_descriptor_slots": 128,
+      "index_raw_payload_bits": 21504,
+      "index_rebuilt_fields": 18925,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 37,
+        "old_source_locations": 7,
+        "checked_claims": 333,
+        "rejected_wrong_latest_claims": 255,
+        "queries": 78
+      },
+      "layout": {
+        "nonempty_buffers": 963,
+        "public_table_raw_bits": 26944,
+        "public_table_allocated_bits": 246528,
+        "private_inverse_raw_bits": 67360,
+        "private_inverse_padded_bits": 110464,
+        "table_merkle_hashes": 963,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 5,
+        "snapshot_versions": 1729,
+        "child_directory_slots": 8192
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 8,
+      "padding_bits": 0,
+      "capacity": 32,
+      "block_size": 32,
+      "flushes": 256,
+      "movements": 8192,
+      "versions": 1379,
+      "buffer_rows": 15878,
+      "local_rows": 15878,
+      "local_nodes": 995,
+      "distinct_rows": 3642,
+      "child_directory_entries": 4096,
+      "live_buffer_rows": 3,
+      "indexed_nodes": 8,
+      "indexed_symbols": 8195,
+      "index_descriptor_slots": 128,
+      "index_raw_payload_bits": 21504,
+      "index_rebuilt_fields": 18925,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 37,
+        "old_source_locations": 7,
+        "checked_claims": 333,
+        "rejected_wrong_latest_claims": 255,
+        "queries": 78
+      },
+      "layout": {
+        "nonempty_buffers": 995,
+        "public_table_raw_bits": 29856,
+        "public_table_allocated_bits": 254720,
+        "private_inverse_raw_bits": 89568,
+        "private_inverse_padded_bits": 120896,
+        "table_merkle_hashes": 995,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 6,
+        "snapshot_versions": 1379,
+        "child_directory_slots": 4096
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 8,
+      "padding_bits": 0,
+      "capacity": 16,
+      "block_size": 16,
+      "flushes": 512,
+      "movements": 8192,
+      "versions": 2083,
+      "buffer_rows": 8198,
+      "local_rows": 8198,
+      "local_nodes": 1027,
+      "distinct_rows": 4837,
+      "child_directory_entries": 8192,
+      "live_buffer_rows": 3,
+      "indexed_nodes": 47,
+      "indexed_symbols": 8195,
+      "index_descriptor_slots": 752,
+      "index_raw_payload_bits": 25088,
+      "index_rebuilt_fields": 17826,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 151,
+        "old_source_locations": 7,
+        "checked_claims": 312,
+        "rejected_wrong_latest_claims": 228,
+        "queries": 84
+      },
+      "layout": {
+        "nonempty_buffers": 1027,
+        "public_table_raw_bits": 45864,
+        "public_table_allocated_bits": 262912,
+        "private_inverse_raw_bits": 114660,
+        "private_inverse_padded_bits": 151744,
+        "table_merkle_hashes": 1027,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 5,
+        "snapshot_versions": 2083,
+        "child_directory_slots": 8192
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 1027,
+      "key_bits": 32,
+      "digit_bits": 4,
+      "radix": 16,
+      "height": 8,
+      "padding_bits": 0,
+      "capacity": 32,
+      "block_size": 32,
+      "flushes": 240,
+      "movements": 7680,
+      "versions": 1315,
+      "buffer_rows": 16902,
+      "local_rows": 16902,
+      "local_nodes": 1059,
+      "distinct_rows": 9461,
+      "child_directory_entries": 3840,
+      "live_buffer_rows": 515,
+      "indexed_nodes": 15,
+      "indexed_symbols": 7683,
+      "index_descriptor_slots": 240,
+      "index_raw_payload_bits": 22016,
+      "index_rebuilt_fields": 17346,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 239,
+        "old_source_locations": 1415,
+        "checked_claims": 312,
+        "rejected_wrong_latest_claims": 228,
+        "queries": 84
+      },
+      "layout": {
+        "nonempty_buffers": 1059,
+        "public_table_raw_bits": 93608,
+        "public_table_allocated_bits": 271104,
+        "private_inverse_raw_bits": 280824,
+        "private_inverse_padded_bits": 287936,
+        "table_merkle_hashes": 1059,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 6,
+        "snapshot_versions": 1315,
+        "child_directory_slots": 3840
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 16,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 112
+      }
+    },
+    {
+      "pattern": "hot",
+      "events": 1027,
+      "key_bits": 64,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 22,
+      "padding_bits": 2,
+      "capacity": 10,
+      "block_size": 10,
+      "flushes": 2244,
+      "movements": 22440,
+      "versions": 3271,
+      "buffer_rows": 4618,
+      "local_rows": 4618,
+      "local_nodes": 925,
+      "distinct_rows": 925,
+      "child_directory_entries": 17952,
+      "live_buffer_rows": 7,
+      "indexed_nodes": 22,
+      "indexed_symbols": 22447,
+      "index_descriptor_slots": 176,
+      "index_raw_payload_bits": 47104,
+      "index_rebuilt_fields": 47060,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 94,
+        "old_source_locations": 23,
+        "checked_claims": 264,
+        "rejected_wrong_latest_claims": 192,
+        "queries": 72
+      },
+      "layout": {
+        "nonempty_buffers": 925,
+        "public_table_raw_bits": 7400,
+        "public_table_allocated_bits": 236800,
+        "private_inverse_raw_bits": 14800,
+        "private_inverse_padded_bits": 59200,
+        "table_merkle_hashes": 925,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 3271,
+        "child_directory_slots": 17952
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 7,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "hot",
+      "events": 1027,
+      "key_bits": 64,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 22,
+      "padding_bits": 2,
+      "capacity": 64,
+      "block_size": 64,
+      "flushes": 352,
+      "movements": 22528,
+      "versions": 1379,
+      "buffer_rows": 32262,
+      "local_rows": 32262,
+      "local_nodes": 1011,
+      "distinct_rows": 1011,
+      "child_directory_entries": 2816,
+      "live_buffer_rows": 3,
+      "indexed_nodes": 22,
+      "indexed_symbols": 22531,
+      "index_descriptor_slots": 176,
+      "index_raw_payload_bits": 47104,
+      "index_rebuilt_fields": 47060,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 93,
+        "old_source_locations": 7,
+        "checked_claims": 264,
+        "rejected_wrong_latest_claims": 192,
+        "queries": 72
+      },
+      "layout": {
+        "nonempty_buffers": 1011,
+        "public_table_raw_bits": 8088,
+        "public_table_allocated_bits": 258816,
+        "private_inverse_raw_bits": 28308,
+        "private_inverse_padded_bits": 64704,
+        "table_merkle_hashes": 1011,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 7,
+        "snapshot_versions": 1379,
+        "child_directory_slots": 2816
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 3,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 0
+      }
+    },
+    {
+      "pattern": "cycle",
+      "events": 1027,
+      "key_bits": 64,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 22,
+      "padding_bits": 2,
+      "capacity": 10,
+      "block_size": 10,
+      "flushes": 2090,
+      "movements": 20900,
+      "versions": 3395,
+      "buffer_rows": 6236,
+      "local_rows": 6236,
+      "local_nodes": 1417,
+      "distinct_rows": 6236,
+      "child_directory_entries": 16720,
+      "live_buffer_rows": 1027,
+      "indexed_nodes": 83,
+      "indexed_symbols": 21303,
+      "index_descriptor_slots": 664,
+      "index_raw_payload_bits": 53632,
+      "index_rebuilt_fields": 44179,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 2018,
+        "old_source_locations": 2823,
+        "checked_claims": 349,
+        "rejected_wrong_latest_claims": 253,
+        "queries": 96
+      },
+      "layout": {
+        "nonempty_buffers": 1417,
+        "public_table_raw_bits": 62600,
+        "public_table_allocated_bits": 362752,
+        "private_inverse_raw_bits": 125200,
+        "private_inverse_padded_bits": 143744,
+        "table_merkle_hashes": 1417,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 3395,
+        "child_directory_slots": 16720
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 3,
+        "positive_rows": 7,
+        "inverse_packed_reads": 3,
+        "owner_source_selects": 39,
+        "positive_source_selects": 42
+      }
+    },
+    {
+      "pattern": "cycle",
+      "events": 1027,
+      "key_bits": 64,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 22,
+      "padding_bits": 2,
+      "capacity": 64,
+      "block_size": 64,
+      "flushes": 320,
+      "movements": 20480,
+      "versions": 1395,
+      "buffer_rows": 33286,
+      "local_rows": 33286,
+      "local_nodes": 1075,
+      "distinct_rows": 33286,
+      "child_directory_entries": 2560,
+      "live_buffer_rows": 1027,
+      "indexed_nodes": 27,
+      "indexed_symbols": 20483,
+      "index_descriptor_slots": 216,
+      "index_raw_payload_bits": 49152,
+      "index_rebuilt_fields": 42891,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 455,
+        "old_source_locations": 2823,
+        "checked_claims": 349,
+        "rejected_wrong_latest_claims": 253,
+        "queries": 96
+      },
+      "layout": {
+        "nonempty_buffers": 1075,
+        "public_table_raw_bits": 349624,
+        "public_table_allocated_bits": 402176,
+        "private_inverse_raw_bits": 1223684,
+        "private_inverse_padded_bits": 1227008,
+        "table_merkle_hashes": 2067,
+        "max_table_block_path": 1,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 7,
+        "snapshot_versions": 1395,
+        "child_directory_slots": 2560
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 16,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 320
+      }
+    },
+    {
+      "pattern": "random",
+      "events": 1027,
+      "key_bits": 64,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 22,
+      "padding_bits": 2,
+      "capacity": 10,
+      "block_size": 10,
+      "flushes": 270,
+      "movements": 2700,
+      "versions": 2617,
+      "buffer_rows": 10434,
+      "local_rows": 10434,
+      "local_nodes": 2413,
+      "distinct_rows": 10434,
+      "child_directory_entries": 2160,
+      "live_buffer_rows": 1027,
+      "indexed_nodes": 71,
+      "indexed_symbols": 3017,
+      "index_descriptor_slots": 568,
+      "index_raw_payload_bits": 19951,
+      "index_rebuilt_fields": 8127,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 2227,
+        "old_source_locations": 2823,
+        "checked_claims": 362,
+        "rejected_wrong_latest_claims": 260,
+        "queries": 102
+      },
+      "layout": {
+        "nonempty_buffers": 2413,
+        "public_table_raw_bits": 107888,
+        "public_table_allocated_bits": 617728,
+        "private_inverse_raw_bits": 215776,
+        "private_inverse_padded_bits": 248576,
+        "table_merkle_hashes": 2413,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 2617,
+        "child_directory_slots": 2160
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 4,
+        "positive_rows": 9,
+        "inverse_packed_reads": 4,
+        "owner_source_selects": 6,
+        "positive_source_selects": 18
+      }
+    },
+    {
+      "pattern": "random",
+      "events": 1027,
+      "key_bits": 64,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 22,
+      "padding_bits": 2,
+      "capacity": 64,
+      "block_size": 64,
+      "flushes": 27,
+      "movements": 1728,
+      "versions": 1243,
+      "buffer_rows": 37126,
+      "local_rows": 37126,
+      "local_nodes": 1226,
+      "distinct_rows": 37126,
+      "child_directory_entries": 216,
+      "live_buffer_rows": 1027,
+      "indexed_nodes": 9,
+      "indexed_symbols": 2051,
+      "index_descriptor_slots": 72,
+      "index_raw_payload_bits": 14572,
+      "index_rebuilt_fields": 6139,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 407,
+        "old_source_locations": 2823,
+        "checked_claims": 362,
+        "rejected_wrong_latest_claims": 260,
+        "queries": 102
+      },
+      "layout": {
+        "nonempty_buffers": 1226,
+        "public_table_raw_bits": 393952,
+        "public_table_allocated_bits": 455936,
+        "private_inverse_raw_bits": 1378832,
+        "private_inverse_padded_bits": 1383680,
+        "table_merkle_hashes": 2336,
+        "max_table_block_path": 1,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 7,
+        "snapshot_versions": 1243,
+        "child_directory_slots": 216
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 3,
+        "positive_rows": 53,
+        "inverse_packed_reads": 3,
+        "owner_source_selects": 3,
+        "positive_source_selects": 53
+      }
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 1027,
+      "key_bits": 64,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 22,
+      "padding_bits": 2,
+      "capacity": 10,
+      "block_size": 10,
+      "flushes": 2243,
+      "movements": 22430,
+      "versions": 3473,
+      "buffer_rows": 5508,
+      "local_rows": 5508,
+      "local_nodes": 1103,
+      "distinct_rows": 2902,
+      "child_directory_entries": 17944,
+      "live_buffer_rows": 17,
+      "indexed_nodes": 23,
+      "indexed_symbols": 22447,
+      "index_descriptor_slots": 184,
+      "index_raw_payload_bits": 51200,
+      "index_rebuilt_fields": 48591,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 106,
+        "old_source_locations": 63,
+        "checked_claims": 333,
+        "rejected_wrong_latest_claims": 255,
+        "queries": 78
+      },
+      "layout": {
+        "nonempty_buffers": 1103,
+        "public_table_raw_bits": 25896,
+        "public_table_allocated_bits": 282368,
+        "private_inverse_raw_bits": 51792,
+        "private_inverse_padded_bits": 70592,
+        "table_merkle_hashes": 1103,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 3473,
+        "child_directory_slots": 17944
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 8,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 168
+      }
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 1027,
+      "key_bits": 64,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 22,
+      "padding_bits": 2,
+      "capacity": 64,
+      "block_size": 64,
+      "flushes": 351,
+      "movements": 22464,
+      "versions": 1409,
+      "buffer_rows": 33286,
+      "local_rows": 33286,
+      "local_nodes": 1043,
+      "distinct_rows": 3903,
+      "child_directory_entries": 2808,
+      "live_buffer_rows": 67,
+      "indexed_nodes": 23,
+      "indexed_symbols": 22531,
+      "index_descriptor_slots": 184,
+      "index_raw_payload_bits": 51200,
+      "index_rebuilt_fields": 48591,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 105,
+        "old_source_locations": 263,
+        "checked_claims": 333,
+        "rejected_wrong_latest_claims": 255,
+        "queries": 78
+      },
+      "layout": {
+        "nonempty_buffers": 1043,
+        "public_table_raw_bits": 31760,
+        "public_table_allocated_bits": 267008,
+        "private_inverse_raw_bits": 111160,
+        "private_inverse_padded_bits": 127808,
+        "table_merkle_hashes": 1043,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 7,
+        "snapshot_versions": 1409,
+        "child_directory_slots": 2808
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 56,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 1176
+      }
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 1027,
+      "key_bits": 64,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 22,
+      "padding_bits": 2,
+      "capacity": 10,
+      "block_size": 10,
+      "flushes": 2167,
+      "movements": 21670,
+      "versions": 3435,
+      "buffer_rows": 5924,
+      "local_rows": 5924,
+      "local_nodes": 1273,
+      "distinct_rows": 4079,
+      "child_directory_entries": 17336,
+      "live_buffer_rows": 517,
+      "indexed_nodes": 72,
+      "indexed_symbols": 21875,
+      "index_descriptor_slots": 576,
+      "index_raw_payload_bits": 51904,
+      "index_rebuilt_fields": 45580,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "lower max(A,ceil(kappa/ell))",
+      "checked": {
+        "node_interval_predicates": 1137,
+        "old_source_locations": 1433,
+        "checked_claims": 312,
+        "rejected_wrong_latest_claims": 228,
+        "queries": 84
+      },
+      "layout": {
+        "nonempty_buffers": 1273,
+        "public_table_raw_bits": 41120,
+        "public_table_allocated_bits": 325888,
+        "private_inverse_raw_bits": 82240,
+        "private_inverse_padded_bits": 101376,
+        "table_merkle_hashes": 1273,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 4,
+        "snapshot_versions": 3435,
+        "child_directory_slots": 17336
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 4,
+        "positive_rows": 7,
+        "inverse_packed_reads": 4,
+        "owner_source_selects": 40,
+        "positive_source_selects": 42
+      }
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 1027,
+      "key_bits": 64,
+      "digit_bits": 3,
+      "radix": 8,
+      "height": 22,
+      "padding_bits": 2,
+      "capacity": 64,
+      "block_size": 64,
+      "flushes": 336,
+      "movements": 21504,
+      "versions": 1403,
+      "buffer_rows": 33286,
+      "local_rows": 33286,
+      "local_nodes": 1059,
+      "distinct_rows": 17661,
+      "child_directory_entries": 2688,
+      "live_buffer_rows": 515,
+      "indexed_nodes": 44,
+      "indexed_symbols": 21507,
+      "index_descriptor_slots": 352,
+      "index_raw_payload_bits": 49664,
+      "index_rebuilt_fields": 44936,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "source_model_large_buffer_endpoint": false,
+      "inverse_mode": "full packed vertex-to-buffer ordinal",
+      "buffer_profile": "upper B=kappa",
+      "checked": {
+        "node_interval_predicates": 352,
+        "old_source_locations": 1415,
+        "checked_claims": 312,
+        "rejected_wrong_latest_claims": 228,
+        "queries": 84
+      },
+      "layout": {
+        "nonempty_buffers": 1059,
+        "public_table_raw_bits": 180968,
+        "public_table_allocated_bits": 271104,
+        "private_inverse_raw_bits": 633388,
+        "private_inverse_padded_bits": 639680,
+        "table_merkle_hashes": 1059,
+        "max_table_block_path": 0,
+        "hash_bits": 256,
+        "word_bits": 64,
+        "inverse_field_bits": 7,
+        "snapshot_versions": 1403,
+        "child_directory_slots": 2688
+      },
+      "max_sampled_query_counts": {
+        "negative_sets": 1,
+        "positive_rows": 16,
+        "inverse_packed_reads": 1,
+        "owner_source_selects": 0,
+        "positive_source_selects": 320
+      }
+    }
+  ]
+}
