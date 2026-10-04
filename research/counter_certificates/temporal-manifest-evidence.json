@@ -1,0 +1,305 @@
+{
+  "kind": "temporal-manifest-owned-byte-replay-and-detached-relation-screen",
+  "passed": true,
+  "sources_sha256": {
+    "research/counter_certificates/check_temporal_manifest.py": "abf0e2fc825060ce8fc45659b4bf1c044082f24fa1145ccc6a9ac6f16d234d7c",
+    "research/counter_certificates/temporal_manifest_wire.py": "0f8414b8baf5e5f529328d41c2de7b53b3c45742c919df9264a33d492a37fe92",
+    "research/counter_certificates/temporal_manifest_model.py": "edbc7d42a92621f67ada51f85834ef4dd5f2fb3a6e3e76f2b3a9f144ccb92374",
+    "research/counter_certificates/check_temporal_prefix_suffix.py": "0d8a0a6a772af8f5494019cdb6bb344866a7656c1b28ec360d8fbc78683aa8ff"
+  },
+  "scope": "Actual raw and augmented Merkle roots; multi-key/empty-record projection; table manifests; packed EF/cycle helpers; detached latest/history/source/extension proofs; independent own-byte BFS replay and failure checks",
+  "limits": "No signatures/certification policy, deployed CT format, secure adaptive seeding, native allocation or runtime comparison. Python big-int select/popcount are not the constant-time succinct primitive; latest/history discovery scans are reference routines, not a claimed directory time bound. No SOTA or quantum security level is established.",
+  "trust_control": "One deliberately invalid table is accepted only under an unaudited substituted root; the independent replay must reject that root before any attestation could be issued.",
+  "patterns": [
+    {
+      "raw_records": 65,
+      "events": 65,
+      "tables": 191,
+      "accepted_row_mass": 833,
+      "producer_trial_row_visits": 833,
+      "trials": 191,
+      "encoded_helper_field_bits": 1768,
+      "pattern": "hot",
+      "profile": [
+        8,
+        1
+      ],
+      "max_table_blocks": 1
+    },
+    {
+      "raw_records": 65,
+      "events": 65,
+      "tables": 191,
+      "accepted_row_mass": 833,
+      "producer_trial_row_visits": 925,
+      "trials": 207,
+      "encoded_helper_field_bits": 6406,
+      "pattern": "random",
+      "profile": [
+        8,
+        1
+      ],
+      "max_table_blocks": 2
+    },
+    {
+      "raw_records": 65,
+      "events": 128,
+      "tables": 382,
+      "accepted_row_mass": 1920,
+      "producer_trial_row_visits": 2210,
+      "trials": 409,
+      "encoded_helper_field_bits": 14790,
+      "pattern": "multiple",
+      "profile": [
+        8,
+        1
+      ],
+      "max_table_blocks": 4
+    },
+    {
+      "raw_records": 65,
+      "events": 44,
+      "tables": 126,
+      "accepted_row_mass": 428,
+      "producer_trial_row_visits": 454,
+      "trials": 131,
+      "encoded_helper_field_bits": 1740,
+      "pattern": "empty_interleaved",
+      "profile": [
+        8,
+        1
+      ],
+      "max_table_blocks": 1
+    },
+    {
+      "raw_records": 129,
+      "events": 129,
+      "tables": 297,
+      "accepted_row_mass": 1729,
+      "producer_trial_row_visits": 1729,
+      "trials": 297,
+      "encoded_helper_field_bits": 2809,
+      "pattern": "hot",
+      "profile": [
+        8,
+        2
+      ],
+      "max_table_blocks": 1
+    },
+    {
+      "raw_records": 129,
+      "events": 129,
+      "tables": 297,
+      "accepted_row_mass": 1729,
+      "producer_trial_row_visits": 1832,
+      "trials": 314,
+      "encoded_helper_field_bits": 14255,
+      "pattern": "random",
+      "profile": [
+        8,
+        2
+      ],
+      "max_table_blocks": 4
+    },
+    {
+      "raw_records": 129,
+      "events": 258,
+      "tables": 598,
+      "accepted_row_mass": 4355,
+      "producer_trial_row_visits": 4800,
+      "trials": 635,
+      "encoded_helper_field_bits": 35397,
+      "pattern": "multiple",
+      "profile": [
+        8,
+        2
+      ],
+      "max_table_blocks": 8
+    },
+    {
+      "raw_records": 129,
+      "events": 86,
+      "tables": 194,
+      "accepted_row_mass": 999,
+      "producer_trial_row_visits": 1005,
+      "trials": 196,
+      "encoded_helper_field_bits": 2992,
+      "pattern": "empty_interleaved",
+      "profile": [
+        8,
+        2
+      ],
+      "max_table_blocks": 1
+    },
+    {
+      "raw_records": 131,
+      "events": 131,
+      "tables": 275,
+      "accepted_row_mass": 2246,
+      "producer_trial_row_visits": 2246,
+      "trials": 275,
+      "encoded_helper_field_bits": 2719,
+      "pattern": "hot",
+      "profile": [
+        16,
+        3
+      ],
+      "max_table_blocks": 1
+    },
+    {
+      "raw_records": 131,
+      "events": 131,
+      "tables": 275,
+      "accepted_row_mass": 2246,
+      "producer_trial_row_visits": 2685,
+      "trials": 299,
+      "encoded_helper_field_bits": 19608,
+      "pattern": "random",
+      "profile": [
+        16,
+        3
+      ],
+      "max_table_blocks": 4
+    },
+    {
+      "raw_records": 131,
+      "events": 261,
+      "tables": 549,
+      "accepted_row_mass": 4751,
+      "producer_trial_row_visits": 5052,
+      "trials": 579,
+      "encoded_helper_field_bits": 41583,
+      "pattern": "multiple",
+      "profile": [
+        16,
+        3
+      ],
+      "max_table_blocks": 8
+    },
+    {
+      "raw_records": 131,
+      "events": 88,
+      "tables": 184,
+      "accepted_row_mass": 1328,
+      "producer_trial_row_visits": 1554,
+      "trials": 199,
+      "encoded_helper_field_bits": 3120,
+      "pattern": "empty_interleaved",
+      "profile": [
+        16,
+        3
+      ],
+      "max_table_blocks": 1
+    },
+    {
+      "raw_records": 257,
+      "events": 257,
+      "tables": 545,
+      "accepted_row_mass": 4737,
+      "producer_trial_row_visits": 4737,
+      "trials": 545,
+      "encoded_helper_field_bits": 5396,
+      "pattern": "hot",
+      "profile": [
+        128,
+        3
+      ],
+      "max_table_blocks": 1
+    },
+    {
+      "raw_records": 257,
+      "events": 257,
+      "tables": 545,
+      "accepted_row_mass": 4737,
+      "producer_trial_row_visits": 5249,
+      "trials": 582,
+      "encoded_helper_field_bits": 41355,
+      "pattern": "random",
+      "profile": [
+        128,
+        3
+      ],
+      "max_table_blocks": 8
+    },
+    {
+      "raw_records": 257,
+      "events": 513,
+      "tables": 1097,
+      "accepted_row_mass": 12801,
+      "producer_trial_row_visits": 13520,
+      "trials": 1154,
+      "encoded_helper_field_bits": 112371,
+      "pattern": "multiple",
+      "profile": [
+        128,
+        3
+      ],
+      "max_table_blocks": 16
+    },
+    {
+      "raw_records": 257,
+      "events": 172,
+      "tables": 356,
+      "accepted_row_mass": 2690,
+      "producer_trial_row_visits": 3032,
+      "trials": 377,
+      "encoded_helper_field_bits": 6008,
+      "pattern": "empty_interleaved",
+      "profile": [
+        128,
+        3
+      ],
+      "max_table_blocks": 1
+    }
+  ],
+  "owner_boundary_attack": {
+    "latest": 67,
+    "claimed": 0,
+    "owner": 23,
+    "interval": [
+      64,
+      80
+    ],
+    "selected_vertex": 50
+  },
+  "cases": {
+    "archive_cost_checks": 263,
+    "encoded_inverse_and_slot_checks": 65575,
+    "exhaustive_streams": 216,
+    "failure_after_partial_multikey_record": 2,
+    "history_queries": 4740,
+    "independent_cover_encodings": 16990,
+    "independent_raw_replays": 5179,
+    "latest_queries": 4740,
+    "old_proofs_after_failed_append": 72,
+    "old_proofs_after_later_appends": 214,
+    "original_checkpoints": 960,
+    "owned_input_copy_checks": 5179,
+    "paired_extensions": 2496,
+    "piece_collision": 1779,
+    "piece_free": 2158,
+    "piece_leaf": 994,
+    "producer_failure_callback_exception": 1,
+    "producer_failure_cyclic_cap": 1,
+    "producer_failure_missing_seed": 1,
+    "raw_source_openings": 1504,
+    "rejected_audit_changed": 1,
+    "rejected_audit_different_owned_bytes": 1,
+    "rejected_audit_different_source_root": 1,
+    "rejected_audit_event_start": 1,
+    "rejected_audit_extra": 1,
+    "rejected_audit_missing": 1,
+    "rejected_audit_step": 1,
+    "rejected_audit_syntax": 1,
+    "rejected_audit_version": 1,
+    "rejected_context_replays": 1500,
+    "rejected_extension_mutations": 4992,
+    "rejected_failed_auditor_actions": 20,
+    "rejected_failed_producer_actions": 6,
+    "rejected_genuine_owner_outside_interval": 1,
+    "rejected_history_mutations": 2312,
+    "rejected_query_mutations": 28243,
+    "rejected_unaudited_root_by_replay": 1,
+    "unaudited_root_acceptance_controls": 1
+  }
+}
