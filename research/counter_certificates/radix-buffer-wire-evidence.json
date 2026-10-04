@@ -1,0 +1,581 @@
+{
+  "kind": "small-radix-buffer-detached-hash-relation-diagnostic",
+  "passed": true,
+  "sources_sha256": {
+    "research/counter_certificates/check_radix_buffer_wire.py": "364a23f42bf0833bd9047771a6631ad28b1906139ddb9b1335c04b1b239073ea",
+    "research/counter_certificates/radix_buffer_wire.py": "772a7b4f251c5aeaa52d499e713b8c4d8fed180d40d5f2117d7913f250ae9e96",
+    "research/counter_certificates/check_small_radix_tradeoff.py": "b61631b91fd6ef96285065d0a599e2fadd93eb0bec4b84e7d75173bbe9c429c6",
+    "research/counter_certificates/check_radix_buffer_cost.py": "bca3a55ac5d42fa079b0a62a74cc6b1e9d363c2b233f3e3ade55592d77703500",
+    "research/counter_certificates/check_buffered_trie_cost.py": "f6644950c7cace00e477a1637a4f0da55b118b32488355219cd19ddfa48b5291",
+    "research/counter_certificates/check_radix_select_phases.py": "b85bb93f2e12b846113f01ec27d7b696778f4e8ca427445ee734930021541de0"
+  },
+  "scope": "Actual SHA-256 table/block/child/source/buffer openings and detached canonical JSON verifier, conditional on authenticated semantically replayed original checkpoints",
+  "limits": "Reference snapshots/source caches are not compact archives; fixture seeds are deterministic; no raw projection, signatures, independent certification, constant-time select, quantum security estimate or performance claim",
+  "comparison": "Latest/full-history answers are compared with an independent literal scan of the original source prefix",
+  "patterns": [
+    {
+      "pattern": "hot",
+      "profile": [
+        6,
+        1,
+        2
+      ],
+      "events": 65,
+      "materialized_fixture_nodes": 44,
+      "checked_tables": 5,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "hot",
+      "profile": [
+        6,
+        1,
+        6
+      ],
+      "events": 65,
+      "materialized_fixture_nodes": 26,
+      "checked_tables": 8,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "cycle",
+      "profile": [
+        6,
+        1,
+        2
+      ],
+      "events": 65,
+      "materialized_fixture_nodes": 75,
+      "checked_tables": 7,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "cycle",
+      "profile": [
+        6,
+        1,
+        6
+      ],
+      "events": 65,
+      "materialized_fixture_nodes": 46,
+      "checked_tables": 18,
+      "max_trials": 2,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "random",
+      "profile": [
+        6,
+        1,
+        2
+      ],
+      "events": 65,
+      "materialized_fixture_nodes": 165,
+      "checked_tables": 82,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "random",
+      "profile": [
+        6,
+        1,
+        6
+      ],
+      "events": 65,
+      "materialized_fixture_nodes": 48,
+      "checked_tables": 42,
+      "max_trials": 2,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "marker",
+      "profile": [
+        6,
+        1,
+        2
+      ],
+      "events": 65,
+      "materialized_fixture_nodes": 122,
+      "checked_tables": 11,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "marker",
+      "profile": [
+        6,
+        1,
+        6
+      ],
+      "events": 65,
+      "materialized_fixture_nodes": 42,
+      "checked_tables": 20,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "hot",
+      "profile": [
+        8,
+        2,
+        4
+      ],
+      "events": 131,
+      "materialized_fixture_nodes": 24,
+      "checked_tables": 6,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "hot",
+      "profile": [
+        8,
+        2,
+        8
+      ],
+      "events": 131,
+      "materialized_fixture_nodes": 24,
+      "checked_tables": 6,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "cycle",
+      "profile": [
+        8,
+        2,
+        4
+      ],
+      "events": 131,
+      "materialized_fixture_nodes": 48,
+      "checked_tables": 10,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "cycle",
+      "profile": [
+        8,
+        2,
+        8
+      ],
+      "events": 131,
+      "materialized_fixture_nodes": 49,
+      "checked_tables": 14,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "random",
+      "profile": [
+        8,
+        2,
+        4
+      ],
+      "events": 131,
+      "materialized_fixture_nodes": 133,
+      "checked_tables": 109,
+      "max_trials": 2,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "random",
+      "profile": [
+        8,
+        2,
+        8
+      ],
+      "events": 131,
+      "materialized_fixture_nodes": 82,
+      "checked_tables": 78,
+      "max_trials": 2,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "marker",
+      "profile": [
+        8,
+        2,
+        4
+      ],
+      "events": 131,
+      "materialized_fixture_nodes": 113,
+      "checked_tables": 8,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "marker",
+      "profile": [
+        8,
+        2,
+        8
+      ],
+      "events": 131,
+      "materialized_fixture_nodes": 49,
+      "checked_tables": 24,
+      "max_trials": 2,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "hot",
+      "profile": [
+        10,
+        3,
+        8
+      ],
+      "events": 129,
+      "materialized_fixture_nodes": 32,
+      "checked_tables": 5,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "hot",
+      "profile": [
+        10,
+        3,
+        10
+      ],
+      "events": 129,
+      "materialized_fixture_nodes": 20,
+      "checked_tables": 8,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "cycle",
+      "profile": [
+        10,
+        3,
+        8
+      ],
+      "events": 129,
+      "materialized_fixture_nodes": 64,
+      "checked_tables": 23,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "cycle",
+      "profile": [
+        10,
+        3,
+        10
+      ],
+      "events": 129,
+      "materialized_fixture_nodes": 39,
+      "checked_tables": 19,
+      "max_trials": 2,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "random",
+      "profile": [
+        10,
+        3,
+        8
+      ],
+      "events": 129,
+      "materialized_fixture_nodes": 124,
+      "checked_tables": 114,
+      "max_trials": 2,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "random",
+      "profile": [
+        10,
+        3,
+        10
+      ],
+      "events": 129,
+      "materialized_fixture_nodes": 88,
+      "checked_tables": 87,
+      "max_trials": 2,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "marker",
+      "profile": [
+        10,
+        3,
+        8
+      ],
+      "events": 129,
+      "materialized_fixture_nodes": 77,
+      "checked_tables": 43,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "marker",
+      "profile": [
+        10,
+        3,
+        10
+      ],
+      "events": 129,
+      "materialized_fixture_nodes": 49,
+      "checked_tables": 35,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "hot",
+      "profile": [
+        16,
+        3,
+        8
+      ],
+      "events": 131,
+      "materialized_fixture_nodes": 32,
+      "checked_tables": 6,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "hot",
+      "profile": [
+        16,
+        3,
+        16
+      ],
+      "events": 131,
+      "materialized_fixture_nodes": 32,
+      "checked_tables": 6,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "cycle",
+      "profile": [
+        16,
+        3,
+        8
+      ],
+      "events": 131,
+      "materialized_fixture_nodes": 60,
+      "checked_tables": 20,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "cycle",
+      "profile": [
+        16,
+        3,
+        16
+      ],
+      "events": 131,
+      "materialized_fixture_nodes": 53,
+      "checked_tables": 22,
+      "max_trials": 2,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "random",
+      "profile": [
+        16,
+        3,
+        8
+      ],
+      "events": 131,
+      "materialized_fixture_nodes": 96,
+      "checked_tables": 92,
+      "max_trials": 2,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "random",
+      "profile": [
+        16,
+        3,
+        16
+      ],
+      "events": 131,
+      "materialized_fixture_nodes": 65,
+      "checked_tables": 62,
+      "max_trials": 2,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "marker",
+      "profile": [
+        16,
+        3,
+        8
+      ],
+      "events": 131,
+      "materialized_fixture_nodes": 81,
+      "checked_tables": 40,
+      "max_trials": 2,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "marker",
+      "profile": [
+        16,
+        3,
+        16
+      ],
+      "events": 131,
+      "materialized_fixture_nodes": 73,
+      "checked_tables": 40,
+      "max_trials": 2,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "hot",
+      "profile": [
+        128,
+        3,
+        16
+      ],
+      "events": 259,
+      "materialized_fixture_nodes": 180,
+      "checked_tables": 6,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "hot",
+      "profile": [
+        128,
+        3,
+        128
+      ],
+      "events": 259,
+      "materialized_fixture_nodes": 94,
+      "checked_tables": 7,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "cycle",
+      "profile": [
+        128,
+        3,
+        16
+      ],
+      "events": 259,
+      "materialized_fixture_nodes": 205,
+      "checked_tables": 14,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "cycle",
+      "profile": [
+        128,
+        3,
+        128
+      ],
+      "events": 259,
+      "materialized_fixture_nodes": 98,
+      "checked_tables": 11,
+      "max_trials": 1,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "random",
+      "profile": [
+        128,
+        3,
+        16
+      ],
+      "events": 259,
+      "materialized_fixture_nodes": 116,
+      "checked_tables": 109,
+      "max_trials": 2,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "random",
+      "profile": [
+        128,
+        3,
+        128
+      ],
+      "events": 259,
+      "materialized_fixture_nodes": 24,
+      "checked_tables": 23,
+      "max_trials": 2,
+      "max_table_blocks": 2
+    },
+    {
+      "pattern": "marker",
+      "profile": [
+        128,
+        3,
+        16
+      ],
+      "events": 259,
+      "materialized_fixture_nodes": 377,
+      "checked_tables": 40,
+      "max_trials": 2,
+      "max_table_blocks": 1
+    },
+    {
+      "pattern": "marker",
+      "profile": [
+        128,
+        3,
+        128
+      ],
+      "events": 259,
+      "materialized_fixture_nodes": 97,
+      "checked_tables": 13,
+      "max_trials": 1,
+      "max_table_blocks": 2
+    }
+  ],
+  "boundary_attacks": {
+    "outside_time": {
+      "count": 20,
+      "depth": 0,
+      "prefix": 0,
+      "lower": 15,
+      "upper": 19,
+      "owner_position": 11,
+      "query_key": 10,
+      "owner_key": 123,
+      "selected_vertex": 14
+    },
+    "wrong_prefix": {
+      "count": 20,
+      "depth": 1,
+      "prefix": 2,
+      "lower": -1,
+      "upper": 13,
+      "owner_position": 2,
+      "query_key": 153,
+      "owner_key": 90,
+      "selected_vertex": 9
+    }
+  },
+  "cases": {
+    "exclusion_collision": 2782,
+    "exclusion_empty": 7509,
+    "exclusion_free": 3070,
+    "history": 10688,
+    "latest": 10688,
+    "older_in_positive_buffer": 156,
+    "original_checkpoints": 1904,
+    "pattern_streams": 40,
+    "rejected_checkpoint_replay": 2464,
+    "rejected_context_replay": 2880,
+    "rejected_genuine_source_outside_time": 1,
+    "rejected_genuine_source_wrong_prefix": 1,
+    "rejected_history_mutations": 3271,
+    "rejected_wire_mutations": 51350,
+    "streams": 384,
+    "terminal_buffer": 2185,
+    "terminal_leaf": 903,
+    "unchanged_proof_after_future_appends": 416
+  }
+}
