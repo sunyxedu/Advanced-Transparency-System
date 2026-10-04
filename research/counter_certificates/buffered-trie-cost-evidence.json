@@ -1,0 +1,2608 @@
+{
+  "kind": "fifo-buffered-key-trie-semantic-and-cost-screen",
+  "passed": true,
+  "scope": "Exact FIFO semantics, historical ordinal identities and logical operation counts; no compact implementation, timings, cryptographic proof or SOTA claim",
+  "source_sha256": {
+    "research/counter_certificates/check_buffered_trie_cost.py": "f6644950c7cace00e477a1637a4f0da55b118b32488355219cd19ddfa48b5291"
+  },
+  "representation": "Oracle uses full immutable buffers, full received-position lists and literal select scans; these Python allocations are NOT linear-space evidence",
+  "keys": "Abstract fixed-width integers, including one marker-shaped family; not native SHA-encoded mapper keys or a hash-preimage attack",
+  "jumps": "Multi-level select identity checked with literal scans; no constant-time online multi-symbol succinct index is implemented",
+  "history": "Canonical previous-position links and counts checked against literal source prefixes; hash-chain security and wire verification are outside this oracle",
+  "exhaustive": {
+    "streams": 5632,
+    "appended_events": 25088,
+    "original_checkpoints": 50176,
+    "node_predicate_checks": 122508,
+    "old_or_current_location_checks": 71072,
+    "latest_and_complete_history_queries": 237568
+  },
+  "cascades": [
+    {
+      "events": 2,
+      "key_bits": 1,
+      "capacity": 2,
+      "flushes": 1,
+      "movements": 2,
+      "versions": 4,
+      "buffer_rows": 1,
+      "distinct_rows": 1,
+      "routing_bits": 2,
+      "created_nodes": 3,
+      "live_buffer_rows": 0,
+      "current_nodes": 3,
+      "current_leaf_heads": 2,
+      "last_append": {
+        "flushes": 1,
+        "movements": 2,
+        "versions": 3
+      },
+      "before_final_live_buffer_rows": 1
+    },
+    {
+      "events": 4,
+      "key_bits": 1,
+      "capacity": 4,
+      "flushes": 1,
+      "movements": 4,
+      "versions": 6,
+      "buffer_rows": 6,
+      "distinct_rows": 5,
+      "routing_bits": 4,
+      "created_nodes": 3,
+      "live_buffer_rows": 0,
+      "current_nodes": 3,
+      "current_leaf_heads": 2,
+      "last_append": {
+        "flushes": 1,
+        "movements": 4,
+        "versions": 3
+      },
+      "before_final_live_buffer_rows": 3
+    },
+    {
+      "events": 8,
+      "key_bits": 1,
+      "capacity": 8,
+      "flushes": 1,
+      "movements": 8,
+      "versions": 10,
+      "buffer_rows": 28,
+      "distinct_rows": 13,
+      "routing_bits": 8,
+      "created_nodes": 3,
+      "live_buffer_rows": 0,
+      "current_nodes": 3,
+      "current_leaf_heads": 2,
+      "last_append": {
+        "flushes": 1,
+        "movements": 8,
+        "versions": 3
+      },
+      "before_final_live_buffer_rows": 7
+    },
+    {
+      "events": 16,
+      "key_bits": 1,
+      "capacity": 16,
+      "flushes": 1,
+      "movements": 16,
+      "versions": 18,
+      "buffer_rows": 120,
+      "distinct_rows": 29,
+      "routing_bits": 16,
+      "created_nodes": 3,
+      "live_buffer_rows": 0,
+      "current_nodes": 3,
+      "current_leaf_heads": 2,
+      "last_append": {
+        "flushes": 1,
+        "movements": 16,
+        "versions": 3
+      },
+      "before_final_live_buffer_rows": 15
+    },
+    {
+      "events": 4,
+      "key_bits": 2,
+      "capacity": 2,
+      "flushes": 4,
+      "movements": 8,
+      "versions": 12,
+      "buffer_rows": 4,
+      "distinct_rows": 4,
+      "routing_bits": 8,
+      "created_nodes": 7,
+      "live_buffer_rows": 0,
+      "current_nodes": 7,
+      "current_leaf_heads": 4,
+      "last_append": {
+        "flushes": 3,
+        "movements": 6,
+        "versions": 7
+      },
+      "before_final_live_buffer_rows": 3
+    },
+    {
+      "events": 8,
+      "key_bits": 2,
+      "capacity": 4,
+      "flushes": 4,
+      "movements": 16,
+      "versions": 16,
+      "buffer_rows": 16,
+      "distinct_rows": 16,
+      "routing_bits": 16,
+      "created_nodes": 7,
+      "live_buffer_rows": 0,
+      "current_nodes": 7,
+      "current_leaf_heads": 4,
+      "last_append": {
+        "flushes": 3,
+        "movements": 12,
+        "versions": 7
+      },
+      "before_final_live_buffer_rows": 7
+    },
+    {
+      "events": 16,
+      "key_bits": 2,
+      "capacity": 8,
+      "flushes": 4,
+      "movements": 32,
+      "versions": 24,
+      "buffer_rows": 64,
+      "distinct_rows": 48,
+      "routing_bits": 32,
+      "created_nodes": 7,
+      "live_buffer_rows": 0,
+      "current_nodes": 7,
+      "current_leaf_heads": 4,
+      "last_append": {
+        "flushes": 3,
+        "movements": 24,
+        "versions": 7
+      },
+      "before_final_live_buffer_rows": 15
+    },
+    {
+      "events": 32,
+      "key_bits": 2,
+      "capacity": 16,
+      "flushes": 4,
+      "movements": 64,
+      "versions": 40,
+      "buffer_rows": 256,
+      "distinct_rows": 112,
+      "routing_bits": 64,
+      "created_nodes": 7,
+      "live_buffer_rows": 0,
+      "current_nodes": 7,
+      "current_leaf_heads": 4,
+      "last_append": {
+        "flushes": 3,
+        "movements": 48,
+        "versions": 7
+      },
+      "before_final_live_buffer_rows": 31
+    },
+    {
+      "events": 8,
+      "key_bits": 3,
+      "capacity": 2,
+      "flushes": 12,
+      "movements": 24,
+      "versions": 32,
+      "buffer_rows": 12,
+      "distinct_rows": 12,
+      "routing_bits": 24,
+      "created_nodes": 15,
+      "live_buffer_rows": 0,
+      "current_nodes": 15,
+      "current_leaf_heads": 8,
+      "last_append": {
+        "flushes": 7,
+        "movements": 14,
+        "versions": 15
+      },
+      "before_final_live_buffer_rows": 7
+    },
+    {
+      "events": 16,
+      "key_bits": 3,
+      "capacity": 4,
+      "flushes": 12,
+      "movements": 48,
+      "versions": 40,
+      "buffer_rows": 40,
+      "distinct_rows": 40,
+      "routing_bits": 48,
+      "created_nodes": 15,
+      "live_buffer_rows": 0,
+      "current_nodes": 15,
+      "current_leaf_heads": 8,
+      "last_append": {
+        "flushes": 7,
+        "movements": 28,
+        "versions": 15
+      },
+      "before_final_live_buffer_rows": 15
+    },
+    {
+      "events": 32,
+      "key_bits": 3,
+      "capacity": 8,
+      "flushes": 12,
+      "movements": 96,
+      "versions": 56,
+      "buffer_rows": 144,
+      "distinct_rows": 136,
+      "routing_bits": 96,
+      "created_nodes": 15,
+      "live_buffer_rows": 0,
+      "current_nodes": 15,
+      "current_leaf_heads": 8,
+      "last_append": {
+        "flushes": 7,
+        "movements": 56,
+        "versions": 15
+      },
+      "before_final_live_buffer_rows": 31
+    },
+    {
+      "events": 64,
+      "key_bits": 3,
+      "capacity": 16,
+      "flushes": 12,
+      "movements": 192,
+      "versions": 88,
+      "buffer_rows": 544,
+      "distinct_rows": 392,
+      "routing_bits": 192,
+      "created_nodes": 15,
+      "live_buffer_rows": 0,
+      "current_nodes": 15,
+      "current_leaf_heads": 8,
+      "last_append": {
+        "flushes": 7,
+        "movements": 112,
+        "versions": 15
+      },
+      "before_final_live_buffer_rows": 63
+    },
+    {
+      "events": 16,
+      "key_bits": 4,
+      "capacity": 2,
+      "flushes": 32,
+      "movements": 64,
+      "versions": 80,
+      "buffer_rows": 32,
+      "distinct_rows": 32,
+      "routing_bits": 64,
+      "created_nodes": 31,
+      "live_buffer_rows": 0,
+      "current_nodes": 31,
+      "current_leaf_heads": 16,
+      "last_append": {
+        "flushes": 15,
+        "movements": 30,
+        "versions": 31
+      },
+      "before_final_live_buffer_rows": 15
+    },
+    {
+      "events": 32,
+      "key_bits": 4,
+      "capacity": 4,
+      "flushes": 32,
+      "movements": 128,
+      "versions": 96,
+      "buffer_rows": 96,
+      "distinct_rows": 96,
+      "routing_bits": 128,
+      "created_nodes": 31,
+      "live_buffer_rows": 0,
+      "current_nodes": 31,
+      "current_leaf_heads": 16,
+      "last_append": {
+        "flushes": 15,
+        "movements": 60,
+        "versions": 31
+      },
+      "before_final_live_buffer_rows": 31
+    },
+    {
+      "events": 64,
+      "key_bits": 4,
+      "capacity": 8,
+      "flushes": 32,
+      "movements": 256,
+      "versions": 128,
+      "buffer_rows": 320,
+      "distinct_rows": 304,
+      "routing_bits": 256,
+      "created_nodes": 31,
+      "live_buffer_rows": 0,
+      "current_nodes": 31,
+      "current_leaf_heads": 16,
+      "last_append": {
+        "flushes": 15,
+        "movements": 120,
+        "versions": 31
+      },
+      "before_final_live_buffer_rows": 63
+    },
+    {
+      "events": 128,
+      "key_bits": 4,
+      "capacity": 16,
+      "flushes": 32,
+      "movements": 512,
+      "versions": 192,
+      "buffer_rows": 1152,
+      "distinct_rows": 1072,
+      "routing_bits": 512,
+      "created_nodes": 31,
+      "live_buffer_rows": 0,
+      "current_nodes": 31,
+      "current_leaf_heads": 16,
+      "last_append": {
+        "flushes": 15,
+        "movements": 240,
+        "versions": 31
+      },
+      "before_final_live_buffer_rows": 127
+    },
+    {
+      "events": 32,
+      "key_bits": 5,
+      "capacity": 2,
+      "flushes": 80,
+      "movements": 160,
+      "versions": 192,
+      "buffer_rows": 80,
+      "distinct_rows": 80,
+      "routing_bits": 160,
+      "created_nodes": 63,
+      "live_buffer_rows": 0,
+      "current_nodes": 63,
+      "current_leaf_heads": 32,
+      "last_append": {
+        "flushes": 31,
+        "movements": 62,
+        "versions": 63
+      },
+      "before_final_live_buffer_rows": 31
+    },
+    {
+      "events": 64,
+      "key_bits": 5,
+      "capacity": 4,
+      "flushes": 80,
+      "movements": 320,
+      "versions": 224,
+      "buffer_rows": 224,
+      "distinct_rows": 224,
+      "routing_bits": 320,
+      "created_nodes": 63,
+      "live_buffer_rows": 0,
+      "current_nodes": 63,
+      "current_leaf_heads": 32,
+      "last_append": {
+        "flushes": 31,
+        "movements": 124,
+        "versions": 63
+      },
+      "before_final_live_buffer_rows": 63
+    },
+    {
+      "events": 128,
+      "key_bits": 5,
+      "capacity": 8,
+      "flushes": 80,
+      "movements": 640,
+      "versions": 288,
+      "buffer_rows": 704,
+      "distinct_rows": 672,
+      "routing_bits": 640,
+      "created_nodes": 63,
+      "live_buffer_rows": 0,
+      "current_nodes": 63,
+      "current_leaf_heads": 32,
+      "last_append": {
+        "flushes": 31,
+        "movements": 248,
+        "versions": 63
+      },
+      "before_final_live_buffer_rows": 127
+    },
+    {
+      "events": 256,
+      "key_bits": 5,
+      "capacity": 16,
+      "flushes": 80,
+      "movements": 1280,
+      "versions": 416,
+      "buffer_rows": 2432,
+      "distinct_rows": 2272,
+      "routing_bits": 1280,
+      "created_nodes": 63,
+      "live_buffer_rows": 0,
+      "current_nodes": 63,
+      "current_leaf_heads": 32,
+      "last_append": {
+        "flushes": 31,
+        "movements": 496,
+        "versions": 63
+      },
+      "before_final_live_buffer_rows": 255
+    },
+    {
+      "events": 64,
+      "key_bits": 6,
+      "capacity": 2,
+      "flushes": 192,
+      "movements": 384,
+      "versions": 448,
+      "buffer_rows": 192,
+      "distinct_rows": 192,
+      "routing_bits": 384,
+      "created_nodes": 127,
+      "live_buffer_rows": 0,
+      "current_nodes": 127,
+      "current_leaf_heads": 64,
+      "last_append": {
+        "flushes": 63,
+        "movements": 126,
+        "versions": 127
+      },
+      "before_final_live_buffer_rows": 63
+    },
+    {
+      "events": 128,
+      "key_bits": 6,
+      "capacity": 4,
+      "flushes": 192,
+      "movements": 768,
+      "versions": 512,
+      "buffer_rows": 512,
+      "distinct_rows": 512,
+      "routing_bits": 768,
+      "created_nodes": 127,
+      "live_buffer_rows": 0,
+      "current_nodes": 127,
+      "current_leaf_heads": 64,
+      "last_append": {
+        "flushes": 63,
+        "movements": 252,
+        "versions": 127
+      },
+      "before_final_live_buffer_rows": 127
+    },
+    {
+      "events": 256,
+      "key_bits": 6,
+      "capacity": 8,
+      "flushes": 192,
+      "movements": 1536,
+      "versions": 640,
+      "buffer_rows": 1536,
+      "distinct_rows": 1472,
+      "routing_bits": 1536,
+      "created_nodes": 127,
+      "live_buffer_rows": 0,
+      "current_nodes": 127,
+      "current_leaf_heads": 64,
+      "last_append": {
+        "flushes": 63,
+        "movements": 504,
+        "versions": 127
+      },
+      "before_final_live_buffer_rows": 255
+    },
+    {
+      "events": 512,
+      "key_bits": 6,
+      "capacity": 16,
+      "flushes": 192,
+      "movements": 3072,
+      "versions": 896,
+      "buffer_rows": 5120,
+      "distinct_rows": 4800,
+      "routing_bits": 3072,
+      "created_nodes": 127,
+      "live_buffer_rows": 0,
+      "current_nodes": 127,
+      "current_leaf_heads": 64,
+      "last_append": {
+        "flushes": 63,
+        "movements": 1008,
+        "versions": 127
+      },
+      "before_final_live_buffer_rows": 511
+    },
+    {
+      "events": 128,
+      "key_bits": 7,
+      "capacity": 2,
+      "flushes": 448,
+      "movements": 896,
+      "versions": 1024,
+      "buffer_rows": 448,
+      "distinct_rows": 448,
+      "routing_bits": 896,
+      "created_nodes": 255,
+      "live_buffer_rows": 0,
+      "current_nodes": 255,
+      "current_leaf_heads": 128,
+      "last_append": {
+        "flushes": 127,
+        "movements": 254,
+        "versions": 255
+      },
+      "before_final_live_buffer_rows": 127
+    },
+    {
+      "events": 256,
+      "key_bits": 7,
+      "capacity": 4,
+      "flushes": 448,
+      "movements": 1792,
+      "versions": 1152,
+      "buffer_rows": 1152,
+      "distinct_rows": 1152,
+      "routing_bits": 1792,
+      "created_nodes": 255,
+      "live_buffer_rows": 0,
+      "current_nodes": 255,
+      "current_leaf_heads": 128,
+      "last_append": {
+        "flushes": 127,
+        "movements": 508,
+        "versions": 255
+      },
+      "before_final_live_buffer_rows": 255
+    },
+    {
+      "events": 512,
+      "key_bits": 7,
+      "capacity": 8,
+      "flushes": 448,
+      "movements": 3584,
+      "versions": 1408,
+      "buffer_rows": 3328,
+      "distinct_rows": 3200,
+      "routing_bits": 3584,
+      "created_nodes": 255,
+      "live_buffer_rows": 0,
+      "current_nodes": 255,
+      "current_leaf_heads": 128,
+      "last_append": {
+        "flushes": 127,
+        "movements": 1016,
+        "versions": 255
+      },
+      "before_final_live_buffer_rows": 511
+    },
+    {
+      "events": 1024,
+      "key_bits": 7,
+      "capacity": 16,
+      "flushes": 448,
+      "movements": 7168,
+      "versions": 1920,
+      "buffer_rows": 10752,
+      "distinct_rows": 10112,
+      "routing_bits": 7168,
+      "created_nodes": 255,
+      "live_buffer_rows": 0,
+      "current_nodes": 255,
+      "current_leaf_heads": 128,
+      "last_append": {
+        "flushes": 127,
+        "movements": 2032,
+        "versions": 255
+      },
+      "before_final_live_buffer_rows": 1023
+    },
+    {
+      "events": 256,
+      "key_bits": 8,
+      "capacity": 2,
+      "flushes": 1024,
+      "movements": 2048,
+      "versions": 2304,
+      "buffer_rows": 1024,
+      "distinct_rows": 1024,
+      "routing_bits": 2048,
+      "created_nodes": 511,
+      "live_buffer_rows": 0,
+      "current_nodes": 511,
+      "current_leaf_heads": 256,
+      "last_append": {
+        "flushes": 255,
+        "movements": 510,
+        "versions": 511
+      },
+      "before_final_live_buffer_rows": 255
+    },
+    {
+      "events": 512,
+      "key_bits": 8,
+      "capacity": 4,
+      "flushes": 1024,
+      "movements": 4096,
+      "versions": 2560,
+      "buffer_rows": 2560,
+      "distinct_rows": 2560,
+      "routing_bits": 4096,
+      "created_nodes": 511,
+      "live_buffer_rows": 0,
+      "current_nodes": 511,
+      "current_leaf_heads": 256,
+      "last_append": {
+        "flushes": 255,
+        "movements": 1020,
+        "versions": 511
+      },
+      "before_final_live_buffer_rows": 511
+    },
+    {
+      "events": 1024,
+      "key_bits": 8,
+      "capacity": 8,
+      "flushes": 1024,
+      "movements": 8192,
+      "versions": 3072,
+      "buffer_rows": 7168,
+      "distinct_rows": 6912,
+      "routing_bits": 8192,
+      "created_nodes": 511,
+      "live_buffer_rows": 0,
+      "current_nodes": 511,
+      "current_leaf_heads": 256,
+      "last_append": {
+        "flushes": 255,
+        "movements": 2040,
+        "versions": 511
+      },
+      "before_final_live_buffer_rows": 1023
+    },
+    {
+      "events": 2048,
+      "key_bits": 8,
+      "capacity": 16,
+      "flushes": 1024,
+      "movements": 16384,
+      "versions": 4096,
+      "buffer_rows": 22528,
+      "distinct_rows": 21248,
+      "routing_bits": 16384,
+      "created_nodes": 511,
+      "live_buffer_rows": 0,
+      "current_nodes": 511,
+      "current_leaf_heads": 256,
+      "last_append": {
+        "flushes": 255,
+        "movements": 4080,
+        "versions": 511
+      },
+      "before_final_live_buffer_rows": 2047
+    },
+    {
+      "events": 512,
+      "key_bits": 9,
+      "capacity": 2,
+      "flushes": 2304,
+      "movements": 4608,
+      "versions": 5120,
+      "buffer_rows": 2304,
+      "distinct_rows": 2304,
+      "routing_bits": 4608,
+      "created_nodes": 1023,
+      "live_buffer_rows": 0,
+      "current_nodes": 1023,
+      "current_leaf_heads": 512,
+      "last_append": {
+        "flushes": 511,
+        "movements": 1022,
+        "versions": 1023
+      },
+      "before_final_live_buffer_rows": 511
+    },
+    {
+      "events": 1024,
+      "key_bits": 9,
+      "capacity": 4,
+      "flushes": 2304,
+      "movements": 9216,
+      "versions": 5632,
+      "buffer_rows": 5632,
+      "distinct_rows": 5632,
+      "routing_bits": 9216,
+      "created_nodes": 1023,
+      "live_buffer_rows": 0,
+      "current_nodes": 1023,
+      "current_leaf_heads": 512,
+      "last_append": {
+        "flushes": 511,
+        "movements": 2044,
+        "versions": 1023
+      },
+      "before_final_live_buffer_rows": 1023
+    },
+    {
+      "events": 2048,
+      "key_bits": 9,
+      "capacity": 8,
+      "flushes": 2304,
+      "movements": 18432,
+      "versions": 6656,
+      "buffer_rows": 15360,
+      "distinct_rows": 14848,
+      "routing_bits": 18432,
+      "created_nodes": 1023,
+      "live_buffer_rows": 0,
+      "current_nodes": 1023,
+      "current_leaf_heads": 512,
+      "last_append": {
+        "flushes": 511,
+        "movements": 4088,
+        "versions": 1023
+      },
+      "before_final_live_buffer_rows": 2047
+    },
+    {
+      "events": 4096,
+      "key_bits": 9,
+      "capacity": 16,
+      "flushes": 2304,
+      "movements": 36864,
+      "versions": 8704,
+      "buffer_rows": 47104,
+      "distinct_rows": 44544,
+      "routing_bits": 36864,
+      "created_nodes": 1023,
+      "live_buffer_rows": 0,
+      "current_nodes": 1023,
+      "current_leaf_heads": 512,
+      "last_append": {
+        "flushes": 511,
+        "movements": 8176,
+        "versions": 1023
+      },
+      "before_final_live_buffer_rows": 4095
+    }
+  ],
+  "patterns": [
+    {
+      "pattern": "hot",
+      "events": 257,
+      "key_bits": 6,
+      "capacity": 2,
+      "flushes": 768,
+      "movements": 1536,
+      "versions": 1025,
+      "buffer_rows": 129,
+      "distinct_rows": 129,
+      "routing_bits": 1537,
+      "created_nodes": 7,
+      "live_buffer_rows": 1,
+      "current_nodes": 7,
+      "current_leaf_heads": 1,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 13
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 13
+        },
+        {
+          "checkpoint": 64,
+          "nodes": 7,
+          "locations": 0,
+          "queries": 13
+        },
+        {
+          "checkpoint": 128,
+          "nodes": 7,
+          "locations": 0,
+          "queries": 13
+        },
+        {
+          "checkpoint": 256,
+          "nodes": 7,
+          "locations": 0,
+          "queries": 13
+        },
+        {
+          "checkpoint": 257,
+          "nodes": 7,
+          "locations": 1,
+          "queries": 13
+        }
+      ]
+    },
+    {
+      "pattern": "hot",
+      "events": 257,
+      "key_bits": 6,
+      "capacity": 6,
+      "flushes": 252,
+      "movements": 1512,
+      "versions": 509,
+      "buffer_rows": 645,
+      "distinct_rows": 215,
+      "routing_bits": 1517,
+      "created_nodes": 7,
+      "live_buffer_rows": 5,
+      "current_nodes": 7,
+      "current_leaf_heads": 1,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 13
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 13
+        },
+        {
+          "checkpoint": 64,
+          "nodes": 7,
+          "locations": 4,
+          "queries": 13
+        },
+        {
+          "checkpoint": 128,
+          "nodes": 7,
+          "locations": 2,
+          "queries": 13
+        },
+        {
+          "checkpoint": 256,
+          "nodes": 7,
+          "locations": 4,
+          "queries": 13
+        },
+        {
+          "checkpoint": 257,
+          "nodes": 7,
+          "locations": 5,
+          "queries": 13
+        }
+      ]
+    },
+    {
+      "pattern": "hot",
+      "events": 257,
+      "key_bits": 6,
+      "capacity": 12,
+      "flushes": 126,
+      "movements": 1512,
+      "versions": 383,
+      "buffer_rows": 1401,
+      "distinct_rows": 236,
+      "routing_bits": 1517,
+      "created_nodes": 7,
+      "live_buffer_rows": 5,
+      "current_nodes": 7,
+      "current_leaf_heads": 1,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 14
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 14
+        },
+        {
+          "checkpoint": 64,
+          "nodes": 7,
+          "locations": 4,
+          "queries": 14
+        },
+        {
+          "checkpoint": 128,
+          "nodes": 7,
+          "locations": 8,
+          "queries": 14
+        },
+        {
+          "checkpoint": 256,
+          "nodes": 7,
+          "locations": 4,
+          "queries": 14
+        },
+        {
+          "checkpoint": 257,
+          "nodes": 7,
+          "locations": 5,
+          "queries": 14
+        }
+      ]
+    },
+    {
+      "pattern": "random",
+      "events": 257,
+      "key_bits": 6,
+      "capacity": 2,
+      "flushes": 742,
+      "movements": 1484,
+      "versions": 1371,
+      "buffer_rows": 603,
+      "distinct_rows": 603,
+      "routing_bits": 1513,
+      "created_nodes": 123,
+      "live_buffer_rows": 29,
+      "current_nodes": 123,
+      "current_leaf_heads": 60,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 15
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 15
+        },
+        {
+          "checkpoint": 64,
+          "nodes": 71,
+          "locations": 42,
+          "queries": 15
+        },
+        {
+          "checkpoint": 128,
+          "nodes": 111,
+          "locations": 36,
+          "queries": 15
+        },
+        {
+          "checkpoint": 256,
+          "nodes": 123,
+          "locations": 28,
+          "queries": 15
+        },
+        {
+          "checkpoint": 257,
+          "nodes": 123,
+          "locations": 29,
+          "queries": 15
+        }
+      ]
+    },
+    {
+      "pattern": "random",
+      "events": 257,
+      "key_bits": 6,
+      "capacity": 6,
+      "flushes": 202,
+      "movements": 1212,
+      "versions": 653,
+      "buffer_rows": 1571,
+      "distinct_rows": 1388,
+      "routing_bits": 1367,
+      "created_nodes": 95,
+      "live_buffer_rows": 155,
+      "current_nodes": 95,
+      "current_leaf_heads": 33,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 14
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 14
+        },
+        {
+          "checkpoint": 64,
+          "nodes": 23,
+          "locations": 64,
+          "queries": 14
+        },
+        {
+          "checkpoint": 128,
+          "nodes": 43,
+          "locations": 128,
+          "queries": 14
+        },
+        {
+          "checkpoint": 256,
+          "nodes": 95,
+          "locations": 154,
+          "queries": 14
+        },
+        {
+          "checkpoint": 257,
+          "nodes": 95,
+          "locations": 155,
+          "queries": 14
+        }
+      ]
+    },
+    {
+      "pattern": "random",
+      "events": 257,
+      "key_bits": 6,
+      "capacity": 12,
+      "flushes": 80,
+      "movements": 960,
+      "versions": 417,
+      "buffer_rows": 2301,
+      "distinct_rows": 1950,
+      "routing_bits": 1217,
+      "created_nodes": 45,
+      "live_buffer_rows": 257,
+      "current_nodes": 45,
+      "current_leaf_heads": 0,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 14
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 14
+        },
+        {
+          "checkpoint": 64,
+          "nodes": 11,
+          "locations": 64,
+          "queries": 14
+        },
+        {
+          "checkpoint": 128,
+          "nodes": 23,
+          "locations": 128,
+          "queries": 14
+        },
+        {
+          "checkpoint": 256,
+          "nodes": 45,
+          "locations": 256,
+          "queries": 14
+        },
+        {
+          "checkpoint": 257,
+          "nodes": 45,
+          "locations": 257,
+          "queries": 14
+        }
+      ]
+    },
+    {
+      "pattern": "bit_reversal",
+      "events": 257,
+      "key_bits": 6,
+      "capacity": 2,
+      "flushes": 768,
+      "movements": 1536,
+      "versions": 1793,
+      "buffer_rows": 769,
+      "distinct_rows": 769,
+      "routing_bits": 1537,
+      "created_nodes": 127,
+      "live_buffer_rows": 1,
+      "current_nodes": 127,
+      "current_leaf_heads": 64,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 13
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 13
+        },
+        {
+          "checkpoint": 64,
+          "nodes": 127,
+          "locations": 0,
+          "queries": 13
+        },
+        {
+          "checkpoint": 128,
+          "nodes": 127,
+          "locations": 0,
+          "queries": 13
+        },
+        {
+          "checkpoint": 256,
+          "nodes": 127,
+          "locations": 0,
+          "queries": 13
+        },
+        {
+          "checkpoint": 257,
+          "nodes": 127,
+          "locations": 1,
+          "queries": 13
+        }
+      ]
+    },
+    {
+      "pattern": "bit_reversal",
+      "events": 257,
+      "key_bits": 6,
+      "capacity": 6,
+      "flushes": 228,
+      "movements": 1368,
+      "versions": 713,
+      "buffer_rows": 1263,
+      "distinct_rows": 1231,
+      "routing_bits": 1433,
+      "created_nodes": 127,
+      "live_buffer_rows": 65,
+      "current_nodes": 127,
+      "current_leaf_heads": 64,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 15
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 15
+        },
+        {
+          "checkpoint": 64,
+          "nodes": 31,
+          "locations": 64,
+          "queries": 15
+        },
+        {
+          "checkpoint": 128,
+          "nodes": 63,
+          "locations": 128,
+          "queries": 15
+        },
+        {
+          "checkpoint": 256,
+          "nodes": 127,
+          "locations": 64,
+          "queries": 15
+        },
+        {
+          "checkpoint": 257,
+          "nodes": 127,
+          "locations": 65,
+          "queries": 15
+        }
+      ]
+    },
+    {
+      "pattern": "bit_reversal",
+      "events": 257,
+      "key_bits": 6,
+      "capacity": 12,
+      "flushes": 93,
+      "movements": 1116,
+      "versions": 443,
+      "buffer_rows": 2085,
+      "distinct_rows": 1925,
+      "routing_bits": 1373,
+      "created_nodes": 63,
+      "live_buffer_rows": 257,
+      "current_nodes": 63,
+      "current_leaf_heads": 0,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 14
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 14
+        },
+        {
+          "checkpoint": 64,
+          "nodes": 15,
+          "locations": 64,
+          "queries": 14
+        },
+        {
+          "checkpoint": 128,
+          "nodes": 31,
+          "locations": 128,
+          "queries": 14
+        },
+        {
+          "checkpoint": 256,
+          "nodes": 63,
+          "locations": 256,
+          "queries": 14
+        },
+        {
+          "checkpoint": 257,
+          "nodes": 63,
+          "locations": 257,
+          "queries": 14
+        }
+      ]
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 257,
+      "key_bits": 6,
+      "capacity": 2,
+      "flushes": 767,
+      "movements": 1534,
+      "versions": 1148,
+      "buffer_rows": 228,
+      "distinct_rows": 228,
+      "routing_bits": 1537,
+      "created_nodes": 11,
+      "live_buffer_rows": 3,
+      "current_nodes": 11,
+      "current_leaf_heads": 4,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 13
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 13
+        },
+        {
+          "checkpoint": 64,
+          "nodes": 11,
+          "locations": 0,
+          "queries": 13
+        },
+        {
+          "checkpoint": 128,
+          "nodes": 11,
+          "locations": 0,
+          "queries": 13
+        },
+        {
+          "checkpoint": 256,
+          "nodes": 11,
+          "locations": 2,
+          "queries": 13
+        },
+        {
+          "checkpoint": 257,
+          "nodes": 11,
+          "locations": 3,
+          "queries": 13
+        }
+      ]
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 257,
+      "key_bits": 6,
+      "capacity": 6,
+      "flushes": 251,
+      "movements": 1506,
+      "versions": 589,
+      "buffer_rows": 856,
+      "distinct_rows": 588,
+      "routing_bits": 1517,
+      "created_nodes": 11,
+      "live_buffer_rows": 11,
+      "current_nodes": 11,
+      "current_leaf_heads": 4,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 64,
+          "nodes": 11,
+          "locations": 10,
+          "queries": 16
+        },
+        {
+          "checkpoint": 128,
+          "nodes": 11,
+          "locations": 8,
+          "queries": 16
+        },
+        {
+          "checkpoint": 256,
+          "nodes": 11,
+          "locations": 10,
+          "queries": 16
+        },
+        {
+          "checkpoint": 257,
+          "nodes": 11,
+          "locations": 11,
+          "queries": 16
+        }
+      ]
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 257,
+      "key_bits": 6,
+      "capacity": 12,
+      "flushes": 125,
+      "movements": 1500,
+      "versions": 423,
+      "buffer_rows": 1641,
+      "distinct_rows": 786,
+      "routing_bits": 1517,
+      "created_nodes": 11,
+      "live_buffer_rows": 17,
+      "current_nodes": 11,
+      "current_leaf_heads": 4,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 15
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 15
+        },
+        {
+          "checkpoint": 64,
+          "nodes": 11,
+          "locations": 16,
+          "queries": 15
+        },
+        {
+          "checkpoint": 128,
+          "nodes": 11,
+          "locations": 20,
+          "queries": 15
+        },
+        {
+          "checkpoint": 256,
+          "nodes": 11,
+          "locations": 16,
+          "queries": 15
+        },
+        {
+          "checkpoint": 257,
+          "nodes": 11,
+          "locations": 17,
+          "queries": 15
+        }
+      ]
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 257,
+      "key_bits": 6,
+      "capacity": 2,
+      "flushes": 768,
+      "movements": 1536,
+      "versions": 1473,
+      "buffer_rows": 513,
+      "distinct_rows": 513,
+      "routing_bits": 1537,
+      "created_nodes": 70,
+      "live_buffer_rows": 1,
+      "current_nodes": 70,
+      "current_leaf_heads": 33,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 15
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 15
+        },
+        {
+          "checkpoint": 64,
+          "nodes": 70,
+          "locations": 0,
+          "queries": 15
+        },
+        {
+          "checkpoint": 128,
+          "nodes": 70,
+          "locations": 0,
+          "queries": 15
+        },
+        {
+          "checkpoint": 256,
+          "nodes": 70,
+          "locations": 0,
+          "queries": 15
+        },
+        {
+          "checkpoint": 257,
+          "nodes": 70,
+          "locations": 1,
+          "queries": 15
+        }
+      ]
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 257,
+      "key_bits": 6,
+      "capacity": 6,
+      "flushes": 240,
+      "movements": 1440,
+      "versions": 632,
+      "buffer_rows": 1017,
+      "distinct_rows": 787,
+      "routing_bits": 1475,
+      "created_nodes": 70,
+      "live_buffer_rows": 35,
+      "current_nodes": 70,
+      "current_leaf_heads": 33,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 13
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 13
+        },
+        {
+          "checkpoint": 64,
+          "nodes": 22,
+          "locations": 34,
+          "queries": 13
+        },
+        {
+          "checkpoint": 128,
+          "nodes": 38,
+          "locations": 68,
+          "queries": 13
+        },
+        {
+          "checkpoint": 256,
+          "nodes": 70,
+          "locations": 34,
+          "queries": 13
+        },
+        {
+          "checkpoint": 257,
+          "nodes": 70,
+          "locations": 35,
+          "queries": 13
+        }
+      ]
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 257,
+      "key_bits": 6,
+      "capacity": 12,
+      "flushes": 107,
+      "movements": 1284,
+      "versions": 421,
+      "buffer_rows": 1809,
+      "distinct_rows": 1145,
+      "routing_bits": 1421,
+      "created_nodes": 38,
+      "live_buffer_rows": 137,
+      "current_nodes": 38,
+      "current_leaf_heads": 1,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 14
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 14
+        },
+        {
+          "checkpoint": 64,
+          "nodes": 14,
+          "locations": 40,
+          "queries": 14
+        },
+        {
+          "checkpoint": 128,
+          "nodes": 22,
+          "locations": 68,
+          "queries": 14
+        },
+        {
+          "checkpoint": 256,
+          "nodes": 38,
+          "locations": 136,
+          "queries": 14
+        },
+        {
+          "checkpoint": 257,
+          "nodes": 38,
+          "locations": 137,
+          "queries": 14
+        }
+      ]
+    },
+    {
+      "pattern": "hot",
+      "events": 2051,
+      "key_bits": 9,
+      "capacity": 2,
+      "flushes": 9225,
+      "movements": 18450,
+      "versions": 11276,
+      "buffer_rows": 1026,
+      "distinct_rows": 1026,
+      "routing_bits": 18451,
+      "created_nodes": 10,
+      "live_buffer_rows": 1,
+      "current_nodes": 10,
+      "current_leaf_heads": 1,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 512,
+          "nodes": 10,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1025,
+          "nodes": 10,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2050,
+          "nodes": 10,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2051,
+          "nodes": 10,
+          "locations": 1,
+          "queries": 16
+        }
+      ]
+    },
+    {
+      "pattern": "hot",
+      "events": 2051,
+      "key_bits": 9,
+      "capacity": 9,
+      "flushes": 2043,
+      "movements": 18387,
+      "versions": 4094,
+      "buffer_rows": 8208,
+      "distinct_rows": 1824,
+      "routing_bits": 18395,
+      "created_nodes": 10,
+      "live_buffer_rows": 8,
+      "current_nodes": 10,
+      "current_leaf_heads": 1,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 512,
+          "nodes": 10,
+          "locations": 8,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1025,
+          "nodes": 10,
+          "locations": 8,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2050,
+          "nodes": 10,
+          "locations": 7,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2051,
+          "nodes": 10,
+          "locations": 8,
+          "queries": 16
+        }
+      ]
+    },
+    {
+      "pattern": "hot",
+      "events": 2051,
+      "key_bits": 9,
+      "capacity": 18,
+      "flushes": 1017,
+      "movements": 18306,
+      "versions": 3068,
+      "buffer_rows": 17442,
+      "distinct_rows": 1938,
+      "routing_bits": 18323,
+      "created_nodes": 10,
+      "live_buffer_rows": 17,
+      "current_nodes": 10,
+      "current_leaf_heads": 1,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 512,
+          "nodes": 10,
+          "locations": 8,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1025,
+          "nodes": 10,
+          "locations": 17,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2050,
+          "nodes": 10,
+          "locations": 16,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2051,
+          "nodes": 10,
+          "locations": 17,
+          "queries": 16
+        }
+      ]
+    },
+    {
+      "pattern": "random",
+      "events": 2051,
+      "key_bits": 9,
+      "capacity": 2,
+      "flushes": 8984,
+      "movements": 17968,
+      "versions": 15527,
+      "buffer_rows": 7156,
+      "distinct_rows": 7156,
+      "routing_bits": 18225,
+      "created_nodes": 1005,
+      "live_buffer_rows": 257,
+      "current_nodes": 1005,
+      "current_leaf_heads": 494,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 512,
+          "nodes": 616,
+          "locations": 238,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1025,
+          "nodes": 852,
+          "locations": 287,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2050,
+          "nodes": 1005,
+          "locations": 256,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2051,
+          "nodes": 1005,
+          "locations": 257,
+          "queries": 16
+        }
+      ]
+    },
+    {
+      "pattern": "random",
+      "events": 2051,
+      "key_bits": 9,
+      "capacity": 9,
+      "flushes": 1609,
+      "movements": 14481,
+      "versions": 5260,
+      "buffer_rows": 21083,
+      "distinct_rows": 19109,
+      "routing_bits": 16388,
+      "created_nodes": 488,
+      "live_buffer_rows": 1907,
+      "current_nodes": 488,
+      "current_leaf_heads": 32,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 512,
+          "nodes": 119,
+          "locations": 512,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1025,
+          "nodes": 245,
+          "locations": 1025,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2050,
+          "nodes": 488,
+          "locations": 1906,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2051,
+          "nodes": 488,
+          "locations": 1907,
+          "queries": 16
+        }
+      ]
+    },
+    {
+      "pattern": "random",
+      "events": 2051,
+      "key_bits": 9,
+      "capacity": 18,
+      "flushes": 674,
+      "movements": 12132,
+      "versions": 3399,
+      "buffer_rows": 28998,
+      "distinct_rows": 26705,
+      "routing_bits": 14183,
+      "created_nodes": 233,
+      "live_buffer_rows": 2051,
+      "current_nodes": 233,
+      "current_leaf_heads": 0,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 14
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 14
+        },
+        {
+          "checkpoint": 512,
+          "nodes": 57,
+          "locations": 512,
+          "queries": 14
+        },
+        {
+          "checkpoint": 1025,
+          "nodes": 113,
+          "locations": 1025,
+          "queries": 14
+        },
+        {
+          "checkpoint": 2050,
+          "nodes": 233,
+          "locations": 2050,
+          "queries": 14
+        },
+        {
+          "checkpoint": 2051,
+          "nodes": 233,
+          "locations": 2051,
+          "queries": 14
+        }
+      ]
+    },
+    {
+      "pattern": "bit_reversal",
+      "events": 2051,
+      "key_bits": 9,
+      "capacity": 2,
+      "flushes": 9217,
+      "movements": 18434,
+      "versions": 20485,
+      "buffer_rows": 9220,
+      "distinct_rows": 9220,
+      "routing_bits": 18437,
+      "created_nodes": 1023,
+      "live_buffer_rows": 3,
+      "current_nodes": 1023,
+      "current_leaf_heads": 512,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 512,
+          "nodes": 1023,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1025,
+          "nodes": 1023,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2050,
+          "nodes": 1023,
+          "locations": 2,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2051,
+          "nodes": 1023,
+          "locations": 3,
+          "queries": 16
+        }
+      ]
+    },
+    {
+      "pattern": "bit_reversal",
+      "events": 2051,
+      "key_bits": 9,
+      "capacity": 9,
+      "flushes": 1669,
+      "movements": 15021,
+      "versions": 5389,
+      "buffer_rows": 16740,
+      "distinct_rows": 15972,
+      "routing_bits": 17072,
+      "created_nodes": 511,
+      "live_buffer_rows": 2051,
+      "current_nodes": 511,
+      "current_leaf_heads": 0,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 15
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 15
+        },
+        {
+          "checkpoint": 512,
+          "nodes": 127,
+          "locations": 512,
+          "queries": 15
+        },
+        {
+          "checkpoint": 1025,
+          "nodes": 255,
+          "locations": 1025,
+          "queries": 15
+        },
+        {
+          "checkpoint": 2050,
+          "nodes": 511,
+          "locations": 2050,
+          "queries": 15
+        },
+        {
+          "checkpoint": 2051,
+          "nodes": 511,
+          "locations": 2051,
+          "queries": 15
+        }
+      ]
+    },
+    {
+      "pattern": "bit_reversal",
+      "events": 2051,
+      "key_bits": 9,
+      "capacity": 18,
+      "flushes": 721,
+      "movements": 12978,
+      "versions": 3493,
+      "buffer_rows": 24948,
+      "distinct_rows": 24180,
+      "routing_bits": 15029,
+      "created_nodes": 255,
+      "live_buffer_rows": 2051,
+      "current_nodes": 255,
+      "current_leaf_heads": 0,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 512,
+          "nodes": 63,
+          "locations": 512,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1025,
+          "nodes": 127,
+          "locations": 1025,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2050,
+          "nodes": 255,
+          "locations": 2050,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2051,
+          "nodes": 255,
+          "locations": 2051,
+          "queries": 16
+        }
+      ]
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 2051,
+      "key_bits": 9,
+      "capacity": 2,
+      "flushes": 9225,
+      "movements": 18450,
+      "versions": 12334,
+      "buffer_rows": 1798,
+      "distinct_rows": 1798,
+      "routing_bits": 18451,
+      "created_nodes": 14,
+      "live_buffer_rows": 1,
+      "current_nodes": 14,
+      "current_leaf_heads": 4,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 512,
+          "nodes": 14,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1025,
+          "nodes": 14,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2050,
+          "nodes": 14,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2051,
+          "nodes": 14,
+          "locations": 1,
+          "queries": 16
+        }
+      ]
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 2051,
+      "key_bits": 9,
+      "capacity": 9,
+      "flushes": 2042,
+      "movements": 18378,
+      "versions": 4544,
+      "buffer_rows": 10026,
+      "distinct_rows": 5580,
+      "routing_bits": 18395,
+      "created_nodes": 14,
+      "live_buffer_rows": 17,
+      "current_nodes": 14,
+      "current_leaf_heads": 4,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 512,
+          "nodes": 14,
+          "locations": 17,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1025,
+          "nodes": 14,
+          "locations": 17,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2050,
+          "nodes": 14,
+          "locations": 16,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2051,
+          "nodes": 14,
+          "locations": 17,
+          "queries": 16
+        }
+      ]
+    },
+    {
+      "pattern": "long_prefix",
+      "events": 2051,
+      "key_bits": 9,
+      "capacity": 18,
+      "flushes": 1016,
+      "movements": 18288,
+      "versions": 3292,
+      "buffer_rows": 19314,
+      "distinct_rows": 6867,
+      "routing_bits": 18323,
+      "created_nodes": 14,
+      "live_buffer_rows": 35,
+      "current_nodes": 14,
+      "current_leaf_heads": 4,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 512,
+          "nodes": 14,
+          "locations": 26,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1025,
+          "nodes": 14,
+          "locations": 35,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2050,
+          "nodes": 14,
+          "locations": 34,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2051,
+          "nodes": 14,
+          "locations": 35,
+          "queries": 16
+        }
+      ]
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 2051,
+      "key_bits": 9,
+      "capacity": 2,
+      "flushes": 9217,
+      "movements": 18434,
+      "versions": 16389,
+      "buffer_rows": 5636,
+      "distinct_rows": 5636,
+      "routing_bits": 18437,
+      "created_nodes": 521,
+      "live_buffer_rows": 3,
+      "current_nodes": 521,
+      "current_leaf_heads": 257,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 512,
+          "nodes": 521,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1025,
+          "nodes": 521,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2050,
+          "nodes": 521,
+          "locations": 2,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2051,
+          "nodes": 521,
+          "locations": 3,
+          "queries": 16
+        }
+      ]
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 2051,
+      "key_bits": 9,
+      "capacity": 9,
+      "flushes": 1852,
+      "movements": 16668,
+      "versions": 4851,
+      "buffer_rows": 12987,
+      "distinct_rows": 9753,
+      "routing_bits": 17702,
+      "created_nodes": 265,
+      "live_buffer_rows": 1034,
+      "current_nodes": 265,
+      "current_leaf_heads": 1,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 512,
+          "nodes": 73,
+          "locations": 260,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1025,
+          "nodes": 137,
+          "locations": 521,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2050,
+          "nodes": 265,
+          "locations": 1033,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2051,
+          "nodes": 265,
+          "locations": 1034,
+          "queries": 16
+        }
+      ]
+    },
+    {
+      "pattern": "marker_interleaved",
+      "events": 2051,
+      "key_bits": 9,
+      "capacity": 18,
+      "flushes": 865,
+      "movements": 15570,
+      "versions": 3333,
+      "buffer_rows": 21708,
+      "distinct_rows": 13572,
+      "routing_bits": 16613,
+      "created_nodes": 137,
+      "live_buffer_rows": 1043,
+      "current_nodes": 137,
+      "current_leaf_heads": 1,
+      "last_append": {
+        "flushes": 0,
+        "movements": 0,
+        "versions": 1
+      },
+      "checked_original_roots": [
+        {
+          "checkpoint": 0,
+          "nodes": 0,
+          "locations": 0,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1,
+          "nodes": 1,
+          "locations": 1,
+          "queries": 16
+        },
+        {
+          "checkpoint": 512,
+          "nodes": 41,
+          "locations": 260,
+          "queries": 16
+        },
+        {
+          "checkpoint": 1025,
+          "nodes": 73,
+          "locations": 521,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2050,
+          "nodes": 137,
+          "locations": 1042,
+          "queries": 16
+        },
+        {
+          "checkpoint": 2051,
+          "nodes": 137,
+          "locations": 1043,
+          "queries": 16
+        }
+      ]
+    }
+  ],
+  "symbolic_cascades": [
+    {
+      "key_bits": 16,
+      "capacity": 16,
+      "events": 524288,
+      "last_movements": 1048560,
+      "before_final_live_buffer_rows": 524287,
+      "last_versions": 131071
+    },
+    {
+      "key_bits": 32,
+      "capacity": 32,
+      "events": 68719476736,
+      "last_movements": 137438953440,
+      "before_final_live_buffer_rows": 68719476735,
+      "last_versions": 8589934591
+    },
+    {
+      "key_bits": 64,
+      "capacity": 64,
+      "events": 590295810358705651712,
+      "last_movements": 1180591620717411303360,
+      "before_final_live_buffer_rows": 590295810358705651711,
+      "last_versions": 36893488147419103231
+    },
+    {
+      "key_bits": 128,
+      "capacity": 128,
+      "events": 21778071482940061661655974875633165533184,
+      "last_movements": 43556142965880123323311949751266331066240,
+      "before_final_live_buffer_rows": 21778071482940061661655974875633165533183,
+      "last_versions": 680564733841876926926749214863536422911
+    },
+    {
+      "key_bits": 256,
+      "capacity": 256,
+      "events": 14821387422376473014217086081112052205218558037201992197050570753012880593911808,
+      "last_movements": 29642774844752946028434172162224104410437116074403984394101141506025761187823360,
+      "before_final_live_buffer_rows": 14821387422376473014217086081112052205218558037201992197050570753012880593911807,
+      "last_versions": 231584178474632390847141970017375815706539969331281128078915168015826259279871
+    },
+    {
+      "key_bits": 512,
+      "capacity": 512,
+      "events": 3432398830065304857490950399540696608634717650071652704697231729592771591698828026061279820330727277488648155695740429018560993999858321906287014145557528576,
+      "last_movements": 6864797660130609714981900799081393217269435300143305409394463459185543183397656052122559640661454554977296311391480858037121987999716643812574028291115056640,
+      "before_final_live_buffer_rows": 3432398830065304857490950399540696608634717650071652704697231729592771591698828026061279820330727277488648155695740429018560993999858321906287014145557528575,
+      "last_versions": 26815615859885194199148049996411692254958731641184786755447122887443528060147093953603748596333806855380063716372972101707507765623893139892867298012168191
+    },
+    {
+      "key_bits": 1024,
+      "capacity": 1024,
+      "events": 92041888504950574475740425768398066361240421321846096523996201552759130012416493123946740389072658442813498306494153399121300361632981310716337884487410751681417161433531128461466736435838000189159978471467522953645133149359340995314643512596903545427635461470508184698852989920501614748075702440767602758254592,
+      "last_movements": 184083777009901148951480851536796132722480842643692193047992403105518260024832986247893480778145316885626996612988306798242600723265962621432675768974821503362834322867062256922933472871676000378319956942935045907290266298718681990629287025193807090855270922941016369397705979841003229496151404881535205516508160,
+      "before_final_live_buffer_rows": 92041888504950574475740425768398066361240421321846096523996201552759130012416493123946740389072658442813498306494153399121300361632981310716337884487410751681417161433531128461466736435838000189159978471467522953645133149359340995314643512596903545427635461470508184698852989920501614748075702440767602758254591,
+      "last_versions": 359538626972463181545861038157804946723595395788461314546860162315465351611001926265416954644815072042240227759742786715317579537628833244985694861278948248755535786849730970552604439202492188238906165904170011537676301364684925762947826221081654474326701021369172596479894491876959432609670712659248448274431
+    }
+  ]
+}
