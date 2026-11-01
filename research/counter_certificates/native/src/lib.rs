@@ -18,6 +18,13 @@ pub use segments::SegmentWork;
 mod node_slots;
 mod implicit_inverse;
 mod representatives;
+mod shared_seed_bits;
+mod shared_seed;
+pub use shared_seed::{SharedSeedCoefficient, SharedSeedEntry, SharedSeedError, SharedSeedWork,
+    SharedSeedFailure, SharedSeedDraw, SharedSeedLimits, SharedSeedRoot, SharedSeedDescriptor,
+    SharedSeedRecipe, SharedSeedSecondaryProof, SharedSeedEvaluationProof, SharedSeedMemory,
+    SharedSeedTable, SharedSeedBitRoot, SharedSeedBitProof, SharedSeedHashWork,
+    shared_seed_hash, replay_shared_seed, verify_shared_seed_evaluation, verify_shared_seed_collision};
 mod packed_set;
 mod set_run;
 mod set_chain_protocol;
