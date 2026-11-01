@@ -19,6 +19,8 @@ mod node_slots;
 mod implicit_inverse;
 mod representatives;
 mod shared_seed_bits;
+mod temporal_geometry;
+pub use temporal_geometry::{TemporalKind, TemporalRef, temporal_birth_count, temporal_births, temporal_cover};
 mod shared_seed;
 pub use shared_seed::{SharedSeedCoefficient, SharedSeedEntry, SharedSeedError, SharedSeedWork,
     SharedSeedFailure, SharedSeedDraw, SharedSeedLimits, SharedSeedRoot, SharedSeedDescriptor,
