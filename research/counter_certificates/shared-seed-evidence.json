@@ -1,0 +1,718 @@
+{
+  "kind": "shared-seed-capped-unary-perfect-function-relation-screen",
+  "passed": true,
+  "sources_sha256": {
+    "research/counter_certificates/check_shared_seed.py": "4380229b35658c044988428ac14be168b20730a323e907eea973b5a8b454b7c3",
+    "research/counter_certificates/shared_seed_model.py": "d4f1649896da4c1eb0a13e41350f3e4b35420f741665aff45bacc764c63f91b6",
+    "research/counter_certificates/shared_seed_wire.py": "38220bc98e882fcd22c9160474e62ace6082b7bd6ca1134a3d5fea1d09e94a99",
+    "research/counter_certificates/temporal_manifest_model.py": "edbc7d42a92621f67ada51f85834ef4dd5f2fb3a6e3e76f2b3a9f144ccb92374",
+    "research/counter_certificates/temporal_manifest_wire.py": "0f8414b8baf5e5f529328d41c2de7b53b3c45742c919df9264a33d492a37fe92"
+  },
+  "scope": "Actual packed capacity/selector/occupancy fields, block-rank Merkle proofs, coefficient-pool openings, own-key replay, encoded representative inversion, complete toy universal bounds, all-history coefficient budgets and controlled cap failures",
+  "limits": "Not integrated with raw records, birth manifests, original checkpoints or signatures. No native constant-time select or byte allocation, quantum security level, RNG validation, timing or SOTA claim. A function descriptor alone does not bind a source set.",
+  "patterns": [
+    {
+      "width": 8,
+      "pattern": "hot",
+      "rows": 129,
+      "distinct": 1,
+      "fields": {
+        "bit_arrays": {
+          "capacity": {
+            "logical_bits": 3,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 2,
+            "merkle_hashes": 2
+          },
+          "selector": {
+            "logical_bits": 1,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 1,
+            "merkle_hashes": 2
+          },
+          "occupied": {
+            "logical_bits": 1,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 1,
+            "merkle_hashes": 2
+          }
+        },
+        "primary_bits": 8,
+        "pool_coefficient_bits": 0,
+        "pool_merkle_hashes": 1,
+        "pool_count": 0,
+        "pool_limit": 4,
+        "representatives": 10,
+        "inverse": 1
+      },
+      "counters": {
+        "coefficient_draws": 1,
+        "primary_trials": 1,
+        "primary_key_evaluations": 1,
+        "pool_trials": 1
+      }
+    },
+    {
+      "width": 8,
+      "pattern": "fresh",
+      "rows": 129,
+      "distinct": 129,
+      "fields": {
+        "bit_arrays": {
+          "capacity": {
+            "logical_bits": 386,
+            "block_payload_bits": 512,
+            "block_prefix_bits": 18,
+            "merkle_hashes": 4
+          },
+          "selector": {
+            "logical_bits": 256,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 9,
+            "merkle_hashes": 2
+          },
+          "occupied": {
+            "logical_bits": 129,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 8,
+            "merkle_hashes": 2
+          }
+        },
+        "primary_bits": 12,
+        "pool_coefficient_bits": 0,
+        "pool_merkle_hashes": 1,
+        "pool_count": 0,
+        "pool_limit": 12,
+        "representatives": 259,
+        "inverse": 257
+      },
+      "counters": {
+        "coefficient_draws": 1,
+        "primary_trials": 1,
+        "primary_key_evaluations": 129,
+        "pool_trials": 1
+      }
+    },
+    {
+      "width": 8,
+      "pattern": "random",
+      "rows": 129,
+      "distinct": 98,
+      "fields": {
+        "bit_arrays": {
+          "capacity": {
+            "logical_bits": 329,
+            "block_payload_bits": 512,
+            "block_prefix_bits": 18,
+            "merkle_hashes": 4
+          },
+          "selector": {
+            "logical_bits": 132,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 8,
+            "merkle_hashes": 2
+          },
+          "occupied": {
+            "logical_bits": 200,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 8,
+            "merkle_hashes": 2
+          }
+        },
+        "primary_bits": 12,
+        "pool_coefficient_bits": 24,
+        "pool_merkle_hashes": 4,
+        "pool_count": 2,
+        "pool_limit": 11,
+        "representatives": 228,
+        "inverse": 196
+      },
+      "counters": {
+        "coefficient_draws": 3,
+        "primary_trials": 1,
+        "primary_key_evaluations": 98,
+        "pool_trials": 1,
+        "cleared_secondary_slots": 180,
+        "secondary_key_evaluations": 70
+      }
+    },
+    {
+      "width": 8,
+      "pattern": "mixed",
+      "rows": 129,
+      "distinct": 50,
+      "fields": {
+        "bit_arrays": {
+          "capacity": {
+            "logical_bits": 160,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 8,
+            "merkle_hashes": 2
+          },
+          "selector": {
+            "logical_bits": 85,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 7,
+            "merkle_hashes": 2
+          },
+          "occupied": {
+            "logical_bits": 95,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 7,
+            "merkle_hashes": 2
+          }
+        },
+        "primary_bits": 11,
+        "pool_coefficient_bits": 33,
+        "pool_merkle_hashes": 8,
+        "pool_count": 3,
+        "pool_limit": 10,
+        "representatives": 165,
+        "inverse": 104
+      },
+      "counters": {
+        "coefficient_draws": 4,
+        "primary_trials": 1,
+        "primary_key_evaluations": 50,
+        "pool_trials": 1,
+        "cleared_secondary_slots": 164,
+        "secondary_key_evaluations": 77
+      }
+    },
+    {
+      "width": 16,
+      "pattern": "hot",
+      "rows": 257,
+      "distinct": 1,
+      "fields": {
+        "bit_arrays": {
+          "capacity": {
+            "logical_bits": 3,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 2,
+            "merkle_hashes": 2
+          },
+          "selector": {
+            "logical_bits": 1,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 1,
+            "merkle_hashes": 2
+          },
+          "occupied": {
+            "logical_bits": 1,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 1,
+            "merkle_hashes": 2
+          }
+        },
+        "primary_bits": 16,
+        "pool_coefficient_bits": 0,
+        "pool_merkle_hashes": 1,
+        "pool_count": 0,
+        "pool_limit": 4,
+        "representatives": 11,
+        "inverse": 1
+      },
+      "counters": {
+        "coefficient_draws": 1,
+        "primary_trials": 1,
+        "primary_key_evaluations": 1,
+        "pool_trials": 1
+      }
+    },
+    {
+      "width": 16,
+      "pattern": "fresh",
+      "rows": 257,
+      "distinct": 257,
+      "fields": {
+        "bit_arrays": {
+          "capacity": {
+            "logical_bits": 991,
+            "block_payload_bits": 1024,
+            "block_prefix_bits": 40,
+            "merkle_hashes": 8
+          },
+          "selector": {
+            "logical_bits": 512,
+            "block_payload_bits": 512,
+            "block_prefix_bits": 20,
+            "merkle_hashes": 4
+          },
+          "occupied": {
+            "logical_bits": 478,
+            "block_payload_bits": 512,
+            "block_prefix_bits": 18,
+            "merkle_hashes": 4
+          }
+        },
+        "primary_bits": 16,
+        "pool_coefficient_bits": 16,
+        "pool_merkle_hashes": 2,
+        "pool_count": 1,
+        "pool_limit": 13,
+        "representatives": 515,
+        "inverse": 518
+      },
+      "counters": {
+        "coefficient_draws": 2,
+        "primary_trials": 1,
+        "primary_key_evaluations": 257,
+        "pool_trials": 1,
+        "cleared_secondary_slots": 432,
+        "secondary_key_evaluations": 211
+      }
+    },
+    {
+      "width": 16,
+      "pattern": "random",
+      "rows": 257,
+      "distinct": 257,
+      "fields": {
+        "bit_arrays": {
+          "capacity": {
+            "logical_bits": 944,
+            "block_payload_bits": 1024,
+            "block_prefix_bits": 40,
+            "merkle_hashes": 8
+          },
+          "selector": {
+            "logical_bits": 524,
+            "block_payload_bits": 768,
+            "block_prefix_bits": 30,
+            "merkle_hashes": 8
+          },
+          "occupied": {
+            "logical_bits": 431,
+            "block_payload_bits": 512,
+            "block_prefix_bits": 18,
+            "merkle_hashes": 4
+          }
+        },
+        "primary_bits": 16,
+        "pool_coefficient_bits": 64,
+        "pool_merkle_hashes": 8,
+        "pool_count": 4,
+        "pool_limit": 13,
+        "representatives": 515,
+        "inverse": 518
+      },
+      "counters": {
+        "coefficient_draws": 5,
+        "primary_trials": 1,
+        "primary_key_evaluations": 257,
+        "pool_trials": 1,
+        "cleared_secondary_slots": 328,
+        "secondary_key_evaluations": 119
+      }
+    },
+    {
+      "width": 16,
+      "pattern": "mixed",
+      "rows": 257,
+      "distinct": 93,
+      "fields": {
+        "bit_arrays": {
+          "capacity": {
+            "logical_bits": 230,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 8,
+            "merkle_hashes": 2
+          },
+          "selector": {
+            "logical_bits": 129,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 8,
+            "merkle_hashes": 2
+          },
+          "occupied": {
+            "logical_bits": 101,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 7,
+            "merkle_hashes": 2
+          }
+        },
+        "primary_bits": 16,
+        "pool_coefficient_bits": 32,
+        "pool_merkle_hashes": 4,
+        "pool_count": 2,
+        "pool_limit": 11,
+        "representatives": 315,
+        "inverse": 177
+      },
+      "counters": {
+        "coefficient_draws": 3,
+        "primary_trials": 1,
+        "primary_key_evaluations": 93,
+        "pool_trials": 1,
+        "cleared_secondary_slots": 20,
+        "secondary_key_evaluations": 10
+      }
+    },
+    {
+      "width": 128,
+      "pattern": "hot",
+      "rows": 1025,
+      "distinct": 1,
+      "fields": {
+        "bit_arrays": {
+          "capacity": {
+            "logical_bits": 3,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 2,
+            "merkle_hashes": 2
+          },
+          "selector": {
+            "logical_bits": 1,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 1,
+            "merkle_hashes": 2
+          },
+          "occupied": {
+            "logical_bits": 1,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 1,
+            "merkle_hashes": 2
+          }
+        },
+        "primary_bits": 128,
+        "pool_coefficient_bits": 0,
+        "pool_merkle_hashes": 1,
+        "pool_count": 0,
+        "pool_limit": 4,
+        "representatives": 13,
+        "inverse": 1
+      },
+      "counters": {
+        "coefficient_draws": 1,
+        "primary_trials": 1,
+        "primary_key_evaluations": 1,
+        "pool_trials": 1
+      }
+    },
+    {
+      "width": 128,
+      "pattern": "fresh",
+      "rows": 1025,
+      "distinct": 1025,
+      "fields": {
+        "bit_arrays": {
+          "capacity": {
+            "logical_bits": 3658,
+            "block_payload_bits": 3840,
+            "block_prefix_bits": 180,
+            "merkle_hashes": 32
+          },
+          "selector": {
+            "logical_bits": 2048,
+            "block_payload_bits": 2048,
+            "block_prefix_bits": 96,
+            "merkle_hashes": 16
+          },
+          "occupied": {
+            "logical_bits": 1609,
+            "block_payload_bits": 1792,
+            "block_prefix_bits": 77,
+            "merkle_hashes": 16
+          }
+        },
+        "primary_bits": 128,
+        "pool_coefficient_bits": 128,
+        "pool_merkle_hashes": 2,
+        "pool_count": 1,
+        "pool_limit": 15,
+        "representatives": 2051,
+        "inverse": 2092
+      },
+      "counters": {
+        "coefficient_draws": 2,
+        "primary_trials": 1,
+        "primary_key_evaluations": 1025,
+        "pool_trials": 1,
+        "cleared_secondary_slots": 1168,
+        "secondary_key_evaluations": 584
+      }
+    },
+    {
+      "width": 128,
+      "pattern": "random",
+      "rows": 1025,
+      "distinct": 1025,
+      "fields": {
+        "bit_arrays": {
+          "capacity": {
+            "logical_bits": 3884,
+            "block_payload_bits": 4096,
+            "block_prefix_bits": 192,
+            "merkle_hashes": 32
+          },
+          "selector": {
+            "logical_bits": 2102,
+            "block_payload_bits": 2304,
+            "block_prefix_bits": 108,
+            "merkle_hashes": 32
+          },
+          "occupied": {
+            "logical_bits": 1835,
+            "block_payload_bits": 2048,
+            "block_prefix_bits": 88,
+            "merkle_hashes": 16
+          }
+        },
+        "primary_bits": 128,
+        "pool_coefficient_bits": 640,
+        "pool_merkle_hashes": 16,
+        "pool_count": 5,
+        "pool_limit": 15,
+        "representatives": 2051,
+        "inverse": 2092
+      },
+      "counters": {
+        "coefficient_draws": 6,
+        "primary_trials": 1,
+        "primary_key_evaluations": 1025,
+        "pool_trials": 1,
+        "cleared_secondary_slots": 1592,
+        "secondary_key_evaluations": 502
+      }
+    },
+    {
+      "width": 128,
+      "pattern": "mixed",
+      "rows": 1025,
+      "distinct": 349,
+      "fields": {
+        "bit_arrays": {
+          "capacity": {
+            "logical_bits": 868,
+            "block_payload_bits": 1024,
+            "block_prefix_bits": 40,
+            "merkle_hashes": 8
+          },
+          "selector": {
+            "logical_bits": 513,
+            "block_payload_bits": 768,
+            "block_prefix_bits": 30,
+            "merkle_hashes": 8
+          },
+          "occupied": {
+            "logical_bits": 355,
+            "block_payload_bits": 512,
+            "block_prefix_bits": 18,
+            "merkle_hashes": 4
+          }
+        },
+        "primary_bits": 128,
+        "pool_coefficient_bits": 256,
+        "pool_merkle_hashes": 4,
+        "pool_count": 2,
+        "pool_limit": 13,
+        "representatives": 1211,
+        "inverse": 709
+      },
+      "counters": {
+        "coefficient_draws": 3,
+        "primary_trials": 1,
+        "primary_key_evaluations": 349,
+        "pool_trials": 1,
+        "cleared_secondary_slots": 16,
+        "secondary_key_evaluations": 8
+      }
+    },
+    {
+      "width": 256,
+      "pattern": "hot",
+      "rows": 1025,
+      "distinct": 1,
+      "fields": {
+        "bit_arrays": {
+          "capacity": {
+            "logical_bits": 3,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 2,
+            "merkle_hashes": 2
+          },
+          "selector": {
+            "logical_bits": 1,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 1,
+            "merkle_hashes": 2
+          },
+          "occupied": {
+            "logical_bits": 1,
+            "block_payload_bits": 256,
+            "block_prefix_bits": 1,
+            "merkle_hashes": 2
+          }
+        },
+        "primary_bits": 256,
+        "pool_coefficient_bits": 0,
+        "pool_merkle_hashes": 1,
+        "pool_count": 0,
+        "pool_limit": 4,
+        "representatives": 13,
+        "inverse": 1
+      },
+      "counters": {
+        "coefficient_draws": 1,
+        "primary_trials": 1,
+        "primary_key_evaluations": 1,
+        "pool_trials": 1
+      }
+    },
+    {
+      "width": 256,
+      "pattern": "fresh",
+      "rows": 1025,
+      "distinct": 1025,
+      "fields": {
+        "bit_arrays": {
+          "capacity": {
+            "logical_bits": 3074,
+            "block_payload_bits": 3328,
+            "block_prefix_bits": 156,
+            "merkle_hashes": 32
+          },
+          "selector": {
+            "logical_bits": 2048,
+            "block_payload_bits": 2048,
+            "block_prefix_bits": 96,
+            "merkle_hashes": 16
+          },
+          "occupied": {
+            "logical_bits": 1025,
+            "block_payload_bits": 1280,
+            "block_prefix_bits": 55,
+            "merkle_hashes": 16
+          }
+        },
+        "primary_bits": 256,
+        "pool_coefficient_bits": 0,
+        "pool_merkle_hashes": 1,
+        "pool_count": 0,
+        "pool_limit": 15,
+        "representatives": 2051,
+        "inverse": 2070
+      },
+      "counters": {
+        "coefficient_draws": 1,
+        "primary_trials": 1,
+        "primary_key_evaluations": 1025,
+        "pool_trials": 1
+      }
+    },
+    {
+      "width": 256,
+      "pattern": "random",
+      "rows": 1025,
+      "distinct": 1025,
+      "fields": {
+        "bit_arrays": {
+          "capacity": {
+            "logical_bits": 3803,
+            "block_payload_bits": 3840,
+            "block_prefix_bits": 180,
+            "merkle_hashes": 32
+          },
+          "selector": {
+            "logical_bits": 2098,
+            "block_payload_bits": 2304,
+            "block_prefix_bits": 108,
+            "merkle_hashes": 32
+          },
+          "occupied": {
+            "logical_bits": 1754,
+            "block_payload_bits": 1792,
+            "block_prefix_bits": 77,
+            "merkle_hashes": 16
+          }
+        },
+        "primary_bits": 256,
+        "pool_coefficient_bits": 1280,
+        "pool_merkle_hashes": 16,
+        "pool_count": 5,
+        "pool_limit": 15,
+        "representatives": 2051,
+        "inverse": 2070
+      },
+      "counters": {
+        "coefficient_draws": 6,
+        "primary_trials": 1,
+        "primary_key_evaluations": 1025,
+        "pool_trials": 1,
+        "cleared_secondary_slots": 1448,
+        "secondary_key_evaluations": 491
+      }
+    },
+    {
+      "width": 256,
+      "pattern": "mixed",
+      "rows": 1025,
+      "distinct": 349,
+      "fields": {
+        "bit_arrays": {
+          "capacity": {
+            "logical_bits": 964,
+            "block_payload_bits": 1024,
+            "block_prefix_bits": 40,
+            "merkle_hashes": 8
+          },
+          "selector": {
+            "logical_bits": 528,
+            "block_payload_bits": 768,
+            "block_prefix_bits": 30,
+            "merkle_hashes": 8
+          },
+          "occupied": {
+            "logical_bits": 451,
+            "block_payload_bits": 512,
+            "block_prefix_bits": 18,
+            "merkle_hashes": 4
+          }
+        },
+        "primary_bits": 256,
+        "pool_coefficient_bits": 512,
+        "pool_merkle_hashes": 4,
+        "pool_count": 2,
+        "pool_limit": 13,
+        "representatives": 1211,
+        "inverse": 700
+      },
+      "counters": {
+        "coefficient_draws": 3,
+        "primary_trials": 1,
+        "primary_key_evaluations": 349,
+        "pool_trials": 1,
+        "cleared_secondary_slots": 268,
+        "secondary_key_evaluations": 134
+      }
+    }
+  ],
+  "cases": {
+    "accepted_layouts_and_owned_replays": 1635,
+    "accepted_nonminimal_bounded_recipe_controls": 1,
+    "all_history_coefficient_pool_identities": 6150,
+    "complete_toy_universal_pair_bounds": 82842,
+    "detached_evaluations": 7978,
+    "empty_bucket_evaluations": 1445,
+    "encoded_owner_inverse_checks": 6388,
+    "exhaustive_streams": 1364,
+    "exhaustive_subsets": 255,
+    "finite_primary_and_pool_bound_checks": 4096,
+    "free_slot_evaluations": 145,
+    "function_only_not_source_binding_controls": 1,
+    "genuine_owner_relations": 1140,
+    "occupied_evaluations": 6388,
+    "old_object_proofs_after_failed_constructions": 16,
+    "recovered_exhausted_pool_rejections": 1,
+    "recovered_primary_cap_rejections": 1,
+    "recovered_unary_cap_rejections": 1,
+    "rejected_audit_recipes": 8,
+    "rejected_build_coefficient": 2,
+    "rejected_build_pool_limit": 1,
+    "rejected_build_primary_limit": 1,
+    "rejected_complete_but_oversized_unary_pool": 1,
+    "rejected_context_replays": 562,
+    "rejected_evaluation_mutations": 7544
+  }
+}
