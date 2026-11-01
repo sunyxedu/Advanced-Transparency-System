@@ -2,8 +2,8 @@
   "kind": "shared-seed-capped-unary-perfect-function-relation-screen",
   "passed": true,
   "sources_sha256": {
-    "research/counter_certificates/check_shared_seed.py": "4380229b35658c044988428ac14be168b20730a323e907eea973b5a8b454b7c3",
-    "research/counter_certificates/shared_seed_model.py": "d4f1649896da4c1eb0a13e41350f3e4b35420f741665aff45bacc764c63f91b6",
+    "research/counter_certificates/check_shared_seed.py": "ac4b06cd54e9ba2a27c3926dbe67f2df3fbb90fc3cb16d072e64abaf1b93158e",
+    "research/counter_certificates/shared_seed_model.py": "d6fbcbb4eb70d2df575324817fc16012874aadac1abc8deac8ad38e2ecbd5dc9",
     "research/counter_certificates/shared_seed_wire.py": "38220bc98e882fcd22c9160474e62ace6082b7bd6ca1134a3d5fea1d09e94a99",
     "research/counter_certificates/temporal_manifest_model.py": "edbc7d42a92621f67ada51f85834ef4dd5f2fb3a6e3e76f2b3a9f144ccb92374",
     "research/counter_certificates/temporal_manifest_wire.py": "0f8414b8baf5e5f529328d41c2de7b53b3c45742c919df9264a33d492a37fe92"
@@ -46,6 +46,7 @@
         "inverse": 1
       },
       "counters": {
+        "coefficient_requests": 1,
         "coefficient_draws": 1,
         "primary_trials": 1,
         "primary_key_evaluations": 1,
@@ -87,6 +88,7 @@
         "inverse": 257
       },
       "counters": {
+        "coefficient_requests": 1,
         "coefficient_draws": 1,
         "primary_trials": 1,
         "primary_key_evaluations": 129,
@@ -128,6 +130,7 @@
         "inverse": 196
       },
       "counters": {
+        "coefficient_requests": 3,
         "coefficient_draws": 3,
         "primary_trials": 1,
         "primary_key_evaluations": 98,
@@ -171,6 +174,7 @@
         "inverse": 104
       },
       "counters": {
+        "coefficient_requests": 4,
         "coefficient_draws": 4,
         "primary_trials": 1,
         "primary_key_evaluations": 50,
@@ -214,6 +218,7 @@
         "inverse": 1
       },
       "counters": {
+        "coefficient_requests": 1,
         "coefficient_draws": 1,
         "primary_trials": 1,
         "primary_key_evaluations": 1,
@@ -255,6 +260,7 @@
         "inverse": 518
       },
       "counters": {
+        "coefficient_requests": 2,
         "coefficient_draws": 2,
         "primary_trials": 1,
         "primary_key_evaluations": 257,
@@ -298,6 +304,7 @@
         "inverse": 518
       },
       "counters": {
+        "coefficient_requests": 5,
         "coefficient_draws": 5,
         "primary_trials": 1,
         "primary_key_evaluations": 257,
@@ -341,6 +348,7 @@
         "inverse": 177
       },
       "counters": {
+        "coefficient_requests": 3,
         "coefficient_draws": 3,
         "primary_trials": 1,
         "primary_key_evaluations": 93,
@@ -384,6 +392,7 @@
         "inverse": 1
       },
       "counters": {
+        "coefficient_requests": 1,
         "coefficient_draws": 1,
         "primary_trials": 1,
         "primary_key_evaluations": 1,
@@ -425,6 +434,7 @@
         "inverse": 2092
       },
       "counters": {
+        "coefficient_requests": 2,
         "coefficient_draws": 2,
         "primary_trials": 1,
         "primary_key_evaluations": 1025,
@@ -468,6 +478,7 @@
         "inverse": 2092
       },
       "counters": {
+        "coefficient_requests": 6,
         "coefficient_draws": 6,
         "primary_trials": 1,
         "primary_key_evaluations": 1025,
@@ -511,6 +522,7 @@
         "inverse": 709
       },
       "counters": {
+        "coefficient_requests": 3,
         "coefficient_draws": 3,
         "primary_trials": 1,
         "primary_key_evaluations": 349,
@@ -554,6 +566,7 @@
         "inverse": 1
       },
       "counters": {
+        "coefficient_requests": 1,
         "coefficient_draws": 1,
         "primary_trials": 1,
         "primary_key_evaluations": 1,
@@ -595,6 +608,7 @@
         "inverse": 2070
       },
       "counters": {
+        "coefficient_requests": 1,
         "coefficient_draws": 1,
         "primary_trials": 1,
         "primary_key_evaluations": 1025,
@@ -636,6 +650,7 @@
         "inverse": 2070
       },
       "counters": {
+        "coefficient_requests": 6,
         "coefficient_draws": 6,
         "primary_trials": 1,
         "primary_key_evaluations": 1025,
@@ -679,6 +694,7 @@
         "inverse": 700
       },
       "counters": {
+        "coefficient_requests": 3,
         "coefficient_draws": 3,
         "primary_trials": 1,
         "primary_key_evaluations": 349,
@@ -711,6 +727,7 @@
     "rejected_build_coefficient": 2,
     "rejected_build_pool_limit": 1,
     "rejected_build_primary_limit": 1,
+    "rejected_build_sampler_exception": 1,
     "rejected_complete_but_oversized_unary_pool": 1,
     "rejected_context_replays": 562,
     "rejected_evaluation_mutations": 7544

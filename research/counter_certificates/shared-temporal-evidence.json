@@ -1,0 +1,378 @@
+{
+  "kind": "shared-seed-temporal-owned-raw-replay-and-detached-proof-screen",
+  "passed": true,
+  "sources_sha256": {
+    "research/counter_certificates/check_shared_temporal.py": "4caed70c88dfe9eafc07a28f6ce47cb7b91015cedc21472f641ecc97ce67f140",
+    "research/counter_certificates/shared_temporal_model.py": "498084e46c7a93b6928d3d24430c3afd7d92caaa0ff792fb172638a5c7bfce6d",
+    "research/counter_certificates/shared_temporal_wire.py": "179c87eb5e078bc6485659ca29981d80cd3f5007ae41b14580bdab5f60ca0a66",
+    "research/counter_certificates/shared_seed_model.py": "d6fbcbb4eb70d2df575324817fc16012874aadac1abc8deac8ad38e2ecbd5dc9",
+    "research/counter_certificates/shared_seed_wire.py": "38220bc98e882fcd22c9160474e62ace6082b7bd6ca1134a3d5fea1d09e94a99",
+    "research/counter_certificates/temporal_manifest_model.py": "edbc7d42a92621f67ada51f85834ef4dd5f2fb3a6e3e76f2b3a9f144ccb92374",
+    "research/counter_certificates/temporal_manifest_wire.py": "0f8414b8baf5e5f529328d41c2de7b53b3c45742c919df9264a33d492a37fe92"
+  },
+  "scope": "Raw and Event histories, actual birth manifests, shared-seed layouts, independent own-byte replay, original-checkpoint latest/absence/history/source/extension proofs and failure/adversarial controls",
+  "limits": "Diagnostic multikey raw encoding; no signatures/certification implementation, native constant-time selection or directory, allocation/timing benchmark, RNG validation, quantum security level or SOTA claim.",
+  "patterns": [
+    {
+      "raw_records": 65,
+      "events": 65,
+      "tables": 191,
+      "source_row_visits": 833,
+      "coefficient_work": {
+        "coefficient_requests": 191,
+        "coefficient_draws": 191,
+        "primary_trials": 191,
+        "primary_key_evaluations": 191,
+        "pool_trials": 191
+      },
+      "profile": [
+        8,
+        1
+      ],
+      "pattern": "hot"
+    },
+    {
+      "raw_records": 65,
+      "events": 65,
+      "tables": 191,
+      "source_row_visits": 833,
+      "coefficient_work": {
+        "coefficient_requests": 325,
+        "coefficient_draws": 325,
+        "primary_trials": 191,
+        "primary_key_evaluations": 811,
+        "pool_trials": 191,
+        "cleared_secondary_slots": 1644,
+        "secondary_key_evaluations": 554
+      },
+      "profile": [
+        8,
+        1
+      ],
+      "pattern": "random"
+    },
+    {
+      "raw_records": 65,
+      "events": 129,
+      "tables": 383,
+      "source_row_visits": 1921,
+      "coefficient_work": {
+        "coefficient_requests": 646,
+        "coefficient_draws": 646,
+        "primary_trials": 383,
+        "primary_key_evaluations": 1819,
+        "pool_trials": 383,
+        "cleared_secondary_slots": 3396,
+        "secondary_key_evaluations": 1176
+      },
+      "profile": [
+        8,
+        1
+      ],
+      "pattern": "multiple"
+    },
+    {
+      "raw_records": 65,
+      "events": 44,
+      "tables": 126,
+      "source_row_visits": 428,
+      "coefficient_work": {
+        "coefficient_requests": 191,
+        "coefficient_draws": 191,
+        "primary_trials": 126,
+        "primary_key_evaluations": 208,
+        "pool_trials": 126,
+        "cleared_secondary_slots": 260,
+        "secondary_key_evaluations": 130
+      },
+      "profile": [
+        8,
+        1
+      ],
+      "pattern": "empty_interleaved"
+    },
+    {
+      "raw_records": 129,
+      "events": 129,
+      "tables": 297,
+      "source_row_visits": 1729,
+      "coefficient_work": {
+        "coefficient_requests": 297,
+        "coefficient_draws": 297,
+        "primary_trials": 297,
+        "primary_key_evaluations": 297,
+        "pool_trials": 297
+      },
+      "profile": [
+        8,
+        2
+      ],
+      "pattern": "hot"
+    },
+    {
+      "raw_records": 129,
+      "events": 129,
+      "tables": 297,
+      "source_row_visits": 1729,
+      "coefficient_work": {
+        "coefficient_requests": 568,
+        "coefficient_draws": 568,
+        "primary_trials": 297,
+        "primary_key_evaluations": 1662,
+        "pool_trials": 297,
+        "cleared_secondary_slots": 4028,
+        "secondary_key_evaluations": 1228
+      },
+      "profile": [
+        8,
+        2
+      ],
+      "pattern": "random"
+    },
+    {
+      "raw_records": 129,
+      "events": 258,
+      "tables": 598,
+      "source_row_visits": 4355,
+      "coefficient_work": {
+        "coefficient_requests": 1101,
+        "coefficient_draws": 1101,
+        "primary_trials": 598,
+        "primary_key_evaluations": 3944,
+        "pool_trials": 598,
+        "cleared_secondary_slots": 7688,
+        "secondary_key_evaluations": 2499
+      },
+      "profile": [
+        8,
+        2
+      ],
+      "pattern": "multiple"
+    },
+    {
+      "raw_records": 129,
+      "events": 86,
+      "tables": 194,
+      "source_row_visits": 999,
+      "coefficient_work": {
+        "coefficient_requests": 288,
+        "coefficient_draws": 288,
+        "primary_trials": 194,
+        "primary_key_evaluations": 345,
+        "pool_trials": 194,
+        "cleared_secondary_slots": 376,
+        "secondary_key_evaluations": 188
+      },
+      "profile": [
+        8,
+        2
+      ],
+      "pattern": "empty_interleaved"
+    },
+    {
+      "raw_records": 131,
+      "events": 131,
+      "tables": 275,
+      "source_row_visits": 2246,
+      "coefficient_work": {
+        "coefficient_requests": 275,
+        "coefficient_draws": 275,
+        "primary_trials": 275,
+        "primary_key_evaluations": 275,
+        "pool_trials": 275
+      },
+      "profile": [
+        16,
+        3
+      ],
+      "pattern": "hot"
+    },
+    {
+      "raw_records": 131,
+      "events": 131,
+      "tables": 275,
+      "source_row_visits": 2246,
+      "coefficient_work": {
+        "coefficient_requests": 577,
+        "coefficient_draws": 577,
+        "primary_trials": 275,
+        "primary_key_evaluations": 2246,
+        "pool_trials": 275,
+        "cleared_secondary_slots": 5464,
+        "secondary_key_evaluations": 1555
+      },
+      "profile": [
+        16,
+        3
+      ],
+      "pattern": "random"
+    },
+    {
+      "raw_records": 131,
+      "events": 261,
+      "tables": 549,
+      "source_row_visits": 4751,
+      "coefficient_work": {
+        "coefficient_requests": 1186,
+        "coefficient_draws": 1186,
+        "primary_trials": 549,
+        "primary_key_evaluations": 4751,
+        "pool_trials": 550,
+        "cleared_secondary_slots": 10372,
+        "secondary_key_evaluations": 3245,
+        "rejected_pool_limits": 1
+      },
+      "profile": [
+        16,
+        3
+      ],
+      "pattern": "multiple"
+    },
+    {
+      "raw_records": 131,
+      "events": 88,
+      "tables": 184,
+      "source_row_visits": 1328,
+      "coefficient_work": {
+        "coefficient_requests": 286,
+        "coefficient_draws": 286,
+        "primary_trials": 184,
+        "primary_key_evaluations": 346,
+        "pool_trials": 184,
+        "cleared_secondary_slots": 408,
+        "secondary_key_evaluations": 204
+      },
+      "profile": [
+        16,
+        3
+      ],
+      "pattern": "empty_interleaved"
+    },
+    {
+      "raw_records": 257,
+      "events": 257,
+      "tables": 545,
+      "source_row_visits": 4737,
+      "coefficient_work": {
+        "coefficient_requests": 545,
+        "coefficient_draws": 545,
+        "primary_trials": 545,
+        "primary_key_evaluations": 545,
+        "pool_trials": 545
+      },
+      "profile": [
+        128,
+        3
+      ],
+      "pattern": "hot"
+    },
+    {
+      "raw_records": 257,
+      "events": 257,
+      "tables": 545,
+      "source_row_visits": 4737,
+      "coefficient_work": {
+        "coefficient_requests": 1183,
+        "coefficient_draws": 1183,
+        "primary_trials": 545,
+        "primary_key_evaluations": 4737,
+        "pool_trials": 545,
+        "cleared_secondary_slots": 10972,
+        "secondary_key_evaluations": 3325
+      },
+      "profile": [
+        128,
+        3
+      ],
+      "pattern": "random"
+    },
+    {
+      "raw_records": 257,
+      "events": 513,
+      "tables": 1097,
+      "source_row_visits": 12801,
+      "coefficient_work": {
+        "coefficient_requests": 2405,
+        "coefficient_draws": 2405,
+        "primary_trials": 1097,
+        "primary_key_evaluations": 12801,
+        "pool_trials": 1097,
+        "cleared_secondary_slots": 29744,
+        "secondary_key_evaluations": 9157
+      },
+      "profile": [
+        128,
+        3
+      ],
+      "pattern": "multiple"
+    },
+    {
+      "raw_records": 257,
+      "events": 172,
+      "tables": 356,
+      "source_row_visits": 2690,
+      "coefficient_work": {
+        "coefficient_requests": 555,
+        "coefficient_draws": 555,
+        "primary_trials": 356,
+        "primary_key_evaluations": 669,
+        "pool_trials": 356,
+        "cleared_secondary_slots": 796,
+        "secondary_key_evaluations": 398
+      },
+      "profile": [
+        128,
+        3
+      ],
+      "pattern": "empty_interleaved"
+    }
+  ],
+  "outside_owner_control": {
+    "latest": 7,
+    "claimed": 0,
+    "owner": 25,
+    "interval": [
+      4,
+      16
+    ]
+  },
+  "cases": {
+    "complete_archive_cost_identities": 255,
+    "exhaustive_raw_streams": 216,
+    "free_pieces": 1286,
+    "history_queries": 4746,
+    "independent_owned_raw_replays": 4237,
+    "latest_queries": 4746,
+    "leaf_pieces": 992,
+    "old_proof_bytes_after_later_appends": 215,
+    "old_proofs_after_failed_append": 80,
+    "old_proofs_after_real_cap_failure": 92,
+    "original_checkpoints": 960,
+    "owner_pieces": 2713,
+    "paired_chronology_extensions": 2496,
+    "partial_multikey_failures": 2,
+    "raw_source_openings": 1504,
+    "raw_suffix_absence_predicates": 12047,
+    "real_pool_cap_failures": 1,
+    "real_primary_cap_failures": 1,
+    "rejected_audit_coefficient": 1,
+    "rejected_audit_event_start": 1,
+    "rejected_audit_extra": 1,
+    "rejected_audit_missing": 1,
+    "rejected_audit_owned_raw_bytes": 1,
+    "rejected_audit_raw_position": 1,
+    "rejected_audit_source_root": 1,
+    "rejected_audit_syntax": 1,
+    "rejected_audit_version": 1,
+    "rejected_context_replays": 1506,
+    "rejected_extension_mutations": 4992,
+    "rejected_failed_auditor_actions": 20,
+    "rejected_failed_producer_actions": 8,
+    "rejected_genuine_owner_outside_interval": 1,
+    "rejected_history_mutations": 1701,
+    "rejected_query_mutations": 27021,
+    "rejected_unchanged_raw_changed_event_extension": 1,
+    "unaudited_root_acceptance_controls": 1,
+    "unaudited_root_rejected_by_replay": 1
+  }
+}

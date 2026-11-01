@@ -116,7 +116,11 @@ def build_assignment(profile, keys, sampler, max_primary, max_pools):
     counters = Counter()
 
     def draw(phase, attempt, index):
-        value = sampler(phase, attempt, index, bits)
+        counters['coefficient_requests'] += 1
+        try:
+            value = sampler(phase, attempt, index, bits)
+        except Exception as error:
+            raise BuildFailure('sampler_exception', counters) from error
         counters['coefficient_draws'] += 1
         if not (type(value) is int and 0 < value < 1 << bits and value & 1):
             raise BuildFailure('coefficient', counters)

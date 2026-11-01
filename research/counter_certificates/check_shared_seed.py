@@ -193,6 +193,15 @@ def failure_controls(cases):
             cases['rejected_build_'+expected] += 1
         else:
             raise AssertionError('controlled failing sampler succeeded')
+    def broken_sampler(*args):
+        raise RuntimeError('controlled sampler callback failure')
+    try:
+        Table(profile,range(4),broken_sampler)
+    except BuildFailure as error:
+        assert error.phase == 'sampler_exception' and error.counters['coefficient_requests'] == 1
+        cases['rejected_build_sampler_exception'] += 1
+    else:
+        raise AssertionError('broken sampler callback succeeded')
     def primary_retry(phase,attempt,index,bits):
         return (1 if attempt == 0 else 41) if phase == 'primary' else 65
     recovered = Table(profile,range(8),primary_retry,max_primary=2,max_pools=1)
