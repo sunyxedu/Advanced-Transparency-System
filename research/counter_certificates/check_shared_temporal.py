@@ -71,7 +71,9 @@ def query(archive,count,key,cases,mutate=False):
     cases['history_queries'] += 1
     decoded = json.loads(proof)
     for piece in decoded[2]:
-        cases['leaf_pieces' if piece[0] == 'leaf' else ('free_pieces' if piece[2][1] is None else 'owner_pieces')] += 1
+        kind = ('leaf_pieces' if piece[0] == 'leaf' else 'small_pieces' if piece[0] == 'small-table'
+                else 'free_pieces' if piece[2][1] is None else 'owner_pieces')
+        cases[kind] += 1
     if not mutate:
         return proof
     invalid = []
@@ -95,10 +97,14 @@ def query(archive,count,key,cases,mutate=False):
         else:
             change(lambda p,i=i:p[2][i][1][0][0].__setitem__(0,cp[1]))
             change(lambda p,i=i:p[2][i][1][1][1].__setitem__(1,cp[1]+1))
-            change(lambda p,i=i:p[2][i][2][0][1][0].__setitem__(1,p[2][i][2][0][1][0][1]+1))
-            if piece[2][1] is not None:
-                change(lambda p,i=i:p[2][i][2].__setitem__(1,None))
-                change(lambda p,i=i:p[2][i][2][1][0].__setitem__(1,key))
+            if piece[0] == 'small-table':
+                change(lambda p,i=i:p[2][i][1][1][2][1].__setitem__(0,key))
+                change(lambda p,i=i:p[2][i].append(None))
+            else:
+                change(lambda p,i=i:p[2][i][2][0][1][0].__setitem__(1,p[2][i][2][0][1][0][1]+1))
+                if piece[2][1] is not None:
+                    change(lambda p,i=i:p[2][i][2].__setitem__(1,None))
+                    change(lambda p,i=i:p[2][i][2][1][0].__setitem__(1,key))
     invalid += [proof+b' ',proof[:-1],b'null',b'[]',b'\xff']
     for bad in invalid:
         assert not v.verify_latest(profile,cp,key,bad)[0]
@@ -205,11 +211,16 @@ def failures(cases):
     records = [raw_record(profile,keys,b'x') for keys in ((1,2),(),(2,3),(4,5),(1,6))]
     archive,packets,_ = build(profile,records,cases)
     mutations = []
-    for mode in ('missing','extra','coefficient','version','event_start','raw_position','syntax'):
+    for mode in ('missing','extra','coefficient','small_recipe','version','event_start','raw_position','syntax'):
         bad = json.loads(packets[-1])
         if mode == 'missing':bad[3].pop()
         elif mode == 'extra':bad[3].append(bad[3][0])
-        elif mode == 'coefficient':bad[3][0][1] = '00'*(len(bad[3][0][1])//2)
+        elif mode == 'coefficient':
+            recipe = next(recipe for recipe in bad[3] if len(recipe) > 1)
+            recipe[1] = '00'*(len(recipe[1])//2)
+        elif mode == 'small_recipe':
+            index = next(i for i,recipe in enumerate(bad[3]) if recipe == [0])
+            bad[3][index] = [False]
         elif mode == 'version':bad[0] = True
         elif mode == 'event_start':bad[2] += 1
         elif mode == 'raw_position':bad[1] += 1
@@ -249,7 +260,7 @@ def failures(cases):
             except ValueError:cases['rejected_failed_producer_actions'] += 1
             else:raise AssertionError('failed producer continued')
         cases['partial_multikey_failures'] += 1
-    for phase,total,level in (('primary',8,3),('pool',4,2)):
+    for phase,total,level in (('primary',8,3),('pool',8,3)):
         profile = [8,1,'a1'*32]
         records = [raw_record(profile,(key,),b'prefix') for key in range(total-1)]
         producer,_,_ = build(profile,records,cases)
@@ -257,7 +268,7 @@ def failures(cases):
         target,seen = [level,0,'P',2],[]
         def cap_sampler(ref,kind,attempt,index,bits):
             seen.append((ref,kind))
-            if kind == 'primary':return 1
+            if kind == 'primary':return 1 if phase == 'primary' else 41
             return 1 if phase == 'pool' and ref == target else 65
         producer.max_primary = 1
         producer.max_pools = 1
@@ -287,19 +298,16 @@ def unaudited_control(cases):
     archive,packets,_ = build(profile,records,cases)
     honest = archive.manifests[2]
     descriptors = json.loads(w.encode(honest.descriptors))
-    payload = '0'*64
-    leaf = w.digest('fks-bit-block',profile,'occupied',1,1,0,0,payload)
-    descriptors[0][2][7][2] = w.digest('fks-bit-root',profile,'occupied',1,1,leaf)
+    assert descriptors[0][2] == [v.SMALL_TAG,[1]]
+    descriptors[0][2] = [v.SMALL_TAG,[2]]
     manifest = Manifest(profile,2,descriptors)
     source = Chronicle(lambda l,r:w.digest('source-node',profile,l,r),w.digest('source-empty',profile))
     source.append(w.digest('source-leaf',profile,archive.events[0],archive.manifests[1].root))
     source.append(w.digest('source-leaf',profile,archive.events[1],manifest.root))
     cp = w.checkpoint(profile,2,2,archive.raw.roots[2],source.roots[2])
     birth = [archive.events[1],manifest.root,source.inclusion(2,1)]
-    evaluation = w.decode(honest.tables[0].core.proof(1))
-    evaluation[3][2] = payload
-    piece = ['shared-table',[birth,descriptors[0],path(manifest.tree,0)],[evaluation,None]]
-    forged = w.encode([2,None,[piece],None])
+    piece = ['small-table',[birth,descriptors[0],path(manifest.tree,0)]]
+    forged = w.encode([v.VERSION,None,[piece],None])
     assert v.verify_latest(profile,cp,1,forged) == (True,None)
     assert not v.verify_latest(profile,archive.current(),1,forged)[0]
     poisoned_audit(profile,records[:1],packets[:1],archive.checkpoints,records[1],packets[1],cp,cases)
@@ -334,11 +342,33 @@ def outside_owner(cases):
             bad_piece = ['shared-table',table_open,[w.decode(core.proof(0)),archive.source_open(cp,position)]]
             assert w.checked_source(profile,cp,bad_piece[2][1]) == archive.events[position]
             pieces = [bad_piece if ref == target else archive.exclude(cp,0,ref) for ref in references]
-            forged = w.encode([2,archive.source_open(cp,0),pieces,archive.raw_records[0].hex()])
+            forged = w.encode([v.VERSION,archive.source_open(cp,0),pieces,archive.raw_records[0].hex()])
             assert not v.verify_latest(profile,cp,0,forged)[0]
             cases['rejected_genuine_owner_outside_interval'] += 1
             return dict(latest=latest,claimed=0,owner=position,interval=[interval.begin,interval.end])
     raise AssertionError('outside-interval collision fixture missing')
+
+
+def small_descriptors(cases):
+    from shared_temporal_model import replay_table
+    profile = [8,2,'a1'*32]
+    for count in range(1,5):
+        keys = list(range(count))
+        descriptor = [v.SMALL_TAG,keys]
+        assert v.checked_table(profile,descriptor) == count
+        assert replay_table(profile,keys+keys[::-1],[0]) == descriptor
+        for recipe in ([False],[0,keys],[],[1],[0.0]):
+            try:replay_table(profile,keys,recipe)
+            except ValueError:cases['rejected_small_recipe_forms'] += 1
+            else:raise AssertionError('bad exact-small recipe accepted')
+        cases['exact_small_boundary_replays'] += 1
+    for keys in ([],[False],[0,0],[1,0],[0,1,2,3,4],[-1],[256],[0.0]):
+        try:v.checked_table(profile,[v.SMALL_TAG,keys])
+        except ValueError:cases['rejected_small_descriptors'] += 1
+        else:raise AssertionError('bad exact-small descriptor accepted')
+    try:replay_table(profile,list(range(5)),[0])
+    except ValueError:cases['rejected_small_recipe_above_limit'] += 1
+    else:raise AssertionError('five-key small recipe accepted')
 
 
 def main():
@@ -356,9 +386,10 @@ def main():
     try:
         result['patterns'] = streams(cases)
         failures(cases)
+        small_descriptors(cases)
         unaudited_control(cases)
         result['outside_owner_control'] = outside_owner(cases)
-        for required in ('leaf_pieces','free_pieces','owner_pieces','partial_multikey_failures',
+        for required in ('leaf_pieces','small_pieces','free_pieces','owner_pieces','partial_multikey_failures',
                          'unaudited_root_rejected_by_replay','rejected_genuine_owner_outside_interval'):
             assert cases[required] > 0
         for name,expected in fingerprints.items():assert hashlib.sha256((REPO/name).read_bytes()).hexdigest() == expected

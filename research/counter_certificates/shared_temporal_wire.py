@@ -6,6 +6,25 @@ This module checks no signatures and reads no producer/auditor state.
 import shared_seed_wire as s
 import temporal_manifest_wire as w
 
+VERSION = 3
+SMALL_TAG = 'temporal-exact-small-v1'
+SMALL_LIMIT = 4
+
+
+def checked_table(profile, descriptor):
+    w.require(type(descriptor) is list and bool(descriptor))
+    if descriptor[0] == SMALL_TAG:
+        w.shape(descriptor,2)
+        width,_,_ = w.parameters(profile)
+        keys = descriptor[1]
+        w.require(type(keys) is list and 1 <= len(keys) <= SMALL_LIMIT)
+        w.require(all(w.natural(key,(1 << width)-1) for key in keys))
+        w.require(all(left < right for left,right in zip(keys,keys[1:])))
+        return len(keys)
+    s.checked_descriptor(profile,descriptor)
+    w.require(descriptor[1] > SMALL_LIMIT)
+    return descriptor[1]
+
 
 def checked_manifest(profile, cp, ref, proof):
     w.shape(proof, 3)
@@ -18,8 +37,7 @@ def checked_manifest(profile, cp, ref, proof):
     w.interval(profile, descriptor[0])
     w.shape(descriptor[1], 2)
     w.require(all(w.natural(x) for x in descriptor[1]))
-    s.checked_descriptor(profile, descriptor[2])
-    w.require(descriptor[2][1] <= end-begin)
+    w.require(checked_table(profile,descriptor[2]) <= end-begin)
     _, _, radix = w.parameters(profile)
     count = radix*w.valuation(radix,end)+1
     offset = (ref[0]-1)*radix+(ref[3] if ref[2] == 'Q' else 0)
@@ -44,9 +62,14 @@ def checked_exclusion(profile, cp, key, ref, proof):
         source = w.checked_source(profile,cp,proof[1])
         w.require(source[0] == begin and source[1] != key)
         return
+    w.require(type(proof) is list and len(proof) in (2,3))
+    descriptor = checked_manifest(profile,cp,ref,proof[1])
+    if descriptor[0] == SMALL_TAG:
+        w.shape(proof,2)
+        w.require(proof[0] == 'small-table' and key not in descriptor[1])
+        return
     w.shape(proof,3)
     w.require(proof[0] == 'shared-table')
-    descriptor = checked_manifest(profile,cp,ref,proof[1])
     w.shape(proof[2],2)
     evaluation, owner_proof = proof[2]
     slot,occupied,context = s.checked_evaluation(profile,descriptor,key,evaluation)
@@ -70,7 +93,7 @@ def verify_latest(profile, cp, key, data):
         proof = w.decode(data)
         w.shape(proof,4)
         version,positive,exclusions,record = proof
-        w.require(type(version) is int and version == 2 and type(exclusions) is list)
+        w.require(type(version) is int and version == VERSION and type(exclusions) is list)
         if positive is None:
             w.require(record is None)
             answer,start = None,0

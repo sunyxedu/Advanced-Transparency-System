@@ -6,8 +6,38 @@ as the earlier temporal model. No signatures or native runtime claims.
 from collections import Counter
 
 import temporal_manifest_wire as w
+from shared_temporal_wire import VERSION, SMALL_TAG, SMALL_LIMIT
 from temporal_manifest_model import Archive as BaseArchive, Auditor as BaseAuditor, Manifest, births, path
 from shared_seed_model import Table, BuildFailure, fixture, replay
+
+
+class ExactSmall:
+    def __init__(self, keys):
+        self.keys = tuple(sorted(keys))
+        self.counters = Counter(exact_small_tables=1)
+
+    @property
+    def descriptor(self):
+        return [SMALL_TAG,list(self.keys)]
+
+    def recipe(self):
+        return [0]
+
+
+def build_table(profile,keys,sampler,max_primary,max_pools):
+    distinct = set(keys)
+    if len(distinct) <= SMALL_LIMIT:
+        return ExactSmall(distinct)
+    return Table(profile,keys,sampler,max_primary=max_primary,max_pools=max_pools)
+
+
+def replay_table(profile,own_keys,recipe):
+    distinct = sorted(set(own_keys))
+    if len(distinct) <= SMALL_LIMIT:
+        w.shape(recipe,1)
+        w.require(type(recipe[0]) is int and recipe[0] == 0 and bool(distinct))
+        return [SMALL_TAG,distinct]
+    return replay(profile,own_keys,recipe)
 
 
 class Interval:
@@ -50,8 +80,8 @@ class Archive(BaseArchive):
                             sampler(ref,phase,attempt,index,bits) if sampler else
                             fixture(self.profile,ref,phase,attempt,index,bits))
                     try:
-                        core = Table(self.profile,[event[1] for event in self.events[begin:end]],draw,
-                                     max_primary=self.max_primary,max_pools=self.max_pools)
+                        core = build_table(self.profile,[event[1] for event in self.events[begin:end]],draw,
+                                           self.max_primary,self.max_pools)
                     except BuildFailure as error:
                         self.work.update(error.counters)
                         raise
@@ -66,7 +96,7 @@ class Archive(BaseArchive):
             self.raw.append(record_hash)
             cp = w.checkpoint(self.profile,self.raw.count,self.source.count,self.raw.roots[-1],self.source.roots[-1])
             self.checkpoints.append(cp)
-            return w.encode([2,raw_position,old_event_count,recipes]),cp[:]
+            return w.encode([VERSION,raw_position,old_event_count,recipes]),cp[:]
         except BaseException:
             self.failed = True
             raise
@@ -79,6 +109,9 @@ class Archive(BaseArchive):
         manifest,offset,interval = self.table_for(ref)
         core = interval.core
         table_open = [self.source_open(cp,manifest.end-1),manifest.descriptors[offset],path(manifest.tree,offset)]
+        if isinstance(core,ExactSmall):
+            assert key not in core.keys
+            return ['small-table',table_open]
         slot,occupied = core.evaluate(key)
         owner = None
         if occupied:
@@ -94,7 +127,7 @@ class Archive(BaseArchive):
         head = next((event for event in reversed(self.events[:cp[1]]) if event[1] == key),None)
         start = 0 if head is None else head[0]+1
         pieces = [self.exclude(cp,key,ref) for ref in w.cover(self.profile,start,cp[1])]
-        return w.encode([2,None if head is None else self.source_open(cp,head[0]),pieces,
+        return w.encode([VERSION,None if head is None else self.source_open(cp,head[0]),pieces,
                          None if head is None else self.raw_records[head[5]].hex()])
 
 
@@ -109,7 +142,7 @@ class Auditor(BaseAuditor):
             data = w.decode(packet)
             w.shape(data,4)
             version,raw_position,event_start,recipes = data
-            w.require(type(version) is int and version == 2 and w.natural(raw_position) and raw_position == self.raw.count and
+            w.require(type(version) is int and version == VERSION and w.natural(raw_position) and raw_position == self.raw.count and
                       w.natural(event_start) and event_start == self.source.count and type(recipes) is list)
             cursor = 0
             for key in keys:
@@ -132,7 +165,7 @@ class Auditor(BaseAuditor):
                     else:
                         ref,begin = [level,start,'Q',within],start+within*child
                     w.require(cursor < len(recipes))
-                    descriptor = replay(self.profile,self.keys[begin:end],recipes[cursor])
+                    descriptor = replay_table(self.profile,self.keys[begin:end],recipes[cursor])
                     cursor += 1
                     self.row_visits += end-begin
                     self.accepted_tables += 1

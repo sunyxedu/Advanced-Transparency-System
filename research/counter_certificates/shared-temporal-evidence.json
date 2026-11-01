@@ -2,9 +2,9 @@
   "kind": "shared-seed-temporal-owned-raw-replay-and-detached-proof-screen",
   "passed": true,
   "sources_sha256": {
-    "research/counter_certificates/check_shared_temporal.py": "4caed70c88dfe9eafc07a28f6ce47cb7b91015cedc21472f641ecc97ce67f140",
-    "research/counter_certificates/shared_temporal_model.py": "498084e46c7a93b6928d3d24430c3afd7d92caaa0ff792fb172638a5c7bfce6d",
-    "research/counter_certificates/shared_temporal_wire.py": "179c87eb5e078bc6485659ca29981d80cd3f5007ae41b14580bdab5f60ca0a66",
+    "research/counter_certificates/check_shared_temporal.py": "8441f08659aa63fd41fc207d5860010093f0b3d6b7bbe7f9ec4074a5480b565b",
+    "research/counter_certificates/shared_temporal_model.py": "362696c2fe86d2d546caeb6a9cfbc93ede4b0cabd62a5611c4623e909a5d7223",
+    "research/counter_certificates/shared_temporal_wire.py": "fce28be0cd30ca53706710869bddf40410363f3a5023f1c595c249f8bb60dc86",
     "research/counter_certificates/shared_seed_model.py": "d6fbcbb4eb70d2df575324817fc16012874aadac1abc8deac8ad38e2ecbd5dc9",
     "research/counter_certificates/shared_seed_wire.py": "38220bc98e882fcd22c9160474e62ace6082b7bd6ca1134a3d5fea1d09e94a99",
     "research/counter_certificates/temporal_manifest_model.py": "edbc7d42a92621f67ada51f85834ef4dd5f2fb3a6e3e76f2b3a9f144ccb92374",
@@ -19,11 +19,7 @@
       "tables": 191,
       "source_row_visits": 833,
       "coefficient_work": {
-        "coefficient_requests": 191,
-        "coefficient_draws": 191,
-        "primary_trials": 191,
-        "primary_key_evaluations": 191,
-        "pool_trials": 191
+        "exact_small_tables": 191
       },
       "profile": [
         8,
@@ -37,13 +33,14 @@
       "tables": 191,
       "source_row_visits": 833,
       "coefficient_work": {
-        "coefficient_requests": 325,
-        "coefficient_draws": 325,
-        "primary_trials": 191,
-        "primary_key_evaluations": 811,
-        "pool_trials": 191,
-        "cleared_secondary_slots": 1644,
-        "secondary_key_evaluations": 554
+        "exact_small_tables": 161,
+        "coefficient_requests": 89,
+        "coefficient_draws": 89,
+        "primary_trials": 30,
+        "primary_key_evaluations": 490,
+        "pool_trials": 30,
+        "cleared_secondary_slots": 1248,
+        "secondary_key_evaluations": 382
       },
       "profile": [
         8,
@@ -57,13 +54,14 @@
       "tables": 383,
       "source_row_visits": 1921,
       "coefficient_work": {
-        "coefficient_requests": 646,
-        "coefficient_draws": 646,
-        "primary_trials": 383,
-        "primary_key_evaluations": 1819,
-        "pool_trials": 383,
-        "cleared_secondary_slots": 3396,
-        "secondary_key_evaluations": 1176
+        "exact_small_tables": 321,
+        "coefficient_requests": 169,
+        "coefficient_draws": 169,
+        "primary_trials": 62,
+        "primary_key_evaluations": 1178,
+        "pool_trials": 62,
+        "cleared_secondary_slots": 2604,
+        "secondary_key_evaluations": 837
       },
       "profile": [
         8,
@@ -77,13 +75,7 @@
       "tables": 126,
       "source_row_visits": 428,
       "coefficient_work": {
-        "coefficient_requests": 191,
-        "coefficient_draws": 191,
-        "primary_trials": 126,
-        "primary_key_evaluations": 208,
-        "pool_trials": 126,
-        "cleared_secondary_slots": 260,
-        "secondary_key_evaluations": 130
+        "exact_small_tables": 126
       },
       "profile": [
         8,
@@ -97,11 +89,7 @@
       "tables": 297,
       "source_row_visits": 1729,
       "coefficient_work": {
-        "coefficient_requests": 297,
-        "coefficient_draws": 297,
-        "primary_trials": 297,
-        "primary_key_evaluations": 297,
-        "pool_trials": 297
+        "exact_small_tables": 297
       },
       "profile": [
         8,
@@ -115,13 +103,14 @@
       "tables": 297,
       "source_row_visits": 1729,
       "coefficient_work": {
-        "coefficient_requests": 568,
-        "coefficient_draws": 568,
-        "primary_trials": 297,
-        "primary_key_evaluations": 1662,
-        "pool_trials": 297,
-        "cleared_secondary_slots": 4028,
-        "secondary_key_evaluations": 1228
+        "exact_small_tables": 241,
+        "coefficient_requests": 170,
+        "coefficient_draws": 170,
+        "primary_trials": 56,
+        "primary_key_evaluations": 1085,
+        "pool_trials": 56,
+        "cleared_secondary_slots": 3288,
+        "secondary_key_evaluations": 893
       },
       "profile": [
         8,
@@ -135,13 +124,14 @@
       "tables": 598,
       "source_row_visits": 4355,
       "coefficient_work": {
-        "coefficient_requests": 1101,
-        "coefficient_draws": 1101,
-        "primary_trials": 598,
-        "primary_key_evaluations": 3944,
-        "pool_trials": 598,
-        "cleared_secondary_slots": 7688,
-        "secondary_key_evaluations": 2499
+        "exact_small_tables": 482,
+        "coefficient_requests": 321,
+        "coefficient_draws": 321,
+        "primary_trials": 116,
+        "primary_key_evaluations": 2789,
+        "pool_trials": 116,
+        "cleared_secondary_slots": 6028,
+        "secondary_key_evaluations": 1843
       },
       "profile": [
         8,
@@ -155,13 +145,7 @@
       "tables": 194,
       "source_row_visits": 999,
       "coefficient_work": {
-        "coefficient_requests": 288,
-        "coefficient_draws": 288,
-        "primary_trials": 194,
-        "primary_key_evaluations": 345,
-        "pool_trials": 194,
-        "cleared_secondary_slots": 376,
-        "secondary_key_evaluations": 188
+        "exact_small_tables": 194
       },
       "profile": [
         8,
@@ -175,11 +159,7 @@
       "tables": 275,
       "source_row_visits": 2246,
       "coefficient_work": {
-        "coefficient_requests": 275,
-        "coefficient_draws": 275,
-        "primary_trials": 275,
-        "primary_key_evaluations": 275,
-        "pool_trials": 275
+        "exact_small_tables": 275
       },
       "profile": [
         16,
@@ -193,13 +173,14 @@
       "tables": 275,
       "source_row_visits": 2246,
       "coefficient_work": {
-        "coefficient_requests": 577,
-        "coefficient_draws": 577,
-        "primary_trials": 275,
-        "primary_key_evaluations": 2246,
-        "pool_trials": 275,
-        "cleared_secondary_slots": 5464,
-        "secondary_key_evaluations": 1555
+        "exact_small_tables": 131,
+        "coefficient_requests": 354,
+        "coefficient_draws": 354,
+        "primary_trials": 144,
+        "primary_key_evaluations": 1920,
+        "pool_trials": 144,
+        "cleared_secondary_slots": 4900,
+        "secondary_key_evaluations": 1348
       },
       "profile": [
         16,
@@ -213,14 +194,14 @@
       "tables": 549,
       "source_row_visits": 4751,
       "coefficient_work": {
-        "coefficient_requests": 1186,
-        "coefficient_draws": 1186,
-        "primary_trials": 549,
-        "primary_key_evaluations": 4751,
-        "pool_trials": 550,
-        "cleared_secondary_slots": 10372,
-        "secondary_key_evaluations": 3245,
-        "rejected_pool_limits": 1
+        "exact_small_tables": 260,
+        "coefficient_requests": 724,
+        "coefficient_draws": 724,
+        "primary_trials": 289,
+        "primary_key_evaluations": 4101,
+        "pool_trials": 289,
+        "cleared_secondary_slots": 9312,
+        "secondary_key_evaluations": 2802
       },
       "profile": [
         16,
@@ -234,13 +215,7 @@
       "tables": 184,
       "source_row_visits": 1328,
       "coefficient_work": {
-        "coefficient_requests": 286,
-        "coefficient_draws": 286,
-        "primary_trials": 184,
-        "primary_key_evaluations": 346,
-        "pool_trials": 184,
-        "cleared_secondary_slots": 408,
-        "secondary_key_evaluations": 204
+        "exact_small_tables": 184
       },
       "profile": [
         16,
@@ -254,11 +229,7 @@
       "tables": 545,
       "source_row_visits": 4737,
       "coefficient_work": {
-        "coefficient_requests": 545,
-        "coefficient_draws": 545,
-        "primary_trials": 545,
-        "primary_key_evaluations": 545,
-        "pool_trials": 545
+        "exact_small_tables": 545
       },
       "profile": [
         128,
@@ -272,13 +243,14 @@
       "tables": 545,
       "source_row_visits": 4737,
       "coefficient_work": {
-        "coefficient_requests": 1183,
-        "coefficient_draws": 1183,
-        "primary_trials": 545,
-        "primary_key_evaluations": 4737,
-        "pool_trials": 545,
-        "cleared_secondary_slots": 10972,
-        "secondary_key_evaluations": 3325
+        "exact_small_tables": 257,
+        "coefficient_requests": 748,
+        "coefficient_draws": 748,
+        "primary_trials": 288,
+        "primary_key_evaluations": 4096,
+        "pool_trials": 288,
+        "cleared_secondary_slots": 9952,
+        "secondary_key_evaluations": 2920
       },
       "profile": [
         128,
@@ -292,13 +264,14 @@
       "tables": 1097,
       "source_row_visits": 12801,
       "coefficient_work": {
-        "coefficient_requests": 2405,
-        "coefficient_draws": 2405,
-        "primary_trials": 1097,
-        "primary_key_evaluations": 12801,
-        "pool_trials": 1097,
-        "cleared_secondary_slots": 29744,
-        "secondary_key_evaluations": 9157
+        "exact_small_tables": 513,
+        "coefficient_requests": 1528,
+        "coefficient_draws": 1528,
+        "primary_trials": 584,
+        "primary_key_evaluations": 11520,
+        "pool_trials": 584,
+        "cleared_secondary_slots": 27652,
+        "secondary_key_evaluations": 8353
       },
       "profile": [
         128,
@@ -312,13 +285,7 @@
       "tables": 356,
       "source_row_visits": 2690,
       "coefficient_work": {
-        "coefficient_requests": 555,
-        "coefficient_draws": 555,
-        "primary_trials": 356,
-        "primary_key_evaluations": 669,
-        "pool_trials": 356,
-        "cleared_secondary_slots": 796,
-        "secondary_key_evaluations": 398
+        "exact_small_tables": 356
       },
       "profile": [
         128,
@@ -338,17 +305,18 @@
   },
   "cases": {
     "complete_archive_cost_identities": 255,
+    "exact_small_boundary_replays": 4,
     "exhaustive_raw_streams": 216,
-    "free_pieces": 1286,
+    "free_pieces": 733,
     "history_queries": 4746,
-    "independent_owned_raw_replays": 4237,
+    "independent_owned_raw_replays": 4241,
     "latest_queries": 4746,
     "leaf_pieces": 992,
     "old_proof_bytes_after_later_appends": 215,
     "old_proofs_after_failed_append": 80,
-    "old_proofs_after_real_cap_failure": 92,
+    "old_proofs_after_real_cap_failure": 144,
     "original_checkpoints": 960,
-    "owner_pieces": 2713,
+    "owner_pieces": 686,
     "paired_chronology_extensions": 2496,
     "partial_multikey_failures": 2,
     "raw_source_openings": 1504,
@@ -361,17 +329,22 @@
     "rejected_audit_missing": 1,
     "rejected_audit_owned_raw_bytes": 1,
     "rejected_audit_raw_position": 1,
+    "rejected_audit_small_recipe": 1,
     "rejected_audit_source_root": 1,
     "rejected_audit_syntax": 1,
     "rejected_audit_version": 1,
     "rejected_context_replays": 1506,
     "rejected_extension_mutations": 4992,
-    "rejected_failed_auditor_actions": 20,
+    "rejected_failed_auditor_actions": 22,
     "rejected_failed_producer_actions": 8,
     "rejected_genuine_owner_outside_interval": 1,
     "rejected_history_mutations": 1701,
-    "rejected_query_mutations": 27021,
+    "rejected_query_mutations": 26355,
+    "rejected_small_descriptors": 8,
+    "rejected_small_recipe_above_limit": 1,
+    "rejected_small_recipe_forms": 20,
     "rejected_unchanged_raw_changed_event_extension": 1,
+    "small_pieces": 2580,
     "unaudited_root_acceptance_controls": 1,
     "unaudited_root_rejected_by_replay": 1
   }
