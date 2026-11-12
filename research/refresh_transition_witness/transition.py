@@ -1,4 +1,4 @@
-"""Root-only fixed-profile FIFO/refresh transition diagnostic.
+"""Root-only FIFO/refresh transition diagnostic with trusted image control.
 
 No reference-engine import, current tree, row log, or source helper is used.
 The JSON/SHA-256 and Python containers are diagnostic encodings, not a secure
@@ -122,10 +122,12 @@ class Result:
 class Transition:
     """Temporary scratch for one batch; the caller retains only its result."""
 
-    def __init__(self, profile, k):
+    def __init__(self, profile, k, allocation_boundary=0):
         self.profile = validate_profile(profile)
         require(type(k) is int and k >= 0)
         self.k, self.b, self.height = k, profile[1], profile[2]
+        require(integer(allocation_boundary, 0, min(k, 1 << self.height)))
+        self.allocation_boundary = allocation_boundary
         self.bound = self.height + profile[5] + 1
         self.opened, self.old_rows = [], 0
 
@@ -285,7 +287,7 @@ class Transition:
                     break
                 steps += 1
                 child = node.lanes[token - 2].child
-                node = child if child.count else None
+                node = child if child.count or child.lo < self.allocation_boundary else None
                 if node is not None:
                     self.access(node)
         require(all(node.visited for node in self.opened), 'unused genuine old node')
@@ -296,7 +298,8 @@ class Transition:
             require(node.visited)
             captures += 1
             if node.span == 1:
-                node.root = digest('leaf', self.profile, node.lo, node.count, node.row)
+                node.root = (digest('leaf', self.profile, node.lo, node.count, node.row)
+                             if node.count else self.empty(node.lo, node.span))
                 return node.root
             components = []
             for lane in node.lanes:
@@ -318,7 +321,8 @@ class Transition:
                     *summary(lane.ordered, seed, self.profile)))
             require(sum(len(lane.time) for lane in node.lanes) <= 4 * self.b)
             require(sum(lane.received for lane in node.lanes) == node.count)
-            node.root = self.body_root(node.lo, node.span, node.count, components)
+            node.root = (self.body_root(node.lo, node.span, node.count, components)
+                         if node.count else self.empty(node.lo, node.span))
             return node.root
 
         result = capture(top)
@@ -327,9 +331,10 @@ class Transition:
                       steps, seed_cursor, truncated)
 
 
-def verify(profile, k, old_root, own_rows, tape, witness, expected_new_root=None):
+def verify(profile, k, old_root, own_rows, tape, witness, expected_new_root=None,
+           *, allocation_boundary=0):
     """A failed call never changes any caller-owned root, tape or witness."""
-    result = Transition(profile, k).run(old_root, own_rows, tape, witness)
+    result = Transition(profile, k, allocation_boundary).run(old_root, own_rows, tape, witness)
     if expected_new_root is not None:
         require(result.root == expected_new_root, 'computed root differs from claim')
     return result
