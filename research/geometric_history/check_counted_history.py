@@ -23,6 +23,9 @@ def rejects(call):
 
 def check_bridges(counts):
     context = 'independent-prefix-check'
+    empty = ch.empty_root(context, 'raw')
+    rejects(lambda: ch.verify_prefix(context, 'raw', 0, empty, 0, '1' * 64, ('1' * 64,)))
+    counts['noncanonical_empty_root_rejections'] += 1
     for size in range(65):
         values = ['record-' + str(i) for i in range(size)]
         tree = ch.build_tree(context, 'raw', values)

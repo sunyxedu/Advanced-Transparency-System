@@ -144,6 +144,8 @@ def prefix_bridge(tree, prefix_count):
 def verify_prefix(context, domain, old_count, old_root, new_count, new_root, proof):
     """Canonical boundary frontier reconstructs both the old and new roots."""
     require(0 <= old_count <= new_count, 'reversed prefix')
+    if new_count == 0:
+        require(new_root == empty_root(context, domain), 'noncanonical empty prefix root')
     cursor, prefix = 0, []
 
     def walk(size, start):
