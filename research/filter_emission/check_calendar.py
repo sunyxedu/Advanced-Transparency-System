@@ -263,7 +263,47 @@ def check_rejections() -> dict:
     return dict(malformed_policies=len(bad), insufficient_capacity_cut=4)
 
 
-def check_raw_fixture(directory: Path) -> dict:
+def raw_token_marginals(tokens: list[int | None], cut: int) -> dict:
+    """Exact hash marginals from actual raw-derived tokens at an old cut."""
+    assert cut >= 32 and cut & (cut - 1) == 0 and cut <= len(tokens)
+    assert 3 not in tokens[:cut]
+    width = cut.bit_length() - 1 + 6
+    modulus = 1 << width
+    probabilities = []
+    support_sizes = []
+    span = 1
+    while span <= cut // 32:
+        start = cut - 16 * span
+        support = [token for token in tokens[start:start + span] if token is not None]
+        assert len(set(support)) == len(support)
+        output_bits = (FILTER_FACTOR * span).bit_length() - 1
+        positive = 0
+        for seed in range(1, modulus, 2):
+            query = ((seed * 3) % modulus) >> (width - output_bits)
+            if any(((seed * token) % modulus) >> (width - output_bits) == query
+                   for token in support):
+                positive += 1
+        probability = Fraction(positive, modulus // 2)
+        assert probability <= Fraction(1, 16)
+        probabilities.append(probability)
+        support_sizes.append(len(support))
+        span *= 2
+    masses = [Fraction(1)]
+    for probability in probabilities:
+        following = [Fraction(0)] * (len(masses) + 1)
+        for count, mass in enumerate(masses):
+            following[count] += mass * (1 - probability)
+            following[count + 1] += mass * probability
+        masses = following
+    length = len(probabilities)
+    tail = sum(masses[(length + 1) // 2:])
+    assert sum(masses) == 1 and tail <= Fraction(1, 1 << length)
+    return dict(row_cut=cut, word_bits=width, seeds_per_interval=modulus // 2,
+                support_sizes=support_sizes, positive_probabilities=list(map(str, probabilities)),
+                exact_product_tail=str(tail), theorem_tail=str(Fraction(1, 1 << length)))
+
+
+def check_raw_fixture(directory: Path, growing_keys: bool = False) -> dict:
     """Optional old-adapter bridge; no new filter/certificate root is tested."""
     sys.path.insert(0, str(directory.resolve()))
     import raw_adapter as adapter
@@ -271,6 +311,8 @@ def check_raw_fixture(directory: Path) -> dict:
     config = {name: sha256(name.encode()).hexdigest() for name in
               ("mapper_id", "source_id", "source_format", "roster_id")}
     config.update(auditors=4, faults=1, quorum=3)
+    if growing_keys:
+        config["source_id"] = sha256(b"filter-emission-many-keys-fixture").hexdigest()
     profile = dict(version="uniform-radix-refresh-raw-v1", word_bits=16,
                    count_limit=4095, options=dict(mode="uniform", sigma=8,
                                                   record_bits=256, fingerprint_factor=1))
@@ -278,24 +320,31 @@ def check_raw_fixture(directory: Path) -> dict:
     def mapper(blob):
         return [label.encode() for label in json.loads(blob)["labels"]]
 
-    producer = adapter.Producer(config, profile, mapper, Random(12112026))
+    producer = adapter.Producer(config, profile, mapper, Random(12112026 + int(growing_keys)))
     replay = adapter.Replay(config, profile, mapper)
     reader = adapter.Reader(config, profile)
-    cut = 128
+    cut = 512 if growing_keys else 128
+    raw_count = (cut - 2) // 3 if growing_keys else cut - 4
+    labels = ([f"key-{i}" for i in range(raw_count)] if growing_keys else ["anchor"])
+    keys = {label: adapter.key_for(config["mapper_id"], label.encode()) for label in labels}
+    assert len(set(keys.values())) == len(keys)
+    labels.sort(key=keys.__getitem__, reverse=True)
+    anchor = labels[0]
     records, checkpoints = [], []
-    for i in range(cut - 4):
-        blob = adapter.canonical(dict(labels=["anchor"] if i == 0 else [], payload=i))
+    for i in range(raw_count):
+        current = [labels[i]] if growing_keys else ([anchor] if i == 0 else [])
+        blob = adapter.canonical(dict(labels=current, payload=i))
         records.append(blob)
         producer.append(blob)
         replay.feed_tapes(deepcopy(producer.drain_tapes()))
         replay.append(bytes(bytearray(blob)))
-        if len(producer.index.rows.rows) in (5, 8, 16, 32, 64, 128):
+        if len(producer.index.rows.rows) in (5, 8, 16, 32, 64, 128, 512):
             cp = producer.prepare()
             assert replay.accepts(cp)
             producer.accept(cp)
             checkpoints.append(cp)
     rows = [json.loads(blob) for blob in producer.index.rows.rows]
-    assert len(rows) == cut and producer.N == cut - 4
+    assert len(rows) == cut and producer.N == raw_count
     target = rows[3]
     assert target["kind"] == "event" and target["event"]["tag"] == 1
     last, tokens = {}, []
@@ -303,8 +352,18 @@ def check_raw_fixture(directory: Path) -> dict:
         tokens.append(last.get(row["slot"]))
         last[row["slot"]] = ordinal
     assert 3 not in tokens and last[target["slot"]] == 3
-    assert all(tokens[r] == r - 1 for r in range(6, cut))
-    key = adapter.key_for(config["mapper_id"], b"anchor")
+    nonempty = [token for token in tokens if token is not None]
+    assert len(set(nonempty)) == len(nonempty)
+    repairs = sum(row["kind"] == "repair" for row in rows)
+    if growing_keys:
+        assert len(last) == raw_count + 2 and repairs == raw_count + 1
+        applications = [row for row in rows if row["kind"] == "event" and row["event"]["tag"] == 1]
+        assert len({row["key"] for row in applications}) == raw_count
+    else:
+        assert len(last) == 3 and repairs == 2
+        assert all(tokens[r] == r - 1 for r in range(6, cut))
+    distributions = [raw_token_marginals(tokens, old) for old in (128, 512) if old <= cut]
+    key = keys[anchor]
     expected = (True, dict(event_position=1, raw_position=0,
                           label_ordinal=0, raw=records[0]))
     before = [producer.latest(cp, key) for cp in checkpoints]
@@ -314,8 +373,10 @@ def check_raw_fixture(directory: Path) -> dict:
     for cp, proof in zip(checkpoints, before):
         detached = producer.latest(cp, key)
         assert detached == proof and reader.latest(cp, key, detached) == expected
-    return dict(raw_records=producer.N, assignment_rows=len(rows), stable_row=3,
-                repairs=sum(row["kind"] == "repair" for row in rows),
+    return dict(growing_keys=growing_keys, raw_records=producer.N,
+                assignment_rows=len(rows), distinct_slots=len(last), stable_row=3,
+                repairs=repairs, nonempty_tokens=len(nonempty),
+                exact_old_cut_hash_distributions=distributions,
                 original_checkpoints=len(checkpoints),
                 detached_old_proofs=len(checkpoints),
                 scope="Old raw adapter validates source shape; no new filter log or signatures executed.")
@@ -324,7 +385,17 @@ def check_raw_fixture(directory: Path) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--raw-reference", type=Path)
+    parser.add_argument("--raw-only", action="store_true",
+                        help="check only the optional preserved raw input fixtures")
     args = parser.parse_args()
+    if args.raw_only:
+        if args.raw_reference is None:
+            parser.error("--raw-only requires --raw-reference")
+        result = dict(raw_fixture=check_raw_fixture(args.raw_reference),
+                      growing_key_raw_fixture=check_raw_fixture(args.raw_reference, True),
+                      performance_experiment=False)
+        print(json.dumps(result, indent=2))
+        return
     schedules = []
     for level in (0, 1, 2, 3, 4, 7, 8, 10, 12):
         for beta in sorted({power_ceiling(level + 1), 2 * power_ceiling(level + 1), 256}):
@@ -335,6 +406,7 @@ def main() -> None:
                   rejections=check_rejections(), performance_experiment=False)
     if args.raw_reference is not None:
         result["raw_fixture"] = check_raw_fixture(args.raw_reference)
+        result["growing_key_raw_fixture"] = check_raw_fixture(args.raw_reference, True)
     print(json.dumps(result, indent=2))
 
 
