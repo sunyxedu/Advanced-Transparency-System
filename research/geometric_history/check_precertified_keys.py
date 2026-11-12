@@ -319,7 +319,12 @@ class Calendar:
         self.j, self.activation, self.retire = 5 * scale // 4, 3 * scale // 2, 3 * scale
         self.capacity = (4 * scale + block - 1) // block
         self.pre_left = setup + self.capacity * pre
-        self.bulk, self.live, self.garbage = deque(), deque(), deque()
+        # Bulk catch-up and retirement are contiguous ranges. Their descriptors
+        # must not allocate one queue entry per key at a boundary tick.
+        self.bulk_next = self.bulk_limit = self.bulk_left = 0
+        self.garbage_next = self.capacity
+        self.garbage_left = 0
+        self.live = deque()
         self.closed, self.disposed = set(), set()
         self.sealed = False
         self.used_work = 0
@@ -333,36 +338,47 @@ class Calendar:
         if cut == self.j:
             assert self.pre_left == 0
             self.sealed = True
-            self.bulk.extend([j, self.data] for j in range(self.j // self.b))
+            self.bulk_limit = self.j // self.b
+            self.bulk_left = self.data if self.bulk_limit else 0
         if self.j < cut < self.retire and cut % self.b == 0:
             self.live.append([cut // self.b - 1, self.data])
-        for queue in (self.bulk, self.live):
-            if cut > self.j and queue:
-                work += 1
-                queue[0][1] -= 1
-                if queue[0][1] == 0:
-                    job, _ = queue.popleft()
-                    assert job not in self.closed
-                    self.closed.add(job)  # Success OR terminal failure deletes it.
+        if cut > self.j and self.bulk_next < self.bulk_limit:
+            work += 1
+            self.bulk_left -= 1
+            if self.bulk_left == 0:
+                assert self.bulk_next not in self.closed
+                self.closed.add(self.bulk_next)
+                self.bulk_next += 1
+                self.bulk_left = self.data if self.bulk_next < self.bulk_limit else 0
+        if cut > self.j and self.live:
+            work += 1
+            self.live[0][1] -= 1
+            if self.live[0][1] == 0:
+                job, _ = self.live.popleft()
+                assert job not in self.closed
+                self.closed.add(job)  # Success OR terminal failure deletes it.
         if self.activation <= cut < self.retire:
-            assert self.sealed and not self.bulk
+            assert self.sealed and self.bulk_next == self.bulk_limit
             # This prefix assertion checks every stopping cut independently of
             # the queue's claimed deadlines, including mid-block stopping cuts.
             eligible = max(0, cut // self.b - 1)
             assert set(range(eligible)) <= self.closed
             self.eligible_checks += eligible
         if cut == self.retire:
-            assert not self.bulk and not self.live
-            self.garbage.extend([j, self.secret] for j in range(self.capacity)
-                                if j not in self.closed)
-        if cut >= self.retire and self.garbage:
+            assert self.bulk_next == self.bulk_limit and not self.live
+            # Independent oracle check; the scheduled transition below is O(1).
+            assert self.closed == set(range(len(self.closed)))
+            self.garbage_next = len(self.closed)
+            self.garbage_left = self.secret if self.garbage_next < self.capacity else 0
+        if cut >= self.retire and self.garbage_next < self.capacity:
             work += 1
-            self.garbage[0][1] -= 1
-            if self.garbage[0][1] == 0:
-                job, _ = self.garbage.popleft()
-                self.disposed.add(job)
+            self.garbage_left -= 1
+            if self.garbage_left == 0:
+                self.disposed.add(self.garbage_next)
+                self.garbage_next += 1
+                self.garbage_left = self.secret if self.garbage_next < self.capacity else 0
         if cut >= 4 * self.s:
-            assert not self.garbage
+            assert self.garbage_next == self.capacity
             assert len(self.closed | self.disposed) == self.capacity
         self.used_work += work
         return work
@@ -391,7 +407,7 @@ def check_calendars():
             cuts += 1
         for state in states:
             assert state.used_work <= state.s
-            assert state.sealed and not state.garbage
+            assert state.sealed and state.garbage_next == state.capacity
             eligible += state.eligible_checks
             total_work += state.used_work
         families += 1
