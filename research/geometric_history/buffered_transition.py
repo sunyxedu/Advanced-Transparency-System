@@ -18,6 +18,22 @@ class Work:
     forwards: int = 0
     virtual_parents: int = 0
     pairs_read: int = 0
+    helper_indices: int = 0
+    scalar_visit_allowance: int = 0
+
+
+@dataclass(frozen=True)
+class Disclosure:
+    body: Wire | None
+    slot_order: tuple[int, ...] = ()
+
+
+@dataclass
+class Entry:
+    slot: int
+    row: int
+    live: bool = True
+    selected: bool = False
 
 
 def verify_update(old, slot, new, openings):
@@ -48,13 +64,16 @@ def verify_update(old, slot, new, openings):
         root, height = virtual.root(), height + 1
         work.virtual_parents += 1
 
-    def walk(expected, lo, level, incoming):
+    def walk(expected, lo, level, incoming, incoming_slots):
         need(work.positions < len(openings))
-        body = openings[work.positions]
+        disclosure = openings[work.positions]
+        need(type(disclosure) is Disclosure and type(disclosure.slot_order) is tuple)
+        body = disclosure.body
         work.positions += 1
         empty_hash = empty(width, batch, lo, level)
         if body is None:
             need(expected == empty_hash)
+            need(not disclosure.slot_order)
             previous, pending = -1, ()
             children = (() if not level else
                         (empty(width, batch, lo, level - 1),
@@ -70,45 +89,80 @@ def verify_update(old, slot, new, openings):
                      lo <= s < lo + (1 << level) and s < old.slots and
                      0 <= r <= body.last for s, r in body.pairs))
             need(all(x[1] < y[1] for x, y in zip(body.pairs, body.pairs[1:])))
-            need(len({s for s, _ in body.pairs}) == len(body.pairs))
             need(len(body.children) == (2 if level else 0))
             need(level > 0 or not body.pairs)
             previous, pending, children = body.last, body.pairs, body.children
+        need(len(disclosure.slot_order) == len(pending))
+        old_rows = [Entry(s, r) for s, r in pending]
+        old_slots, seen = [], [False] * len(pending)
+        for index in disclosure.slot_order:
+            need(type(index) is int and 0 <= index < len(pending) and not seen[index])
+            seen[index] = True
+            entry = old_rows[index]
+            need(not old_slots or old_slots[-1].slot < entry.slot)
+            old_slots.append(entry)
+        work.helper_indices += len(disclosure.slot_order)
         need(1 <= len(incoming) <= batch)
-        need(all(lo <= s < lo + (1 << level) and 0 <= r <= old.cut
-                 for s, r in incoming))
-        need(all(x[1] < y[1] for x, y in zip(incoming, incoming[1:])))
-        need(len({s for s, _ in incoming}) == len(incoming))
-        high = max(previous, max(r for _, r in incoming))
+        need(all(lo <= p.slot < lo + (1 << level) and 0 <= p.row <= old.cut
+                 for p in incoming))
+        need(all(x.row < y.row for x, y in zip(incoming, incoming[1:])))
+        need(all(x.slot < y.slot for x, y in zip(incoming_slots, incoming_slots[1:])))
+        high = max(previous, max(p.row for p in incoming))
         work.pairs_read += len(pending) + len(incoming)
         if level == 0:
-            need(len(incoming) == 1 and incoming[0][0] == lo and previous < high)
+            need(len(incoming) == 1 and incoming[0].slot == lo and previous < high)
             result = Wire(width, batch, lo, 0, high, (), ())
+            work.scalar_visit_allowance += 16 * len(incoming)
         else:
-            by_slot = dict(pending)
-            for key, row in incoming:
-                need(key not in by_slot or by_slot[key] < row)
-                by_slot[key] = row
-            ordered = sorted(by_slot.items())
+            i = j = 0
+            ordered = []
+            while i < len(old_slots) and j < len(incoming_slots):
+                x, y = old_slots[i], incoming_slots[j]
+                if x.slot < y.slot:
+                    ordered.append(x); i += 1
+                elif x.slot > y.slot:
+                    ordered.append(y); j += 1
+                else:
+                    need(x.row < y.row)
+                    x.live = False
+                    ordered.append(y); i += 1; j += 1
+            ordered.extend(old_slots[i:]); ordered.extend(incoming_slots[j:])
+            retained = [p for p in old_rows if p.live]
+            merged, i, j = [], 0, 0
+            while i < len(retained) and j < len(incoming):
+                need(retained[i].row != incoming[j].row)
+                if retained[i].row < incoming[j].row:
+                    merged.append(retained[i]); i += 1
+                else:
+                    merged.append(incoming[j]); j += 1
+            merged.extend(retained[i:]); merged.extend(incoming[j:])
+            # A conservative allowance for the explicit bounded list passes,
+            # not a count of Python instructions or a Boolean-circuit bound.
+            work.scalar_visit_allowance += 16 * (len(pending) + len(incoming) + len(merged))
             need(len(ordered) <= 3 * batch)
             children = list(children)
             if len(ordered) > 2 * batch:
                 middle = lo + (1 << (level - 1))
-                left = sum(s < middle for s, _ in ordered)
+                left = sum(p.slot < middle for p in ordered)
                 side = 0 if left >= len(ordered) - left else 1
                 moved = ordered[:batch] if side == 0 else ordered[-batch:]
-                for key, _ in moved:
-                    del by_slot[key]
+                for entry in moved:
+                    entry.selected = True
+                moved_rows = [p for p in merged if p.selected]
+                merged = [p for p in merged if not p.selected]
+                for entry in moved:
+                    entry.selected = False
                 work.forwards += 1
                 children[side] = walk(children[side], middle if side else lo,
-                                      level - 1, sorted(moved, key=lambda x: x[1]))
+                                      level - 1, moved_rows, moved)
             result = Wire(width, batch, lo, level, high,
-                          tuple(sorted(by_slot.items(), key=lambda x: x[1])),
+                          tuple((p.slot, p.row) for p in merged),
                           tuple(children))
         work.rebuilt_bodies += 1
         return result.root()
 
-    recovered = walk(root, 0, height, [(slot, old.cut)])
+    entry = Entry(slot, old.cut)
+    recovered = walk(root, 0, height, [entry], [entry])
     need(work.positions == len(openings) and recovered == new.root)
     need(work.positions == work.forwards + 1)
     return work
@@ -123,15 +177,18 @@ class TracedNet(Net):
 
     def receive(self, handle, lo, height, rows, slots):
         if handle is None:
-            self.trace.append(None)
+            self.trace.append(Disclosure(None))
         else:
             obj = self.arena.objects[handle]
             node = obj.data
             roots = (() if not height else tuple(
                 self.body_root(obj.edges[2 + side], lo + side * (1 << (height - 1)),
                                height - 1) for side in (0, 1)))
-            self.trace.append(Wire(self.width, self.batch, lo, height, node.last,
-                                   tuple((p.slot, p.row) for p in node.rows), roots))
+            body = Wire(self.width, self.batch, lo, height, node.last,
+                        tuple((p.slot, p.row) for p in node.rows), roots)
+            positions = {id(p): i for i, p in enumerate(node.rows)}
+            order = tuple(positions[id(p)] for p in node.slots)
+            self.trace.append(Disclosure(body, order))
         return super().receive(handle, lo, height, rows, slots)
 
 

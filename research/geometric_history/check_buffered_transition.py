@@ -11,7 +11,7 @@ import json
 import random
 
 from .buffered_anchors import proof, verify
-from .buffered_transition import Producer, verify_update
+from .buffered_transition import Disclosure, Producer, verify_update
 from .counted_history import build_tree, open_leaf, verify_leaf
 
 
@@ -32,6 +32,8 @@ def fixture(assignments, budget, counts):
         expected[slot] = new.cut - 1
         assert work.positions == 1 + work.forwards
         assert work.old_bodies <= work.positions and work.rebuilt_bodies == work.positions
+        assert work.scalar_visit_allowance <= 96 * old.batch * work.positions
+        assert work.helper_indices <= 2 * old.batch * work.positions
         counts["accepted_updates"] += 1
         counts["disclosed_positions"] += work.positions
         counts["forwarded_children"] += work.forwards
@@ -43,15 +45,27 @@ def fixture(assignments, budget, counts):
         reject(verify_update, old, slot, replace(new, root="0" * 64), packet)
         reject(verify_update, old, slot, replace(new, cut=new.cut + 1), packet)
         reject(verify_update, old, slot, replace(new, width=new.width + 1), packet)
-        reject(verify_update, old, slot, new, packet + (None,))
+        reject(verify_update, old, slot, new, packet + (Disclosure(None),))
         reject(verify_update, old, slot, new, packet[:-1])
         counts["root_count_profile_framing_rejections"] += 6
-        for i, body in enumerate(packet):
+        for i, disclosure in enumerate(packet):
+            body = disclosure.body
             if body is not None:
-                changed = replace(body, last=body.last + 1)
+                changed = replace(disclosure, body=replace(body, last=body.last + 1))
                 reject(verify_update, old, slot, new, packet[:i] + (changed,) + packet[i + 1:])
-                reject(verify_update, old, slot, new, packet[:i] + (None,) + packet[i + 1:])
+                reject(verify_update, old, slot, new, packet[:i] + (Disclosure(None),) + packet[i + 1:])
                 counts["old_body_mutations_rejected"] += 2
+            order = disclosure.slot_order
+            variants = [order + (0,)]
+            if order:
+                variants.extend([order[:-1], (len(order),) + order[1:], (-1,) + order[1:]])
+            if len(order) > 1:
+                variants.extend([(order[0], order[0]) + order[2:], tuple(reversed(order))])
+            for changed_order in variants:
+                changed = replace(disclosure, slot_order=changed_order)
+                reject(verify_update, old, slot, new, packet[:i] + (changed,) + packet[i + 1:])
+                counts["malformed_permutation_helpers_rejected"] += 1
+        counts["linear_scalar_allowance_checks"] += 1
     assert producer.total_positions == producer.cut + producer.net.flushes
     assert producer.net.moves <= producer.net.available_depth
     counts["path_sum_identities"] += 1
