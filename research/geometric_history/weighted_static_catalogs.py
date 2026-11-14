@@ -236,6 +236,10 @@ def latest_digest(statement, key, start, stop, packet):
 
 
 def verify_query(context, pinned, key, start, stop, packet, check, latest=False):
+    return _verify_query(context, pinned, key, start, stop, packet, check, latest, verify_cover)
+
+
+def _verify_query(context, pinned, key, start, stop, packet, check, latest, cover_checker):
     require(type(packet) is Query and type(packet.old) is State and type(packet.anchor) is State,
             'static query shape')
     old, anchor = packet.old, packet.anchor
@@ -243,12 +247,12 @@ def verify_query(context, pinned, key, start, stop, packet, check, latest=False)
     require(type(key) is int and key >= 0 and type(start) is int and type(stop) is int
             and 0 <= start <= stop <= old.raw_count and type(latest) is bool, 'static original range')
     check_step(old, anchor)
-    pieces = verify_cover(old, packet.old_cover, check)
+    pieces = cover_checker(old, packet.old_cover, check)
     cover = packet.old_cover
     if old == anchor:
         require(packet.anchor_cover is None, 'duplicate static cover')
     else:
-        pieces += verify_cover(anchor, packet.anchor_cover, check)
+        pieces += cover_checker(anchor, packet.anchor_cover, check)
         cover = packet.anchor_cover
     require(old.mass.bit_length() == anchor.mass.bit_length()
             and old.mass <= anchor.mass < 2 * old.mass, 'static anchor age')
