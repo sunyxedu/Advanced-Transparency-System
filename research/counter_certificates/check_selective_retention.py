@@ -162,6 +162,99 @@ class Store:
         other.next_uid = self.next_uid
         return other
 
+    def children(self, obj, seen_directories=None, stop_frozen=False):
+        p, tag, body = self.p, obj.tag, obj.body
+        if tag == b'entry':
+            return ()  # Long payload refs are deliberately NOT generic edges.
+        if tag == b'leaf':
+            assert len(body) == p.digest_bytes
+            return (body,)
+        if tag == b'node':
+            assert len(body) == 3*p.digest_bytes
+            return tuple(body[i*p.digest_bytes:(i+1)*p.digest_bytes] for i in range(3))
+        if tag == b'list':
+            r = Reader(p, body)
+            r.word()
+            result = (r.digest(), r.digest())
+            r.done()
+            return result
+        if tag == b'header':
+            h = short_header(p, body)
+            return tuple(x for page in h.pages for x in (page.root, page.tail_hash))
+        if tag == b'long-directory-v1':
+            return tuple(page.root for page in long_header(p, body).pages)
+        assert tag == b'selective-radix-node-v1'
+        h = node_header(p, body)
+        result = [h.pending_root, h.directory_root]
+        if stop_frozen and h.directory_root in self.frozen:
+            return result
+        if seen_directories is not None:
+            if h.directory_root in seen_directories:
+                return result
+            seen_directories.add(h.directory_root)
+        directory = long_header(p, self.get(h.directory_root, b'long-directory-v1').body)
+        for slot in range(p.b):
+            if not directory.present & (1 << slot):
+                continue
+            code, ordinal = directory.selected(p, slot)
+            desc = directory.pages[code]
+            _, field = self.entry_at(('long', desc.owner, desc.page, ordinal))
+            assert field.slot == slot and field.child is not None and ordinal < desc.prefix
+            result.append(field.child.root)
+            self.work['selected_child_reads'] += 1
+        return result
+
+    def audit_creation_order(self):
+        """Test oracle only: not part of freezing or the collector work bound."""
+        for obj in self.young.values():
+            for hashed in self.children(obj):
+                if hashed != self.p.nil:
+                    assert self.get(hashed).uid < obj.uid
+
+    def freeze(self):
+        assert not self.frozen
+        self.frozen, self.frozen_entries = self.young, self.young_entries
+        self.young, self.young_entries = {}, {}
+        self.work['frozen_objects'] = len(self.frozen)
+
+    def collect(self, roots, forced):
+        before, marked, directories = len(self.young), set(), set()
+        stack = list(roots)
+        steps, frozen_stops = 0, 0
+        read_start = self.work['object_reads']
+        field_start = self.work['selected_child_reads']
+        while stack:
+            hashed = stack.pop()
+            steps += 1
+            if hashed == self.p.nil or hashed in marked:
+                continue
+            if hashed in self.frozen:
+                frozen_stops += 1
+                continue
+            obj = self.get(hashed)
+            marked.add(hashed)
+            stack.extend(self.children(obj, directories, stop_frozen=True))
+        new_young, new_entries = {}, {}
+        for hashed in marked:
+            obj = self.young[hashed]
+            new_young[hashed] = obj
+            if obj.tag == b'entry':
+                key = coordinate(entry(self.p, obj.body))
+                assert key not in new_entries and key not in self.frozen_entries
+                new_entries[key] = hashed
+        peak = len(self.frozen)+before+len(new_young)
+        self.young, self.young_entries = new_young, new_entries
+        self.work['maximum_two_arena_objects'] = max(self.work['maximum_two_arena_objects'], peak)
+        kind = 'forced' if forced else 'automatic'
+        self.work[kind+'_collections'] += 1
+        self.work[kind+'_trace_steps'] += steps
+        self.work[kind+'_reclaimed_objects'] += before-len(new_young)
+        self.work[kind+'_frozen_stops'] += frozen_stops
+        return {'before': before, 'after': len(new_young), 'reclaimed': before-len(new_young),
+                'trace_steps': steps, 'object_reads': self.work['object_reads']-read_start,
+                'selected_child_reads': self.work['selected_child_reads']-field_start,
+                'peak_objects': peak, 'forced': forced}
+
 
 class RecordingLedger(BASE_LEDGER):
     def __init__(self, p, store):
@@ -246,6 +339,77 @@ class StreamingIndex(radix.Index):
         node.pending.pages.prune(node.pending.base.page, node.pending.fresh.number)
         node.directory.pages.prune(node.directory.base.page, node.directory.fresh)
         self.store.work['changed_node_prunes'] += 1
+
+
+class Retention:
+    def __init__(self, writer, threshold):
+        assert threshold > 0 and not threshold & (threshold-1)
+        self.writer, self.store, self.threshold = writer, writer.store, threshold
+        self.anchors, self.accepted = {}, []
+        self.anchor_nodes = 0
+        self.frozen = False
+        self.last_allocations = self.previous_envelope = 0
+        self.collections = []
+        self.install(writer.checkpoints[-1], True)
+
+    def install(self, checkpoint, accepted):
+        if not accepted:
+            return
+        root, cp = checkpoint
+        self.accepted.append((root, cp))
+        if cp.assignments < self.threshold:
+            return
+        band = cp.assignments.bit_length()-1
+        old = self.anchors.get(band)
+        if old is not None:
+            assert old[0][1].assignments <= cp.assignments
+            self.anchor_nodes -= old[1]
+        count = len(self.writer.nodes)
+        self.anchors[band] = (checkpoint, count)
+        self.anchor_nodes += count
+
+    def choose(self, checkpoint):
+        cp = checkpoint[1]
+        if cp.assignments < self.threshold:
+            return checkpoint
+        chosen = self.anchors[cp.assignments.bit_length()-1][0]
+        assert cp.assignments <= chosen[1].assignments < 2*cp.assignments
+        return chosen
+
+    def envelope(self):
+        bound = (48*self.writer.p.b+8)*(len(self.writer.nodes)+self.anchor_nodes)
+        assert bound >= self.previous_envelope
+        self.previous_envelope = bound
+        return bound
+
+    def roots(self):
+        return [self.writer.root.ref.root]+[pair[0][1].root.root for pair in self.anchors.values()]
+
+    def boundary(self, assignment_allocations=0, force=False):
+        if self.writer.rows < self.threshold:
+            assert not self.frozen
+            return None
+        if not self.frozen:
+            assert self.writer.rows == self.threshold
+            self.store.freeze()
+            self.frozen = True
+            self.last_allocations = self.store.work['allocated_objects']
+        bound = self.envelope()
+        if len(self.store.young) <= 2*bound and not force:
+            return None
+        new_allocations = self.store.work['allocated_objects']-self.last_allocations
+        if not force:
+            assert new_allocations > bound
+            assert len(self.store.young) <= 2*bound+assignment_allocations
+        result = self.store.collect(self.roots(), force)
+        assert result['after'] <= bound
+        assert result['trace_steps'] <= 8*bound
+        assert result['object_reads']+result['selected_child_reads'] <= 8*bound
+        assert result['peak_objects'] <= len(self.store.frozen)+3*bound+assignment_allocations
+        result.update(envelope=bound, new_allocations=new_allocations, rows=self.writer.rows)
+        self.collections.append(result)
+        self.last_allocations = self.store.work['allocated_objects']
+        return result
 
 
 class Archive:
@@ -384,6 +548,123 @@ def fixture(b, t, seed, count=256):
             'counts': dict(counts)}
 
 
+def retained_fixture(b, t, seed, count, threshold):
+    rng, counts = random.Random(seed), Counter()
+    store = Store()
+    writer, reference = StreamingIndex(b, t, store), radix.Index(b, t)
+    policy = Retention(writer, threshold)
+    slots = []
+
+    def publish(accepted):
+        old_anchors = dict(policy.anchors)
+        assert writer.publish() == reference.publish()
+        assert writer.checkpoints[-1] == reference.checkpoints[-1]
+        policy.install(writer.checkpoints[-1], accepted)
+        if not accepted:
+            assert old_anchors == policy.anchors
+            counts['failed_publications_preserve_anchors'] += 1
+        else:
+            counts['accepted_publications'] += 1
+
+    for i in range(count):
+        slot = writer.distinct if i < 48 else rng.randrange(writer.distinct)
+        slots.append(slot)
+        before = store.work['allocated_objects']
+        writer.assign(slot)
+        reference.assign(slot)
+        assert writer.root.ref == reference.root.ref
+        counts['assignment_root_equalities'] += 1
+        if writer.rows == threshold:
+            store.audit_creation_order()
+            counts['frozen_creation_order_audits'] += 1
+        collected = policy.boundary(store.work['allocated_objects']-before)
+        if i+1 in (1, 3, 9, 13, 257, count) or (i > 300 and i % 37 == 0):
+            publish(True)
+            if i+1 in (13, count):
+                publish(True)
+                counts['repeated_publications'] += 1
+        if i % 41 == 0:
+            publish(False)
+        if collected is not None:
+            # Check immediately after actual reclamation, before more writes.
+            archive = Archive(store, writer.spans)
+            for original in policy.accepted:
+                root, cp = policy.choose(original)
+                key = rng.randrange(cp.distinct) if cp.distinct else 0
+                expected = {k: row for row, k in enumerate(slots[:cp.assignments])}.get(key)
+                proof = archive.prove(cp, key)
+                assert radix.verify(writer.p, writer.spans, root, key, proof) == (True, expected)
+                counts['immediate_post_collection_queries'] += 1
+
+    stopped_young = len(store.young)
+    if policy.frozen:
+        assert stopped_young <= 2*policy.envelope()
+        counts['stopped_input_within_envelope'] += 1
+        policy.boundary(force=True)
+    assert writer.online_hashes() == reference.online_hashes()
+    assert store.next_uid <= writer.online_hashes()
+    assert all(len(n.pending.pages.live) == len(n.directory.pages.live) == 2 for n in writer.nodes)
+    live = {**store.frozen, **store.young}
+    for obj in live.values():
+        if obj.tag == b'entry' and obj.body.startswith(LONG):
+            field = entry(writer.p, obj.body)
+            if field.child is not None and field.child.root not in live:
+                counts['retained_stale_payloads_with_reclaimed_child'] += 1
+    counts['frozen_partial_tails'] = sum(obj.tag == b'entry' and not obj.body.startswith(LONG)
+        and len(entry(writer.p, obj.body).fields) < t for obj in store.frozen.values())
+    originals = tuple(policy.accepted)
+    choices = tuple(policy.choose(cp) for cp in originals)
+    # Validate root selection across empty dyadic bins and arbitrarily long gaps.
+    for old, new in zip(originals, choices):
+        assert new[1].assignments == old[1].assignments or (
+            old[1].assignments >= threshold and old[1].assignments < new[1].assignments < 2*old[1].assignments)
+    source = reference.detach()
+    archive = Archive(store.detached(), writer.spans)
+    metrics = dict(store.work)
+    collections = list(policy.collections)
+    live_count, entry_count = len(live), len(store.frozen_entries)+len(store.young_entries)
+    monotone_highwater = store.next_uid
+    frozen_count = len(store.frozen)
+    node_count = len(writer.nodes)
+    del writer, reference, store, policy, live
+    counts['producer_and_policy_discarded'] += 1
+    for original, selected in zip(originals, choices):
+        root, cp = selected
+        image = {key: row for row, key in enumerate(slots[:cp.assignments])}
+        old_image = {key: row for row, key in enumerate(slots[:original[1].assignments])}
+        keys = {0, cp.distinct, cp.distinct+1}
+        keys.update(rng.randrange(cp.distinct) for _ in range(8) if cp.distinct)
+        for key in sorted(keys):
+            proof = archive.prove(cp, key)
+            assert proof == source.prove(cp.publication, key)
+            assert radix.verify(archive.p, archive.spans, root, key, proof) == (True, image.get(key))
+            name = 'early_original_root_queries' if original[1].assignments < threshold else 'selected_anchor_queries'
+            counts[name] += 1
+            if image.get(key) != old_image.get(key):
+                counts['later_answer_is_not_original_answer'] += 1
+            radix.tamper_checks(archive.p, archive.spans, root, key, proof, counts)
+    for _, cp in originals:
+        if cp.root.root not in archive.store.frozen and cp.root.root not in archive.store.young:
+            try:
+                archive.prove(cp, 0)
+            except KeyError:
+                counts['discarded_physical_root_unavailable'] += 1
+            else:
+                raise AssertionError('discarded root unexpectedly readable')
+    assert entry_count <= live_count
+    if count >= threshold:
+        assert frozen_count > 0
+        if t > 1:
+            assert counts['frozen_partial_tails'] > 0
+    return {'b': b, 't': t, 'seed': seed, 'assignments': count, 'threshold': threshold,
+            'current_logical_nodes': node_count, 'monotone_allocation_highwater': monotone_highwater,
+            'retained_objects': live_count, 'retained_entry_coordinates': entry_count,
+            'frozen_objects': frozen_count, 'young_objects_before_final_forced_collection': stopped_young,
+            'largest_accepted_publication_jump': max((b[1].assignments-a[1].assignments
+                for a, b in zip(originals, originals[1:])), default=0), 'collections': collections,
+            'work': metrics, 'counts': dict(counts)}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', type=Path)
@@ -392,11 +673,23 @@ def main():
     total = Counter()
     for case in fixtures:
         total.update(case['counts'])
+    retained = [retained_fixture(b, t, seed, count, threshold) for b, t, seed, count, threshold in (
+        (2, 1, 811, 1024, 8), (2, 2, 812, 1536, 16),
+        (4, 1, 821, 1536, 8), (4, 2, 822, 1536, 16),
+        (8, 1, 831, 2048, 8), (4, 4, 823, 80, 128))]
+    retention_total = Counter()
+    for case in retained:
+        retention_total.update(case['counts'])
+    assert sum(c['work'].get('automatic_collections', 0) for c in retained) > 0
+    assert retention_total['retained_stale_payloads_with_reclaimed_child'] > 0
+    assert retention_total['discarded_physical_root_unavailable'] > 0
+    assert retention_total['later_answer_is_not_original_answer'] > 0
     sources = [Path(__file__), Path(radix.__file__), Path(packed.__file__)]
-    report = {'fixtures': fixtures, 'counts': dict(total),
+    report = {'fixtures': fixtures, 'counts': dict(total), 'retention_fixtures': retained,
+              'retention_counts': dict(retention_total),
               'dependencies': {str(p.resolve().relative_to(Path.cwd())):
                   hashlib.sha256(p.read_bytes()).hexdigest() for p in sources},
-              'collector_implemented': False, 'selective_raw_integration': False,
+              'collector_implemented': True, 'selective_raw_integration': False,
               'claims_timing': False, 'claims_concrete_security': False,
               'claims_fast_local_predecessor': False}
     data = json.dumps(report, indent=2)+'\n'
