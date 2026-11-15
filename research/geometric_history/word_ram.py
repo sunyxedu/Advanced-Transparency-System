@@ -4,40 +4,17 @@ This materialized diagnostic compiles every instruction and memory binding.
 It supplies neither a raw-log verifier program nor a succinct proof backend.
 """
 
-from dataclasses import dataclass
-
 from .counted_history import require
 from .initialized_memory import InitializedMemory
 from .phased_permutation import Constraint, ProductCircuit
-
-
-@dataclass(frozen=True)
-class Execution:
-    inputs: tuple
-    states: tuple  # (pc, a, b), including the initial and terminal states.
-    accesses: tuple
+from .word_program import Execution, WordProgram
 
 
 class WordRAM:
     def __init__(self, field, width, cells, inputs, steps, program):
         require(type(width) is int and 1 <= width <= field.bits, 'word width')
-        require(type(cells) is int and 1 <= cells <= 1 << width, 'word address capacity')
-        require(type(inputs) is int and 0 <= inputs <= cells, 'input word count')
         require(type(steps) is int and steps >= 0, 'step bound')
-        require(type(program) is tuple and 1 <= len(program) <= 1 << width, 'program size')
-        constant = {'SET_A', 'SET_B'}
-        shift, jump = {'ROR', 'SHR'}, {'JMP', 'JZ'}
-        ordinary = {'SWAP', 'XOR', 'AND', 'ADD', 'LOAD', 'STORE', 'HALT'}
-        for position, instruction in enumerate(program):
-            require(type(instruction) is tuple and len(instruction) == 2
-                    and type(instruction[0]) is str and type(instruction[1]) is int,
-                    'instruction shape')
-            op, arg = instruction
-            require(op in constant | shift | jump | ordinary, 'opcode')
-            bound = ((1 << width) if op in constant else width if op in shift
-                     else len(program) if op in jump else 1)
-            require(0 <= arg < bound, 'instruction argument')
-            require((op == 'HALT') == (position == len(program) - 1), 'terminal HALT')
+        self.native = WordProgram(width, cells, inputs, program)
         self.field, self.width, self.cells = field, width, cells
         self.inputs, self.steps, self.program = inputs, steps, program
         self.mask, self.pc_width = (1 << width) - 1, max(1, (len(program) - 1).bit_length())
@@ -144,10 +121,12 @@ class WordRAM:
                                    for bit in range(width)]
                 elif op == 'LOAD':
                     candidate_a = list(map(wire, value_bits))
+                elif op == 'LOAD_B':
+                    candidate_b = list(map(wire, value_bits))
                 for i, (left, right) in enumerate(zip(candidate_a, candidate_b)):
                     selected_a[i].extend(multiply(selected, left))
                     selected_b[i].extend(multiply(selected, right))
-                if op in ('LOAD', 'STORE'):
+                if op in ('LOAD', 'LOAD_B', 'STORE'):
                     memory_select.extend(selected)
                 if op == 'STORE':
                     store_select.extend(selected)
@@ -176,46 +155,7 @@ class WordRAM:
 
     def execute(self, inputs):
         """Generate a native bounded trace; the constraints verify it later."""
-        require(type(inputs) is tuple and len(inputs) == self.inputs
-                and all(type(v) is int and 0 <= v <= self.mask for v in inputs), 'input words')
-        memory = [0] * self.cells
-        accesses = []
-        for address, value in enumerate(inputs):
-            memory[address] = value
-            accesses.append((address, 1, (value,)))
-        pc, a, b = 0, 0, 0
-        states = [(pc, a, b)]
-        for _ in range(self.steps):
-            op, arg = self.program[pc]
-            address = b if op in ('LOAD', 'STORE') else 0
-            require(address < self.cells, 'execution memory address')
-            write = int(op == 'STORE')
-            value = a if write else memory[address]
-            accesses.append((address, write, (value,)))
-            if write:
-                memory[address] = value
-            next_pc = pc if op == 'HALT' else arg if op == 'JMP' or op == 'JZ' and a == 0 else pc + 1
-            if op == 'SET_A':
-                a = arg
-            elif op == 'SET_B':
-                b = arg
-            elif op == 'SWAP':
-                a, b = b, a
-            elif op == 'XOR':
-                a ^= b
-            elif op == 'AND':
-                a &= b
-            elif op == 'ADD':
-                a = (a + b) & self.mask
-            elif op == 'ROR':
-                a = ((a >> arg) | (a << (self.width - arg))) & self.mask
-            elif op == 'SHR':
-                a >>= arg
-            elif op == 'LOAD':
-                a = value
-            pc = next_pc
-            states.append((pc, a, b))
-        return Execution(inputs, tuple(states), tuple(accesses))
+        return self.native.run(inputs, self.steps, capture=True, stop_at_halt=False).execution
 
     def advice(self, generator, execution):
         require(type(execution) is Execution and type(execution.inputs) is tuple

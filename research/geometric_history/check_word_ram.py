@@ -18,7 +18,8 @@ def main():
                   terminal_rejections=0, cpu_mutations_rejected=0,
                   integer_xor_rejections=0, omitted_store_binding_attacks=0,
                   full_store_binding_rejections=0, empty_executions=0,
-                  public_pin_rejections=0, malformed_rejections=0)
+                  public_pin_rejections=0, malformed_rejections=0,
+                  load_b_executions=0, load_b_rejections=0, native_mode_checks=0)
 
     def check_layout(cpu):
         t, w, d, p, i = cpu.steps, cpu.width, cpu.pc_width, len(cpu.program), cpu.inputs
@@ -103,6 +104,30 @@ def main():
         cpu = WordRAM(field, 8, 5, 2, 10, program)
         check_layout(cpu); check(cpu, (word, 23), word)
         counts['memory_executions'] += 1
+    program = (('LOAD', 0), ('SET_B', 1), ('LOAD_B', 0), ('ADD', 0), ('HALT', 0))
+    for first, second in ((0, 0), (1, 1), (5, 7), (15, 15), (14, 3)):
+        cpu = WordRAM(field, 4, 2, 2, 6, program)
+        check_layout(cpu)
+        execution, _ = check(cpu, (first, second), (first + second) & 15)
+        assert execution.states[3][1:] == (first, second)
+        counts['load_b_executions'] += 1
+        states = list(execution.states)
+        states[3] = (states[3][0], first, second ^ 1)
+        fake = replace(execution, states=tuple(states))
+        values = cpu.witness(2, fake, coins)
+        assert not cpu.accepts(2, execution.states[-1][1], values, coins)
+        counts['load_b_rejections'] += 1
+        stopped = cpu.native.run((first, second), 6)
+        captured = cpu.native.run((first, second), 6, capture=True)
+        fixed = cpu.native.run((first, second), 6, capture=True, stop_at_halt=False)
+        short = cpu.native.run((first, second), 2)
+        assert stopped.state == captured.state == fixed.state
+        assert stopped.memory == captured.memory == fixed.memory
+        assert stopped.steps == captured.steps == 4 and fixed.steps == 6
+        assert stopped.execution is None and fixed.execution == execution
+        assert sum(dict(stopped.opcodes).values()) == stopped.steps
+        assert not short.halted and short.steps == 2
+        counts['native_mode_checks'] += 1
     # Memory alone admits this false execution: STORE puts 7 in RAM although
     # the CPU register is 5. A later LOAD returns 7. Exactly the store-to-CPU
     # wire equation blocks it; a host interpreter is not the verifier.
