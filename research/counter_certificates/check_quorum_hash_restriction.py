@@ -10,7 +10,7 @@ import argparse
 from dataclasses import replace
 from fractions import Fraction
 from hashlib import sha256
-from itertools import product
+from itertools import combinations, product
 import json
 from math import comb
 from pathlib import Path
@@ -231,6 +231,77 @@ def finite_component_ledger():
     return out
 
 
+def endorsement_intersections():
+    """Check the set-counting lemma; no assumption about message hashing here."""
+    out = []
+    for n, f, q in ((7, 1, 6), (9, 2, 7)):
+        gap, h = 2 * q - n - f, q - f
+        r = (gap + 1) // 2
+        corrupt = set(range(n - f, n))  # Other fixed corrupt sets follow by symmetry.
+        safe, relaxed = [], []
+        for quorum in combinations(range(n), q):
+            honest = sorted(set(quorum) - corrupt)
+            for count in range(r + 1):
+                for mismatches in combinations(honest, count):
+                    endorsers = set(honest) - set(mismatches)
+                    relaxed.append(endorsers)
+                    if count < r:
+                        assert len(endorsers) >= h - r + 1
+                        safe.append(endorsers)
+        minimum, pairs = n, 0
+        for left in safe:
+            for right in safe:
+                common = len(left & right)
+                assert common >= gap - 2 * r + 2 >= 1
+                minimum = min(minimum, common)
+                pairs += 1
+        disjoint = next((sorted(left), sorted(right)) for left in relaxed
+                        for right in relaxed if not left & right)
+        out.append(dict(n=n, f=f, q=q, h=h, g=gap, mismatch_threshold=r,
+                        permitted_mismatches_per_packet=r - 1,
+                        quorum_mismatch_configurations=len(safe), checked_pairs=pairs,
+                        minimum_actual_honest_intersection=minimum,
+                        disjoint_supports_if_r_mismatches_allowed=disjoint,
+                        corruption_scope='one fixed corrupt set; relabeling gives the others'))
+    return out
+
+
+def global_endorsement_ledger():
+    out = []
+    width, queries, contexts = 512, 1 << 64, 1 << 32
+    target = Fraction(1, 1 << 128)
+    for n, f in ((4, 1), (70, 23), (129, 32), (257, 64)):
+        q = n - f
+        h, gap = q - f, 2 * q - n - f
+        r = (gap + 1) // 2
+        assert n * contexts <= queries  # Honest message hashing fits this cap.
+        for bits in range(1, width + 1):
+            p = Fraction(1, 1 << bits)
+            mismatch = contexts * queries * comb(n, r) * (
+                (2 * p) ** r + Fraction(1, 1 << width) * (1 + p) ** r)
+            collision = Fraction(queries * (queries - 1), 2 * (1 << width))
+            seed_guess = Fraction(n * contexts * queries, 1 << width)
+            total = mismatch + collision + seed_guess
+            if total <= target:
+                break
+        else:
+            raise AssertionError('global component bound not met')
+        chains = len(coded.digits(bytes((bits + 7) // 8)))
+        out.append(dict(n=n, f=f, q=q, h=h, g=gap, r=r,
+                        guaranteed_actual_honest_endorsers=h - r + 1,
+                        guaranteed_pairwise_actual_honest_intersection=gap - 2 * r + 2,
+                        contexts=contexts, global_message_query_budget=queries,
+                        global_seed_query_budget=queries, digest_bits=width,
+                        fingerprint_bits=bits, component_bound_bits=certified_bits(total),
+                        uniform_r_mismatch_bound_bits=certified_bits(mismatch),
+                        seed_plus_chain_bytes_per_share=width // 8 + 32 * chains,
+                        extra_previous_certificate_checks_per_role=0,
+                        extra_checks_scope='conditional on the direct classical endorsement argument and original lifetime prefix locks',
+                        omitted=['OTS forgery','commitment binding','key authentication',
+                                 'quantum queries','durability implementation']))
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', type=Path, required=True)
@@ -239,6 +310,8 @@ def main():
                   kernel_moments=exact_kernel_moments(),
                   one_third_boundary_forks=exact_boundary_forks(),
                   proposed_classical_component_ledger=finite_component_ledger(),
+                  endorsement_intersections=endorsement_intersections(),
+                  proposed_global_endorsement_ledger=global_endorsement_ledger(),
                   secure_fixture_keys=False, secret_projection_scheme_implemented=False,
                   theorem_mechanically_proved=False, quantum_security_proved=False,
                   full_log_adapter=False, performance_experiment=False)
