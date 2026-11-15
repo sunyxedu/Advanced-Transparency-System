@@ -146,6 +146,44 @@ def exact_kernel_moments():
     return out
 
 
+def exact_boundary_forks():
+    """Two honest vote groups and one reused equal word can make two quorums.
+
+    This is an algebraic transcript check, not a secret-map signer implementation.
+    A matching word can reuse its existing OTS signature without any forgery.
+    """
+    out = []
+    left_digest, right_digest = 3, 11
+    delta = left_digest ^ right_digest
+    for f in (1, 2):
+        n, q, h = 3 * f + 1, 2 * f + 1, f + 1
+        left_roles, right_roles = list(range(h)), list(range(h, 2 * f + 1))
+        corrupt = list(range(2 * f + 1, n))
+        assert len(left_roles + corrupt) == q
+        for bits in (1, 2):
+            mask, accepted, cases = (1 << bits) - 1, 0, 0
+            for seeds in product(range(16), repeat=h):
+                matching = [i for i, a in enumerate(seeds)
+                            if (gf16_mul(a, delta) & mask) == 0]
+                if matching:
+                    reused = matching[0]
+                    assert (gf16_mul(seeds[reused], left_digest) & mask) == (
+                        gf16_mul(seeds[reused], right_digest) & mask)
+                    right_quorum = sorted(right_roles + [reused] + corrupt)
+                    assert len(set(right_quorum)) == q
+                    assert set(left_roles + corrupt) & set(right_quorum) == set(corrupt + [reused])
+                    accepted += 1
+                cases += 1
+            success = Fraction(accepted, cases)
+            assert success == 1 - (1 - Fraction(1, 1 << bits)) ** h
+            out.append(dict(n=n, f=f, q=q, honest_intersection=1,
+                            fingerprint_bits=bits, seed_tuples=cases,
+                            two_quorums_accepted=accepted,
+                            exact_success_probability=[success.numerator, success.denominator],
+                            honest_votes_per_role=1, honest_word_forgeries=0))
+    return out
+
+
 def component_bounds(n, f, q, width, bits, queries):
     h, gap = q - f, 2 * q - n - f
     assert 0 < h <= n and gap > 0 and q <= n - f and 0 < bits <= width
@@ -199,6 +237,7 @@ def main():
     args = parser.parse_args()
     report = dict(public_projection=public_projection_attack(),
                   kernel_moments=exact_kernel_moments(),
+                  one_third_boundary_forks=exact_boundary_forks(),
                   proposed_classical_component_ledger=finite_component_ledger(),
                   secure_fixture_keys=False, secret_projection_scheme_implemented=False,
                   theorem_mechanically_proved=False, quantum_security_proved=False,
