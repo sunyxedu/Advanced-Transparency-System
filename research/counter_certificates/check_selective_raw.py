@@ -105,10 +105,10 @@ class Suite:
         assert all(type(x) is int for x in (a, f, q)) and 0 <= f < a
         assert q > f and 2*q > a+f and q <= a-f
         self.source_ctx = sha256(b'ats-net-belt/context/v1\0'+canonical((config, source_profile))).hexdigest()
-        self.selective = dict(version='ats-selective-raw-v1', fanout=b, packing=t, freeze=threshold)
+        self.selective = self.index_config(b, t, threshold)
         self.ctx = sha256(b'ats-selective-raw/context/v1\0'+
                           canonical((self.source_ctx, self.selective))).hexdigest()
-        self.p = BoundProfile(b, t, self.ctx)
+        self.p = self.index_profile(b, t)
         self.spans = [1]
         shifts = [0]
         while self.spans[-1]*b < self.p.limit:
@@ -116,6 +116,28 @@ class Suite:
             shifts.append(shifts[-1]+b.bit_length()-1)
         self.p.radix_shifts = tuple(shifts)
         self.raw, self.rows = Domains(self.source_ctx, 'raw'), Domains(self.source_ctx, 'row')
+
+    def index_config(self, b, t, threshold):
+        return dict(version='ats-selective-raw-v1', fanout=b, packing=t, freeze=threshold)
+
+    def index_profile(self, b, t):
+        return BoundProfile(b, t, self.ctx)
+
+    def make_store(self):
+        return retained.Store()
+
+    def make_index(self, store):
+        with profile_factory(self.ctx):
+            return retained.StreamingIndex(self.p.b, self.p.t, store)
+
+    def make_archive(self, store):
+        return retained.Archive(store, self.spans)
+
+    def make_replay_index(self):
+        return ReplayIndex(self)
+
+    def verify_index(self, root, slot, proof):
+        return radix.verify(self.p, self.spans, root, slot, proof)
 
 
 @dataclass(frozen=True)
@@ -250,7 +272,7 @@ class ReplayIndex:
 class Replay:
     """Consumes its own raw bytes; no producer rows, proof or helper inputs."""
     def __init__(self, suite, mapper):
-        self.suite, self.mapper, self.index = suite, mapper, ReplayIndex(suite)
+        self.suite, self.mapper, self.index = suite, mapper, suite.make_replay_index()
         self.raw, self.rows = Manager(suite.raw, False, suite.limit), Manager(suite.rows, False, suite.limit)
         self.locator = PrefixLocator(256, 631, suite.w)
         self.current = [sentinel(suite.source_ctx)]
@@ -327,11 +349,10 @@ class InjectedFailure(RuntimeError):
 class Producer:
     def __init__(self, suite, mapper):
         self.suite, self.mapper = suite, mapper
-        self.store = retained.Store()
-        with profile_factory(suite.ctx):
-            self.index = retained.StreamingIndex(suite.p.b, suite.p.t, self.store)
+        self.store = suite.make_store()
+        self.index = suite.make_index(self.store)
         assert self.index.p.identity == suite.p.identity
-        self.archive = retained.Archive(self.store, suite.spans)
+        self.archive = suite.make_archive(self.store)
         self.index.checkpoints.clear()  # Empty index is not a raw-source publication.
         self.raw, self.rows = Store(suite.raw, suite.limit), Store(suite.rows, suite.limit)
         self.current, self.postings = [sentinel(suite.source_ctx)], [[]]
@@ -453,7 +474,7 @@ class Producer:
         slot, pred, _ = History(self.keys.roots).find(cp.events, key)
         slot = slot if slot is not None else (0 if pred is None else pred)
         proof = self.archive.prove(cp.index, slot)
-        ok, ordinal = radix.verify(self.suite.p, self.suite.spans, cp.index_root, slot, proof)
+        ok, ordinal = self.suite.verify_index(cp.index_root, slot, proof)
         assert ok and ordinal is not None
         return self.row(ordinal), dict(slot=slot, index=proof, row=self.row_proof(cp, ordinal))
 
@@ -583,7 +604,7 @@ class Reader:
     def key(self, cp, key, proof):
         assert type(key) is int and 0 <= key < 1 << 256 and key != MARKER
         assert set(proof) == {'slot', 'index', 'row'}
-        ok, ordinal = radix.verify(self.suite.p, self.suite.spans, cp.index_root, proof['slot'], proof['index'])
+        ok, ordinal = self.suite.verify_index(cp.index_root, proof['slot'], proof['index'])
         assert ok and ordinal is not None and proof['row']['index'] == ordinal
         row = self.row(cp, proof['row'])
         assert row['slot'] == proof['slot']
@@ -771,8 +792,8 @@ def publish(producer, replayers, certification, counts):
     return cp
 
 
-def check_fixture(b, t, length, counts):
-    suite = example_suite(b, t)
+def check_fixture(b, t, length, counts, suite_factory=example_suite):
+    suite = suite_factory(b, t)
     producer = Producer(suite, decode_labels)
     replayers = [Replay(suite, decode_labels) for _ in range(suite.config['quorum'])]
     certification = Certification(suite)
@@ -944,10 +965,10 @@ def check_fixture(b, t, length, counts):
                 retained_objects=live_objects, certificate_checks=certification.checks)
 
 
-def check_failures(counts):
+def check_failures(counts, suite_factory=example_suite):
     for stage in ('after_key_row', 'after_predecessor_row', 'after_event',
                   'after_raw_tree', 'after_index_capture', 'before_accept'):
-        suite = example_suite()
+        suite = suite_factory()
         p, cert = Producer(suite, decode_labels), Certification(suite)
         rs = [Replay(suite, decode_labels) for _ in range(3)]
         cps = [publish(p, rs, cert, counts)]
