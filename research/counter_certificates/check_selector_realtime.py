@@ -65,23 +65,56 @@ class BroadcastTable:
     def __init__(self, degree, g, events):
         self.degree, self.g, self.events = degree, g, events
         self.unit = g.guards >> (g.lane-1)
-        self.rows = [0, self.unit]
+        self.count = self.capacity = 2
+        self.current = {0: 0, 1: self.unit}
+        self.old, self.old_limit, self.cursor = None, 0, 0
+        self.retired = None
+        self.reserved = 2
+        self.events['broadcast_table_reserved_cells'] += 2
+
+    def _read(self, rank):
+        assert 0 <= rank < self.count
+        if self.old is not None and self.cursor <= rank < self.old_limit:
+            return self.old[rank]
+        return self.current[rank]
 
     def extend(self, distinct):
         target = min(distinct, self.degree)
-        if len(self.rows) <= target:
-            assert len(self.rows) == target  # At most one new word this update.
-            self.rows.append(self.rows[-1]+self.unit)
+        if self.count <= target:
+            assert self.count == target  # At most one new row this update.
+            if self.count == self.capacity:
+                assert self.old is None, 'table copy did not finish before growth'
+                self.old, self.old_limit = self.current, self.capacity
+                self.retired = self.old, self.old_limit, self.retired
+                self.current, self.cursor = {}, 0
+                self.capacity <<= 1
+                self.reserved += self.capacity
+                self.events['broadcast_table_reserved_cells'] += self.capacity
+            self.current[self.count] = self._read(self.count-1)+self.unit
+            self.count += 1
             self.events['broadcast_table_word_appends'] += 1
+            if self.old is not None:
+                self.current[self.cursor] = self.old[self.cursor]
+                self.cursor += 1
+                self.events['broadcast_table_copy_steps'] += 1
+                if self.cursor == self.old_limit:
+                    self.old = None  # Retired link retains it; no bulk deletion.
 
     def get(self, rank, capacity):
-        assert 0 <= rank < len(self.rows)
         self.events['broadcast_table_lookups'] += 1
-        return self.rows[rank] & ((1 << (capacity << self.g.shift))-1)
+        return self._read(rank) & ((1 << (capacity << self.g.shift))-1)
 
     def audit(self, distinct):
-        assert len(self.rows) == min(distinct, self.degree)+1
-        for rank, word in enumerate(self.rows):
+        assert self.count == min(distinct, self.degree)+1
+        assert self.reserved < 4*self.count
+        reserve, link = self.capacity, self.retired
+        while link is not None:
+            old, capacity, link = link
+            assert len(old) == capacity
+            reserve += capacity
+        assert reserve == self.reserved
+        for rank in range(self.count):
+            word = self._read(rank)
             scalar = sum(rank << (slot*self.g.lane) for slot in range(2*self.degree))
             assert word == scalar
 
@@ -661,7 +694,7 @@ def check_descriptor_boundaries():
 
 def check_control_syntax():
     """Only these controls; cold profiles, audits, hash backend and oracles excluded."""
-    functions = [BroadcastTable.extend, BroadcastTable.get, Order.insert,
+    functions = [BroadcastTable.extend, BroadcastTable.get, BroadcastTable._read, Order.insert,
                  Order.split, Order.grown, Order.rank, Order.slot, Order.occupied]
     for function in functions:
         tree = ast.parse(textwrap.dedent(inspect.getsource(function)))
