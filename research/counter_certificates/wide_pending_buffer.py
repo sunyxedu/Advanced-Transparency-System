@@ -15,7 +15,7 @@ from fusion_microtree import MicroProfile, MicroTree, View
 
 class Profile(base.Profile):
     def __init__(self, word_bits, arity, fanout, packing):
-        assert fanout >= 2 and not fanout & (fanout-1) and fanout <= arity//2
+        assert fanout >= 2 and not fanout & (fanout-1) and fanout <= 2*arity
         assert 1 <= packing <= word_bits and not packing & (packing-1)
         self.b, self.t = fanout, packing
         self.p = 4*fanout*packing
@@ -24,7 +24,7 @@ class Profile(base.Profile):
         self.limit = 1 << word_bits
         # Explicit framing constant: all bodies, including the full control
         # pool and four page digests, fit sixteen of these digest widths.
-        self.digest_bytes = 64*packing*self.word_bytes
+        self.digest_bytes = 64*max(1, 2*fanout//arity)*packing*self.word_bytes
         self.identity = (b'wide-v1\x00'+fanout.to_bytes(4, 'big')+
                          packing.to_bytes(4, 'big')+word_bits.to_bytes(4, 'big')+
                          arity.to_bytes(4, 'big'))

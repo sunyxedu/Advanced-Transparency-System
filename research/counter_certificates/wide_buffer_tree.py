@@ -77,8 +77,10 @@ class Node:
 
 
 class Index(radix.Index):
-    def __init__(self, word_bits, arity, b, t):
-        self.p = Profile(word_bits, arity, b, t)
+    def __init__(self, word_bits, arity, b, t, profile=None):
+        self.p = Profile(word_bits, arity, b, t) if profile is None else profile
+        assert (self.p.micro.fusion.word.w, self.p.micro.fusion.word.k,
+                self.p.b, self.p.t) == (word_bits, arity, b, t)
         self.bits = b.bit_length()-1
         self.spans, self.p.radix_shifts = [1], [0]
         while self.spans[-1] << self.bits < self.p.limit:
