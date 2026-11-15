@@ -136,6 +136,9 @@ class Suite:
     def make_replay_index(self):
         return ReplayIndex(self)
 
+    def make_locator(self, seed):
+        return PrefixLocator(256, seed, self.w)
+
     def verify_index(self, root, slot, proof):
         return radix.verify(self.p, self.spans, root, slot, proof)
 
@@ -274,7 +277,7 @@ class Replay:
     def __init__(self, suite, mapper):
         self.suite, self.mapper, self.index = suite, mapper, suite.make_replay_index()
         self.raw, self.rows = Manager(suite.raw, False, suite.limit), Manager(suite.rows, False, suite.limit)
-        self.locator = PrefixLocator(256, 631, suite.w)
+        self.locator = suite.make_locator(631)
         self.current = [sentinel(suite.source_ctx)]
         self.events, self.poisoned = 0, False
         self.install(self.current[0])
@@ -356,7 +359,7 @@ class Producer:
         self.index.checkpoints.clear()  # Empty index is not a raw-source publication.
         self.raw, self.rows = Store(suite.raw, suite.limit), Store(suite.rows, suite.limit)
         self.current, self.postings = [sentinel(suite.source_ctx)], [[]]
-        self.locator, self.keys = PrefixLocator(256, 379, suite.w), KnownGapMap(256, suite.w)
+        self.locator, self.keys = suite.make_locator(379), KnownGapMap(256, suite.w)
         self.events, self.poisoned, self.pending, self.retention = 0, False, None, None
         self.accepted = {}
         self.assign(self.current[0])
