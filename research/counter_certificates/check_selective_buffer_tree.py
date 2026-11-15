@@ -609,7 +609,7 @@ class Archive:
             assert ref is not None
 
 
-def verify(p, spans, root, slot, proof):
+def verify(p, spans, root, slot, proof, pending_verifier=packed.verify):
     if not packed.integer(slot, p.limit) or type(proof) is not Proof or type(proof.steps) is not tuple:
         return False, None
     cp = proof.checkpoint
@@ -644,7 +644,7 @@ def verify(p, spans, root, slot, proof):
             return False, None
         if p.hash(b'selective-radix-node-v1', h.encode(p)) != ref.root:
             return False, None
-        ok, row = packed.verify(p, h.pending_root, slot, step.pending)
+        ok, row = pending_verifier(p, h.pending_root, slot, step.pending)
         if not ok or (step.pending.header.owner, step.pending.header.serial) != (h.owner, h.pending_serial):
             return False, None
         if row is not None:
