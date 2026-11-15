@@ -419,6 +419,26 @@ def exercise(width, count, order, seed, collide=False):
                                           expected_succ]).encode())
         if i < 4 or (i+1) % max(1, count//40) == 0 or i+1 == count:
             versions.append((helper.version, list(oracle), dict(slots)))
+    # The widest fixture first splits on its final insertion: explicitly query
+    # after that split, including every fence, neighboring gaps and endpoints.
+    probes = [0, (1 << width)-1]+oracle[::max(1, len(oracle)//100)]
+    bucket = locator.first.next
+    while bucket is not None:
+        probes.append(bucket.lower)
+        bucket = bucket.next
+    probes = sorted(set(probes+[max(0, x-1) for x in probes]+
+                        [min((1 << width)-1, x+1) for x in probes]))
+    for key in probes:
+        at = bisect_left(oracle, key)
+        exists = at < len(oracle) and oracle[at] == key
+        following = at+int(exists)
+        where = locator.locate(key)
+        assert (None if where.found is None else where.found.value.slot) == slots.get(key)
+        assert (None if where.pred is None else where.pred.key) == (None if at == 0 else oracle[at-1])
+        assert (None if where.succ is None else where.succ.key) == (
+            None if following == len(oracle) else oracle[following])
+    if locator.splits:
+        assert locator.max_prefix_probes > 0
     locator.check()
     helper.audit()
     accounting = locator.accounting()
@@ -447,6 +467,7 @@ def exercise(width, count, order, seed, collide=False):
                                           pred if found is None else None]).encode())
     return dict(width=width, count=count, order=order, seed=seed.hex(),
                 forced_hash_collision=collide, operations=operations,
+                postbuild_queries=len(probes),
                 old_queries=queries, semantic_sha256=transcript.hexdigest(),
                 accounting=accounting)
 
@@ -520,6 +541,7 @@ def main():
                       'check_known_gap_history.py').read_bytes()).hexdigest(),
                   fixtures=fixtures, finite_and_handle_rejections=guard_checks(),
                   total_operations=sum(f['operations'] for f in fixtures),
+                  total_postbuild_queries=sum(f['postbuild_queries'] for f in fixtures),
                   total_old_queries=sum(f['old_queries'] for f in fixtures),
                   seed_independent_comparisons=6)
     args.out.parent.mkdir(parents=True, exist_ok=True)
