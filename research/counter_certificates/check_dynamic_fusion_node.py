@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Incremental packed fusion controls and historical authenticated queries.
 
-PT (2014) is the underlying algorithm. Dynamic insertion/query never scan
+PT (2014) is the underlying algorithm. Dynamic insertion/deletion/query never scan
 the keys or rebuild a trie; recursive construction is only a test oracle.
 Word arithmetic uses the fixed-width compression emulator, not native timing.
 Myers pages authenticate old controls/fields in a separate finite fixture.
@@ -19,7 +19,7 @@ import random
 import struct
 
 from check_dynamic_bit_compression import (
-    Compression, Profile, insert_lane, low_mask, lsb,
+    Compression, Profile, insert_lane, remove_lane, low_mask, lsb,
 )
 from check_myers_page_authentication import (
     Archive, Context, Ledger, Metadata, Version, decode, hash_cell,
@@ -137,6 +137,50 @@ class Node(Controls):
         self.used |= 1 << slot
         self.keys[slot] = key
         self.count += 1
+        return True
+
+    def delete(self, key):
+        """Invert a compressed-trie leaf insertion with one full-key read."""
+        p, c = self.p, self.compression
+        assert 0 <= key <= p.word.mask
+        if not self.count:
+            return False
+        row = self.match(key)
+        slot = self.slot(row)
+        if self.keys[slot] != key:
+            return False
+        if self.count == 1:
+            self.compression = Compression(p.word)
+            self.count = self.index = self.used = self.branch = self.free = 0
+            self.keys[slot] = None
+            return True
+
+        # The lowest cared-for bit is this leaf's parent branch. It may
+        # also branch in a disjoint subtree, so do not drop it globally yet.
+        care = ~(self.free >> (row*p.row_bits)) & low_mask(c.count)
+        h = lsb(care)
+        j = (c.positions >> (h*p.word.c_bits)) & low_mask(p.word.c_bits)
+        low = low_mask(j+1)
+        first, last = self.match(key & ~low), self.match(key | low)
+        rows = low_mask((last+1)*p.row_bits) ^ low_mask(first*p.row_bits)
+        column = p.starts << h
+        self.free |= rows & column
+        self.branch &= ~(rows & column)
+        self.branch = remove_lane(self.branch, p.row_bits, row)
+        self.free = remove_lane(self.free, p.row_bits, row)
+        self.index = remove_lane(self.index, p.slot_bits, row)
+        self.count -= 1
+        active = low_mask(self.count*p.row_bits)
+        self.branch &= active
+        self.free &= active
+        if not (~self.free & column & active):
+            before = p.starts*low_mask(h)
+            after = p.data ^ (p.starts*low_mask(h+1))
+            self.branch = (self.branch & before) | ((self.branch & after) >> 1)
+            self.free = (self.free & before) | ((self.free & after) >> 1)
+            c.remove(j)
+        self.used &= ~(1 << slot)
+        self.keys[slot] = None
         return True
 
 
@@ -420,7 +464,7 @@ def run():
     return {'scope': 'incremental packed word algorithm and historical hash proofs; no timings',
             'source_sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sources},
             'incremental': counts, 'authenticated': authenticated_checks(),
-            'limits': ['insert-only permanent key set; value replacement supported',
+            'limits': ['this suite exercises insertion/query; mixed deletion has a separate diagnostic',
                        'test oracles alone rebuild tries or sort full keys',
                        'no balanced global index, physical reclamation or raw semantic certificates']}
 
