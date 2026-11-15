@@ -221,6 +221,7 @@ def check_node(node, queries, counts):
 
 CONTROL_DOMAIN = b'ats-research-packed-fusion-control-v1\x00'
 AUTH_PROFILE = NodeProfile.make(256, 4)
+CONTROL_BYTES = 8+10*(AUTH_PROFILE.word.w//8)
 
 
 def encode_control(control):
@@ -230,7 +231,7 @@ def encode_control(control):
 
 def decode_control(body):
     p = AUTH_PROFILE
-    if len(body) != 8+10*32 or body[:8] != struct.pack('>II', 256, 4):
+    if len(body) != CONTROL_BYTES or body[:8] != struct.pack('>II', 256, 4):
         raise Invalid('control format')
     return Controls.from_words(p, tuple(int.from_bytes(body[i:i+32], 'big')
                                        for i in range(8, len(body), 32)))
@@ -249,6 +250,10 @@ class QueryProof:
 
 
 def verify(version, key, proof):
+    # Bound attacker-controlled hash input before hashing it. A rejected
+    # oversized control body must not turn the fixed-work verifier into a scan.
+    if not isinstance(proof.controls, bytes) or len(proof.controls) != CONTROL_BYTES:
+        return False
     head = decode(proof.header)
     if (version.context.capacity != 4 or not 4 <= version.prefix <= 8 or head is None
             or head.context != version.context or head.length != version.prefix
@@ -348,7 +353,7 @@ class AuthenticatedPage:
 
 def authenticated_checks():
     counts = dict(pages=0, snapshots=0, queries=0, rejections=0, max_field_reads=0,
-                  control_body_bytes=328, cell_hashes=0, control_hashes=0)
+                  control_body_bytes=CONTROL_BYTES, cell_hashes=0, control_hashes=0)
     rng = random.Random(101)
     for key_order in itertools.permutations([0, 3, 8, 15]):
         page = AuthenticatedPage()
@@ -366,7 +371,9 @@ def authenticated_checks():
                 counts['max_field_reads'] = max(counts['max_field_reads'], len(proof.fields))
                 bad_answer = 999 if proof.answer is None else proof.answer+1
                 altered_body = proof.controls[:-1]+bytes([proof.controls[-1] ^ 1])
-                mutations = [replace(proof, answer=bad_answer), replace(proof, controls=altered_body)]
+                mutations = [replace(proof, answer=bad_answer), replace(proof, controls=altered_body),
+                             replace(proof, controls=proof.controls[:-1]),
+                             replace(proof, controls=proof.controls+bytes(1024))]
                 if proof.fields:
                     mutations += [replace(proof, fields=proof.fields[:-1]),
                                   replace(proof, fields=proof.fields+(proof.fields[-1],))]
