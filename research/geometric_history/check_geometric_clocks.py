@@ -21,7 +21,8 @@ def main():
                   boolean_mutations_rejected=0, zero_product_cases=0,
                   out_of_range_challenges=0, out_of_range_acceptances=0,
                   phase_integrations=0, phase_evaluations=0,
-                  malformed_rejections=0)
+                  malformed_rejections=0, batched_inverse_cases=0,
+                  batched_inverse_targets=0)
     for limit in range(1, 7):
         clock = ClockCircuit(field, limit, 1)
         q, r, length, bound = limit, 1, clock.length, clock.bound
@@ -132,6 +133,29 @@ def main():
         assert combined.evaluate(x) == reference.evaluate(x)
         counts['phase_evaluations'] += 1
     counts['phase_integrations'] += 1
+    class CountInversions(BinaryField):
+        def inv(self, value):
+            self.inversion_calls += 1
+            return super().inv(value)
+
+    counted = CountInversions()
+    reference_field = BinaryField()
+    for generator in (0, 1, 2):
+        for number in (0, 1, 7, 31):
+            component = ClockCircuit(counted, 4, number)
+            comparisons = tuple((0, 4, 1) for _ in range(number))
+            for gap in (0, 4):
+                counted.inversion_calls = 0
+                early = component.advice(generator, comparisons, (gap,) * number)
+                targets = [(component.generator_inverse, generator),
+                           (component.accumulator_inverse, early[component.accumulators[-1]])]
+                targets.extend((inverse, early[g] ^ 1)
+                               for _, _, _, g, inverse, _ in component.query_slots)
+                assert counted.inversion_calls == int(any(value for _, value in targets))
+                for slot, value in targets:
+                    assert early[slot] == (reference_field.inv(value) if value else 0)
+                    counts['batched_inverse_targets'] += 1
+                counts['batched_inverse_cases'] += 1
     for action in (
         lambda: ClockCircuit(field, 0, 1),
         lambda: ClockCircuit(field, True, 1),

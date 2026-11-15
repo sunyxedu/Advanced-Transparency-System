@@ -88,21 +88,18 @@ class ClockCircuit:
         values = [0] * self.early_size
         values[self.one], values[self.generator] = 1, generator
 
-        def inverse_or_zero(x):
-            return self.field.inv(x) if x else 0
-
-        values[self.generator_inverse] = inverse_or_zero(generator)
+        inverse_targets = [(self.generator_inverse, generator)]
         for i in range(1, self.bound + 1):
             values[self.powers[i]] = self.field.mul(generator, values[self.powers[i - 1]])
             values[self.accumulators[i]] = self.field.mul(values[self.accumulators[i - 1]],
                                                           values[self.powers[i]] ^ 1)
-        values[self.accumulator_inverse] = inverse_or_zero(values[self.accumulators[-1]])
+        inverse_targets.append((self.accumulator_inverse, values[self.accumulators[-1]]))
         counts = [1] * (self.limit + 1)
         for indices, (a, b, bit), d in zip(self.query_slots, comparisons, gaps):
             old, new, enabled, gap, inverse, multiplied = indices
             values[old], values[new], values[enabled] = values[self.powers[a]], values[self.powers[b]], bit
             values[gap] = values[self.powers[d]]
-            values[inverse] = inverse_or_zero(values[gap] ^ 1)
+            inverse_targets.append((inverse, values[gap] ^ 1))
             values[multiplied] = self.field.mul(values[old], values[gap])
             for exponent in (a, b, d):
                 counts[exponent] += 1
@@ -117,6 +114,12 @@ class ClockCircuit:
                     values[self.delta_slots[position - 1]] = self.field.mul(generator ^ 1, advance)
                 previous, position = exponent, position + 1
         require(position == self.length, 'table length')
+        # One actual inversion, rather than one per query. Zero targets keep
+        # zero advice so that their failed inverse equations remain visible.
+        nonzero = tuple((slot, value) for slot, value in inverse_targets if value)
+        inverses = self.field.inverses(tuple(value for _, value in nonzero))
+        for (slot, _), inverse in zip(nonzero, inverses):
+            values[slot] = inverse
         return tuple(values)
 
     def witness(self, generator, comparisons, challenges, gaps=None):
