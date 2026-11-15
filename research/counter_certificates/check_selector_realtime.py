@@ -8,13 +8,16 @@ integration, arbitrary-root guarantee or concrete security claim is supplied.
 """
 
 import argparse
+import ast
 from bisect import bisect_left
 from collections import Counter
 from dataclasses import dataclass, replace
 import hashlib
+import inspect
 import json
 from pathlib import Path
 import random
+import textwrap
 from unittest.mock import patch
 
 import check_selector_tree as base
@@ -58,10 +61,37 @@ def geometry(maximum):
 GEOMETRY = {capacity: geometry(capacity) for capacity in (8, 16, 32)}
 
 
+class BroadcastTable:
+    def __init__(self, degree, g, events):
+        self.degree, self.g, self.events = degree, g, events
+        self.unit = g.guards >> (g.lane-1)
+        self.rows = [0, self.unit]
+
+    def extend(self, distinct):
+        target = min(distinct, self.degree)
+        if len(self.rows) <= target:
+            assert len(self.rows) == target  # At most one new word this update.
+            self.rows.append(self.rows[-1]+self.unit)
+            self.events['broadcast_table_word_appends'] += 1
+
+    def get(self, rank, capacity):
+        assert 0 <= rank < len(self.rows)
+        self.events['broadcast_table_lookups'] += 1
+        return self.rows[rank] & ((1 << (capacity << self.g.shift))-1)
+
+    def audit(self, distinct):
+        assert len(self.rows) == min(distinct, self.degree)+1
+        for rank, word in enumerate(self.rows):
+            scalar = sum(rank << (slot*self.g.lane) for slot in range(2*self.degree))
+            assert word == scalar
+
+
 class Order:
-    def __init__(self, capacity, g, events):
-        self.capacity, self.g, self.events = capacity, g, events
+    def __init__(self, capacity, g, events, table):
+        self.capacity, self.g, self.events, self.table = capacity, g, events, table
         self.index = self.inverse = self.active = self.count = 0
+        self.free_word, self.free_used, self.free_count = None, 0, 0
+        self.next_slot = 0
 
     def occupied(self, slot):
         return bool(self.active & (1 << ((slot << self.g.shift)+self.g.lane-1)))
@@ -77,22 +107,22 @@ class Order:
     def insert(self, rank):
         assert 0 <= rank <= self.count < self.capacity
         g = self.g
-        free = g.capacity_guards(self.capacity) & ~self.active
-        span, slot = self.capacity, 0
-        while span > 1:
-            span >>= 1
-            offset = span << g.shift
-            if not free & ((1 << offset)-1):
-                free >>= offset
-                slot += span
-            self.events['free_slot_steps'] += 1
+        if self.free_word is None:
+            slot = self.next_slot
+            self.next_slot += 1
+            self.events['range_slot_allocations'] += 1
+        else:
+            assert self.free_used < self.free_count
+            slot = (self.free_word >> (self.free_used << g.shift)) & g.mask
+            self.free_used += 1
+            self.events['opposite_slice_slot_allocations'] += 1
+        assert slot < self.capacity
         assert not self.occupied(slot)
         self.events['hole_slot_insertions'] += slot != self.count
         if rank < self.count:
-            threshold, steps = broadcast(rank, self.capacity, g)
+            threshold = self.table.get(rank, self.capacity)
             increment = ((self.inverse | g.capacity_guards(self.capacity))-threshold) & self.active
             self.inverse += increment >> (g.lane-1)
-            self.events['insertion_broadcast_steps'] += steps
         offset = slot << g.shift
         self.inverse = (self.inverse & ~(g.mask << offset)) | (rank << offset)
         self.active |= 1 << (offset+g.lane-1)
@@ -105,23 +135,26 @@ class Order:
     def split(self, cut):
         assert 0 < cut < self.count
         g = self.g
-        threshold, steps = broadcast(cut, self.capacity, g)
+        threshold = self.table.get(cut, self.capacity)
         difference = (self.inverse | g.capacity_guards(self.capacity))-threshold
         right_active = difference & self.active
-        left, right = (Order(self.capacity, g, self.events) for _ in range(2))
+        left = Order(self.capacity, g, self.events, self.table)
+        right = Order(self.capacity, g, self.events, self.table)
         left.count, right.count = cut, self.count-cut
         left.index = self.index & ((1 << (cut << g.shift))-1)
         right.index = self.index >> (cut << g.shift)
         left.inverse = self.inverse
         right.inverse = difference & ~g.capacity_guards(self.capacity)
         left.active, right.active = self.active ^ right_active, right_active
-        self.events['split_broadcast_steps'] += steps
+        left.free_word, left.free_count = right.index, right.count
+        right.free_word, right.free_count = left.index, left.count
         return left, right
 
     def grown(self):
-        result = Order(self.capacity << 1, self.g, self.events)
+        result = Order(self.capacity << 1, self.g, self.events, self.table)
         result.index, result.inverse = self.index, self.inverse
         result.active, result.count = self.active, self.count
+        result.next_slot = self.capacity
         return result
 
     def audit(self):
@@ -131,6 +164,14 @@ class Order:
         assert self.active == sum(1 << ((s << self.g.shift)+self.g.lane-1) for s in slots)
         assert [self.rank(s) for s in slots] == list(range(self.count))
         assert self.index >> (self.count << self.g.shift) == 0
+        if self.free_word is None:
+            remaining = list(range(self.next_slot, self.capacity))
+        else:
+            remaining = [(self.free_word >> (r << self.g.shift)) & self.g.mask
+                         for r in range(self.free_used, self.free_count)]
+        assert len(remaining) == len(set(remaining))
+        assert all(0 <= s < self.capacity and not self.occupied(s) for s in remaining)
+        assert len(remaining) >= max(0, (self.capacity >> 1)+1-self.count)
 
 
 @dataclass(frozen=True)
@@ -204,6 +245,7 @@ class Index:
         assert degree in (4, 8, 16)
         self.degree, self.maximum = degree, degree << 1
         self.g, self.ledger, self.events = GEOMETRY[self.maximum], HashLedger(), Counter()
+        self.table = BroadcastTable(degree, self.g, self.events)
         self.nodes, self.pages, self.headers, self.roots = [], [], [], []
         self.keys, self.fingers, self.operation_costs = [0], {}, []
         self.root = self._base(0, 0, base.LIMIT, 2, [base.Leaf(0, 0)])
@@ -261,7 +303,7 @@ class Index:
 
     def _base(self, level, lo, hi, capacity, items):
         assert capacity in (2, 4)  # Every scanned construction is constant sized.
-        node = self._node(level, lo, hi, Order(capacity, self.g, self.events))
+        node = self._node(level, lo, hi, Order(capacity, self.g, self.events, self.table))
         for rank, item in enumerate(items):
             slot = node.order.insert(rank)
             node.own[slot] = item
@@ -366,6 +408,7 @@ class Index:
             self._edit(node, slot, base.Leaf(key, value))
             left, right = node, None
         else:
+            self.table.extend(len(self.keys)+1)
             left, right = self._insert(node, node.order.rank(slot)+1, base.Leaf(key, value))
             self.keys.insert(rank, key)
         while left.parent is not None:
@@ -403,6 +446,7 @@ class Index:
 
     def audit(self, expected):
         seen, got = set(), {}
+        self.table.audit(len(expected))
 
         def visit(node):
             assert node.redirect is None and node.nid not in seen
@@ -615,12 +659,26 @@ def check_descriptor_boundaries():
     return {'prehash_rejections': len(bad), 'descriptor_entry_binding_rejections': 3}
 
 
+def check_control_syntax():
+    """Only these controls; cold profiles, audits, hash backend and oracles excluded."""
+    functions = [BroadcastTable.extend, BroadcastTable.get, Order.insert,
+                 Order.split, Order.grown, Order.rank, Order.slot, Order.occupied]
+    for function in functions:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(function)))
+        for node in ast.walk(tree):
+            assert not isinstance(node, (ast.For, ast.While, ast.ListComp, ast.GeneratorExp))
+            assert not isinstance(node, (ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow))
+            assert not isinstance(node, ast.Attribute) or node.attr not in ('bit_length', 'bit_count')
+    return len(functions)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     if not __debug__:
         raise SystemExit('Run without -O; assertions implement this diagnostic.')
+    syntax = check_control_syntax()
     boundaries = check_descriptor_boundaries()
     scenarios = [scenario(b, pattern) for b in (4, 8, 16)
                  for pattern in ('ascending', 'descending', 'random')]
@@ -629,7 +687,8 @@ def main():
                Path(__file__).with_name('check_skew_page_authentication.py')]
     result = {'scope': 'certified-root migration and hash-count diagnostic; private predecessor, finger dictionary and RAM are explicit models; no timings',
               'source_sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sources},
-              'boundaries': boundaries, 'copy_rate': COPY_RATE, 'scenarios': scenarios}
+              'boundaries': boundaries, 'copy_rate': COPY_RATE,
+              'loop_free_control_methods_checked': syntax, 'scenarios': scenarios}
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, indent=2)+'\n')
