@@ -131,6 +131,17 @@ class Header:
         bits = (2*self.b-1).bit_length()
         return (self.selectors >> (slot*bits)) & (2*self.b-1)
 
+    @staticmethod
+    def initial_selectors(capacity):
+        bits = (2*capacity-1).bit_length()
+        return sum(i << (i*bits) for i in range(capacity))
+
+    @staticmethod
+    def replace_selector(capacity, selectors, slot, ordinal):
+        bits = (2*capacity-1).bit_length()
+        mask = (2*capacity-1) << (slot*bits)
+        return (selectors & ~mask) | (ordinal << (slot*bits))
+
 
 class Node:
     def __init__(self, nid, level):
@@ -155,6 +166,8 @@ class QueryProof:
 
 
 class Index:
+    header_type = Header
+
     def __init__(self, degree):
         assert degree in (4, 8, 16)
         self.degree, self.ledger = degree, HashLedger()
@@ -163,9 +176,12 @@ class Index:
         self.root = self._create(0, 0, LIMIT, 2, [Leaf(0, 0)])
         self.roots.append(self.root.hid)
 
+    def _make_order(self, capacity):
+        return Order(capacity)
+
     def _emit(self, node):
         page = self.pages[node.page]
-        h = Header(len(self.headers), node.nid, node.page, node.b,
+        h = self.header_type(len(self.headers), node.nid, node.page, node.b,
                    len(page.entries), node.level, node.lo, node.hi,
                    node.order.count, node.order.index, node.selectors,
                    page.heads[-1].hashed)
@@ -178,8 +194,7 @@ class Index:
         page = SkewArchive(self.ledger)
         node.page = len(self.pages)
         self.pages.append(page)
-        bits = (2*node.b-1).bit_length()
-        node.selectors = sum(i << (i*bits) for i in range(node.b))
+        node.selectors = self.header_type.initial_selectors(node.b)
         for slot, payload in enumerate(node.fields):
             page.append(Field(node.nid, node.page, slot, slot, payload))
         self.events['base_entries'] += node.b
@@ -189,7 +204,7 @@ class Index:
         assert 1 <= len(items) <= capacity
         node.lo, node.hi, node.b = lo, hi, capacity
         node.fields = list(items)+[None]*(capacity-len(items))
-        node.order = Order(capacity)
+        node.order = self._make_order(capacity)
         for slot, item in enumerate(items):
             assert node.order.insert(slot) == slot
             if node.level == 0:
@@ -225,9 +240,8 @@ class Index:
             return
         ordinal = len(page.entries)
         page.append(Field(node.nid, node.page, ordinal, slot, payload))
-        bits = (2*node.b-1).bit_length()
-        mask = (2*node.b-1) << (slot*bits)
-        node.selectors = (node.selectors & ~mask) | (ordinal << (slot*bits))
+        node.selectors = self.header_type.replace_selector(node.b, node.selectors,
+                                                          slot, ordinal)
         self.events['edit_entries'] += 1
         self._emit(node)
 
@@ -464,7 +478,7 @@ def test_order():
     return cases
 
 
-def run(degree, pattern, seed):
+def run(degree, pattern, seed, index_type=Index, verifier=verify):
     rng = random.Random(seed)
     count = 160
     keys = [3*i+2 for i in range(count)]
@@ -472,7 +486,7 @@ def run(degree, pattern, seed):
         keys.reverse()
     elif pattern == 'random':
         rng.shuffle(keys)
-    index, expected, snapshots = Index(degree), {0: 0}, []
+    index, expected, snapshots = index_type(degree), {0: 0}, []
     snapshots.append((index.root.hid, dict(expected)))
     for i, key in enumerate(keys):
         expected[key] = i+1
@@ -493,7 +507,7 @@ def run(degree, pattern, seed):
         requests.extend(rng.sample(list(oracle), min(8, len(oracle))))
         for key in requests:
             proof = index.query(hid, key)
-            assert verify(checkpoint, key, proof) == (True, oracle.get(key))
+            assert verifier(checkpoint, key, proof) == (True, oracle.get(key))
             first = proof.leaf[0]
             attacks = [
                 replace(proof, leaf=(replace(first, entry=replace(first.entry, payload=replace(first.entry.payload, value=999999))),)+proof.leaf[1:]),
@@ -501,10 +515,10 @@ def run(degree, pattern, seed):
             ]
             # A rank change is an actual mutation only when the leaf has >1 key.
             for attack in attacks[:1 if first.header.count == 1 else 2]:
-                assert not verify(checkpoint, key, attack)[0]
+                assert not verifier(checkpoint, key, attack)[0]
                 rejected += 1
             if hid != index.root.hid:
-                assert not verify(index.headers[index.root.hid].hashed, key, proof)[0]
+                assert not verifier(index.headers[index.root.hid].hashed, key, proof)[0]
                 rejected += 1
             queries += 1
     # Genuine but nonadjacent neighbors must not prove an existing middle key absent.
@@ -515,7 +529,7 @@ def run(degree, pattern, seed):
             key = index._field(h, 1).payload.key
             proof = index.query(index.root.hid, key)
             forged = replace(proof, leaf=(index._open(h, 0), index._open(h, 2)))
-            assert not verify(index.headers[index.root.hid].hashed, key, forged)[0]
+            assert not verifier(index.headers[index.root.hid].hashed, key, forged)[0]
             adjacency += 1
     assert adjacency > 0 and index.events['splits'] > 0 and index.events['root_grows'] >= 1
     return {'degree': degree, 'pattern': pattern, 'keys_with_sentinel': len(expected),
