@@ -331,6 +331,7 @@ class Producer:
         with profile_factory(suite.ctx):
             self.index = retained.StreamingIndex(suite.p.b, suite.p.t, self.store)
         assert self.index.p.identity == suite.p.identity
+        self.archive = retained.Archive(self.store, suite.spans)
         self.index.checkpoints.clear()  # Empty index is not a raw-source publication.
         self.raw, self.rows = Store(suite.raw, suite.limit), Store(suite.rows, suite.limit)
         self.current, self.postings = [sentinel(suite.source_ctx)], [[]]
@@ -451,7 +452,7 @@ class Producer:
     def key_at(self, cp, key):
         slot, pred, _ = History(self.keys.roots).find(cp.events, key)
         slot = slot if slot is not None else (0 if pred is None else pred)
-        proof = retained.Archive(self.store, self.suite.spans).prove(cp.index, slot)
+        proof = self.archive.prove(cp.index, slot)
         ok, ordinal = radix.verify(self.suite.p, self.suite.spans, cp.index_root, slot, proof)
         assert ok and ordinal is not None
         return self.row(ordinal), dict(slot=slot, index=proof, row=self.row_proof(cp, ordinal))
