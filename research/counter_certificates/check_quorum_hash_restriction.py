@@ -184,6 +184,53 @@ def exact_boundary_forks():
     return out
 
 
+def exact_general_gap_forks():
+    """Check the attack behind the literal projection/WOTS packet-size floor.
+
+    The field enumeration and constructed quorum sets independently check the
+    binomial expression. This is not a real signature or full-log attack.
+    """
+    out = []
+    left_digest, right_digest = 3, 11
+    for n, f, q in ((3, 0, 3), (4, 0, 3), (5, 1, 4), (6, 1, 5), (7, 1, 5)):
+        h, gap = q - f, 2 * q - n - f
+        assert 1 <= gap <= h and q <= n - f
+        left_roles = list(range(h))
+        right_roles = list(range(h, n - f))
+        corrupt = list(range(n - f, n))
+        left_quorum = set(left_roles + corrupt)
+        assert len(left_quorum) == q
+        for bits in (1, 2):
+            mask, accepted, specified, cases = (1 << bits) - 1, 0, 0, 0
+            for seeds in product(range(16), repeat=h):
+                matching = [i for i, a in enumerate(seeds)
+                            if (gf16_mul(a, left_digest) & mask) == (
+                                gf16_mul(a, right_digest) & mask)]
+                fixed_subset_matches = all(i in matching for i in range(gap))
+                if len(matching) >= gap:
+                    reused = matching[:gap]
+                    right_quorum = set(right_roles + reused + corrupt)
+                    assert len(right_quorum) == q
+                    assert left_quorum & right_quorum == set(reused + corrupt)
+                    accepted += 1
+                else:
+                    assert not fixed_subset_matches
+                specified += fixed_subset_matches
+                cases += 1
+            p = Fraction(1, 1 << bits)
+            tail = sum(comb(h, k) * p ** k * (1 - p) ** (h - k)
+                       for k in range(gap, h + 1))
+            success, fixed = Fraction(accepted, cases), Fraction(specified, cases)
+            assert success == tail and fixed == p ** gap and success >= fixed
+            out.append(dict(n=n, f=f, q=q, g=gap, h=h, fingerprint_bits=bits,
+                            seed_tuples=cases, two_quorums_accepted=accepted,
+                            success_probability=[success.numerator, success.denominator],
+                            fixed_subset_lower_bound=[fixed.numerator, fixed.denominator],
+                            honest_votes_per_role=1, honest_word_forgeries=0))
+    assert sum(row['seed_tuples'] for row in out) == 286720
+    return out
+
+
 def component_bounds(n, f, q, width, bits, queries):
     h, gap = q - f, 2 * q - n - f
     assert 0 < h <= n and gap > 0 and q <= n - f and 0 < bits <= width
@@ -302,16 +349,67 @@ def global_endorsement_ledger():
     return out
 
 
+def projection_packet_floors(profiles):
+    """Necessary format costs, distinct from sufficient security estimates.
+
+    These bit counts grant authenticated one-time keys and omit all their paths.
+    No result here establishes a concrete security level for a profile.
+    """
+    out = []
+    security_bits, digit_bits, chain_bits = 128, 4, 256
+    for row in profiles:
+        n, f, q = row['n'], row['f'], row['q']
+        gap, r, bits = row['g'], row['r'], row['fingerprint_bits']
+        assert gap == 2 * q - n - f and 1 <= r <= q and gap <= q
+        assert gap * bits >= security_bits
+        attack_floor = Fraction(1, 1 << (gap * bits))
+        # Exact integer form of J Q C(n,r) 2^(-r(b-1)) <= 2^-kappa.
+        required = (row['contexts'] * row['global_message_query_budget'] *
+                    comb(n, r) * (1 << security_bits))
+        required_exponent = (required - 1).bit_length()
+        assert (1 << (r * (bits - 1))) >= required
+        assert r * (bits - 1) >= required_exponent
+        # Literal packet values include padding/checksum; the floor uses only
+        # unpadded data digits. Check against the independent WOTS encoder.
+        data_chains = q * ((bits + digit_bits - 1) // digit_bits)
+        literal_chains = q * len(coded.digits(bytes((bits + 7) // 8)))
+        required_packet_floor = Fraction(q * chain_bits * security_bits,
+                                        gap * digit_bits)
+        proof_method_floor = Fraction(chain_bits * required_exponent, digit_bits)
+        assert literal_chains >= data_chains
+        assert data_chains * chain_bits >= required_packet_floor
+        assert data_chains * chain_bits >= proof_method_floor
+        out.append(dict(n=n, f=f, q=q, g=gap, r=r, fingerprint_bits=bits,
+                        target_bits_for_necessary_conditions=security_bits,
+                        fixed_subset_attack_probability=[attack_floor.numerator,
+                                                         attack_floor.denominator],
+                        necessary_fingerprint_bits=(security_bits + gap - 1) // gap,
+                        minimum_global_bound_exponent=required_exponent,
+                        actual_global_bound_exponent=r * (bits - 1),
+                        data_chain_values=data_chains, literal_chain_values=literal_chains,
+                        literal_chain_bits=literal_chains * chain_bits,
+                        revealed_seed_bits=q * row['digest_bits'],
+                        attack_based_packet_floor_bits=[required_packet_floor.numerator,
+                                                        required_packet_floor.denominator],
+                        proof_method_packet_floor_bits=[proof_method_floor.numerator,
+                                                        proof_method_floor.denominator],
+                        source_signature_and_key_paths_excluded=True))
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    global_profiles = global_endorsement_ledger()
     report = dict(public_projection=public_projection_attack(),
                   kernel_moments=exact_kernel_moments(),
                   one_third_boundary_forks=exact_boundary_forks(),
+                  general_gap_forks=exact_general_gap_forks(),
                   proposed_classical_component_ledger=finite_component_ledger(),
                   endorsement_intersections=endorsement_intersections(),
-                  proposed_global_endorsement_ledger=global_endorsement_ledger(),
+                  proposed_global_endorsement_ledger=global_profiles,
+                  projection_packet_floors=projection_packet_floors(global_profiles),
                   secure_fixture_keys=False, secret_projection_scheme_implemented=False,
                   theorem_mechanically_proved=False, quantum_security_proved=False,
                   full_log_adapter=False, performance_experiment=False)
