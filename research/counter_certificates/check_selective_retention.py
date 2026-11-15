@@ -112,6 +112,12 @@ class Object:
     body: bytes
 
 
+@dataclass(frozen=True)
+class EntryLocation:
+    hashed: bytes
+    obj: Object
+
+
 class Store:
     def __init__(self, p=None):
         self.p = p
@@ -143,17 +149,49 @@ class Store:
         if tag == b'entry':
             key = coordinate(entry(self.p, body))
             assert key not in self.young_entries and key not in self.frozen_entries
-            self.young_entries[key] = hashed
+            self.young_entries[key] = EntryLocation(hashed, obj)
         self.work['allocated_objects'] += 1
         self.work['allocated_body_bytes'] += len(body)
         self.work['maximum_body_bytes'] = max(self.work['maximum_body_bytes'], len(body))
 
-    def entry_at(self, key):
+    def entry_location(self, key):
         self.work['coordinate_reads'] += 1
-        hashed = self.frozen_entries.get(key)
-        if hashed is None:
-            hashed = self.young_entries[key]
-        return hashed, entry(self.p, self.get(hashed, b'entry').body)
+        location = self.frozen_entries.get(key)
+        return self.young_entries[key] if location is None else location
+
+    def entry_at(self, key):
+        location = self.entry_location(key)
+        self.work['object_reads'] += 1
+        assert location.obj.tag == b'entry'
+        return location.hashed, entry(self.p, location.obj.body)
+
+    def short_field_at(self, key, offset):
+        """Private four-word advice; final proofs still open the full chunk.
+
+        The coordinate was validated when indexed. Access its direct object
+        reference without reading a digest or decoding the other t-1 fields.
+        Expected dictionary time is a separate premise, not a Python timing.
+        """
+        assert key[0] == 'short' and 0 <= offset < key[4]
+        obj = self.entry_location(key).obj
+        r = Reader(self.p, obj.body)
+        r.at = (4+4*offset)*self.p.word_bytes
+        slot, present, field_key, row = r.words(4)
+        assert present == 1
+        self.work['short_probe_calls'] += 1
+        self.work['short_probe_words'] += 4
+        return packed.Field(slot, field_key, row)
+
+    def audit_coordinate_objects(self):
+        count = 0
+        for arena, index in ((self.frozen, self.frozen_entries),
+                             (self.young, self.young_entries)):
+            for key, location in index.items():
+                assert arena[location.hashed] is location.obj
+                assert location.obj.tag == b'entry'
+                assert coordinate(entry(self.p, location.obj.body)) == key
+                count += 1
+        return count
 
     def detached(self):
         other = Store(self.p)
@@ -236,12 +274,16 @@ class Store:
             stack.extend(self.children(obj, directories, stop_frozen=True))
         new_young, new_entries = {}, {}
         for hashed in marked:
-            obj = self.young[hashed]
+            old = self.young[hashed]
+            # New arena objects force coordinate references to be rebuilt;
+            # immutable bytes and public/creation identifiers remain equal.
+            obj = Object(old.uid, old.tag, old.body)
             new_young[hashed] = obj
             if obj.tag == b'entry':
                 key = coordinate(entry(self.p, obj.body))
                 assert key not in new_entries and key not in self.frozen_entries
-                new_entries[key] = hashed
+                new_entries[key] = EntryLocation(hashed, obj)
+                self.work['relocated_entry_objects'] += 1
         peak = len(self.frozen)+before+len(new_young)
         self.young, self.young_entries = new_young, new_entries
         self.work['maximum_two_arena_objects'] = max(self.work['maximum_two_arena_objects'], peak)
@@ -452,16 +494,28 @@ class Archive:
             assert hashed == desc.tail_hash
         return chunk.fields[ordinal % p.t], chunk, desc, group
 
+    def short_probe(self, header, rank):
+        p, slot = self.p, header.slot(self.p, rank)
+        code, ordinal = header.selected(p, slot)
+        desc = header.pages[code]
+        group = ordinal//p.t
+        assert group <= desc.full
+        length = p.t if group < desc.full else desc.tail_length
+        field = self.store.short_field_at(
+            ('short', desc.owner, desc.page, group, length), ordinal % p.t)
+        assert field.slot == slot
+        return field
+
     def short_query(self, root, key):
         h = short_header(self.p, self.store.get(root, b'header').body)
         lo, hi = 0, h.count
         while lo < hi:
             mid = (lo+hi)//2
-            if self.short_field(h, mid)[0].key < key:
+            if self.short_probe(h, mid).key < key:
                 lo = mid+1
             else:
                 hi = mid
-        if lo < h.count and self.short_field(h, lo)[0].key == key:
+        if lo < h.count and self.short_probe(h, lo).key == key:
             ranks = [lo]
         else:
             ranks = [x for x in (lo-1, lo) if 0 <= x < h.count]
@@ -587,6 +641,7 @@ def retained_fixture(b, t, seed, count, threshold):
             publish(False)
         if collected is not None:
             # Check immediately after actual reclamation, before more writes.
+            counts['coordinate_reference_checks'] += store.audit_coordinate_objects()
             archive = Archive(store, writer.spans)
             for original in policy.accepted:
                 root, cp = policy.choose(original)
@@ -623,6 +678,9 @@ def retained_fixture(b, t, seed, count, threshold):
     metrics = dict(store.work)
     collections = list(policy.collections)
     live_count, entry_count = len(live), len(store.frozen_entries)+len(store.young_entries)
+    assert store.audit_coordinate_objects() == entry_count
+    assert archive.store.audit_coordinate_objects() == entry_count
+    counts['coordinate_reference_checks'] += 2*entry_count
     monotone_highwater = store.next_uid
     frozen_count = len(store.frozen)
     node_count = len(writer.nodes)
