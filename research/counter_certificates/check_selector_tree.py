@@ -422,7 +422,7 @@ def open_field(expected, proof):
     return field.payload
 
 
-def verify(root_hash, key, proof):
+def verify(root_hash, key, proof, field_verifier=open_field):
     if not 0 <= key < LIMIT or len(proof.path) > 32 or not 1 <= len(proof.leaf) <= 2:
         return False, None
     expected, interval, level, child_context = root_hash, (0, LIMIT), None, None
@@ -432,7 +432,7 @@ def verify(root_hash, key, proof):
             return False, None
         if child_context is not None and (h.node, h.hid) != child_context:
             return False, None
-        item = open_field(expected, opening)
+        item = field_verifier(expected, opening)
         if h.level == 0 or not isinstance(item, Branch) or not item.lo <= key < item.hi:
             return False, None
         expected, interval, level = item.child_hash, (item.lo, item.hi), h.level-1
@@ -445,7 +445,7 @@ def verify(root_hash, key, proof):
         return False, None
     if child_context is not None and (h.node, h.hid) != child_context:
         return False, None
-    item = open_field(expected, opening)
+    item = field_verifier(expected, opening)
     if not isinstance(item, Leaf) or item.key > key:
         return False, None
     if item.key == key:
@@ -454,7 +454,7 @@ def verify(root_hash, key, proof):
         return (True, None) if len(proof.leaf) == 1 else (False, None)
     if len(proof.leaf) != 2 or proof.leaf[1].rank != opening.rank+1:
         return False, None
-    successor = open_field(expected, proof.leaf[1])
+    successor = field_verifier(expected, proof.leaf[1])
     if not isinstance(successor, Leaf) or successor.key <= key:
         return False, None
     return True, None
