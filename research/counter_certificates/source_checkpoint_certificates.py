@@ -23,7 +23,7 @@ def context(suite):
 
 
 def approval(roster, cp, attempt):
-    if type(cp) is not cached.Snapshot or cp.context != roster.source:
+    if type(cp) is not roster.checkpoint_type or cp.context != roster.source:
         raise ValueError('source checkpoint')
     if type(attempt) is not int or not 1 <= attempt <= roster.maximum:
         raise ValueError('source publication attempt')
@@ -32,6 +32,8 @@ def approval(roster, cp, attempt):
 
 class Roster:
     """Preprocessed public pins; no auditor object, archive or signing secret."""
+
+    checkpoint_type = cached.Snapshot  # Application policy, never read from a packet.
 
     def __init__(self, suite, pins):
         self.source, self.quorum = suite.ctx, suite.config['quorum']
@@ -87,6 +89,8 @@ class Roster:
 
 
 class OwnSourceIssuer:
+    roster_type = Roster
+
     def __init__(self, role, capacity=256):
         if type(role) is not source.Auditor or type(role.identity) is not bytes:
             raise ValueError('own-source role')
@@ -98,7 +102,7 @@ class OwnSourceIssuer:
     def bind(self, roster):
         if self.roster is not None or self.signer.e != 0:
             raise ValueError('roster already bound or signing begun')
-        if type(roster) is not Roster or roster.source != self.role.suite.ctx:
+        if type(roster) is not self.roster_type or roster.source != self.role.suite.ctx:
             raise ValueError('own-source roster')
         if roster.pins.get(self.pin['issuer']) != self.pin:
             raise ValueError('own-source key is not pinned')
