@@ -23,7 +23,18 @@ class Update:
                    sum(map(len, f.chunks)) for f in self.frames)
 
 
+@dataclass(frozen=True)
+class StreamUpdate:
+    before: fifo.Pin
+    after: fifo.Pin
+    frames: object
+
+
 class Writer(fifo.Tree):
+    def __init__(self, profile):
+        super().__init__(profile)
+        self.frames, self.frame_sink = [], None
+
     def _receive(self, node, lo, height, pairs, root_call=False):
         if node is None:
             frame = fifo.Frame(None, None, ())
@@ -40,16 +51,36 @@ class Writer(fifo.Tree):
             frame = fifo.Frame(node.header.body,
                 node.directory.body if flush and node.directory is not None else None,
                 tuple(chunks))
-        self.frames.append(frame)
+        if self.frame_sink is None:
+            self.frames.append(frame)
+        else:
+            self.frame_sink(frame)
         return super()._receive(node, lo, height, pairs, root_call)
 
     def append_proven(self, slot):
+        assert self.frame_sink is None
         before = self.snapshot().pin
         self.frames = []
         after = super().append(slot).pin
         packet = Update(before, after, tuple(self.frames))
         self.frames = []
         return packet
+
+    def append_streamed(self, slot, emit):
+        """Emit each old frame once; retain no whole proof in this writer."""
+        assert self.frame_sink is None and callable(emit)
+        before = self.snapshot().pin
+        self.frames, self.frame_sink = [], emit
+        try:
+            after = super().append(slot).pin
+            return before, after
+        except Exception:
+            # A failed sink may interrupt an in-place receive cascade. This
+            # writer cannot publish or continue from an uncertain state.
+            self.detached = True
+            raise
+        finally:
+            self.frame_sink = None
 
 
 @dataclass(frozen=True)
@@ -174,13 +205,23 @@ def append_chain(p, lo, height, generation, start, previous, pairs, work):
 
 def compute(before, slot, frames, work=None, changes=None):
     """Return the computed pin; do not read any claimed new root or writer."""
+    assert type(frames) is tuple
+    return _compute(before, slot, iter(frames), work, changes)
+
+
+def compute_stream(before, slot, frames, work=None):
+    """Consume a one-pass iterator, retaining no list of frames or effects."""
+    assert iter(frames) is frames
+    return _compute(before, slot, frames, work, None, True)
+
+
+def _compute(before, slot, frames, work, changes, measure_stack=False):
     fifo.checked_requests(before, ())
     p = before.profile
     assert fifo.natural(slot) and slot <= before.slots
     assert before.rows+1 < 1 << p.bits
-    assert type(frames) is tuple
     work = Counter() if work is None else work
-    cursor, height, expected = 0, before.height, before.root
+    active, height, expected = 0, before.height, before.root
     if slot >= before.capacity:
         assert slot == before.slots == before.capacity and before.rows > 0
         height += 1
@@ -192,9 +233,21 @@ def compute(before, slot, frames, work=None, changes=None):
         work['growth_directory_slots'] += p.degree
 
     def receive(old_root, lo, level, pairs, root_call=False):
-        nonlocal cursor
-        assert 0 < len(pairs) <= p.threshold and cursor < len(frames)
-        frame, cursor = frames[cursor], cursor+1
+        nonlocal active
+        active += 1
+        if measure_stack:
+            work['max_live_receives'] = max(work['max_live_receives'], active)
+        try:
+            return receive_body(old_root, lo, level, pairs, root_call)
+        finally:
+            active -= 1
+
+    def receive_body(old_root, lo, level, pairs, root_call):
+        assert 0 < len(pairs) <= p.threshold
+        try:
+            frame = next(frames)
+        except StopIteration as error:
+            raise ValueError('missing receive frame') from error
         state = parse_header(p, frame, old_root, lo, level, before.rows-1, work)
         assert state.last < pairs[0][1]
         assert all(a[1] < b[1] for a, b in zip(pairs, pairs[1:]))
@@ -251,7 +304,8 @@ def compute(before, slot, frames, work=None, changes=None):
         return root
 
     root = receive(expected, 0, height, ((slot, before.rows),), True)
-    assert cursor == len(frames)
+    sentinel = object()
+    assert next(frames, sentinel) is sentinel and active == 0
     result = fifo.Pin(p, before.rows+1, before.slots+int(slot == before.slots), height, root)
     fifo.checked_requests(result, ())
     return result
@@ -275,5 +329,24 @@ class Verifier:
         self.pin = result
         self.accepted += 1
         self.work.update(work)
+        self.work['accepted'] += 1
+        return True
+
+    def advance_stream(self, slot, proof):
+        work = Counter()
+        try:
+            assert type(proof) is StreamUpdate and proof.before == self.pin
+            result = compute_stream(self.pin, slot, proof.frames, work)
+            assert result == proof.after
+        except (AssertionError, AttributeError, IndexError, KeyError, TypeError, ValueError, OverflowError):
+            peak = work.pop('max_live_receives', 0)
+            self.work.update(work)
+            self.work['max_live_receives'] = max(self.work['max_live_receives'], peak)
+            self.work['rejected'] += 1
+            return False
+        peak = work.pop('max_live_receives', 0)
+        self.work.update(work)
+        self.work['max_live_receives'] = max(self.work['max_live_receives'], peak)
+        self.pin, self.accepted = result, self.accepted+1
         self.work['accepted'] += 1
         return True

@@ -33,7 +33,7 @@ class Suite(ordinary.Suite):
 class Step:
     old: object
     helper: shards.Path
-    update: transition.Update
+    update: object
 
 
 class Producer(ordinary.Producer):
@@ -60,13 +60,16 @@ class Producer(ordinary.Producer):
         ordinal, payload = self.rows.count, raw.canonical(row)
         self.rows.append(payload)
         helper = self.helper.assign(row['slot'], payload)
-        update = self.index.append_proven(row['slot'])
+        update = self.index_update(row['slot'])
         if row['slot'] == len(self.bindings):
             self.bindings.append((ordinal, payload))
         else:
             self.bindings[row['slot']] = ordinal, payload
         if row['kind'] != 'genesis':
             self.packets.append(Step(old, helper, update))
+
+    def index_update(self, slot):
+        return self.index.append_proven(slot)
 
     def detach(self):
         self.index.detach()
@@ -139,8 +142,11 @@ class Auditor(ordinary.Auditor):
             assert self.index.pin.slots == self.helper.slots
             payload = raw.canonical(row)
             plan = self.helper.prepare(row['slot'], payload, packet.helper)
-            assert type(packet.update) is transition.Update and packet.update.before == old_pin
-            result = transition.compute(old_pin, row['slot'], packet.update.frames, work)
+            assert type(packet.update) in (transition.Update, transition.StreamUpdate)
+            assert packet.update.before == old_pin
+            compute = (transition.compute_stream if type(packet.update) is transition.StreamUpdate
+                       else transition.compute)
+            result = compute(old_pin, row['slot'], packet.update.frames, work)
             assert result == packet.update.after
             assert (result.rows, result.slots) == (plan.rows+1, plan.slots+int(plan.slot == plan.slots))
             # Both new roots are now independently computed. The only trusted
@@ -184,7 +190,9 @@ class Auditor(ordinary.Auditor):
             self.stats['rejected_packets'] += 1
             return False
         finally:
+            peak = work.pop('max_live_receives', 0)
             self.index.work.update(work)
+            self.index.work['max_live_receives'] = max(self.index.work['max_live_receives'], peak)
 
 
 Reader = ordinary.Reader
