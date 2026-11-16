@@ -6,11 +6,13 @@ queries retain the ordinary FIFO/RowLog proof format. Diagnostic only.
 
 from collections import Counter
 from dataclasses import dataclass, replace
+from hashlib import sha256
 import json
 
 import cached_fifo_raw as ordinary
 import check_selective_raw as raw
 import current_row_shards as shards
+import fifo_buffer_archive as fifo
 import fifo_transition as transition
 from check_known_gap_history import KnownGapMap
 from linear_belt import Manager, Store
@@ -20,7 +22,10 @@ from word_trie_locator import WordTrie
 class Suite(ordinary.Suite):
     def __init__(self, source, profile, cut):
         # The public context is independent of this private helper's cutoff.
-        super().__init__(source, profile, 1)
+        assert type(profile) is fifo.Profile and profile.bits >= source.w
+        self.original, self.fifo = source, profile
+        self.ctx = sha256(b'ats-cached-fifo-raw/v1\0'+raw.hash_bytes(source.source_ctx)+
+                          profile.context).hexdigest()
         self.shards = shards.Profile(raw.hash_bytes(source.source_ctx), cut, source.w, profile.digest_bytes)
 
 
