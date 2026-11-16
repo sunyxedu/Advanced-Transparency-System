@@ -12,7 +12,7 @@ import fifo_buffer_archive as fifo
 import sharded_fifo_raw as current
 from check_cached_fifo_raw import source_state
 from check_cached_raw_audit import query_all
-from check_sharded_fifo_raw import image, reject
+from check_sharded_fifo_raw import reject
 from demand_snapshot import ReplaySuite
 
 
@@ -99,11 +99,25 @@ def exercise(digit_bits, counts):
     keys = sorted(set(selected))
     public_cost = Counter()
     for old_cp in checkpoints[0]:
+        assert old_cp.rows <= (old_cp.raw_count+1)*old_cp.slots
+        counts['raw_row_mass_bounds'] += 1
         saved = writers[0].roots[old_cp.identity()]
         for slot in range(old_cp.slots):
             proof = fifo.prove_batch(saved, (slot,), public_cost)
             ordinal, = fifo.verify_batch(old_cp.index, (slot,), proof, public_cost)
-            assert writers[0].row(ordinal)['slot'] == slot
+            row = writers[0].row(ordinal)
+            assert row['slot'] == slot
+            if row['event'] is not None:
+                raw_age = old_cp.raw_count-row['event']['raw_position']
+                row_age = old_cp.rows-ordinal
+                assert 1 <= row_age <= 2*old_cp.slots*raw_age
+                body = writers[0].row_proof(old_cp, ordinal)
+                assert readers[0].row(old_cp, body) == row
+                assert len(body['siblings']) <= 2*(row_age.bit_length()-1)+3
+                assert len(body['siblings']) <= 2*((2*old_cp.slots*raw_age).bit_length()-1)+3
+                counts['current_row_age_and_membership_bounds'] += 1
+                if row['kind'] == 'repair':
+                    counts['later_repair_row_age_checks'] += 1
             counts['full_public_original_slot_reads'] += 1
     accounting = []
     for cut, writer, aa, reader, saved, suite in zip(cuts, writers, roles, readers, checkpoints, suites):
