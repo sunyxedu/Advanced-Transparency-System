@@ -214,16 +214,25 @@ class Prepared:
 
 
 class Index:
+    store_type, ledger_type = retained.Store, Ledger
+    node_type, journal_type = radix.Node, undo.Journal
+
     def __init__(self, profile, provider):
         self.p, self.provider = profile, provider
-        self.objects = retained.Store(profile) if provider else None
+        self.objects = self.store_type(profile) if provider else None
         self.block_versions = [] if provider else None
         self.work, self.events = Counter(), Counter()
-        self.ledger = Ledger(profile, self.work, self.objects)
+        self.ledger = self.ledger_type(profile, self.work, self.objects)
         self.nodes, self.rows, self.slots, self.next_header = [], 0, 0, 0
         self.pending, self.poisoned, self.detached = None, False, False
         self.root = self.new_leaf(0, 1)
         self.pin = self.internal_pin()
+
+    def node_ledgers(self):
+        return node_ledgers(self)
+
+    def make_archive(self, objects, block_versions):
+        return Archive(self.p, objects, block_versions)
 
     def internal_pin(self):
         result = Pin(self.p.id, self.rows, self.slots, self.root.level, self.root.ref)
@@ -264,9 +273,9 @@ class Index:
         return node
 
     def new_upper(self, level, lo, inherited=None):
-        with node_ledgers(self):
-            node = radix.Node(self.p, len(self.nodes), level, lo, self.p.spans[level], inherited)
-        node.journal = undo.Journal(node)
+        with self.node_ledgers():
+            node = self.node_type(self.p, len(self.nodes), level, lo, self.p.spans[level], inherited)
+        node.journal = self.journal_type(node)
         self.work['initial_wrapped_cells'] += node.journal.work['initial_wrapped_cells']
         self.nodes.append(node)
         self.work['upper_creations'] += 1
@@ -406,7 +415,7 @@ class Writer(Index):
         for node in self.nodes:
             if type(node) is Leaf:
                 node.store.detach()
-        archive = Archive(self.p, self.objects, tuple(self.block_versions))
+        archive = self.make_archive(self.objects, tuple(self.block_versions))
         self.nodes = self.root = self.objects = self.block_versions = None
         self.detached = True
         return archive
@@ -471,9 +480,18 @@ class Proof:
 
 
 class Archive:
+    upper_type = retained.Archive
+
     def __init__(self, p, objects, block_versions):
         self.p, self.objects, self.block_versions = p, objects, block_versions
-        self.upper = retained.Archive(objects, p.spans)
+        self.upper = self.upper_type(objects, p.spans)
+
+    def pending_row(self, local, slot):
+        if len(local.openings) == 1:
+            field = self.upper.short_probe(local.header, local.openings[0].rank)
+            if field.key == slot:
+                return field.row
+        return None
 
     def prove(self, pin, slot, work=None):
         checked_pin(self.p, pin)
@@ -485,11 +503,9 @@ class Archive:
             header = retained.node_header(self.p, self.objects.get(ref.root, UPPER).body)
             assert (header.owner, header.hid) == (ref.owner, ref.hid)
             local = self.upper.short_query(header.pending_root, slot)
-            if len(local.openings) == 1:
-                field = self.upper.short_probe(local.header, local.openings[0].rank)
-                if field.key == slot:
-                    steps.append(radix.Step(header, local, None))
-                    return Proof(pin, tuple(steps))
+            if self.pending_row(local, slot) is not None:
+                steps.append(radix.Step(header, local, None))
+                return Proof(pin, tuple(steps))
             digit = (slot-header.lo)//(header.span//self.p.b)
             opening = self.upper.long_opening(header.directory_root, digit)
             steps.append(radix.Step(header, local, opening))
@@ -504,7 +520,7 @@ class Archive:
         return Proof(pin, tuple(steps), LeafOpening(header, witness))
 
 
-def verify(p, pin, slot, proof, work=None):
+def verify(p, pin, slot, proof, work=None, pending_verifier=packed.verify):
     try:
         checked_pin(p, pin)
         assert type(slot) is int and 0 <= slot < p.counter_limit
@@ -523,7 +539,7 @@ def verify(p, pin, slot, proof, work=None):
             assert 0 < h.highwater <= pin.rows
             assert all(type(x) is bytes and len(x) == p.digest_bytes for x in (h.pending_root, h.directory_root))
             assert p.hash(UPPER, h.encode(p)) == ref.root
-            ok, row = packed.verify(p, h.pending_root, slot, step.pending)
+            ok, row = pending_verifier(p, h.pending_root, slot, step.pending)
             assert ok and (step.pending.header.owner, step.pending.header.serial) == (h.owner, h.pending_serial)
             if row is not None:
                 assert number == len(proof.steps)-1 and step.directory is None and proof.leaf is None
