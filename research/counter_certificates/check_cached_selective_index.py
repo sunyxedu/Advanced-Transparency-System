@@ -78,6 +78,16 @@ def public_size(proof):
     return bodies
 
 
+def geometry(role):
+    upper = [n for n in role.nodes if type(n) is not index.Leaf]
+    assert all(n.lo == 0 or n.span > 2*role.p.t for n in upper)
+    assert len({n.level for n in upper if n.lo == 0}) == sum(n.lo == 0 for n in upper)
+    bound = role.pin.height+sum((role.slots-1)//role.p.spans[j]
+        for j in range(1, role.pin.height+1) if role.p.spans[j] > 2*role.p.t)
+    assert len(upper) <= bound
+    return bound
+
+
 def fixture(b, t, cut, counts):
     p = index.Profile(CONTEXT, b, t, cut)
     writer, role, independent = index.Writer(p), index.Auditor(p), index.Auditor(p)
@@ -152,6 +162,8 @@ def fixture(b, t, cut, counts):
         assert role.advance(slot, packet)
         assert independent.advance(slot, packet)
         assert writer.snapshot() == role.snapshot() == independent.snapshot()
+        geometry(role)
+        counts['nonoverflowing_interval_geometry_checks'] += 1
         model.assign(slot)
         source_slots.append(slot)
         assert image(writer) == model.expected
@@ -234,6 +246,7 @@ def fixture(b, t, cut, counts):
                 setup_hashes=p.setup_hashes, upper_nodes=upper_nodes, bottom_blocks=len(stores),
                 retained_role_physical_fields=retained_role_fields,
                 role_bottom_payloads=0, maximum_cascade=maximum_cascade,
+                refined_upper_node_bound=geometry(role),
                 maximum_undo_records=maximum_undo, maximum_query_bodies=maximum_bodies,
                 events=dict(writer.events), auditor_work=dict(role.work),
                 archived_upper_objects=archive.objects.next_uid,
@@ -264,7 +277,8 @@ def main():
     args = parser.parse_args()
     counts = Counter()
     profiles = [fixture(b, t, cut, counts) for b, t, cut in
-                ((2, 1, 1), (4, 1, 2), (4, 2, 2), (8, 2, 3), (4, 2, 4), (8, 4, 6))]
+                ((2, 1, 1), (4, 1, 2), (4, 2, 2), (8, 2, 3), (4, 2, 4), (8, 4, 6),
+                 (2, 4, 1), (4, 4, 2))]
     assert max(p['maximum_cascade'] for p in profiles) >= 2
     finite(counts)
     result = dict(status='passed', counts=dict(sorted(counts.items())), profiles=profiles,
