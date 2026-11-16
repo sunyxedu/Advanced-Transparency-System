@@ -39,7 +39,7 @@ class Writer(fifo.Tree):
         if node is None:
             frame = fifo.Frame(None, None, ())
         else:
-            flush = height > 0 and len(node.pending)+len(pairs) >= self.p.threshold
+            flush = height > 0 and len(node.pending)+len(pairs) >= self.p.threshold_at(height)
             chunks = []
             if flush:
                 current = node.chain
@@ -138,7 +138,7 @@ def parse_header(p, frame, expected, lo, height, ceiling, work):
     chain, directory = r.optional(), r.optional()
     r.finish()
     assert (got_lo, got_height) == (lo, height) and last <= ceiling
-    assert generation <= last+1 and length < p.threshold
+    assert generation <= last+1 and length < p.threshold_at(height)
     assert (chain is None) == (length == 0)
     return Header(last, generation, length, chain, directory)
 
@@ -163,7 +163,7 @@ def parse_chunk(p, body, expected, lo, height, state, end, work):
 
 
 def full_old(p, frame, state, lo, height, work):
-    assert len(frame.chunks) <= (p.threshold+p.pack-2)//p.pack
+    assert len(frame.chunks) <= (p.threshold_at(height)+p.pack-2)//p.pack
     groups, end, expected = [], state.length, state.chain
     for i, body in enumerate(frame.chunks):
         end, expected, pairs = parse_chunk(p, body, expected, lo, height, state, end, work)
@@ -243,7 +243,8 @@ def _compute(before, slot, frames, work, changes, measure_stack=False):
             active -= 1
 
     def receive_body(old_root, lo, level, pairs, root_call):
-        assert 0 < len(pairs) <= p.threshold
+        capacity = p.threshold_at(level)
+        assert 0 < len(pairs) <= capacity
         try:
             frame = next(frames)
         except StopIteration as error:
@@ -263,24 +264,31 @@ def _compute(before, slot, frames, work, changes, measure_stack=False):
             return root
         length = state.length+len(pairs)
         generation, directory = state.generation, state.directory
-        flushed, old_rows, new_children = length >= p.threshold, None, None
-        if length >= p.threshold:
+        flushed, old_rows, new_children = length >= capacity, None, None
+        if flushed:
             work['flushes'] += 1
+            work['flush_capacity_sum'] += capacity
             old, children = full_old(p, frame, state, lo, level, work)
             old_rows = old
             combined = old+pairs
             buckets, shift = [[] for _ in range(p.degree)], p.digit_bits*(level-1)
-            for key, row in combined[:p.threshold]:
+            for key, row in combined[:capacity]:
                 buckets[(key-lo) >> shift].append((key, row))
             children = list(children)
             for digit, incoming in enumerate(buckets):
                 if incoming:
-                    children[digit] = receive(children[digit], lo+(digit << shift), level-1,
-                                              tuple(incoming))
+                    child_capacity = p.threshold_at(level-1)
+                    offset = 0
+                    while offset < len(incoming):
+                        end = min(len(incoming), offset+child_capacity)
+                        children[digit] = receive(children[digit], lo+(digit << shift),
+                                                  level-1, tuple(incoming[offset:end]))
+                        work['split_receives'] += int(offset > 0)
+                        offset = end
             directory = p.digest(encode_directory(p, lo, level, children), work)
             new_children = tuple(children)
             generation += 1
-            remaining = combined[p.threshold:]
+            remaining = combined[capacity:]
             chain = append_chain(p, lo, level, generation, 0, None, remaining, work)
             length = len(remaining)
             work['new_directory_slots'] += p.degree

@@ -13,7 +13,7 @@ import fifo_transition as transition
 
 
 def valid_profile(profile, cut):
-    assert type(profile) is fifo.Profile and profile.degree == 2
+    assert type(profile) is fifo.Profile and profile.degree == 2 and profile.clamp == 0
     assert type(cut) is int and cut >= 0
     t = (profile.digest_bytes+profile.word_bytes-1)//profile.word_bytes
     assert (t+1)//2 <= profile.pack <= 2*t

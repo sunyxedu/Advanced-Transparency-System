@@ -26,6 +26,7 @@ class Profile:
     pack: int = 2
     threshold: int = 8
     digest_bytes: int = 32
+    clamp: int = 0
     _context: bytes = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
@@ -36,7 +37,10 @@ class Profile:
                 1 <= self.pack <= 8*self.digest_bytes//self.bits and
                 self.degree*self.pack <= self.threshold < 1 << (self.bits-2),
                 'packing/threshold profile')
+        require(self.clamp in (0, 1), 'capacity policy')
         fields = (self.bits, self.digit_bits, self.pack, self.threshold, self.digest_bytes)
+        if self.clamp:
+            fields += ('slot-capacity-v1',)
         object.__setattr__(self, '_context', sha256(b'ats/fifo-profile/v1\0'+str(fields).encode()).digest())
 
     @property
@@ -50,6 +54,12 @@ class Profile:
     @property
     def context(self):
         return self._context
+
+    def threshold_at(self, height):
+        require(natural(height) and height*self.digit_bits <= self.bits, 'node height')
+        if self.clamp and height:
+            return min(self.threshold, self.pack << (self.digit_bits*height))
+        return self.threshold  # A leaf consumes its whole incoming group.
 
     def number(self, value):
         require(natural(value) and value < 1 << self.bits, 'word overflow')
@@ -223,7 +233,8 @@ class Tree:
             self._chunk(node, node.tail)
 
     def _receive(self, node, lo, height, pairs, root_call=False):
-        require(0 < len(pairs) <= self.p.threshold)
+        capacity = self.p.threshold_at(height)
+        require(0 < len(pairs) <= capacity)
         self.work['root_receives' if root_call else 'child_receives'] += 1
         self.work['pair_arrivals'] += len(pairs)
         if self.fresh_start is not None:
@@ -239,26 +250,31 @@ class Tree:
             return node
         self._append_chunks(node, pairs)
         node.pending.extend(pairs)
-        if len(node.pending) >= self.p.threshold:
+        if len(node.pending) >= capacity:
             self.work['flushes'] += 1
+            self.work['flush_capacity_sum'] += capacity
+            self.work[f'flushes_height_{height}'] += 1
             groups = [[] for _ in range(self.p.degree)]
             shift = self.p.digit_bits*(height-1)
-            for _ in range(self.p.threshold):
+            for _ in range(capacity):
                 slot, row = node.pending.popleft()
                 groups[(slot-lo) >> shift].append((slot, row))
                 self.moves[row] += 1
                 self.work['moved_pairs'] += 1
             for i, incoming in enumerate(groups):
                 if incoming:
-                    node.children[i] = self._receive(node.children.get(i),
-                                                    lo+(i << shift), height-1, incoming)
+                    child_capacity = self.p.threshold_at(height-1)
+                    self.work['split_receives'] += (len(incoming)-1)//child_capacity
+                    for at in range(0, len(incoming), child_capacity):
+                        node.children[i] = self._receive(node.children.get(i),
+                            lo+(i << shift), height-1, incoming[at:at+child_capacity])
             self._directory(node)
             node.generation += 1
             node.full, node.full_count, node.tail, node.chain = None, 0, [], None
             before = len(self.chunks)
             self._append_chunks(node, list(node.pending))
             self.work['reset_chunks'] += len(self.chunks)-before
-        require(len(node.pending) < self.p.threshold)
+        require(len(node.pending) < capacity)
         self._header(node)
         return node
 
@@ -307,14 +323,21 @@ class Tree:
     def accounting(self):
         r, b, p, B = self.rows, self.p.threshold, self.p.pack, self.p.degree
         f, j, g = (self.work[x] for x in ('flushes', 'child_receives', 'growths'))
-        assert sum(self.moves) == b*f == self.work['moved_pairs']
+        moved = self.work['moved_pairs']
+        assert sum(self.moves) == self.work['flush_capacity_sum'] == moved
+        assert sum(self.p.threshold_at(h)*self.work[f'flushes_height_{h}']
+                   for h in range(1, self.height+1)) == moved
         assert all(a <= h for a, h in zip(self.moves, self.initial_heights))
-        assert b*f <= sum(self.initial_heights) and j <= B*f
-        assert self.work['pair_arrivals'] == r+b*f
+        assert moved <= sum(self.initial_heights)
+        assert j <= B*f+self.work['split_receives']
+        assert B*p*self.work['split_receives'] <= moved
+        if not self.p.clamp:
+            assert moved == b*f and self.work['split_receives'] == 0
+        assert self.work['pair_arrivals'] == r+moved
         assert len(self.headers) == r+j+g
         assert len(self.directories) == f+g
         assert self.work['directory_slots'] == B*(f+g)
-        assert p*len(self.chunks) <= p*(r+2*j+f)+2*b*f
+        assert p*len(self.chunks) <= p*(r+2*j+f)+2*moved
         assert self.work['chunk_pair_copies'] <= p*len(self.chunks)
         return {**self.work, 'headers': len(self.headers), 'chunks': len(self.chunks),
                 'directories': len(self.directories)}
@@ -452,7 +475,8 @@ def decode_frame(p, frame, expected, lo, height, ceiling, work):
     got_lo, got_h, last, generation, length = (r.number() for _ in range(5))
     chain, directory = r.optional(), r.optional(); r.finish()
     require((got_lo, got_h) == (lo, height) and last <= ceiling and
-            generation <= last+1 and length < p.threshold and (chain is None) == (length == 0))
+            generation <= last+1 and length < p.threshold_at(height) and
+            (chain is None) == (length == 0))
     children = None
     if directory is None:
         require(frame.directory is None)
@@ -462,7 +486,7 @@ def decode_frame(p, frame, expected, lo, height, ceiling, work):
         r = Reader(p, frame.directory, b'D', 1+2*w+p.degree*(1+d))
         require((r.number(), r.number()) == (lo, height))
         children = tuple(r.optional() for _ in range(p.degree)); r.finish()
-    require(len(frame.chunks) <= (p.threshold+p.pack-2)//p.pack)
+    require(len(frame.chunks) <= (p.threshold_at(height)+p.pack-2)//p.pack)
     remaining, groups = length, []
     for index, blob in enumerate(frame.chunks):
         require(chain is not None and type(blob) is bytes and
