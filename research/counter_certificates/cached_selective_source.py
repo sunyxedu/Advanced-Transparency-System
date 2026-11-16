@@ -103,10 +103,13 @@ class Producer(refreshed.Producer):
         self.locator, self.keys = WordTrie(256, 379, suite.w), KnownGapMap(256, suite.w)
         self.events, self.poisoned, self.pending, self.retention = 0, False, None, None
         self.accepted, self.roots, self.bindings, self.packets = {}, {}, [], []
-        self.index, self.helper = index.Writer(suite.p), shards.Provider(suite.shards)
+        self.index, self.helper = index.Writer(suite.p), self.make_helper(suite)
         self.archive = index.Archive(suite.p, self.index.objects, self.index.block_versions)
         self.copies = copies.Provider(suite.copies)
         self.assign(self.current[0])
+
+    def make_helper(self, suite):
+        return shards.Provider(suite.shards)
 
     def index_update(self, slot):
         return self.index.append(slot)
@@ -145,17 +148,45 @@ class InjectedFailure(RuntimeError):
 class Auditor(source.Auditor):
     def __init__(self, suite, mapper):
         self.suite, self.mapper = suite, mapper
-        self.index, self.helper = index.Auditor(suite.p), shards.Auditor(suite.shards)
+        self.index, self.helper = index.Auditor(suite.p), self.make_helper(suite)
         self.raw, self.rows = Manager(suite.raw, False, suite.limit), Manager(suite.rows, False, suite.limit)
         self.events, self.pending, self.poisoned, self.stats = 0, None, False, Counter()
         self.copies, self.refresh_work = copies.Auditor(suite.copies), Counter()
         payload = raw.canonical(raw.sentinel(suite.source_ctx))
         genesis = index.Writer(suite.p).append(0)
-        path = shards.Provider(suite.shards).assign(0, payload)
-        assert self.index.advance(0, genesis) and self.helper.advance(0, payload, path)
+        assert self.index.advance(0, genesis)
+        helper_plan = self.initialize_helper(payload)
         self.rows.append_leaf(suite.rows.leaf(payload))
         leaf = suite.shards.leaf(0, 0, payload)
         self.copies.append(0, leaf, leaf)
+        self.finish_helper(helper_plan)
+
+    def make_helper(self, suite):
+        return shards.Auditor(suite.shards)
+
+    def initialize_helper(self, payload):
+        path = shards.Provider(self.suite.shards).assign(0, payload)
+        assert self.helper.advance(0, payload, path)
+
+    def finish_helper(self, plan):
+        """Private authenticators may issue receipts after the source commit."""
+
+    def refresh_digest(self, path):
+        s, p = self.suite, self.suite.shards
+        target = copies.scheduled_slot(s.copies, self.copies.pin)
+        assert type(path) is shards.Path and path.profile == p.context
+        assert type(path.slot) is int and path.slot == target < self.helper.slots
+        assert shards.fold(p, target, path.old, path.siblings, self.refresh_work) == self.helper.root(target >> p.cut)
+        self.refresh_work['authenticated_digest_refreshes'] += 1
+        self.refresh_work['refresh_digest_bytes'] += len(path.old)
+        return path.old
+
+    def helper_restored(self, plan, error):
+        # Only the documented restored failure is retryable.
+        assert isinstance(error, shards.InjectedFailure)
+        assert (self.helper.rows, self.helper.slots, self.helper.root(plan.block)) == (
+            plan.rows, plan.slots, plan.old)
+        assert len(self.helper.roots) == (plan.slots+self.suite.shards.capacity-1)//self.suite.shards.capacity
 
     def advance(self, packet, fault=None, index_fault=None):
         helper_plan = index_plan = None
@@ -167,13 +198,7 @@ class Auditor(source.Auditor):
             assert type(step) is source.Step
             assert self.rows.count == self.index.pin.rows == self.helper.rows == self.copies.pin.rows
             assert self.index.pin.slots == self.helper.slots == self.copies.pin.slots
-            path, p = packet.refresh, s.shards
-            target = copies.scheduled_slot(s.copies, self.copies.pin)
-            assert type(path) is shards.Path and path.profile == p.context
-            assert type(path.slot) is int and path.slot == target < self.helper.slots
-            assert shards.fold(p, target, path.old, path.siblings, self.refresh_work) == self.helper.root(target >> p.cut)
-            self.refresh_work['authenticated_digest_refreshes'] += 1
-            self.refresh_work['refresh_digest_bytes'] += len(path.old)
+            refresh_digest = self.refresh_digest(packet.refresh)
             creating = False
             if pending.repair is not None:
                 assert step.old is None
@@ -216,7 +241,7 @@ class Auditor(source.Auditor):
             if fault == 'after_index':
                 raise InjectedFailure('index committed before source log advancement')
             self.rows.append_leaf(s.rows.leaf(payload))
-            self.copies.append(row['slot'], helper_plan.leaf, path.old)
+            self.copies.append(row['slot'], helper_plan.leaf, refresh_digest)
             if fault == 'after_copy':
                 raise InjectedFailure('copy and row logs committed before source phase completion')
             self.stats['accepted_rows'] += 1
@@ -234,6 +259,7 @@ class Auditor(source.Auditor):
                     self.pending = None
                     self.stats['completed_raw_records'] += 1
                 assert self.rows.count == self.events+self.index.pin.slots
+            self.finish_helper(helper_plan)
             return True
         except Exception as error:
             if permanent:
@@ -243,13 +269,7 @@ class Auditor(source.Auditor):
                     if helper_done:
                         self.helper.rollback(helper_plan)
                     elif helper_started:
-                        if not isinstance(error, shards.InjectedFailure):
-                            self.poisoned = True
-                        else:
-                            # Only the documented restored failure is retryable.
-                            assert (self.helper.rows, self.helper.slots, self.helper.root(helper_plan.block)) == (
-                                helper_plan.rows, helper_plan.slots, helper_plan.old)
-                            assert len(self.helper.roots) == (helper_plan.slots+s.shards.capacity-1)//s.shards.capacity
+                        self.helper_restored(helper_plan, error)
                     if index_plan is not None and self.index.pending is index_plan:
                         self.index.abort(index_plan)
                 except Exception:
