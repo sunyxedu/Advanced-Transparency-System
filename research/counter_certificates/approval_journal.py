@@ -187,4 +187,3 @@ class Journal:
         if index < split:
             return self.proof(index, split, start) + [self.subtree(start + split, count - split).hex()]
         return self.proof(index - split, count - split, start + split) + [self.subtree(start, split).hex()]
-
