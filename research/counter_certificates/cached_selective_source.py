@@ -56,6 +56,10 @@ class Suite(ordinary.Suite):
     def __init__(self, original, profile, cut):
         assert type(profile) is index.Profile and original.w <= 56
         assert 2*original.limit <= profile.counter_limit
+        assert original.limit <= profile.spans[-1]
+        # Charge headers from every visited level, new nodes and the index's
+        # preflight margin; admitting an ordinal alone is insufficient.
+        assert (2*len(profile.spans)+16)*(original.limit+2) < profile.counter_limit
         self.original, self.p = original, profile
         self.ctx = sha256(b'ats/cached-selective-source/v1\0'+
             raw.hash_bytes(original.source_ctx)+profile.identity).hexdigest()
@@ -155,7 +159,7 @@ class Auditor(source.Auditor):
 
     def advance(self, packet, fault=None, index_fault=None):
         helper_plan = index_plan = None
-        helper_done = permanent = False
+        helper_started = helper_done = permanent = False
         try:
             assert fault in (None, 'helper_root', 'after_helper', 'after_index', 'after_copy')
             assert not self.poisoned and self.pending is not None and type(packet) is refreshed.Step
@@ -200,12 +204,15 @@ class Auditor(source.Auditor):
             assert index_plan is not None
             assert (index_plan.after.rows, index_plan.after.slots) == (
                 helper_plan.rows+1, helper_plan.slots+int(helper_plan.slot == helper_plan.slots))
+            helper_started = True
             self.helper.commit(helper_plan, fail_after_root=fault == 'helper_root')
             helper_done = True
             if fault == 'after_helper':
                 raise InjectedFailure('private root installed, index still prepared')
-            self.index.commit(index_plan)
+            # The callee may install the pin and then raise. Set this before
+            # entering it so that every such failure blocks publication.
             permanent = True
+            self.index.commit(index_plan)
             if fault == 'after_index':
                 raise InjectedFailure('index committed before source log advancement')
             self.rows.append_leaf(s.rows.leaf(payload))
@@ -228,13 +235,21 @@ class Auditor(source.Auditor):
                     self.stats['completed_raw_records'] += 1
                 assert self.rows.count == self.events+self.index.pin.slots
             return True
-        except Exception:
+        except Exception as error:
             if permanent:
                 self.poisoned = True
             else:
                 try:
                     if helper_done:
                         self.helper.rollback(helper_plan)
+                    elif helper_started:
+                        if not isinstance(error, shards.InjectedFailure):
+                            self.poisoned = True
+                        else:
+                            # Only the documented restored failure is retryable.
+                            assert (self.helper.rows, self.helper.slots, self.helper.root(helper_plan.block)) == (
+                                helper_plan.rows, helper_plan.slots, helper_plan.old)
+                            assert len(self.helper.roots) == (helper_plan.slots+s.shards.capacity-1)//s.shards.capacity
                     if index_plan is not None and self.index.pending is index_plan:
                         self.index.abort(index_plan)
                 except Exception:
