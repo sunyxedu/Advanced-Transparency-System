@@ -87,10 +87,16 @@ class MicroTree:
         self.events = Counter()
         self.root = self._allocate(True).identity
 
+    def make_node(self, identity, leaf):
+        return LocalNode(self.p, identity, leaf)
+
+    def make_control(self):
+        return Node(self.p.fusion)
+
     def _allocate(self, leaf):
         assert self.free, 'fixed routing pool exhausted'
         identity = self.free.pop()
-        node = LocalNode(self.p, identity, leaf)
+        node = self.make_node(identity, leaf)
         self.nodes[identity] = node
         self.events['allocated_nodes'] += 1
         self.events['initialized_key_slots'] += self.p.fusion.word.k
@@ -134,7 +140,7 @@ class MicroTree:
         return result
 
     def _rebuild(self, node, items):
-        node.control = Node(self.p.fusion)
+        node.control = self.make_control()
         node.refs = node.children = 0
         self.events['initialized_key_slots'] += self.p.fusion.word.k
         self.events['rebuilt_entries'] += len(items)

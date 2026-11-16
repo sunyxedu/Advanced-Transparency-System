@@ -147,6 +147,8 @@ class Journal:
                 list.insert(container, index, value)
             elif kind == 'dict_set':
                 dict.__setitem__(container, index, value)
+            elif kind == 'attr':
+                object.__setattr__(container, index, value)
             else:
                 assert kind == 'dict_del'
                 dict.__delitem__(container, index)
