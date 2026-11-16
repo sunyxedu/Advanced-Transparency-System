@@ -61,6 +61,20 @@ class Header:
     directory: object = None
 
 
+@dataclass(frozen=True)
+class Change:
+    lo: int
+    level: int
+    old_root: object
+    old: Header
+    incoming: tuple
+    new: Header
+    root: bytes
+    flushed: bool
+    old_rows: object = None
+    children: object = None
+
+
 def encode_header(p, lo, height, state):
     if height == 0:
         return b'L'+p.number(lo)+p.number(state.last)
@@ -158,7 +172,7 @@ def append_chain(p, lo, height, generation, start, previous, pairs, work):
     return chain
 
 
-def compute(before, slot, frames, work=None):
+def compute(before, slot, frames, work=None, changes=None):
     """Return the computed pin; do not read any claimed new root or writer."""
     fifo.checked_requests(before, ())
     p = before.profile
@@ -189,12 +203,18 @@ def compute(before, slot, frames, work=None):
         work['frames'] += 1
         if level == 0:
             assert all(key == lo for key, _ in pairs)
-            return p.digest(encode_header(p, lo, level, Header(pairs[-1][1])), work)
+            new = Header(pairs[-1][1])
+            root = p.digest(encode_header(p, lo, level, new), work)
+            if changes is not None:
+                changes.append(Change(lo, level, old_root, state, pairs, new, root, False))
+            return root
         length = state.length+len(pairs)
         generation, directory = state.generation, state.directory
+        flushed, old_rows, new_children = length >= p.threshold, None, None
         if length >= p.threshold:
             work['flushes'] += 1
             old, children = full_old(p, frame, state, lo, level, work)
+            old_rows = old
             combined = old+pairs
             buckets, shift = [[] for _ in range(p.degree)], p.digit_bits*(level-1)
             for key, row in combined[:p.threshold]:
@@ -205,6 +225,7 @@ def compute(before, slot, frames, work=None):
                     children[digit] = receive(children[digit], lo+(digit << shift), level-1,
                                               tuple(incoming))
             directory = p.digest(encode_directory(p, lo, level, children), work)
+            new_children = tuple(children)
             generation += 1
             remaining = combined[p.threshold:]
             chain = append_chain(p, lo, level, generation, 0, None, remaining, work)
@@ -223,7 +244,11 @@ def compute(before, slot, frames, work=None):
                 assert not frame.chunks
             chain = append_chain(p, lo, level, generation, start, previous, tail+pairs, work)
         new = Header(pairs[-1][1], generation, length, chain, directory)
-        return p.digest(encode_header(p, lo, level, new), work)
+        root = p.digest(encode_header(p, lo, level, new), work)
+        if changes is not None:
+            changes.append(Change(lo, level, old_root, state, pairs, new, root,
+                                  flushed, old_rows, new_children))
+        return root
 
     root = receive(expected, 0, height, ((slot, before.rows),), True)
     assert cursor == len(frames)
