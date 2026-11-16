@@ -260,8 +260,7 @@ class Auditor:
                     self.stats['completed_raw_records'] += 1
                 assert self.rows.count == self.events+self.index.state.length
             return True
-        except (AssertionError, AttributeError, IndexError, KeyError, TypeError,
-                ValueError, OverflowError):
+        except Exception:
             if committed:
                 self.poisoned = True
             self.stats['rejected_packets'] += 1

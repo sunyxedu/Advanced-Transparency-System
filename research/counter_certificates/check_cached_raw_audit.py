@@ -215,6 +215,32 @@ def independent_source_checks(counts):
         assert auditor.events == 0 and auditor.rows.count == 1
 
 
+def local_failure_check(counts):
+    suite = cached.Suite(raw.example_suite(), 4)
+    auditor = cached.Auditor(suite, raw.decode_labels, 0)
+    old = auditor.checkpoint()
+    producer = cached.Producer(suite, raw.decode_labels, 0)
+    blob = raw.encode_record([])
+    producer.append(blob)
+    packet = producer.take_packets()[0]
+    auditor.begin(blob)
+    append = auditor.rows.append_leaf
+
+    def fail_after_source_mutation(leaf):
+        append(leaf)
+        raise RuntimeError('injected local source-manager failure')
+
+    auditor.rows.append_leaf = fail_after_source_mutation
+    assert auditor.advance(packet) is False
+    assert auditor.poisoned and auditor.pending is not None
+    assert auditor.index.state == packet.update.after
+    assert auditor.rows.count == packet.update.after.writes
+    assert not auditor.accepts(old)
+    publication_blocked(auditor, counts)
+    reject(auditor, packet, counts, 'poisoned_role_rejections')
+    counts['post_commit_local_failure_poison_checks'] += 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path)
@@ -224,6 +250,7 @@ def main():
     counts = Counter()
     profiles = [exercise(degree, cut, counts) for degree, cut in ((2, 0), (4, 1), (8, 9))]
     independent_source_checks(counts)
+    local_failure_check(counts)
     result = dict(status='passed', profiles=profiles, counts=dict(counts),
                   auditor_has_no_full_row_or_key_dictionary=True,
                   quorum_is_external_attestation_premise=True,
