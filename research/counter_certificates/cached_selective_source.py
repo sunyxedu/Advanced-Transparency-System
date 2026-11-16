@@ -53,15 +53,18 @@ class CopyProfile(copies.Profile):
 
 
 class Suite(ordinary.Suite):
+    index_backend, profile_type = index, index.Profile
+    context_domain = b'ats/cached-selective-source/v1\0'
+
     def __init__(self, original, profile, cut):
-        assert type(profile) is index.Profile and original.w <= 56
+        assert type(profile) is self.profile_type and original.w <= 56
         assert 2*original.limit <= profile.counter_limit
         assert original.limit <= profile.spans[-1]
         # Charge headers from every visited level, new nodes and the index's
         # preflight margin; admitting an ordinal alone is insufficient.
         assert (2*len(profile.spans)+16)*(original.limit+2) < profile.counter_limit
         self.original, self.p = original, profile
-        self.ctx = sha256(b'ats/cached-selective-source/v1\0'+
+        self.ctx = sha256(self.context_domain+
             raw.hash_bytes(original.source_ctx)+profile.identity).hexdigest()
         self.shards = SharedProfile(raw.hash_bytes(self.ctx), cut, original.w, profile.digest_bytes)
         self.copies = CopyProfile(raw.hash_bytes(self.ctx), original.w, profile.digest_bytes)
@@ -103,8 +106,8 @@ class Producer(refreshed.Producer):
         self.locator, self.keys = WordTrie(256, 379, suite.w), KnownGapMap(256, suite.w)
         self.events, self.poisoned, self.pending, self.retention = 0, False, None, None
         self.accepted, self.roots, self.bindings, self.packets = {}, {}, [], []
-        self.index, self.helper = index.Writer(suite.p), self.make_helper(suite)
-        self.archive = index.Archive(suite.p, self.index.objects, self.index.block_versions)
+        self.index, self.helper = suite.index_backend.Writer(suite.p), self.make_helper(suite)
+        self.archive = suite.index_backend.Archive(suite.p, self.index.objects, self.index.block_versions)
         self.copies = copies.Provider(suite.copies)
         self.assign(self.current[0])
 
@@ -125,7 +128,7 @@ class Producer(refreshed.Producer):
         slot, pred, _ = History(self.keys.roots).find(cp.events, key)
         slot = slot if slot is not None else (0 if pred is None else pred)
         proof = self.archive.prove(cp.index, slot)
-        ok, ordinal = index.verify(self.suite.p, cp.index, slot, proof)
+        ok, ordinal = self.suite.index_backend.verify(self.suite.p, cp.index, slot, proof)
         assert ok and ordinal is not None
         payload = self.rows.items[ordinal]
         return json.loads(payload), dict(slot=slot, index=proof,
@@ -148,12 +151,12 @@ class InjectedFailure(RuntimeError):
 class Auditor(source.Auditor):
     def __init__(self, suite, mapper):
         self.suite, self.mapper = suite, mapper
-        self.index, self.helper = index.Auditor(suite.p), self.make_helper(suite)
+        self.index, self.helper = suite.index_backend.Auditor(suite.p), self.make_helper(suite)
         self.raw, self.rows = Manager(suite.raw, False, suite.limit), Manager(suite.rows, False, suite.limit)
         self.events, self.pending, self.poisoned, self.stats = 0, None, False, Counter()
         self.copies, self.refresh_work = copies.Auditor(suite.copies), Counter()
         payload = raw.canonical(raw.sentinel(suite.source_ctx))
-        genesis = index.Writer(suite.p).append(0)
+        genesis = suite.index_backend.Writer(suite.p).append(0)
         assert self.index.advance(0, genesis)
         helper_plan = self.initialize_helper(payload)
         self.rows.append_leaf(suite.rows.leaf(payload))
@@ -313,7 +316,7 @@ class Reader(refreshed.Reader):
         slot, body = proof['slot'], proof['row']
         assert type(slot) is int and 0 <= slot < cp.slots
         assert type(body) is dict and set(body) == {'ordinal', 'payload', 'copy'}
-        ok, ordinal = index.verify(self.suite.p, cp.index, slot, proof['index'])
+        ok, ordinal = self.suite.index_backend.verify(self.suite.p, cp.index, slot, proof['index'])
         assert ok and type(body['ordinal']) is int and body['ordinal'] == ordinal and 0 <= ordinal < cp.rows
         digest = self.suite.shards.leaf(slot, ordinal, body['payload'])
         assert copies.verify(self.suite.copies, cp.copies, slot, ordinal, digest, body['copy'])
