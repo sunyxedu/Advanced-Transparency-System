@@ -191,6 +191,7 @@ class Transaction:
         if accepted:
             for journal in self.journals:
                 journal.commit()
+            index.commit_leaves(self.leaves)
             index.events.update(self.events)
             return
         for journal in reversed(self.journals):
@@ -234,6 +235,16 @@ class Index:
     def make_archive(self, objects, block_versions):
         return Archive(self.p, objects, block_versions)
 
+    def block_store(self, height):
+        return block.Store(self.p.block, height)
+
+    def record_version(self, value):
+        assert len(self.block_versions) == self.next_header
+        self.block_versions.append(value)
+
+    def commit_leaves(self, leaves):
+        """Retention backends may release old private roots after commit."""
+
     def internal_pin(self):
         result = Pin(self.p.id, self.rows, self.slots, self.root.level, self.root.ref)
         checked_pin(self.p, result)
@@ -248,8 +259,7 @@ class Index:
                             node.highwater, node.pin.height, node.pin.root)
         node.ref = radix.Ref(node.owner, self.next_header, self.ledger.hash(LEAF, header.encode(self.p)))
         if self.provider:
-            assert len(self.block_versions) == self.next_header
-            self.block_versions.append((node.store, len(node.store.versions)-1))
+            self.record_version((node.store, len(node.store.versions)-1))
         self.next_header += 1
 
     def emit_upper(self, node):
@@ -258,14 +268,13 @@ class Index:
                                   node.highwater, short[1].serial, short[0], long[1].serial, long[0])
         node.ref = radix.Ref(node.owner, self.next_header, self.ledger.hash(UPPER, header.encode(self.p)))
         if self.provider:
-            assert len(self.block_versions) == self.next_header
-            self.block_versions.append(None)
+            self.record_version(None)
         self.next_header += 1
         undo.compact(node)
 
     def new_leaf(self, lo, span):
         height = span.bit_length()-1
-        store = block.Store(self.p.block, height) if self.provider else None
+        store = self.block_store(height) if self.provider else None
         node = Leaf(len(self.nodes), lo, span, block.Pin(height, self.p.block.empty[height]), store)
         self.nodes.append(node)
         self.work['leaf_creations'] += 1
@@ -493,6 +502,11 @@ class Archive:
                 return field.row
         return None
 
+    def bottom_witness(self, header, positions, work):
+        store, version = self.block_versions[header.hid]
+        assert store.versions[version][0] == block.Pin(header.height, header.root)
+        return store.opening(version, positions, work)
+
     def prove(self, pin, slot, work=None):
         checked_pin(self.p, pin)
         assert type(slot) is int and 0 <= slot < self.p.counter_limit
@@ -514,9 +528,7 @@ class Archive:
             level -= 1
         header = leaf_header(self.p, self.objects.get(ref.root, LEAF).body)
         assert (header.owner, header.hid) == (ref.owner, ref.hid)
-        store, version = self.block_versions[header.hid]
-        assert store.versions[version][0] == block.Pin(header.height, header.root)
-        witness = store.opening(version, (slot-header.lo,), work)
+        witness = self.bottom_witness(header, (slot-header.lo,), work)
         return Proof(pin, tuple(steps), LeafOpening(header, witness))
 
 
