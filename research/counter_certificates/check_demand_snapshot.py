@@ -30,7 +30,7 @@ def replay(suite, records, seed):
 
 
 def fixture(b, packing, counts):
-    suite = raw.example_suite(b, packing)
+    suite = raw.example_suite(b, packing, threshold=16)
     producer = raw.Producer(suite, raw.decode_labels)
     original_replays = [raw.Replay(suite, raw.decode_labels) for _ in range(3)]
     originals = raw.Certification(suite)
@@ -44,6 +44,8 @@ def fixture(b, packing, counts):
             selected = labels+special+[special[-1], b'']
         if i == 9:
             selected = [b'future:'+str(j).encode() for j in range(20)]
+        if i == 15:
+            selected = [b'late/only']
         record = raw.encode_record(selected, bytes([i, 0, 255])*i)
         records.append(record)
         producer.append(record)
@@ -55,7 +57,7 @@ def fixture(b, packing, counts):
     assert producer.index is producer.current is producer.locator is None
     certs, vectors, own = static.Certification(suite, originals), {}, {}
     cuts = (0, 1, 2, 4, 7, 10, 14, 17, 18)
-    for cut in cuts:
+    def materialize(cut):
         cp = checkpoints[cut]
         local = replay(suite, records[:cut], 19)
         independent = [replay(suite, records[:cut], seed) for seed in (31, 47, 83)]
@@ -81,11 +83,14 @@ def fixture(b, packing, counts):
         counts['static_retained_hashes'] += len(vector.store.manager.archive)
         counts['static_extra_certificates'] += 1
 
+    for cut in cuts:
+        materialize(cut)
+
     view = static.View(producer, vectors)
     assert not any(hasattr(view, name) for name in ('index', 'archive', 'current', 'locator'))
     reader = static.Reader(suite, originals, certs)
     keys = [raw.key_for(suite.config['mapper_id'], label)
-            for label in labels+special+[b'future:3', b'never-added']]
+            for label in labels+special+[b'future:3', b'late/only', b'never-added']]
     for cut in cuts:
         cp, oracle = checkpoints[cut], raw.expanded(records[:cut], suite)
         for key in keys:
@@ -105,6 +110,61 @@ def fixture(b, packing, counts):
                     bad['records'].pop()
                     assert reader.range(cp, key, lo, hi, bad) is None
                     counts['omitted_history_rejections'] += 1
+
+    # One already-published anchor per dyadic source-mass band. Tiny prefixes
+    # keep their required exact source cuts. Queries remain separate and online.
+    def band(cut):
+        cp = checkpoints[cut]
+        return ('tiny', cut) if cp.rows < suite.selective['freeze'] else ('band', cp.rows.bit_length()-1)
+
+    groups = {}
+    for cut in range(len(checkpoints)):
+        groups[band(cut)] = cut
+    anchor_cuts = sorted(set(groups.values()))
+    for cut in anchor_cuts:
+        if cut not in own:
+            materialize(cut)
+    anchor_for = {cp.identity(suite.p): checkpoints[groups[band(cut)]]
+                  for cut, cp in enumerate(checkpoints)}
+    shared_vectors = {checkpoints[cut].identity(suite.p): vectors[checkpoints[cut].identity(suite.p)]
+                      for cut in anchor_cuts}
+    shared = static.View(producer, shared_vectors, anchor_for)
+    assert len(shared_vectors) < len(checkpoints)
+    for cut, cp in enumerate(checkpoints):
+        selected = shared.selected(cp)
+        source_oracle = raw.expanded(records[:cut], suite)
+        anchor_oracle = raw.expanded(records[:selected.raw_count], suite)
+        for key in keys:
+            expected = source_oracle.get(key, [])
+            packet = shared.latest(cp, key)
+            assert reader.latest(cp, key, packet) == (bool(expected), expected[-1] if expected else None)
+            counts['shared_anchor_latest_answers'] += 1
+            if not expected and key in anchor_oracle:
+                counts['after_cut_insertions_excluded'] += 1
+            for lo, hi in ((0, cut), (cut//2, cut), (0, 0), (cut, cut)):
+                packet = shared.range(cp, key, lo, hi)
+                assert reader.range(cp, key, lo, hi, packet) == [
+                    x for x in expected if lo <= x['raw_position'] < hi]
+                counts['shared_anchor_range_answers'] += 1
+        counts['original_cuts_using_later_anchors'] += int(selected != cp)
+    counts['shared_anchor_vectors'] += len(shared_vectors)
+    # Fully valid later snapshots still need the original prefix bridge and
+    # the verifier's age/small-prefix restriction.
+    old = next(cp for cp in checkpoints if shared.selected(cp) != cp)
+    packet = shared.latest(old, keys[0])
+    assert packet['head']['extension']['raw']
+    packet['head']['extension']['raw'][0] = b'\0'*32
+    assert reader.latest(old, keys[0], packet) is None
+    counts['bad_source_prefix_bridge_rejections'] += 1
+    too_old = next(cp for cp in checkpoints
+                   if suite.selective['freeze'] <= cp.rows and 2*cp.rows <= checkpoints[-1].rows)
+    invalid = static.View(producer, vectors, {too_old.identity(suite.p): checkpoints[-1]})
+    assert reader.latest(too_old, keys[0], invalid.latest(too_old, keys[0])) is None
+    counts['too_recent_anchor_rejections'] += 1
+    tiny = checkpoints[1]
+    invalid = static.View(producer, vectors, {tiny.identity(suite.p): checkpoints[-1]})
+    assert reader.latest(tiny, keys[0], invalid.latest(tiny, keys[0])) is None
+    counts['tiny_prefix_anchor_rejections'] += 1
 
     cp, earlier = checkpoints[18], checkpoints[17]
     vector, past = (vectors[x.identity(suite.p)] for x in (cp, earlier))
@@ -159,6 +219,7 @@ def fixture(b, packing, counts):
     counts['profiles'] += 1
     return dict(fanout=b, packing=packing, cuts=list(cuts), rows=cp.rows,
                 slots=cp.slots, static_certificates=certs.builds,
+                shared_anchor_cuts=anchor_cuts,
                 dynamic_index_discarded=True)
 
 

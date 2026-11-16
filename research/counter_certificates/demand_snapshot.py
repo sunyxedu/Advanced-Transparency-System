@@ -167,15 +167,18 @@ def verify(suite, certification, cp, slot, opening):
 
 class View(raw.Producer):
     """Read-only source/proof archive view; never queries its dynamic index."""
-    def __init__(self, producer, vectors):
+    def __init__(self, producer, vectors, anchors=None):
         self.suite, self.raw, self.rows = producer.suite, producer.raw, producer.rows
         self.keys = History(tuple(producer.keys.roots))
         self.postings, self.accepted = producer.postings, dict(producer.accepted)
         self.vectors = dict(vectors)
+        self.anchors = {} if anchors is None else dict(anchors)
 
     def selected(self, cp):
         self.original(cp)
-        return cp
+        selected = self.anchors.get(cp.identity(self.suite.p), cp)
+        self.original(selected)
+        return selected
 
     def key_at(self, cp, key):
         slot, pred, _ = History(self.keys.roots).find(cp.events, key)
