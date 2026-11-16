@@ -22,7 +22,7 @@ import finite_delegation_certificates as finite
 import mac_selective_source as source
 import source_checkpoint_certificates as certs
 from check_direct_row_queries import input_records
-from check_finite_delegation_certificates import injected, reject
+from check_finite_delegation_certificates import assert_public_state, injected, no_private_operations, reject
 from demand_snapshot import ReplaySuite
 
 
@@ -210,6 +210,12 @@ def exercise(t, counts, public_fixtures):
         public_fixtures.append(dict(t=t, pins=deepcopy(pins), checkpoint=checkpoint_wire(cp),
                                     original=original, regenerated=regenerated[offset]))
     private_accounting = [issuer.signer.accounting() for issuer in issuers]
+    archives = [issuer.signer.detach_public() for issuer in issuers]
+    for archive in archives:
+        assert_public_state(archive)
+    for issuer in issuers:
+        reject(lambda issuer=issuer: issuer.signer.consume(len(saved)+1, b'no resumption'),
+               counts, 'detached_source_signer_cannot_resume', RuntimeError)
     writer.detach()
     for role in roles:
         vars(role.helper).clear()
@@ -226,7 +232,12 @@ def exercise(t, counts, public_fixtures):
     # Keep only public archives, certificates and independent raw oracle data.
     roles = providers = issuers = oracle = None
     chosen = sorted({key(x) for x in (b'hot', b'cold', b'future-only', b'not present', b'\0\xff')})
-    for n, ((cp, original), regenerated_packet) in enumerate(zip(saved, regenerated)):
+    for n, ((cp, original), earlier_regenerated) in enumerate(zip(saved, regenerated)):
+        with no_private_operations():
+            regenerated_packet = certs.bundle(roster, cp, original['attempt'],
+                [archives[i].packet(original['attempt']) for i in participants[n]])
+            assert roster.verify(cp, regenerated_packet) and regenerated_packet == earlier_regenerated
+        counts['public_archive_source_regenerations_after_private_state_removal'] += 1
         expected = raw.expanded(records[:cp.raw_count], suite)
         for current in chosen:
             values = expected.get(current, [])

@@ -55,6 +55,14 @@ def checked_top(pin):
     journal.octets(pin['root'])
 
 
+def delegation_packet(context, issuer, capacity, ordinal, record, levels):
+    i = ordinal-1
+    return dict(context=context, issuer=issuer, capacity=capacity,
+                ordinal=ordinal, message=record['message'].hex(), public=record['public'],
+                signature=record['signature'],
+                path=[levels[h][(i >> h) ^ 1].hex() for h in range(capacity.bit_length()-1)])
+
+
 class Delegations:
     def __init__(self, context, issuer, capacity):
         limit(capacity)
@@ -103,13 +111,9 @@ class Delegations:
         return self.records[ordinal-1]['message']
 
     def packet(self, ordinal):
-        message = self.message(ordinal)
-        i, record = ordinal-1, self.records[ordinal-1]
-        packet = dict(context=self.context, issuer=self.issuer, capacity=self.capacity,
-                      ordinal=ordinal, message=message.hex(), public=record['public'],
-                      signature=record['signature'],
-                      path=[self.levels[h][(i >> h) ^ 1].hex()
-                            for h in range(self.capacity.bit_length()-1)])
+        self.message(ordinal)
+        packet = delegation_packet(self.context, self.issuer, self.capacity, ordinal,
+                                   self.records[ordinal-1], self.levels)
         return json.loads(json.dumps(packet))
 
 
@@ -212,6 +216,8 @@ class Issuer:
             raise
 
     def packet(self, e):
+        if getattr(self, 'detached', False):
+            raise RuntimeError('use the detached public archive')
         if type(e) is not int or not 1 <= e <= self.e or self.journal.messages[e-1] is None:
             raise ValueError('not a completed approval')
         r = e.bit_length()-1
@@ -223,6 +229,18 @@ class Issuer:
                       block_path=block.proof(a-(1 << r)), leaf_public=anchor['public'],
                       leaf_signature=anchor['signature'], delegation=self.top.packet(r+1))
         return json.loads(json.dumps(packet))
+
+    def detach_public(self):
+        """Stop signing, hand off public arrays, and drop private seed references."""
+        if getattr(self, 'detached', False):
+            raise ValueError('already detached')
+        self.poisoned = self.top.poisoned = True
+        archive = PublicArchive(self)
+        for block in self.blocks.values():
+            block.seeds = None
+        self.top.seeds = None
+        self.detached = True
+        return archive
 
     def accounting(self):
         """Logical stored cells, including public arrays; not measured Python RAM."""
@@ -242,6 +260,42 @@ class Issuer:
                     delegation_message_bytes=sum(len(r['message']) for r in self.top.records),
                     retained_blocks=len(self.blocks), journal_message_slots=len(self.journal.messages),
                     python_ram_measured=False, external_archive_authentication=False)
+
+
+class PublicArchive:
+    """Only public fields of a permanently stopped issuer; no seed/owner links.
+
+The stopped issuer's arrays are retained by reference, not duplicated for
+each old certificate. Mutating this archive cannot cause a new signature.
+"""
+
+    def __init__(self, stopped):
+        if not stopped.poisoned or not stopped.top.poisoned:
+            raise ValueError('stop signing before handing off arrays')
+        self.context, self.issuer, self.e = stopped.context, stopped.issuer, stopped.e
+        self.pin = json.loads(json.dumps(stopped.pin))
+        self.journal = stopped.journal
+        self.anchors = dict(stopped.anchors)
+        self.blocks = {r: dict(root=stopped.blocks[r].root(), levels=stopped.blocks[r].levels)
+                       for r in self.anchors}
+        top = stopped.top
+        self.delegations = dict(context=top.context, issuer=top.issuer, capacity=top.capacity,
+                                records=top.records[:top.e], levels=top.levels)
+
+    def packet(self, e):
+        if type(e) is not int or not 1 <= e <= self.e or self.journal.messages[e-1] is None:
+            raise ValueError('not a completed approval')
+        r = e.bit_length()-1
+        anchor, block, top = self.anchors[r], self.blocks[r], self.delegations
+        a, i = anchor['attempt'], anchor['attempt']-(1 << r)
+        packet = dict(context=self.context, issuer=self.issuer, attempt=e, anchor=a,
+                      message=self.journal.messages[e-1].hex(), journal_root=anchor['root'],
+                      journal_path=self.journal.proof(e-1, a), block_root=block['root'],
+                      block_path=[block['levels'][h][(i >> h) ^ 1].hex() for h in range(r)],
+                      leaf_public=anchor['public'], leaf_signature=anchor['signature'],
+                      delegation=delegation_packet(top['context'], top['issuer'], top['capacity'],
+                                                   r+1, top['records'][r], top['levels']))
+        return json.loads(json.dumps(packet))
 
 
 def verify(pin, expected_message, expected_attempt, packet):

@@ -178,7 +178,68 @@ def exercise(name, b, end, approved, counts, fixtures):
         before = image(issuer)
         reject(lambda: issuer.consume(end+1, b'overflow'), counts, 'exhaustion_before_mutation')
         assert image(issuer) == before and not issuer.poisoned
-    return dict(name=name, capacity=b, maximum=issuer.maximum, accounting=issuer.accounting())
+    result = dict(name=name, capacity=b, maximum=issuer.maximum, accounting=issuer.accounting())
+    archive = issuer.detach_public()
+    assert_public_state(archive)
+    assert all(block.seeds is None for block in issuer.blocks.values()) and issuer.top.seeds is None
+    reject(lambda: issuer.consume(end+1, b'resume'), counts, 'handoff_prevents_new_signing', RuntimeError)
+    reject(issuer.detach_public, counts, 'duplicate_handoff_rejections')
+    with no_private_operations():
+        for e, message in enumerate(archive.journal.messages, 1):
+            if e > archive.e:
+                break
+            if message is None:
+                reject(lambda e=e: archive.packet(e), counts, 'public_archive_burn_rejections')
+                continue
+            packet = archive.packet(e)
+            assert finite.verify(archive.pin, message, e, packet)
+            counts['public_archive_regenerations_after_seed_removal'] += 1
+        if good is not None:
+            message = archive.journal.messages[good-1]
+            archive.journal.messages[good-1] = message+b'changed archive'
+            assert not finite.verify(archive.pin, message+b'changed archive', good, archive.packet(good))
+            archive.journal.messages[good-1] = message
+            assert finite.verify(archive.pin, message, good, archive.packet(good))
+            counts['tampered_public_archive_cannot_authorize_approval'] += 1
+    return result
+
+
+def assert_public_state(archive):
+    assert set(vars(archive)) == {'context', 'issuer', 'e', 'pin', 'journal', 'anchors', 'blocks', 'delegations'}
+    assert set(vars(archive.journal)) == {'context', 'issuer', 'messages', 'levels', 'reads', 'hashes'}
+    pending, seen = [archive], set()
+    while pending:
+        value = pending.pop()
+        if id(value) in seen:
+            continue
+        seen.add(id(value))
+        if type(value) in (finite.PublicArchive, journal.Journal):
+            pending.append(vars(value))
+        elif type(value) is dict:
+            assert not {'seeds', 'secret', 'owner', 'signer', 'role'} & set(value)
+            pending.extend(value.keys()); pending.extend(value.values())
+        elif type(value) in (list, tuple):
+            pending.extend(value)
+        else:
+            assert type(value) in (str, bytes, int, bool, type(None)), type(value)
+
+
+@contextmanager
+def no_private_operations():
+    def forbidden(*args, **kwargs):
+        raise AssertionError('public prover touched private state or signing')
+
+    targets = [(finite, 'Issuer'), (finite, 'Delegations'), (finite, 'expand'),
+               (data, 'Block'), (data, 'expand'), (journal, 'Journal'),
+               (journal, 'sign_once'), (finite.secrets, 'token_bytes')]
+    originals = [(module, name, getattr(module, name)) for module, name in targets]
+    try:
+        for module, name, _ in originals:
+            setattr(module, name, forbidden)
+        yield
+    finally:
+        for module, name, original in originals:
+            setattr(module, name, original)
 
 
 @contextmanager
