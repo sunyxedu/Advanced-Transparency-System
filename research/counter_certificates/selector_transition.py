@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import struct
 
 from check_skew_page_authentication import (
-    HashLedger, NIL, PositionProof, SkewArchive, digest, uints, verify_position,
+    Cell, HashLedger, NIL, PositionProof, SkewArchive, Tree, digest, uints, verify_position,
 )
 
 
@@ -198,6 +198,19 @@ def transition(profile, node, expected, slot, value, proof):
         return None
 
 
+@dataclass(frozen=True)
+class _Prepared:
+    owner: object
+    source: object
+    before: Header
+    before_root: bytes
+    entry: object
+    cell: object
+    replacement: object
+    after: Header
+    root: bytes
+
+
 class Writer:
     def __init__(self, profile, node, values=None):
         self.profile, self.node = profile, node
@@ -226,19 +239,71 @@ class Writer:
             head = head.tail
         return Proof(old, page.entries[ordinal], page.prove(old.prefix, ordinal), tuple(top))
 
-    def set(self, slot, value):
-        assert hash_value(value)
-        proof, old, page = self.proof(slot), self.current, self.pages[-1]
+    def value(self, slot):
+        assert type(slot) is int and 0 <= slot < self.profile.capacity
+        return self.pages[-1].entries[self.current.selected(slot)].value
+
+    def prepare(self, slot, value):
+        """Stage only new nodes; a normal edit never copies the field array."""
+        assert type(slot) is int and 0 <= slot < self.profile.capacity and hash_value(value)
+        old, page = self.current, self.pages[-1]
+        entry = cell = replacement = None
         if old.prefix == 2*self.profile.capacity:
             values = [page.entries[old.selected(i)].value for i in range(self.profile.capacity)]
             values[slot] = value
-            page, new = base(self.profile, self.node, old.page+1, values, self.ledger)
-            self.pages.append(page)
+            replacement, new = base(self.profile, self.node, old.page+1, values, self.ledger)
         else:
-            root = page.append(Entry(self.profile.context, self.node, old.page, old.prefix, slot, value))
+            entry = Entry(self.profile.context, self.node, old.page, old.prefix, slot, value)
+            head = page.heads[-1]
+            value_hash = self.ledger.hash(b'entry', entry.encode())
+            if head is not None and head.tail is not None and head.tree.size == head.tail.tree.size:
+                left, right, tail = head.tree, head.tail.tree, head.tail.tail
+                body = value_hash+left.hashed+right.hashed
+                tree = Tree(1+left.size+right.size, self.ledger.hash(b'node', body), body, left, right)
+            else:
+                tree, tail = Tree(1, self.ledger.hash(b'leaf', value_hash), value_hash), head
+            body = uints(tree.size)+tree.hashed+(tail.hashed if tail else NIL)
+            cell = Cell(self.ledger.hash(b'list', body), body, tree, tail)
             new = Header(self.profile.context, self.node, old.page, self.profile.capacity,
-                         old.prefix+1, root, self.profile.replace(old.selectors, slot, old.prefix))
-        self.emit(new)
+                         old.prefix+1, cell.hashed, self.profile.replace(old.selectors, slot, old.prefix))
+        root = self.ledger.hash(b'audited-selector-header', new.encode())
+        return _Prepared(self, page, old, self.root, entry, cell, replacement, new, root)
+
+    def commit(self, prepared, retain=True):
+        assert type(prepared) is _Prepared and prepared.owner is self
+        assert prepared.before is self.current and prepared.before_root == self.root
+        assert prepared.source is self.pages[-1]
+        assert len(prepared.source.entries) == prepared.before.prefix
+        if prepared.replacement is None:
+            page = prepared.source
+            page.entries.append(prepared.entry)
+            page.heads.append(prepared.cell)
+            page.nodes += 2
+        else:
+            self.pages.append(prepared.replacement)
+        self.headers.append(prepared.after)
+        self.current, self.root = prepared.after, prepared.root
+        if not retain:
+            self.pages, self.headers = [self.pages[-1]], [self.current]
+
+    def undo_token(self):
+        page = self.pages[-1]
+        return (self.pages, len(self.pages), self.headers, len(self.headers),
+                self.current, self.root, page, len(page.entries), len(page.heads), page.nodes)
+
+    def restore(self, token):
+        pages, np, headers, nh, current, root, page, ne, nc, nodes = token
+        del pages[np:]
+        del headers[nh:]
+        del page.entries[ne:]
+        del page.heads[nc:]
+        page.nodes = nodes
+        self.pages, self.headers, self.current, self.root = pages, headers, current, root
+
+    def set(self, slot, value, prove=True, retain=True):
+        proof = self.proof(slot) if prove else None
+        prepared = self.prepare(slot, value)
+        self.commit(prepared, retain)
         return proof
 
 
