@@ -198,6 +198,7 @@ class Prepared:
     block: int
     old: bytes
     new: bytes
+    leaf: bytes
     fresh_block: bool
 
 
@@ -238,7 +239,7 @@ class Auditor:
         assert fold(p, slot, path.old, path.siblings, self.work) == old
         leaf = p.leaf(slot, self.rows, payload, self.work)
         new = fold(p, slot, leaf, path.siblings, self.work)
-        return Prepared(self, self.rows, self.slots, slot, block, old, new, block == len(self.roots))
+        return Prepared(self, self.rows, self.slots, slot, block, old, new, leaf, block == len(self.roots))
 
     def commit(self, plan, fail_after_root=False):
         assert type(plan) is Prepared and plan.owner is self and type(fail_after_root) is bool
