@@ -26,6 +26,13 @@ class Layout:
             starts = sum(1 << (i*width) for i in range(2*lanes) if not i & distance)
             self.swaps.append((distance, starts*mask(width), starts << (width-1)))
             distance *= 2
+        self.sort_stages = []
+        for power in range(1, lanes.bit_length()):
+            span = 1 << power
+            for distance, even, guards in reversed(self.swaps[:power]):
+                descending = sum(1 << (width*i+width-1) for i in range(lanes)
+                                 if i & span and not i & distance)
+                self.sort_stages.append((distance*width, even, guards, descending))
         self.gathers = []
         n = 1
         while n < lanes:
@@ -33,8 +40,36 @@ class Layout:
             self.gathers.append((n, even))
             n *= 2
 
+    def exchange(self, values, shift, even, guards, descending=0):
+        low, high = values & even, (values >> shift) & even
+        compare = (((low | guards)-high) & guards) ^ descending
+        select = compare - (compare >> (self.width-1))
+        moved = (low ^ high) & select
+        return values ^ (moved | (moved << shift))
+
+    def sort_window(self, word, n):
+        used = mask(n*self.width)
+        word = (word & used) | (self.sentinels & ~used)
+        for stage in self.sort_stages:
+            word = self.exchange(word, *stage)
+        return word & used
+
     def sorted_run(self, values):
-        return Packed.from_values(self, sorted(values))
+        raw = Packed.from_values(self, values)
+        runs = []
+        for i, word in enumerate(raw.words):
+            n = min(self.lanes, raw.size-i*self.lanes)
+            part = Packed(self)
+            part.size, part.words = n, [self.sort_window(word, n)]
+            runs.append(part)
+        if not runs:
+            return raw
+        while len(runs) > 1:
+            upper = [merge(runs[i], runs[i+1])[0] for i in range(0, len(runs)-1, 2)]
+            if len(runs) % 2:
+                upper.append(runs[-1])
+            runs = upper
+        return runs[0]
 
     def merge_window(self, left, nl, right, nr):
         """Return the first lanes outputs, one side bit each and the number consumed."""
@@ -50,12 +85,7 @@ class Layout:
             b = ((b & even) << shift) | ((b >> shift) & even)
         values = a | (b << (u*w))
         for distance, even, guards in reversed(self.swaps):
-            shift = distance*w
-            low, high = values & even, (values >> shift) & even
-            compare = ((low | guards)-high) & guards
-            select = compare - (compare >> (w-1))
-            exchange = (low ^ high) & select
-            values ^= exchange | (exchange << shift)
+            values = self.exchange(values, distance*w, even, guards)
         selected = values & mask(count*w)
         side = selected & self.ones
         for n, even in self.gathers:
@@ -192,19 +222,5 @@ class TableLayout(Layout):
         require(out is not None, 'unsorted merge window')
         return out
 
-    def sorted_run(self, values):
-        raw = Packed.from_values(self, values)
-        runs = []
-        for i, word in enumerate(raw.words):
-            n = min(self.lanes, raw.size-i*self.lanes)
-            part = Packed(self)
-            part.size, part.words = n, [self.sorts[self.state(word, n)]]
-            runs.append(part)
-        if not runs:
-            return raw
-        while len(runs) > 1:
-            upper = [merge(runs[i], runs[i+1])[0] for i in range(0, len(runs)-1, 2)]
-            if len(runs) % 2:
-                upper.append(runs[-1])
-            runs = upper
-        return runs[0]
+    def sort_window(self, word, n):
+        return self.sorts[self.state(word, n)]
