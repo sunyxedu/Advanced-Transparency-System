@@ -31,22 +31,48 @@ class Gaps:
         self.last = position
         self.size += 1
 
+    def next_gap(self, bit):
+        word, lane = divmod(bit, self.width)
+        # A positive gap occupies at most 2*width+1 bits even at the horizon.
+        window = 0
+        for j in range(min(4, len(self.words)-word)-1, -1, -1):
+            window = (window << self.width) | self.words[word+j]
+        window >>= lane
+        low = (window & -window).bit_length()-1
+        require(0 <= low <= self.width, 'invalid stored gap')
+        return (1 << low)+((window >> (low+1)) & mask(low)), bit+2*low+1
+
     def select(self, index):
         require(type(index) is int and 0 <= index < self.size, 'posting index')
         sample, offset = divmod(index, self.stride)
         bit, value = self.samples[sample]
         for _ in range(offset+1):
-            word, lane = divmod(bit, self.width)
-            # A positive gap occupies at most 2*width+1 bits even at the horizon.
-            window = 0
-            for j in range(min(4, len(self.words)-word)-1, -1, -1):
-                window = (window << self.width) | self.words[word+j]
-            window >>= lane
-            low = (window & -window).bit_length()-1
-            require(0 <= low <= self.width, 'invalid stored gap')
-            value += (1 << low)+((window >> (low+1)) & mask(low))
-            bit += 2*low+1
+            gap, bit = self.next_gap(bit)
+            value += gap
         return value
+
+    def rank(self, stop):
+        """Count the stored parent positions strictly below stop."""
+        require(type(stop) is int and 0 <= stop <= 1 << self.width, 'posting boundary')
+        if not self.size or stop == 0:
+            return 0
+        lo, hi = 0, len(self.samples)
+        while lo+1 < hi:
+            mid = (lo+hi)//2
+            if self.samples[mid][1] < stop:
+                lo = mid
+            else:
+                hi = mid
+        bit, value = self.samples[lo]
+        count = lo*self.stride
+        until = min(count+self.stride, self.size)
+        while count < until:
+            gap, bit = self.next_gap(bit)
+            value += gap
+            if value >= stop:
+                break
+            count += 1
+        return count
 
 
 class PrefixPositions:
@@ -91,3 +117,12 @@ class PrefixPositions:
             prefix >>= self.digit_bits
             depth -= 1
         return position
+
+    def lengths(self, slot, stop):
+        require(type(slot) is int and 0 <= slot < self.slots and type(stop) is int and
+                0 <= stop <= self.rows, 'historical row path')
+        lengths = [stop]
+        for depth, level in enumerate(self.edges, 1):
+            child = self.prefix(slot, depth)
+            lengths.append(level[child].rank(lengths[-1]))
+        return lengths
