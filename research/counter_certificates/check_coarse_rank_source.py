@@ -142,7 +142,8 @@ def check(summaries=False, suite_factory=None):
             gap, old_proof = writer.key_at(before, key)
             assert gap['key'] != key
             index = writer.index.prove(cp.index, gap['slot'])
-            stale = dict(slot=gap['slot'], index=index, row=writer.row_proof(cp, old_proof['row']['index']))
+            stale = dict(slot=gap['slot'], index=suite.present_slot(cp.index, gap['slot'], index),
+                         row=writer.row_proof(cp, old_proof['row']['index']))
             rejects(lambda: reader().key(cp, key, stale))
             counts['genuine_stale_gap'] += 1
     failed = source.Producer(suite, raw.decode_labels)

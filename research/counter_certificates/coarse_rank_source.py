@@ -37,6 +37,9 @@ class Suite:
     def read_slot(self, pin, slot, proof):
         return read(self.rank, pin, slot, proof)
 
+    def present_slot(self, pin, slot, proof):
+        return proof
+
     def make_locator(self, seed):
         return WordTrie(256, seed, self.w)
 
@@ -128,7 +131,8 @@ class Producer(raw.Producer):
             slot = 0 if pred is None else pred
         proof = self.index.prove(cp.index, slot)
         ordinal = proof.posting.entry.fields[0]
-        return self.row(ordinal), dict(slot=slot, index=proof, row=self.row_proof(cp, ordinal))
+        return self.row(ordinal), dict(slot=slot, index=self.suite.present_slot(cp.index, slot, proof),
+                                       row=self.row_proof(cp, ordinal))
 
     def extension(self, old, new):
         proof = super().extension(old, new)

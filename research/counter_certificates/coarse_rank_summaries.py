@@ -269,31 +269,44 @@ def closed_count(p, pin, depth, prefix, x, digit, proof):
     return count
 
 
-def read(p, pin, slot, proof):
-    require(type(pin) is Pin and type(slot) is int and 0 <= slot < pin.slots <= pin.rows <= p.limit and
+def check_request(p, pin, slot):
+    require(type(pin) is Pin and type(slot) is int and all(type(n) is int for n in
+            (pin.rows, pin.slots, pin.items)) and 0 <= slot < pin.slots <= pin.rows <= p.limit and
             pin.rows <= pin.items <= p.tape_limit and type(pin.root) is bytes and len(pin.root) == 32,
             'summary checkpoint')
+
+
+def step_count(p, pin, slot, depth, x, step):
+    require(type(step) is Step, 'summary step')
+    prefix, digit = p.prefix(slot, depth), p.prefix(slot, depth+1) % p.radix
+    count = closed_count(p, pin, depth, prefix, x, digit, step.closed)
+    r = x % p.group
+    if r:
+        tail = step.tail
+        require(type(tail) is RowVector, 'missing terminal row summary')
+        receipt = authenticated(p, pin, tail.posting, b'V')
+        row, seen, rank = receipt.fields
+        require(row < pin.rows and seen < pin.slots and 0 < rank <= row+1 and p.prefix(seen, depth) == prefix,
+                'summary row or prefix')
+        require(p.vector(tail.fields) == receipt.root and tail.fields[0][0] == row+1 and
+                tail.fields[depth][0] == x and tail.fields[-1][0] >= rank, 'terminal prefix occurrence')
+        count += p.matches(tail.fields[depth][1], r, digit)
+    else:
+        require(step.tail is None, 'surplus terminal row')
+    require(0 < count <= x, 'allocated digit count')
+    return count
+
+
+def final_row(p, pin, slot, x, posting):
+    row, seen, rank = authenticated(p, pin, posting, b'V').fields
+    require(row < pin.rows and seen == slot and rank == x, 'final occurrence')
+    return row
+
+
+def read(p, pin, slot, proof):
+    check_request(p, pin, slot)
     require(type(proof) is Lookup and type(proof.levels) is tuple and len(proof.levels) == p.depth, 'summary levels')
     x = pin.rows
     for depth, step in enumerate(proof.levels):
-        require(type(step) is Step, 'summary step')
-        prefix, digit = p.prefix(slot, depth), p.prefix(slot, depth+1) % p.radix
-        count = closed_count(p, pin, depth, prefix, x, digit, step.closed)
-        r = x % p.group
-        if r:
-            tail = step.tail
-            require(type(tail) is RowVector, 'missing terminal row summary')
-            receipt = authenticated(p, pin, tail.posting, b'V')
-            row, seen, rank = receipt.fields
-            require(row < pin.rows and seen < pin.slots and 0 < rank <= row+1 and p.prefix(seen, depth) == prefix,
-                    'summary row or prefix')
-            require(p.vector(tail.fields) == receipt.root and tail.fields[0][0] == row+1 and
-                    tail.fields[depth][0] == x and tail.fields[-1][0] >= rank, 'terminal prefix occurrence')
-            count += p.matches(tail.fields[depth][1], r, digit)
-        else:
-            require(step.tail is None, 'surplus terminal row')
-        require(0 < count <= x, 'allocated digit count')
-        x = count
-    row, seen, rank = authenticated(p, pin, proof.posting, b'V').fields
-    require(row < pin.rows and seen == slot and rank == x, 'final occurrence')
-    return row
+        x = step_count(p, pin, slot, depth, x, step)
+    return final_row(p, pin, slot, x, proof.posting)
