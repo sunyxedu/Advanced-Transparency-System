@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import check_selective_raw as raw
 from check_known_gap_history import History, KnownGapMap
 from coarse_rank_catalog import digest, number
+from coarse_rank_streaming import StreamingTape, WordSpool
 from coarse_rank_tape import Pin, Profile, Tape, read
 import finite_delegation_certificates as finite
 from linear_belt import Store, verify_consistency
@@ -29,6 +30,11 @@ class Suite:
 
     def make_locator(self, seed):
         return WordTrie(256, seed, self.w)
+
+
+class StreamingSuite(Suite):
+    def make_replay_index(self):
+        return StreamingTape(self.rank, WordSpool())
 
 
 @dataclass(frozen=True)
