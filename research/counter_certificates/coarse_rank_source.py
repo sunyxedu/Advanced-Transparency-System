@@ -14,10 +14,10 @@ from word_trie_locator import WordTrie
 
 
 class Suite:
-    def __init__(self, original, digit_bits=3, group=4, lanes=2, chunk_words=2):
+    def __init__(self, original, digit_bits=3, group=4, lanes=2, chunk_words=2, table_cells=None):
         self.original = original
         self.rank = Profile(raw.hash_bytes(original.source_ctx), original.w, digit_bits,
-                            group, lanes, chunk_words)
+                            group, lanes, chunk_words, table_cells)
         self.ctx = self.rank.context.hex()
         self.selective = dict(original.selective, freeze=original.limit+1)
 

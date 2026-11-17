@@ -5,15 +5,16 @@ from dataclasses import dataclass, field
 from coarse_rank_catalog import Catalog, Dense, DenseShape, SortedShape, digest, number
 from coarse_rank_postings import PrefixPositions
 from linear_belt import Domains, Manager, Store, verify_inclusion
-from packed_digit_runs import Layout, Packed, merge, require
+from packed_digit_runs import Layout, TableLayout, merge, require
 
 
 class Profile:
-    def __init__(self, context, width, digit_bits, group, lanes, chunk_words):
+    def __init__(self, context, width, digit_bits, group, lanes, chunk_words, table_cells=None):
         require(type(context) is bytes and len(context) == 32, 'source context')
         require(1 <= digit_bits <= min(width, 16) and width <= 54, 'finite profile')
         require(group >= 1 and group & (group-1) == 0 and chunk_words >= 1, 'group geometry')
-        self.layout = Layout(digit_bits, lanes)
+        self.layout = (Layout(digit_bits, lanes) if table_cells is None else
+                       TableLayout(digit_bits, lanes, table_cells))
         self.width, self.group, self.chunk_words = width, group, chunk_words
         self.radix, self.depth = 1 << digit_bits, (width+digit_bits-1)//digit_bits
         self.period = self.radix*group
@@ -176,7 +177,7 @@ class Tape:
             if len(node.tail) < p.group:
                 continue
             end = source.count(depth, prefix)
-            data = Packed.from_values(p.layout, sorted(node.tail))
+            data = p.layout.sorted_run(node.tail)
             node.tail.clear()
             cat = self.seal(node, depth, prefix, end, ordinal, data)
             while node.runs and node.runs[-1][0].size == data.size:

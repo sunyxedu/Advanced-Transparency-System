@@ -33,6 +33,9 @@ class Layout:
             self.gathers.append((n, even))
             n *= 2
 
+    def sorted_run(self, values):
+        return Packed.from_values(self, sorted(values))
+
     def merge_window(self, left, nl, right, nr):
         """Return the first lanes outputs, one side bit each and the number consumed."""
         u, w = self.lanes, self.width
@@ -140,3 +143,68 @@ def merge(left, right):
         i += n-from_right
         j += from_right
     return out, routes
+
+
+class TableLayout(Layout):
+    """Charged direct-index implementation with the same ordering and wire format."""
+
+    def __init__(self, bits, lanes, max_cells):
+        super().__init__(bits, lanes)
+        radix = 1 << bits
+        total = 0
+        self.offsets = []
+        for n in range(lanes+1):
+            self.offsets.append(total)
+            total += radix**n
+        recoding = 1 << (lanes*self.width)
+        self.table_cells = recoding+total+total*total
+        require(type(max_cells) is int and self.table_cells <= max_cells, 'direct table capacity')
+        self.states = total
+        self.compact = []
+        for word in range(recoding):
+            dense = 0
+            for i in range(lanes):
+                dense |= ((word >> (i*self.width)) & self.digit_mask) << (i*bits)
+            self.compact.append(dense)
+        self.sorts, self.windows = [0]*total, [None]*(total*total)
+        increasing = []
+        for n in range(lanes+1):
+            for dense in range(radix**n):
+                state = self.offsets[n]+dense
+                seq = [(dense >> (i*bits)) & self.digit_mask for i in range(n)]
+                ordered = sorted(seq)
+                word = sum(d << (i*self.width) for i, d in enumerate(ordered))
+                self.sorts[state] = word
+                if seq == ordered:
+                    increasing.append((state, word, n))
+        for a, left, nl in increasing:
+            for b, right, nr in increasing:
+                if nl+nr:
+                    self.windows[a*total+b] = super().merge_window(left, nl, right, nr)
+
+    def state(self, word, n):
+        return self.offsets[n]+self.compact[word & mask(n*self.width)]
+
+    def merge_window(self, left, nl, right, nr):
+        require(0 <= nl <= self.lanes and 0 <= nr <= self.lanes and nl+nr > 0, 'window lengths')
+        a, b = self.state(left, nl), self.state(right, nr)
+        out = self.windows[a*self.states+b]
+        require(out is not None, 'unsorted merge window')
+        return out
+
+    def sorted_run(self, values):
+        raw = Packed.from_values(self, values)
+        runs = []
+        for i, word in enumerate(raw.words):
+            n = min(self.lanes, raw.size-i*self.lanes)
+            part = Packed(self)
+            part.size, part.words = n, [self.sorts[self.state(word, n)]]
+            runs.append(part)
+        if not runs:
+            return raw
+        while len(runs) > 1:
+            upper = [merge(runs[i], runs[i+1])[0] for i in range(0, len(runs)-1, 2)]
+            if len(runs) % 2:
+                upper.append(runs[-1])
+            runs = upper
+        return runs[0]
