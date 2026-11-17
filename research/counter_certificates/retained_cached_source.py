@@ -9,6 +9,7 @@ from copy import deepcopy
 
 import check_selective_raw as raw
 import finite_delegation_certificates as finite
+import paced_cached_index as paced_index
 import retained_cached_index as index
 import source_checkpoint_certificates as certificates
 import wide_cached_source as direct
@@ -18,8 +19,12 @@ class Suite(direct.Suite):
     index_backend = index
     context_domain = b'ats/retained-wide-cached-source/v1\0'
 
-    def __init__(self, original, profile, cut):
+    def __init__(self, original, profile, cut, *, paced_retirement=False):
         assert original.selective['freeze'] == 2
+        if type(paced_retirement) is not bool:
+            raise ValueError('private retention policy')
+        if paced_retirement:
+            self.index_backend = paced_index
         super().__init__(original, profile, cut)
 
 
@@ -50,10 +55,11 @@ class Producer(direct.Producer):
     def retained_accounting(self):
         """Full arena enumeration for diagnostics, not update work."""
         arena, r = self.archive.objects, self.retention
-        assert not arena.frozen and not arena.frozen_entries
-        return dict(objects=len(arena.young), coordinates=len(arena.young_entries),
-            body_bytes=sum(len(obj.body) for obj in arena.young.values()),
-            digest_bytes=len(arena.young)*self.suite.p.digest_bytes,
+        tables = arena.young, arena.frozen
+        slots = sum(len(table) for table in tables)
+        return dict(objects=slots, coordinates=len(arena.young_entries)+len(arena.frozen_entries),
+            body_bytes=sum(len(obj.body) for table in tables for obj in table.values()),
+            digest_bytes=slots*self.suite.p.digest_bytes,
             original_source_cuts=len(self.accepted), anchor_count=len(self.anchors),
             anchor_row_mass=sum(cp.rows for cp in self.anchors.values()),
             anchor_budget=r.anchor_budget, retired_roots=r.retired,
