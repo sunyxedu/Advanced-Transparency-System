@@ -56,7 +56,7 @@ class Gaps:
         require(type(stop) is int and 0 <= stop <= 1 << self.width, 'posting boundary')
         if not self.size or stop == 0:
             return 0
-        lo, hi = 0, len(self.samples)
+        lo, hi = self.sample_range(stop)
         while lo+1 < hi:
             mid = (lo+hi)//2
             if self.samples[mid][1] < stop:
@@ -74,6 +74,9 @@ class Gaps:
             count += 1
         return count
 
+    def sample_range(self, stop):
+        return 0, len(self.samples)
+
 
 class PrefixPositions:
     """Stable dense slot allocation makes child prefix numbers direct addresses."""
@@ -88,6 +91,9 @@ class PrefixPositions:
     def prefix(self, slot, depth):
         return slot >> ((self.depth-depth)*self.digit_bits)
 
+    def make_edge(self):
+        return Gaps(self.width, self.stride)
+
     def append(self, slot):
         require(type(slot) is int and 0 <= slot <= self.slots and self.rows < 1 << self.width,
                 'row or dense slot capacity')
@@ -95,7 +101,7 @@ class PrefixPositions:
         for depth, level in enumerate(self.edges, 1):
             child = self.prefix(slot, depth)
             if child == len(level):
-                level.append(Gaps(self.width, self.stride))
+                level.append(self.make_edge())
             posting = level[child]
             posting.append(position)
             position = posting.size-1
