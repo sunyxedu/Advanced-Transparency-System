@@ -22,9 +22,10 @@ def rejects(call):
     raise AssertionError('accepted invalid source transition')
 
 
-def check(summaries=False):
+def check(summaries=False, suite_factory=None):
     original = raw.example_suite()
-    suite = source.SummarySuite(original) if summaries else source.Suite(original)
+    make_suite = suite_factory or (source.SummarySuite if summaries else source.Suite)
+    suite = make_suite(original)
     writer = source.Producer(suite, raw.decode_labels)
     roles = [source.Auditor(suite, raw.decode_labels) for _ in range(4)]
     issuers = [source.OwnSourceIssuer(role, sha256(b'coarse-rank-role'+bytes([i])).digest(), 8)

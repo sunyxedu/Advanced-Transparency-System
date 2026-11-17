@@ -42,13 +42,16 @@ class IntervalCatalog(Catalog):
 
 
 class AcceleratedTape(SummaryTape):
-    def __init__(self, profile, retained_every, seed=None):
+    def __init__(self, profile, retained_every, seed=None, sample_stride=None):
         require(type(retained_every) is int and retained_every >= 1, 'retained level spacing')
+        self.sample_stride = profile.group if sample_stride is None else sample_stride
+        require(type(self.sample_stride) is int and 1 <= self.sample_stride <= profile.group,
+                'private posting sample stride')
         self.retained_every, self.private_seed = retained_every, seed
         super().__init__(profile)
 
     def make_positions(self, profile):
-        return IndexedPositions(profile.width, profile.layout.bits, profile.group, self.private_seed)
+        return IndexedPositions(profile.width, profile.layout.bits, self.sample_stride, self.private_seed)
 
     def make_catalog(self, data, children, routes):
         height = (data.size//self.p.group).bit_length()-1
@@ -56,9 +59,9 @@ class AcceleratedTape(SummaryTape):
 
 
 class AcceleratedSuite(SummarySuite):
-    def __init__(self, original, retained_every=1, seed=None, **geometry):
+    def __init__(self, original, retained_every=1, seed=None, sample_stride=None, **geometry):
         super().__init__(original, **geometry)
-        self.retained_every, self.private_seed = retained_every, seed
+        self.retained_every, self.private_seed, self.sample_stride = retained_every, seed, sample_stride
 
     def make_serving_index(self):
-        return AcceleratedTape(self.rank, self.retained_every, self.private_seed)
+        return AcceleratedTape(self.rank, self.retained_every, self.private_seed, self.sample_stride)
