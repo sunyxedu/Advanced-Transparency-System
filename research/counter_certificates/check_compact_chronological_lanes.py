@@ -108,8 +108,9 @@ def local_profile(degree, pack, counts):
 class RoutedTrace:
     """The directory pins here are local, the independently driven bottom oracle is plain."""
 
-    def __init__(self, degree, bottom_height, pack):
+    def __init__(self, degree, bottom_height, pack, *, buffer_type=Buffer):
         self.degree, self.bottom, self.pack = degree, degree**bottom_height, pack
+        self.buffer_type = buffer_type
         self.bits, self.height = degree.bit_length()-1, 0
         self.archive = Archive(ordered.Profile(2*degree*pack, pack))
         self.buffers, self.pins, self.bottom_values, self.source = {}, {}, {}, {}
@@ -130,7 +131,7 @@ class RoutedTrace:
             coord = lo, level
             shift = self.bottom.bit_length()-1 + self.bits*(level-1)
             if coord not in self.buffers:
-                self.buffers[coord] = Buffer(self.archive, (level << 32) | lo, lo, shift, self.degree)
+                self.buffers[coord] = self.buffer_type(self.archive, (level << 32) | lo, lo, shift, self.degree)
             buf = self.buffers[coord]
             event = buf.receive(pairs)
             self.pins[coord] = buf.capture(self.archive.p.nil)
