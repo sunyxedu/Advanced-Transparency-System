@@ -155,6 +155,9 @@ class Catalog:
                 hi = mid
         return lo
 
+    def slice(self, start, stop):
+        return Packed.from_values(self.shape.layout, (self.digit(j) for j in range(start, stop)))
+
     def open(self, digit):
         s = self.shape
         l, r = self.bound(digit, False), self.bound(digit, True)
@@ -162,7 +165,7 @@ class Catalog:
         chunks = []
         for i in ids:
             start = i*s.per_chunk
-            packed = Packed.from_values(s.layout, (self.digit(j) for j in range(start, start+s.length(i))))
+            packed = self.slice(start, start+s.length(i))
             chunks.append(self.tree.open(i, encode(packed.words, s.word_bytes)))
         return Boundaries(l, r, tuple(chunks))
 

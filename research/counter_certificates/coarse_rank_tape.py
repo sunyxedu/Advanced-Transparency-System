@@ -130,11 +130,16 @@ class Tape:
         self.p, self.retain = profile, retain
         self.store = Store(profile.domain, profile.tape_limit) if retain else None
         self.manager = self.store.manager if retain else Manager(profile.domain, False, profile.tape_limit)
-        self.positions = (PrefixPositions(profile.width, profile.layout.bits, profile.group)
-                          if retain else Counts(profile))
+        self.positions = self.make_positions(profile) if retain else Counts(profile)
         self.levels = [[] for _ in range(profile.depth)]
         self.posts = [] if retain else None
         self.writable = True
+
+    def make_positions(self, profile):
+        return PrefixPositions(profile.width, profile.layout.bits, profile.group)
+
+    def make_catalog(self, data, children, routes):
+        return Catalog(self.p.sorted(data.size), data, children, routes)
 
     def pin(self):
         return Pin(self.positions.rows, self.positions.slots, self.manager.count, self.manager.root)
@@ -150,7 +155,7 @@ class Tape:
 
     def seal(self, node, depth, prefix, end, ordinal, data, children=None, routes=None):
         size = data.size
-        cat = Catalog(self.p.sorted(size), data, children, routes)
+        cat = self.make_catalog(data, children, routes)
         receipt = self.emit(Entry(b'C', (depth, prefix, end-size, size, ordinal), cat.tree.root))
         if self.retain:
             height = (size//self.p.group).bit_length()-1
