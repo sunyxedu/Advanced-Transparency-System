@@ -14,6 +14,8 @@ from math import isqrt
 import json
 from pathlib import Path
 
+import fifo_buffer_archive as fifo
+
 
 def positive(x):
     return type(x) is int and x > 0
@@ -44,7 +46,8 @@ class Profile:
     def budgets(self, packing, threshold, full_directory=False):
         self.check(packing, threshold)
         B, t, L, p, b = self.degree, self.digest_words, self.levels, packing, threshold
-        update = p+t+L*(1+Fraction(B*(p+t), b))
+        # Each complete p-pair chunk also produces a digest of t words.
+        update = p+t+L*(1+Fraction(t, p)+Fraction(B*(p+t), b))
         payload = b*(1+Fraction(t, p))
         directory = B if full_directory else B.bit_length()-1
         query = L*(payload+t*(1+directory))
@@ -80,6 +83,24 @@ class Profile:
 def score(budgets, query_weight, memory_weight):
     update, query, current = budgets
     return update+query_weight*query+memory_weight*current
+
+
+def full_chunk_cost_checks(counts):
+    # Isolate full chunk emission from root, partial tail and routing costs.
+    # Use the FIFO encoder's actual digest bytes for an aligned bulk receive.
+    threshold, levels = 128, 32
+    for digest_bytes in (16, 32):
+        for packing in (1, 2, 4, 8):
+            encoder = fifo.Tree(fifo.Profile(16, 1, packing, threshold, digest_bytes))
+            node = fifo.Node(0, 1)
+            encoder._append_chunks(node, [(i % 2, i) for i in range(threshold)])
+            emitted = sum(len(chunk.digest) for chunk in encoder.chunks)
+            per_pair = Fraction(emitted, threshold*encoder.p.word_bytes)
+            t = digest_bytes//encoder.p.word_bytes
+            assert per_pair == Fraction(t, packing)
+            profile = Profile(2, t, levels, threshold)
+            assert profile.budgets(packing, threshold)[0] >= levels*per_pair
+            counts['encoded_full_chunk_width_checks'] += 1
 
 
 def packing_checks(counts):
@@ -244,6 +265,7 @@ def main():
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     counts = Counter()
+    full_chunk_cost_checks(counts)
     packing = packing_checks(counts)
     merkle = merkle_checks(counts)
     guards(counts)
