@@ -1,5 +1,6 @@
 """Verify complete historical answers using only public original-cut evidence."""
 
+import argparse
 from collections import Counter
 from copy import deepcopy
 from dataclasses import replace
@@ -21,8 +22,9 @@ def rejects(call):
     raise AssertionError('accepted invalid source transition')
 
 
-def check():
-    suite = source.Suite(raw.example_suite())
+def check(summaries=False):
+    original = raw.example_suite()
+    suite = source.SummarySuite(original) if summaries else source.Suite(original)
     writer = source.Producer(suite, raw.decode_labels)
     roles = [source.Auditor(suite, raw.decode_labels) for _ in range(4)]
     issuers = [source.OwnSourceIssuer(role, sha256(b'coarse-rank-role'+bytes([i])).digest(), 8)
@@ -68,7 +70,11 @@ def check():
     latest_index = writer.index.pin()
     archives = [issuer.signer.detach_public() for issuer in issuers]
     for role in roles:
-        assert not role.index.retain and role.index.manager.archive is None
+        assert role.index.manager.archive is None
+        if summaries:
+            assert role.index.summaries.retain is False
+            assert all(local.blocks is None and local.anchors is None
+                       for level in role.index.summaries.levels for local in level)
         vars(role).clear()
     for archive in archives:
         assert_public_state(archive)
@@ -97,6 +103,10 @@ def check():
             counts['original_absence'] += not values
             unavailable = source.Reader(suite, certs.PublicCertification(roster, []))
             assert unavailable.latest(cp, key, latest) is None
+            if summaries and not counts['wrong_rank_domain']:
+                other = source.Reader(source.Suite(original), certs.PublicCertification(roster, [packets[i]]))
+                assert other.latest(cp, key, latest) is None
+                counts['wrong_rank_domain'] += 1
             for lo, hi in sorted({(0,0), (0,cp.raw_count), (cp.raw_count//3, cp.raw_count)}):
                 transcript = writer.range(cp, key, lo, hi)
                 got = reader().range(cp, key, lo, hi, transcript)
@@ -149,4 +159,6 @@ def check():
 
 
 if __name__ == '__main__':
-    print(json.dumps(check(), indent=2))
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--summaries', action='store_true')
+    print(json.dumps(check(parser.parse_args().summaries), indent=2))

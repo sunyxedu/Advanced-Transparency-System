@@ -7,6 +7,7 @@ import check_selective_raw as raw
 from check_known_gap_history import History, KnownGapMap
 from coarse_rank_catalog import digest, number
 from coarse_rank_streaming import StreamingTape, WordSpool
+from coarse_rank_summaries import SummaryProfile, SummaryTape, StreamingSummaryTape, read as read_summary
 from coarse_rank_tape import Pin, Profile, Tape, read
 import finite_delegation_certificates as finite
 from linear_belt import Store, verify_consistency
@@ -15,10 +16,12 @@ from word_trie_locator import WordTrie
 
 
 class Suite:
+    rank_type = Profile
+
     def __init__(self, original, digit_bits=3, group=4, lanes=2, chunk_words=2, table_cells=None):
         self.original = original
-        self.rank = Profile(raw.hash_bytes(original.source_ctx), original.w, digit_bits,
-                            group, lanes, chunk_words, table_cells)
+        self.rank = self.rank_type(raw.hash_bytes(original.source_ctx), original.w, digit_bits,
+                                   group, lanes, chunk_words, table_cells)
         self.ctx = self.rank.context.hex()
         self.selective = dict(original.selective, freeze=original.limit+1)
 
@@ -28,6 +31,12 @@ class Suite:
     def make_replay_index(self):
         return Tape(self.rank, retain=False)
 
+    def make_serving_index(self):
+        return Tape(self.rank)
+
+    def read_slot(self, pin, slot, proof):
+        return read(self.rank, pin, slot, proof)
+
     def make_locator(self, seed):
         return WordTrie(256, seed, self.w)
 
@@ -35,6 +44,19 @@ class Suite:
 class StreamingSuite(Suite):
     def make_replay_index(self):
         return StreamingTape(self.rank, WordSpool())
+
+
+class SummarySuite(Suite):
+    rank_type = SummaryProfile
+
+    def make_serving_index(self):
+        return SummaryTape(self.rank)
+
+    def make_replay_index(self):
+        return StreamingSummaryTape(self.rank, WordSpool())
+
+    def read_slot(self, pin, slot, proof):
+        return read_summary(self.rank, pin, slot, proof)
 
 
 @dataclass(frozen=True)
@@ -73,7 +95,7 @@ class Producer(raw.Producer):
         self.current, self.postings = [raw.sentinel(suite.source_ctx)], [[]]
         self.locator, self.keys = suite.make_locator(379), KnownGapMap(256, suite.w)
         self.events, self.poisoned, self.pending = 0, False, None
-        self.accepted, self.index = {}, Tape(suite.rank)
+        self.accepted, self.index = {}, suite.make_serving_index()
         self.assign(self.current[0])
 
     def assign(self, row):
@@ -167,7 +189,7 @@ class Reader(raw.Reader):
     def key(self, cp, key, proof):
         assert type(key) is int and 0 <= key < 1 << 256 and key != raw.MARKER
         assert type(proof) is dict and set(proof) == {'slot', 'index', 'row'}
-        ordinal = read(self.suite.rank, cp.index, proof['slot'], proof['index'])
+        ordinal = self.suite.read_slot(cp.index, proof['slot'], proof['index'])
         assert proof['row']['index'] == ordinal
         row = self.row(cp, proof['row'])
         assert row['slot'] == proof['slot']
