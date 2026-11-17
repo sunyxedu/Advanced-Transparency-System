@@ -43,7 +43,7 @@ class ObservedTree(fifo.Tree):
         return result
 
 
-def check_profile(degree, bottom_height, height, pack, counts):
+def check_profile(degree, bottom_height, height, pack, counts, *, on_assignment=None):
     bottom = degree**bottom_height
     slots = bottom * degree**height
     capacity = pack*degree
@@ -62,6 +62,8 @@ def check_profile(degree, bottom_height, height, pack, counts):
             if slot >= slots//2:
                 totals[slot//bottom] += 1
             tree.append(slot)
+            if on_assignment is not None:
+                on_assignment(slot, row, tree.watch)
 
     assign(trace.admit(tuple(range(2, slots)), False))
     assert tree.slots == slots and tree.height == height + bottom_height
