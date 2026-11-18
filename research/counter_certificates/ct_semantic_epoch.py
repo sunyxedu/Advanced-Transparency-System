@@ -5,6 +5,7 @@ from hashlib import sha256
 import struct
 
 from ct_cold_disclosure import TreeHash
+from ct_patricia_overlay import ordered_keys, overlay
 from ct_semantic_index import (MAPPER, Patricia, SourceIndex, bit, bound_leaf, fork_hash, key_bytes,
                                read_payload_rows, value_hash, verified_journal, verify_key)
 from rfc_catalog_query import verify_consistency
@@ -58,6 +59,12 @@ class Item:
     def leaves(self):
         return 1
 
+    @property
+    def anchor_cost(self):
+        # Revealing this leaf replaces a pair of digests with the two value
+        # roots, a four-byte key length, the key and an eight-byte count.
+        return 12+len(self.key)
+
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Branch:
@@ -68,6 +75,7 @@ class Branch:
     minimum: bytes
     maximum: bytes
     leaves: int
+    anchor_cost: int
 
 
 def item(key,count,native,bound):
@@ -76,7 +84,7 @@ def item(key,count,native,bound):
 
 def branch(split,left,right):
     return Branch(split,left,right,tuple(fork_hash(split,l,r) for l,r in zip(left.roots,right.roots)),
-                  left.minimum,right.maximum,left.leaves+right.leaves)
+                  left.minimum,right.maximum,left.leaves+right.leaves,70+min(left.anchor_cost,right.anchor_cost))
 
 
 def different(a,b):
@@ -91,14 +99,17 @@ def peaks(tree):
     return tuple(p for p in reversed(tree.peaks) if p is not None)
 
 
-def collect_cut(root, keys):
+def collect_cut(root, keys, *, merged=True):
     if root is None or not keys:
-        return [],[]
-    # If every old leaf can be exposed at cost at most the batch cardinality,
-    # walk it once. Sparse batches take the union of their old search routes.
+        return [],[],([(0,False)]*len(keys) if merged else None)
+    ranks=None
+    # The separate-route comparator switches to one full traversal for dense batches.
     all_open=len(keys)>=root.leaves
     opened=set()
-    if not all_open:
+    if merged:
+        opened,ranks=overlay(root,keys,Branch,different)
+        all_open=False
+    elif not all_open:
         for key in keys:
             node=root
             while isinstance(node,Branch):
@@ -118,7 +129,7 @@ def collect_cut(root, keys):
         else:
             work.extend((node.right,node.split,node.left))
     require(len(splits)+1==len(pieces),'invalid old tree cut')
-    return pieces,splits
+    return pieces,splits,ranks
 
 
 def put32(tape,value):
@@ -126,9 +137,10 @@ def put32(tape,value):
 
 
 class Archive:
-    def __init__(self,policy=MAPPER,*,storage=None):
+    def __init__(self,policy=MAPPER,*,storage=None,merged=True):
         require(digest(policy),'invalid configured mapper identity')
         self.policy=policy
+        self.merged=merged
         require(storage is None or (storage.raw.count==0 and not storage.by_key),'expected an empty shared archive')
         self.storage=storage
         self.raw=Directory(TreeHash,False) if storage is None else storage.raw
@@ -174,7 +186,7 @@ class Archive:
             tape.extend(h)
             for k in set(keys):
                 incoming.setdefault(k,[]).append((p,h))
-        keys=sorted(incoming)
+        keys=ordered_keys(incoming)
         put32(tape,len(keys))
         for key in keys:
             put32(tape,len(key))
@@ -182,7 +194,7 @@ class Archive:
             put32(tape,len(incoming[key]))
             for p,_ in incoming[key]:
                 put32(tape,p-old.size)
-        atoms,splits=collect_cut(self.map,keys)
+        atoms,splits,placements=collect_cut(self.map,keys,merged=self.merged)
         put32(tape,len(atoms))
         for i,(node,shown) in enumerate(atoms):
             if i:
@@ -196,18 +208,31 @@ class Archive:
                 tape.extend(node.roots[0]+node.roots[1])
         stack=[]
         current=None
-        old_at=new_at=0
+        old_at=new_at=consumed=0
+        previous_old=None
         updates=0
         while old_at<len(atoms) or new_at<len(keys):
             prior,shown=atoms[old_at] if old_at<len(atoms) else (None,False)
             k=keys[new_at] if new_at<len(keys) else None
-            if k is not None and (prior is None or k<prior.minimum):
+            if placements is not None:
+                rank,found=placements[new_at] if k is not None else (None,False)
+                if k is None or (prior is not None and rank>=consumed+prior.leaves):
+                    action=KEEP
+                elif rank==consumed:
+                    action=UPDATE if found else INSERT
+                    require(not found or (shown and prior.key==k),'overlay membership mismatch')
+                else:
+                    raise ValueError('overlay insertion rank lies inside an opaque item')
+            elif k is not None and (prior is None or k<prior.minimum):
                 action=INSERT
             elif k is not None and shown and k==prior.key:
                 action=UPDATE
             else:
                 require(k is None or prior.maximum<k,'a touched key was hidden in the old cut')
                 action=KEEP
+            this_old=None if action==INSERT else old_at
+            if this_old is not None:
+                consumed+=prior.leaves
             tape.append(action)
             if action==KEEP:
                 node=prior
@@ -239,13 +264,18 @@ class Archive:
                 updates+=1
                 new_at+=1
             if current is not None:
-                depth=different(current.maximum,node.minimum)
+                if previous_old is not None and this_old is not None:
+                    require(previous_old+1==this_old,'old atom order')
+                    depth=splits[previous_old]
+                else:
+                    depth=different(current.maximum,node.minimum)
                 while stack and stack[-1][0]>depth:
                     d,left=stack.pop()
                     current=branch(d,left,current)
                 require(not stack or stack[-1][0]<depth,'noncanonical adjacent splits')
                 stack.append((depth,current))
             current=node
+            previous_old=this_old
         if keys:
             while stack:
                 depth,left=stack.pop()
