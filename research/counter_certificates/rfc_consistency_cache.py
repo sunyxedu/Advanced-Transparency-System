@@ -1,12 +1,17 @@
 """Exact direct-hash caching for RFC consistency proofs at arbitrary original publication sizes."""
 
 from bisect import bisect_right
+from fractions import Fraction
 
 from ct_cold_disclosure import TreeHash
 from packed_digit_runs import require
 from rfc_catalog_query import consistency_path
 from rfc_disk_paths import trailing
 from vindex_history import uint
+
+
+def fresh_limit(factor, length, allowance):
+    return factor.numerator*length//factor.denominator + allowance
 
 
 def all_depths(peaks, factor, allowance):
@@ -16,7 +21,7 @@ def all_depths(peaks, factor, allowance):
     anchors = []
     while first < terminal:
         length = 1 if first == 1 else first+1
-        end = first + factor*length + allowance
+        end = first + fresh_limit(factor,length,allowance)
         if end >= terminal:
             break
         anchors.append(end)
@@ -80,8 +85,8 @@ class PublishedCuts:
 
 def calendar_depths(peaks, demands, factor, allowance):
     terminal = peaks-1
-    intervals = sorted((j+factor*length+allowance, j) for j,length in demands
-                       if j+factor*length+allowance < terminal)
+    intervals = sorted((j+fresh_limit(factor,length,allowance), j) for j,length in demands
+                       if j+fresh_limit(factor,length,allowance) < terminal)
     anchors = []
     for end, start in intervals:
         if not anchors or anchors[-1] < start:
@@ -100,7 +105,7 @@ def weighted_depths(peaks, demands, weights, factor, allowance):
     last = peaks-1
     limit = [last]*(last+1)
     for j,q in demands:
-        limit[j-1] = min(limit[j-1], j+factor*q+allowance)
+        limit[j-1] = min(limit[j-1], j+fresh_limit(factor,q,allowance))
     for p in reversed(range(last)):
         limit[p] = min(limit[p],limit[p+1])
     mass, moment = [0], [0]
@@ -134,7 +139,7 @@ class SuffixCache:
     """Perfect subtree digests are stored separately. The calendar restricts the guaranteed hash budget."""
 
     def __init__(self, factor, allowance=0, *, published_only=False, weights=None):
-        require(uint(factor) and uint(allowance) and type(published_only) is bool, 'invalid digest budget')
+        require(type(factor) in (int,Fraction) and factor>=0 and uint(allowance) and type(published_only) is bool, 'invalid digest budget')
         self.factor, self.allowance = factor, allowance
         self.calendar = PublishedCuts() if published_only else None
         require(weights is None or (type(weights) is dict and all(uint(s) and s <= 64 and type(row) is dict
