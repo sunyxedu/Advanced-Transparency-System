@@ -1,0 +1,82 @@
+// Run as a Go command in the authors' module at f6e13efccdd0a535ef5aed516fb8a3e280f5b262.
+// The output contains field counts of verified honest full-prefix absence proofs.
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+
+	"github.com/ucbrise/MerkleSquare/core"
+)
+
+type probe struct {
+	Key         string `json:"key"`
+	Hashes      []int  `json:"hashes"`
+	PrefixBytes []int  `json:"prefix_bytes"`
+}
+
+type fixture struct {
+	Keys   []string `json:"keys"`
+	Probes []probe  `json:"probes"`
+}
+
+func digestCount(field []byte) int {
+	if len(field) == 0 {
+		return 0
+	}
+	if len(field) != 32 {
+		panic("unexpected upstream digest length")
+	}
+	return 1
+}
+
+func readProbe(tree *core.MerkleSquare, size int, name string) probe {
+	p := probe{Key: name}
+	key := []byte(name)
+	for end := uint32(1); end <= uint32(size); end++ {
+		proof, err := tree.GenerateBatchedLookupProof(0, end, key, nil)
+		if err != nil {
+			panic(err)
+		}
+		ok, err := core.VerifyBatchedLookupProof(0, key, nil, tree.GetOldDigest(end), proof)
+		if !ok || err != nil || len(proof.MembershipProofs) != 0 || len(proof.OtherHashes) != 0 {
+			panic(fmt.Sprintf("expected verified absence at %d for %q: %v", end, name, err))
+		}
+		count := digestCount(proof.LeafHash.NodeContentHash)
+		prefixBytes := len(proof.LeafHash.Prefix)
+		for _, child := range proof.ChildHashes {
+			count += digestCount(child)
+		}
+		for _, absence := range proof.NonMemberShipProofs {
+			count += digestCount(absence.EndNodeHash)
+			prefixBytes += len(absence.EndNodePartialPrefix)
+			for _, node := range absence.CopathNodes {
+				count += digestCount(node.OtherChildHash)
+				prefixBytes += len(node.PartialPrefix)
+			}
+		}
+		p.Hashes = append(p.Hashes, count)
+		p.PrefixBytes = append(p.PrefixBytes, prefixBytes)
+	}
+	return p
+}
+
+func main() {
+	out := json.NewEncoder(os.Stdout)
+	for _, alphabet := range []int{1, 17, 257} {
+		tree := core.NewMerkleSquare(10)
+		var f fixture
+		for i := 0; i < 257; i++ {
+			key := fmt.Sprintf("entry-%d", i%alphabet)
+			tree.Append([]byte(key), []byte(fmt.Sprintf("value-%d", i)), nil)
+			f.Keys = append(f.Keys, key)
+		}
+		for i := 0; i < 5; i++ {
+			f.Probes = append(f.Probes, readProbe(tree, len(f.Keys), fmt.Sprintf("absent-%d", i)))
+		}
+		if err := out.Encode(f); err != nil {
+			panic(err)
+		}
+	}
+}

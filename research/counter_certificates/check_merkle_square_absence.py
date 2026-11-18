@@ -1,8 +1,11 @@
 """Independent finite checks of Merkle² proof counts and checkpoint schedules."""
 
+import argparse
 from fractions import Fraction
+from hashlib import shake_128
 from itertools import combinations
 import json
+from pathlib import Path
 from random import Random
 
 from merkle_square_absence import (
@@ -90,9 +93,36 @@ def check_input_dependent_prices():
     return cases
 
 
+def check_upstream(path):
+    """Check JSON lines emitted by merkle_square_absence_reference.go.in."""
+    def route(key):
+        return int.from_bytes(shake_128(key.encode()).digest(32), "big")
+
+    cases = 0
+    with path.open() as data:
+        for line in data:
+            fixture = json.loads(line)
+            routed = [route(key) for key in fixture["keys"]]
+            for probe in fixture["probes"]:
+                expected = list(absence_hashes_at_cuts(routed, route(probe["key"])))
+                assert expected == probe["hashes"]
+                assert len(probe["prefix_bytes"]) == len(expected)
+                for cut, size in enumerate(probe["prefix_bytes"], 1):
+                    assert 0 < size <= 256 * cut.bit_count()
+                cases += len(expected)
+    assert cases > 0
+    return cases
+
+
 if __name__ == "__main__":
-    print(json.dumps({
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--upstream", type=Path)
+    args = parser.parse_args()
+    results = {
         "finite_trie_openings": check_finite_populations(),
         "optimal_fixed_price_calendars": check_calendars(),
         "input_dependent_calendar_checks": check_input_dependent_prices(),
-    }))
+    }
+    if args.upstream:
+        results["verified_upstream_proofs"] = check_upstream(args.upstream)
+    print(json.dumps(results))
