@@ -29,6 +29,7 @@ class KeyEvidence:
 class Part:
     raw_root: bytes
     evidence: KeyEvidence | None
+    binary_peaks: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -37,18 +38,38 @@ class Answer:
     single_catalog: bool
     parts: tuple
     consistency: tuple
+    radix_bits: int = 1
 
 
-def layout(end, single):
+def layout(end, single, radix_bits=1):
+    require(type(end) is int and end >= 0 and type(single) is bool, 'prefix layout')
+    require(type(radix_bits) is int and 1 <= radix_bits <= 16, 'radix width')
     if single:
         return [(0, end)] if end else []
     start, runs = 0, []
-    for height in reversed(range(end.bit_length())):
-        width = 1 << height
-        if end & width:
-            runs.append((start, width))
-            start += width
+    remaining = end
+    while remaining:
+        top = remaining.bit_length()-1
+        shift = top - top % radix_bits
+        width = (remaining >> shift) << shift
+        runs.append((start, width))
+        start += width
+        remaining -= width
     return runs
+
+
+def new_run_size(end, radix_bits):
+    """Only the least significant nonzero digit changes at the current endpoint."""
+    trailing = (end & -end).bit_length()-1
+    shift = trailing - trailing % radix_bits
+    return ((end >> shift) & ((1 << radix_bits)-1)) << shift
+
+
+def fold(peaks):
+    root = None
+    for peak in reversed(peaks):
+        root = peak if root is None else TreeHash.join(peak, root)
+    return TreeHash.empty if root is None else root
 
 
 def local_query(q, start, size):
@@ -64,14 +85,21 @@ def verify_answer(vm, pinned_size, pinned_root, query, answer):
             and 0 <= pinned_size <= answer.end <= MAX_RECORDS, 'checkpoint coverage')
     require(type(query) is Query and type(answer.single_catalog) is bool, 'query mode')
     query.validate(pinned_size)
-    spans = layout(answer.end, answer.single_catalog)
+    spans = layout(answer.end, answer.single_catalog, answer.radix_bits)
     require(type(answer.parts) is tuple and len(answer.parts) == len(spans)
             and all(type(p) is Part and digest32(p.raw_root) for p in answer.parts),
             'certified run layout')
-    root = None
-    for part in reversed(answer.parts):
-        root = part.raw_root if root is None else TreeHash.join(part.raw_root, root)
-    verify_consistency(pinned_size, answer.end, pinned_root, root or TreeHash.empty,
+    all_peaks = []
+    for part, (_, width) in zip(answer.parts, spans):
+        count = 0 if answer.single_catalog or width.bit_count() == 1 else width.bit_count()
+        require(type(part.binary_peaks) is tuple and len(part.binary_peaks) == count
+                and all(map(digest32, part.binary_peaks)), 'raw run frontier encoding')
+        if count:
+            require(fold(part.binary_peaks) == part.raw_root, 'raw run frontier root')
+            all_peaks.extend(part.binary_peaks)
+        else:
+            all_peaks.append(part.raw_root)
+    verify_consistency(pinned_size, answer.end, pinned_root, fold(all_peaks),
                        answer.consistency)
 
     result = []
@@ -95,8 +123,10 @@ def verify_answer(vm, pinned_size, pinned_root, query, answer):
 class Archive:
     """Single-writer in-memory prover for the bounded guest. Prefix pins belong to the caller."""
 
-    def __init__(self, vm):
+    def __init__(self, vm, *, radix_bits=1):
+        require(type(radix_bits) is int and 1 <= radix_bits <= 16, 'radix width')
         self.vm = vm
+        self.radix_bits = radix_bits
         self.raw = Directory(TreeHash, True)
         self.records = []
         self.peaks = []
@@ -117,10 +147,14 @@ class Archive:
         anchor = None
         if old and self.mass.bit_length() != mass.bit_length():
             anchor = self.peaks[0] if len(self.peaks) == 1 else self._prove(self.records)
-        width = size & -size
+        width = new_run_size(size, self.radix_bits)
         # Slice only the new run; scanning earlier records on every append would be quadratic.
         tail = self._prove(chain(self.records[size-width:], (record,)))
-        prefix = len(self.peaks) - (width.bit_length()-1)
+        prefix = len(self.peaks)
+        covered = 1
+        while covered < width:
+            prefix -= 1
+            covered += self.peaks[prefix].catalog.statement.size
         if anchor is not None:
             self.sealed.append((old, anchor))
         self.peaks[prefix:] = [tail]
@@ -144,8 +178,14 @@ class Archive:
             runs = (anchor,)
         else:
             end, runs = len(self.records), self.peaks
-        spans = layout(end, single)
-        parts = [Part(run.catalog.statement.raw_root, None) for run in runs]
+        spans = layout(end, single, self.radix_bits)
+        cut = self.raw.at(end)
+        parts = []
+        for run, (start, width) in zip(runs, spans):
+            binary = ()
+            if not single and width.bit_count() > 1:
+                binary = tuple(cut.subroot(start+off, n) for off, n in layout(width, False))
+            parts.append(Part(run.catalog.statement.raw_root, None, binary))
         order = reversed(range(len(runs))) if query.latest else range(len(runs))
         for j in order:
             q = local_query(query, *spans[j])
@@ -154,8 +194,8 @@ class Archive:
             run = runs[j]
             opened = open_catalog(run.catalog, q)
             evidence = KeyEvidence(run.catalog.statement, run.proof, opened)
-            parts[j] = Part(run.catalog.statement.raw_root, evidence)
+            parts[j] = Part(run.catalog.statement.raw_root, evidence, parts[j].binary_peaks)
             if query.latest and opened.records:
                 break
-        path = consistency_path(self.raw.at(end), size)
-        return Answer(end, single, tuple(parts), path)
+        path = consistency_path(cut, size)
+        return Answer(end, single, tuple(parts), path, self.radix_bits)
