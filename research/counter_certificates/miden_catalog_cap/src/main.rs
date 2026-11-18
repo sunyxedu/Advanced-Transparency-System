@@ -15,6 +15,8 @@ use miden_vm::{
 use serde::Deserialize;
 use serde_json::json;
 
+mod chain;
+
 const BASE_PROGRAM: &str = "64be46a61b3d391fb946a8580f2103a3ba64aed2db8c4d0b705e519dcacc3584";
 const LIST_DOMAIN: u32 = 0x43415431;
 const MAX_CLAIMS: usize = 64;
@@ -52,8 +54,12 @@ fn strings(fields: &[Felt]) -> Vec<String> {
 }
 
 fn base_hash() -> Result<Word> {
+    program_word(BASE_PROGRAM)
+}
+
+fn program_word(encoded: &str) -> Result<Word> {
     let mut bytes = [0u8; 32];
-    hex::decode_to_slice(BASE_PROGRAM, &mut bytes)?;
+    hex::decode_to_slice(encoded, &mut bytes)?;
     Ok(Word::try_from(bytes)?)
 }
 
@@ -70,6 +76,9 @@ fn list_fields(descriptors: &[Descriptor]) -> Result<Vec<Felt>> {
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|s| s == "chain-run" || s == "chain-prove") {
+        return chain::run(&args);
+    }
     if args == ["profile"] {
         println!("{}", json!({"base": strings(base_hash()?.as_elements()),
             "kernel": strings(KernelDescriptor::default().commitment().as_elements())}));
@@ -101,26 +110,37 @@ fn main() -> Result<()> {
         );
         let path = d.proof.as_ref().ok_or("missing inner proof file")?;
         let path = manifest.parent().unwrap_or_else(|| Path::new(".")).join(path);
-        let proof = ExecutionProof::read_from_bytes(&fs::read(path)?)?;
-        let package = RecursiveVerifierInputs::for_request(core.vm_recursive_verifier_root(), &proof, &claim)?;
-        let (inner, _) = package.into_parts();
-        advice.extend(inner);
+        add_child(&mut advice, &core, &path, &claim)?;
         tape.extend(d.fields()?.into_iter().map(u64::from));
     }
     let advice = advice.with_stack(AdviceStack::try_from_values(tape)?);
-    let program = Program::read_from_bytes(&fs::read(mast)?)?;
-    let processor = FastProcessor::new_with_options(
-        StackInputs::new(&fields[..1])?, advice, ExecutionOptions::default(),
-    )?;
-    let mut host = DefaultHost::default().with_library(&core)?;
     let expected = StackOutputs::new(digest.as_elements())?;
+    execute_checked(Path::new(mast), &core, advice, StackInputs::new(&fields[..1])?,
+                    expected, save.map(Path::new), HashFunction::Blake3_256)?;
+    println!("{}", json!(strings(digest.as_elements())));
+    Ok(())
+}
+
+fn add_child(advice: &mut AdviceInputs, core: &CoreLibrary, path: &Path, claim: &ExecutionClaim) -> Result<()> {
+    let proof = ExecutionProof::read_from_bytes(&fs::read(path)?)?;
+    let package = RecursiveVerifierInputs::for_request(core.vm_recursive_verifier_root(), &proof, claim)?;
+    let (inner, _) = package.into_parts();
+    advice.extend(inner);
+    Ok(())
+}
+
+fn execute_checked(mast: &Path, core: &CoreLibrary, advice: AdviceInputs, inputs: StackInputs,
+                   expected: StackOutputs, save: Option<&Path>, hash_fn: HashFunction) -> Result<()> {
+    let program = Program::read_from_bytes(&fs::read(mast)?)?;
+    let processor = FastProcessor::new_with_options(inputs, advice, ExecutionOptions::default())?;
+    let mut host = DefaultHost::default().with_library(core)?;
     if let Some(path) = save {
         let witness = processor.execute_for_proving_sync(&program, &mut host)?;
         let claim = witness.claim().clone();
         if claim.stack_outputs() != &expected {
-            return Err("cap output differs from the native list digest".into());
+            return Err("external claim does not match guest output".into());
         }
-        let proof = Prover::new().with_hash_fn(HashFunction::Blake3_256).prove_full(witness)?;
+        let proof = Prover::new().with_hash_fn(hash_fn).prove_full(witness)?;
         let outcome = Verifier::new().with_min_conjectured_security_level_per_stark(96)
             .verify(&claim, &proof)?;
         if outcome.outstanding_precompile_root().is_some() {
@@ -128,8 +148,7 @@ fn main() -> Result<()> {
         }
         fs::write(path, proof.to_bytes())?;
     } else if processor.execute_sync(&program, &mut host)?.stack != expected {
-        return Err("cap output differs from the native list digest".into());
+        return Err("external claim does not match guest output".into());
     }
-    println!("{}", json!(strings(digest.as_elements())));
     Ok(())
 }

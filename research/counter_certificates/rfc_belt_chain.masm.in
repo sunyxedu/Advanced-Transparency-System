@@ -1,0 +1,64 @@
+# Acyclic composition. The four child-program limbs are specialized at build time.
+# Inputs: start, end, beforeDigest[8]. Output: afterDigest[8], padding[8].
+use miden::core::crypto::hashes::poseidon2
+use miden::core::stark::security
+use miden::core::sys
+use miden::core::sys::vm
+use miden::core::sys::vm::claim
+use miden::core::word
+
+const POSITION = 0
+const END = 1
+const REMAINING = 2
+const FIELD = 3
+const CURRENT = 32
+const CLAIM = 128
+
+proc initialize
+    push.@CHILD_0@ mem_store.CLAIM
+    push.@CHILD_1@ push.CLAIM add.1 mem_store
+    push.@CHILD_2@ push.CLAIM add.2 mem_store
+    push.@CHILD_3@ push.CLAIM add.3 mem_store
+    # Default kernel descriptor. The empty message consumes no memory cells.
+    push.0x01000001 push.0 push.CLAIM exec.poseidon2::hash_elements_in_domain
+    push.CLAIM add.4 mem_storew_le dropw
+end
+
+proc verify_child
+    mem_load.POSITION push.CLAIM add.8 mem_store
+    adv_push u32assert dup mem_load.POSITION u32gt assert dup mem_load.END u32lte assert
+    dup mem_store.POSITION push.CLAIM add.9 mem_store
+    # Canonical kernel and 16-limb input/output stacks. All padding stays zero.
+    push.0 mem_store.FIELD
+    repeat.8
+        mem_load.FIELD push.CURRENT add mem_load mem_load.FIELD push.CLAIM add add.10 mem_store
+        adv_push u32assert dup mem_load.FIELD push.CURRENT add mem_store
+        mem_load.FIELD push.CLAIM add add.24 mem_store
+        mem_load.FIELD add.1 mem_store.FIELD
+    end
+    push.CLAIM exec.claim::claim_commitment
+    dupw procref.vm::verify_proof exec.sys::build_proof_request_key
+    adv.push_mapval dropw exec.vm::verify_proof
+    exec.security::compute_conjectured_security_level u32gte.96 assert
+    exec.word::testz assert dropw
+end
+
+begin
+    u32assert dup u32lte.65536 assert mem_store.POSITION
+    u32assert dup u32lte.65536 assert mem_store.END
+    mem_load.POSITION mem_load.END u32lt assert
+    push.0 mem_store.FIELD
+    repeat.8
+        u32assert mem_load.FIELD push.CURRENT add mem_store
+        mem_load.FIELD add.1 mem_store.FIELD
+    end
+    adv_push u32assert dup neq.0 assert dup mem_load.END mem_load.POSITION sub u32lte assert mem_store.REMAINING
+    exec.initialize
+    mem_load.REMAINING neq.0
+    while.true
+        exec.verify_child mem_load.REMAINING sub.1 dup mem_store.REMAINING neq.0
+    end
+    mem_load.POSITION mem_load.END assert_eq
+    push.CURRENT add.4 mem_loadw_le swapw
+    push.CURRENT mem_loadw_le
+end
