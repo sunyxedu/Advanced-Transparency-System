@@ -1,0 +1,242 @@
+// A local CT fixture for the pinned VIndex module. Build below vindex/ so the
+// genuine WASM host, map, posting store, wire format and public verifier run.
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/mldsa"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+
+	"filippo.io/torchwood"
+	"github.com/transparency-dev/formats/log"
+	"github.com/transparency-dev/incubator/vindex/client"
+	"github.com/transparency-dev/incubator/vindex/internal/kvstore"
+	"github.com/transparency-dev/incubator/vindex/internal/mpt"
+	"github.com/transparency-dev/incubator/vindex/internal/wasmhost"
+	"github.com/transparency-dev/incubator/vindex/internal/wire"
+	"github.com/transparency-dev/merkle/rfc6962"
+	"github.com/transparency-dev/merkle/testonly"
+	"golang.org/x/mod/sumdb/note"
+)
+
+const inputOrigin = "research.example/ct"
+const outputOrigin = "research.example/vindex"
+
+type public struct{ Origin, LogKey, WitnessKey string }
+type trust struct {
+	Input, Output public
+	MapperSHA     string
+}
+type packet struct {
+	Pins    [][]byte
+	Lookups map[string][]byte
+}
+type fixture struct {
+	Records [][]byte
+	Cuts    []int
+	Keys    []string
+}
+type actors struct {
+	keys        public
+	signer      note.Signer
+	logVerifier note.Verifier
+	witness     *torchwood.CosignatureSigner
+}
+
+func must[T any](value T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return value
+}
+
+func check(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+
+func need(ok bool, msg string) {
+	if !ok {
+		panic(msg)
+	}
+}
+
+func participants(origin, name string) actors {
+	secret, pub, err := note.GenerateKey(rand.Reader, origin)
+	check(err)
+	witness := must(torchwood.NewCosignatureSigner(name, must(mldsa.GenerateKey(mldsa.MLDSA44()))))
+	return actors{public{origin, pub, witness.Verifier().String()}, must(note.NewSigner(secret)), must(note.NewVerifier(pub)), witness}
+}
+
+func policy(p public) client.CheckpointPolicy {
+	return must(client.WitnessPolicy(p.Origin, must(note.NewVerifier(p.LogKey)),
+		[]note.Verifier{must(torchwood.NewCosignatureVerifier(p.WitnessKey))}, 1))
+}
+
+func (a actors) checkpoint(t *testonly.Tree) *log.Checkpoint {
+	return &log.Checkpoint{Origin: a.keys.Origin, Size: t.Size(), Hash: t.Hash()}
+}
+
+func (a actors) cosign(t *testonly.Tree, expected *testonly.Tree) []byte {
+	raw := must(note.Sign(&note.Note{Text: string(a.checkpoint(t).Marshal())}, a.signer))
+	n := must(note.Open(raw, note.VerifierList(a.logVerifier)))
+	need(t.Size() == expected.Size() && bytes.Equal(t.Hash(), expected.Hash()), "replay checkpoint mismatch")
+	_, err := policy(a.keys).Verify(raw)
+	need(err != nil, "witness quorum missing")
+	return must(note.Sign(n, a.witness))
+}
+
+func produce(wasmPath string) {
+	ctx := context.Background()
+	var data fixture
+	check(json.NewDecoder(os.Stdin).Decode(&data))
+	need(len(data.Cuts) > 0 && data.Cuts[len(data.Cuts)-1] == len(data.Records), "missing final publication")
+	binaryModule := must(os.ReadFile(wasmPath))
+	operator := must(wasmhost.NewWASMHost(ctx, binaryModule, 1))
+	defer operator.Close(ctx)
+	auditor := must(wasmhost.NewWASMHost(ctx, binaryModule, 1))
+	defer auditor.Close(ctx)
+	db := must(kvstore.Open("", &kvstore.Options{ChunkSize: 4}))
+	defer db.Close()
+	indexer := kvstore.NewKVIndexer(db)
+	operatorMap, auditMap := mpt.NewMem(), mpt.NewMem()
+	defer operatorMap.Close()
+	defer auditMap.Close()
+	source := participants(inputOrigin, "research.example/chronology")
+	output := participants(outputOrigin, "research.example/semantic-replay")
+	h := rfc6962.DefaultHasher
+	raw, independentlyRead := testonly.New(h), testonly.New(h)
+	entries, auditedEntries := testonly.New(h), testonly.New(h)
+	postings := make(map[string]*testonly.Tree)
+	keysAt := make([][]string, len(data.Records))
+	result := packet{Pins: [][]byte{source.cosign(raw, independentlyRead)}, Lookups: make(map[string][]byte)}
+	from := 0
+	var finalOutput []byte
+	for _, end := range data.Cuts {
+		need(from < end && end <= len(data.Records), "invalid publication order")
+		mapping := must(operator.MapBundle(ctx, data.Records[from:end]))
+		updates := make(map[string][]uint64)
+		audited := make(map[string][sha256.Size]byte)
+		for j, mapped := range mapping {
+			i := from + j
+			raw.AppendData(data.Records[i])
+			seen := make(map[string]bool)
+			for _, item := range mapped {
+				if !seen[item.Key] {
+					updates[item.Key] = append(updates[item.Key], uint64(i))
+					keysAt[i] = append(keysAt[i], item.Key)
+					seen[item.Key] = true
+				}
+			}
+			// The replay auditor consumes original bytes independently, in single-leaf bundles.
+			independentlyRead.AppendData(data.Records[i])
+			auditKeys := must(auditor.MapBundle(ctx, [][]byte{data.Records[i]}))[0]
+			seen = make(map[string]bool)
+			for _, item := range auditKeys {
+				if seen[item.Key] {
+					continue
+				}
+				seen[item.Key] = true
+				if postings[item.Key] == nil {
+					postings[item.Key] = testonly.New(h)
+				}
+				postings[item.Key].AppendData(binary.BigEndian.AppendUint64(nil, uint64(i)))
+				audited[item.Key] = [sha256.Size]byte(postings[item.Key].Hash())
+			}
+			result.Pins = append(result.Pins, source.cosign(raw, independentlyRead))
+		}
+		indexed := must(indexer.IndexMappedBatch(ctx, &kvstore.MappedBatch{StartLeafIdx: uint64(from),
+			EndLeafIdx: uint64(end), KeyIndices: updates}, nil, uint64(end)))
+		check(operatorMap.SetKeyBatch(indexed.ModifiedKeyValueRoots))
+		root := must(operatorMap.Snap(int64(end)))
+		check(auditMap.SetKeyBatch(audited))
+		expected := must(auditMap.Snap(int64(end)))
+		need(root == expected, "semantic replay diverged")
+		in := must(policy(source.keys).Verify(result.Pins[end]))
+		entries.AppendData(wire.FormatOutputLogLeafFull(root, 0, in))
+		auditedEntries.AppendData(wire.FormatOutputLogLeafFull(expected, 0, source.checkpoint(independentlyRead)))
+		finalOutput = output.cosign(entries, auditedEntries)
+		from = end
+	}
+	index := entries.Size() - 1
+	path := must(entries.InclusionProof(index, entries.Size()))
+	siblings := make([][sha256.Size]byte, len(path))
+	for i, b := range path {
+		siblings[i] = [sha256.Size]byte(b)
+	}
+	for _, key := range data.Keys {
+		pr, val, exists, err := operatorMap.ProveKey([]byte(key))
+		check(err)
+		var matches []wire.KeyValueRoot
+		if exists {
+			matches = []wire.KeyValueRoot{{Key: key, ValueRoot: val}}
+		}
+		result.Lookups[key] = wire.FormatKeysResponseFull(finalOutput, index, operatorMap.Root(), 0, source.checkpoint(raw),
+			siblings, "key", pr, matches)
+	}
+	digest := sha256.Sum256(binaryModule)
+	check(json.NewEncoder(os.Stdout).Encode(struct {
+		Trust  trust
+		Packet packet
+		Mapped [][]string
+	}{
+		trust{source.keys, output.keys, hex.EncodeToString(digest[:])}, result, keysAt}))
+}
+
+func verify(trustPath string) {
+	var keys trust
+	check(json.Unmarshal(must(os.ReadFile(trustPath)), &keys))
+	need(keys.Input.Origin == inputOrigin && keys.Output.Origin == outputOrigin, "incorrect local origins")
+	var p packet
+	check(json.NewDecoder(os.Stdin).Decode(&p))
+	sourcePolicy := policy(keys.Input)
+	cfg := client.Config{ExpectedInputLogOrigin: inputOrigin, ExpectedOutputLogOrigin: outputOrigin,
+		OutputLogPolicy: policy(keys.Output)}
+	pins := make([]string, len(p.Pins))
+	for i, b := range p.Pins {
+		cp := must(sourcePolicy.Verify(b))
+		need(cp.Size == uint64(i), "unexpected original checkpoint")
+		pins[i] = hex.EncodeToString(cp.Hash)
+	}
+	type lookup struct {
+		From, Size  uint64
+		Source, Map string
+		Value       *string
+	}
+	lookups := make(map[string]lookup)
+	for key, body := range p.Lookups {
+		res := must(client.VerifyKeysResponse(body, key, false, cfg))
+		row := lookup{From: res.From, Size: res.InputSize, Source: hex.EncodeToString(res.InputRoot[:]), Map: hex.EncodeToString(res.MPTRoot[:])}
+		if len(res.Keys) > 0 {
+			v := hex.EncodeToString(res.Keys[0].ValueRoot[:])
+			row.Value = &v
+		}
+		lookups[key] = row
+	}
+	check(json.NewEncoder(os.Stdout).Encode(struct {
+		Pins    []string
+		Lookups map[string]lookup
+	}{pins, lookups}))
+}
+
+func main() {
+	if len(os.Args) != 3 {
+		panic("use produce WASM or verify TRUST_FILE")
+	}
+	switch os.Args[1] {
+	case "produce":
+		produce(os.Args[2])
+	case "verify":
+		verify(os.Args[2])
+	default:
+		panic(fmt.Sprintf("unknown command %q", os.Args[1]))
+	}
+}
