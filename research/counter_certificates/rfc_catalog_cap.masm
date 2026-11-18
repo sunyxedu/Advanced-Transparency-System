@@ -1,0 +1,66 @@
+# Verifies independent raw-to-catalog arguments. The public input is the run
+# count. The result commits to the ordered u32 descriptors in LIST_DOMAIN.
+use miden::core::crypto::hashes::poseidon2
+use miden::core::stark::security
+use miden::core::sys
+use miden::core::sys::vm
+use miden::core::sys::vm::claim
+use miden::core::word
+
+const COUNT = 0
+const USED = 1
+const FIELD = 2
+const DESCRIPTOR = 3
+const CLAIM = 128
+const TABLE = 1024
+const RESULT = 64
+const LIST_DOMAIN = 0x43415431
+
+# The canonical execution claim is program[4], kernel[4], inputs[16],
+# outputs[16]. Each hash below is bound to the original TLV policy and VM.
+proc initialize_claim
+    push.2249896677811338852 mem_store.CLAIM
+    push.11746268602908034745 push.CLAIM add.1 mem_store
+    push.814461983384298682 push.CLAIM add.2 mem_store
+    push.9526745757366967920 push.CLAIM add.3 mem_store
+    push.0x01000001 push.0 push.TABLE exec.poseidon2::hash_elements_in_domain
+    push.CLAIM add.4 mem_storew_le dropw
+end
+
+proc verify_run
+    mem_load.USED mul.18 push.TABLE add add.1 mem_store.DESCRIPTOR
+    push.0 mem_store.FIELD
+    repeat.18
+        adv_push u32assert
+        mem_load.DESCRIPTOR mem_load.FIELD add mem_store
+        mem_load.FIELD add.1 mem_store.FIELD
+    end
+    mem_load.DESCRIPTOR mem_load dup neq.0 assert dup u32lte.65536 assert
+    dup push.CLAIM add.8 mem_store mul.255
+    mem_load.DESCRIPTOR add.1 mem_load dup push.CLAIM add.9 mem_store u32gte assert
+    push.0 mem_store.FIELD
+    repeat.16
+        mem_load.DESCRIPTOR add.2 mem_load.FIELD add mem_load
+        push.CLAIM add.24 mem_load.FIELD add mem_store
+        mem_load.FIELD add.1 mem_store.FIELD
+    end
+    push.CLAIM exec.claim::claim_commitment
+    dupw procref.vm::verify_proof exec.sys::build_proof_request_key
+    adv.push_mapval dropw
+    exec.vm::verify_proof
+    exec.security::compute_conjectured_security_level u32gte.96 assert
+    exec.word::testz assert dropw
+end
+
+begin
+    u32assert dup u32lte.64 assert dup mem_store.COUNT mem_store.TABLE
+    exec.initialize_claim
+    mem_load.USED mem_load.COUNT u32lt
+    while.true
+        exec.verify_run
+        mem_load.USED add.1 dup mem_store.USED mem_load.COUNT u32lt
+    end
+    push.LIST_DOMAIN mem_load.COUNT mul.18 add.1 push.TABLE
+    exec.poseidon2::hash_elements_in_domain
+    mem_storew_le.RESULT dropw push.RESULT mem_loadw_le
+end

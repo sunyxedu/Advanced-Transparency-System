@@ -142,8 +142,11 @@ class MidenArgument:
 
     def check_program(self):
         with TemporaryDirectory() as work:
-            report = self._call('compile', '-a', PROGRAM, '-o', Path(work) / 'guest.mast')
-            require(f'program hash is {PROGRAM_HASH}' in report.splitlines(), 'unexpected MAST')
+            self.compile_pinned(PROGRAM, PROGRAM_HASH, Path(work) / 'guest.mast')
+
+    def compile_pinned(self, source, program_hash, destination):
+        report = self._call('compile', '-a', source, '-o', destination)
+        require(f'program hash is {program_hash}' in report.splitlines(), 'unexpected MAST')
 
     def prove(self, catalog):
         claim = catalog.statement
@@ -163,7 +166,10 @@ class MidenArgument:
     def verify(self, claim, certificate):
         """Verify with public inputs and independently encoded roots, without raw bytes."""
         require(type(claim) is Statement and type(certificate) is bytes, 'certificate input')
-        inputs, outputs = claim.inputs(), claim.outputs()
+        self.verify_execution(PROGRAM_HASH, claim.inputs(), claim.outputs(), certificate)
+
+    def verify_execution(self, program_hash, inputs, outputs, certificate):
+        require(type(certificate) is bytes, 'encoded execution proof')
         with TemporaryDirectory() as work:
             work = Path(work)
             public = work / 'public.inputs'
@@ -173,7 +179,7 @@ class MidenArgument:
             expected.write_text(json.dumps(outputs))
             proof.write_bytes(certificate)
             report = self._call('verify', '-i', public, '-o', expected, '-p', proof,
-                                '-x', PROGRAM_HASH)
+                                '-x', program_hash)
         security = re.search(r'^Verification complete in [0-9]+ ms\. Security level: (\d+) bits$',
                              report, re.MULTILINE)
         require(security and int(security.group(1)) >= 96, 'guest proof security estimate')
