@@ -1,0 +1,337 @@
+// Build with github.com/transparency-dev/merkle v0.0.2. All methods use its
+// actual Consistency traversal and SHA-256 HashChildren on the same node table.
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"math/bits"
+	"math/rand"
+	"os"
+	"runtime"
+	"time"
+
+	"github.com/transparency-dev/merkle/compact"
+	"github.com/transparency-dev/merkle/proof"
+	"github.com/transparency-dev/merkle/rfc6962"
+)
+
+type digest [32]byte
+type tree [][]digest
+type pair struct{ old, later uint64 }
+
+var hash = rfc6962.DefaultHasher
+var sink uint64
+
+func makeTree(height int) tree {
+	t := make(tree, height+1)
+	t[0] = make([]digest, 1<<height)
+	for i := range t[0] {
+		t[0][i] = digest(hash.HashLeaf(binary.BigEndian.AppendUint64(nil, uint64(i))))
+	}
+	for h := 1; h <= height; h++ {
+		t[h] = make([]digest, len(t[h-1])/2)
+		for i := range t[h] {
+			t[h][i] = digest(hash.HashChildren(t[h-1][2*i][:], t[h-1][2*i+1][:]))
+		}
+	}
+	return t
+}
+
+func (t tree) node(id compact.NodeID) []byte { return t[id.Level][id.Index][:] }
+func (t tree) endPeak(p uint64) []byte {
+	h := bits.TrailingZeros64(p)
+	return t[h][(p>>h)-1][:]
+}
+func (t tree) root(n uint64) []byte {
+	acc := t.endPeak(n)
+	for p := n & (n - 1); p > 0; p &= p - 1 {
+		acc = hash.HashChildren(t.endPeak(p), acc)
+	}
+	return acc
+}
+
+type choice struct{ depth, index int }
+type plan struct {
+	depths  []int
+	closest []choice
+}
+
+func schedule(s int, mode string) plan {
+	factor := 1
+	if mode == "full" {
+		factor = 0
+	}
+	var p plan
+	last := s - 1
+	for j := 1; j < last; {
+		q := j + 1
+		if j == 1 {
+			q = 1
+		}
+		t := j + factor*q
+		if t >= last {
+			break
+		}
+		p.depths = append(p.depths, t)
+		j = t + 1
+	}
+	// Both alternate placements use the same first depth, the same digest
+	// count, and exactly the same preprocessing hashes as the bounded cache.
+	if len(p.depths) > 1 {
+		first := p.depths[0]
+		for i := 1; i < len(p.depths); i++ {
+			switch mode {
+			case "clustered":
+				p.depths[i] = first + i
+			case "even":
+				p.depths[i] = first + i*(last-first)/len(p.depths)
+			}
+		}
+	}
+	p.closest = make([]choice, s)
+	next := 0
+	for j := 1; j < last; j++ {
+		for next < len(p.depths) && p.depths[next] < j {
+			next++
+		}
+		if next < len(p.depths) {
+			p.closest[j] = choice{p.depths[next], next}
+		} else {
+			p.closest[j] = choice{last, -1}
+		}
+	}
+	return p
+}
+
+type cache struct {
+	plans   []plan
+	offsets []int
+	digests []digest
+	hashes  uint64
+}
+
+func preprocess(t tree, mode string) *cache {
+	n := len(t[0])
+	c := &cache{plans: make([]plan, len(t)+1), offsets: make([]int, n+1)}
+	for s := range c.plans {
+		c.plans[s] = schedule(s, mode)
+	}
+	total := 0
+	for p := 1; p <= n; p++ {
+		c.offsets[p] = total
+		total += len(c.plans[bits.OnesCount(uint(p))].depths)
+	}
+	c.digests = make([]digest, total)
+	for p := uint64(1); p <= uint64(n); p++ {
+		s := bits.OnesCount64(p)
+		keep := c.plans[s].depths
+		if len(keep) == 0 {
+			continue
+		}
+		acc := t.endPeak(p)
+		end := p & (p - 1)
+		wanted := len(keep) - 1
+		for j := s - 2; j >= keep[0]; j-- {
+			acc = hash.HashChildren(t.endPeak(end), acc)
+			end &= end - 1
+			c.hashes++
+			if j == keep[wanted] {
+				c.digests[c.offsets[p]+wanted] = digest(acc)
+				wanted--
+			}
+		}
+	}
+	return c
+}
+
+type service struct {
+	name string
+	t    tree
+	c    *cache
+}
+
+func (s service) query(p pair) ([][]byte, int) {
+	nodes, err := proof.Consistency(p.old, p.later)
+	if err != nil {
+		panic(err)
+	}
+	_, first, end := nodes.Ephem()
+	merge := max(0, end-first-1)
+	if s.name == "upstream" {
+		values := make([][]byte, len(nodes.IDs))
+		for i, id := range nodes.IDs {
+			values[i] = s.t.node(id)
+		}
+		result, err := nodes.Rehash(values, hash.HashChildren)
+		if err != nil {
+			panic(err)
+		}
+		return result, merge
+	}
+	result := make([][]byte, 0, len(nodes.IDs)-merge)
+	for i := 0; i < len(nodes.IDs); {
+		if i != first || merge == 0 {
+			result = append(result, s.t.node(nodes.IDs[i]))
+			i++
+			continue
+		}
+		var acc []byte
+		next := first + 1
+		if s.c != nil {
+			weight := bits.OnesCount64(p.later)
+			from := weight - (end - first)
+			ch := s.c.plans[weight].closest[from]
+			if ch.index >= 0 {
+				acc = s.c.digests[s.c.offsets[p.later]+ch.index][:]
+				next = first + weight - ch.depth
+			}
+		}
+		if acc == nil {
+			acc = s.t.node(nodes.IDs[first])
+		}
+		fresh := end - next
+		for ; next < end; next++ {
+			acc = hash.HashChildren(s.t.node(nodes.IDs[next]), acc)
+		}
+		result = append(result, acc)
+		i = end
+		// Only one ephemeral node can occur in a consistency proof.
+		for ; i < len(nodes.IDs); i++ {
+			result = append(result, s.t.node(nodes.IDs[i]))
+		}
+		return result, fresh
+	}
+	return result, 0
+}
+
+type setup struct {
+	Method                   string
+	DigestWords, OffsetWords int
+	Joins                    uint64
+	BuildMS                  float64
+}
+type sample struct {
+	Method, Workload                                          string
+	Round                                                     int
+	NsPerOp, AllocBytesPerOp, NewHashesPerOp, ProofWordsPerOp float64
+}
+
+func workload(n, count int, kind string, seed int64) []pair {
+	rng := rand.New(rand.NewSource(seed))
+	qs := make([]pair, count)
+	for i := range qs {
+		later := 2 + rng.Intn(n-1)
+		var old int
+		switch kind {
+		case "uniform":
+			old = 1 + rng.Intn(later-1)
+		case "recent":
+			old = later - 1 - rng.Intn(min(256, later-1))
+		case "peak-boundaries":
+			for bits.OnesCount(uint(later)) < 2 {
+				later = 2 + rng.Intn(n-1)
+			}
+			j := 1 + rng.Intn(bits.OnesCount(uint(later))-1)
+			rem := later
+			for ; j > 0; j-- {
+				rem -= 1 << (bits.Len(uint(rem)) - 1)
+			}
+			old = later - rem
+		case "one-hash":
+			old = n / 2
+			later = old + 1 + rng.Intn(n-old)
+		}
+		qs[i] = pair{uint64(old), uint64(later)}
+	}
+	return qs
+}
+
+func timed(s service, kind string, round int, qs []pair) sample {
+	runtime.GC()
+	var initial, final runtime.MemStats
+	runtime.ReadMemStats(&initial)
+	start := time.Now()
+	var sum uint64
+	joins, words := 0, 0
+	for _, q := range qs {
+		path, fresh := s.query(q)
+		joins += fresh
+		words += len(path)
+		sum += uint64(path[0][0]) + uint64(path[len(path)-1][31])
+	}
+	elapsed := time.Since(start)
+	runtime.ReadMemStats(&final)
+	sink += sum
+	d := float64(len(qs))
+	return sample{s.name, kind, round, float64(elapsed.Nanoseconds()) / d, float64(final.TotalAlloc-initial.TotalAlloc) / d,
+		float64(joins) / d, float64(words) / d}
+}
+
+func main() {
+	h := flag.Int("height", 16, "power-of-two source height between 4 and 22")
+	q := flag.Int("queries", 10000, "queries per method per round and workload")
+	rounds := flag.Int("rounds", 12, "repetitions (method order rotates)")
+	flag.Parse()
+	if *h < 4 || *h > 22 || *q < 1 || *rounds < 1 {
+		panic("invalid dimensions")
+	}
+	runtime.GOMAXPROCS(1)
+	t := makeTree(*h)
+	methods := []service{{"upstream", t, nil}, {"direct", t, nil}}
+	setups := []setup{}
+	for _, mode := range []string{"bounded", "full", "clustered", "even"} {
+		start := time.Now()
+		c := preprocess(t, mode)
+		ms := float64(time.Since(start).Nanoseconds()) / 1e6
+		methods = append(methods, service{mode, t, c})
+		setups = append(setups, setup{mode, len(c.digests), len(c.offsets), c.hashes, ms})
+	}
+	for _, i := range []int{2, 3} {
+		if setups[i].DigestWords != setups[0].DigestWords || setups[i].Joins != setups[0].Joins {
+			panic("equal-resource comparators diverged")
+		}
+	}
+	var samples []sample
+	for k, kind := range []string{"uniform", "recent", "one-hash", "peak-boundaries"} {
+		qs := workload(len(t[0]), *q, kind, 723+int64(k))
+		for i, p := range qs {
+			canonical, _ := methods[0].query(p)
+			if i%64 == 0 {
+				if err := proof.VerifyConsistency(hash, p.old, p.later, canonical, t.root(p.old), t.root(p.later)); err != nil {
+					panic(err)
+				}
+			}
+			for _, s := range methods[1:] {
+				actual, fresh := s.query(p)
+				if len(actual) != len(canonical) || (s.name == "bounded" && fresh > len(actual)) || (s.name == "full" && fresh != 0) {
+					panic("proof budget mismatch")
+				}
+				for j := range actual {
+					if !bytes.Equal(actual[j], canonical[j]) {
+						panic("proof bytes mismatch")
+					}
+				}
+			}
+		}
+		for r := 0; r < *rounds; r++ {
+			for j := 0; j < len(methods); j++ {
+				samples = append(samples, timed(methods[(j+r+k)%len(methods)], kind, r, qs))
+			}
+		}
+	}
+	out := struct {
+		Go, Architecture              string
+		Height, Queries, PerfectWords int
+		Setups                        []setup
+		Samples                       []sample
+		Checksum                      uint64
+	}{
+		runtime.Version(), runtime.GOARCH, *h, *q, 2*len(t[0]) - 1, setups, samples, sink}
+	if err := json.NewEncoder(os.Stdout).Encode(out); err != nil {
+		panic(fmt.Sprint(err))
+	}
+}
