@@ -6,7 +6,7 @@ from struct import pack
 
 from ct_cold_disclosure import TreeHash
 from packed_digit_runs import require
-from rank_page_cover import Directory
+from rfc_belt_view import BeltDirectory
 from rfc_catalog_argument import CatalogHash, MAX_RECORDS, Row, Statement, digest32, projected_keys
 from rfc_catalog_query import Opening, Query, consistency_path, open_catalog, verify_consistency, verify_opening
 from rfc_posting_state import EMPTY_MAP, Entry, MapPath, PostingView, locate, node_hash, replace_entry
@@ -82,7 +82,7 @@ def verify_query(state, pin, original, query, proof):
 class PostingList:
     def __init__(self):
         self.belt = TypedBelt(Stream.POSTING)
-        self.tree = Directory(CatalogHash, True)
+        self.tree = BeltDirectory(self.belt)
         self.rows = []
 
 
@@ -90,8 +90,8 @@ class BeltIndex:
     """In-memory single writer. Proof generation takes a detached (state, raw, step) afterwards."""
 
     def __init__(self):
-        self.raw = Directory(TreeHash, True)
         self.belt = TypedBelt(Stream.RAW)
+        self.raw = BeltDirectory(self.belt)
         self.records = []
         self.postings = {}
         self.map = None
@@ -113,11 +113,9 @@ class BeltIndex:
             hashed = CatalogHash.leaf(row)
             update = posting.belt.append_leaf(hashed)
             posting.rows.append(row)
-            posting.tree.append_leaf(hashed)
             entry = Entry(key, len(posting.rows), posting.belt.root)
             node = replace_entry(path.entry, nodes, entry)
             updates.append((path, update))
-        self.raw.append_leaf(leaf)
         self.records.append(record)
         self.map = node
         self.state = State(n+1, self.belt.root, node_hash(node) if node is not None else EMPTY_MAP)

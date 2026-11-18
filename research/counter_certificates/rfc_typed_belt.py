@@ -123,6 +123,10 @@ class Node:
     def stop(self):
         return self.start + self.item.count
 
+    @property
+    def digest(self):
+        return self.item.digest
+
 
 def same(a, b):
     return a.start == b.start and a.item == b.item
@@ -207,7 +211,7 @@ class TypedBelt:
         prior = tuple(c.item for c in cut[:-1])
         return Increment(prior, program(old, cut[:-1]), program(new, cut))
 
-    def bridge(self):
+    def mountains(self):
         root = self._get(self.manager.root)
         cut, pending = [], [root] if root else []
         while pending:
@@ -217,4 +221,9 @@ class TypedBelt:
             else:
                 require(node.left is not None, 'unaligned singleton')
                 pending.extend((node.right, node.left))
+        return cut
+
+    def bridge(self):
+        root = self._get(self.manager.root)
+        cut = self.mountains()
         return Bridge(tuple(n.item for n in cut), program(root, cut))
