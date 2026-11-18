@@ -9,7 +9,6 @@ from ct_cold_disclosure import TreeHash
 from hash_replay_batch import ABSENT,digest
 from packed_digit_runs import require
 from peak_endpoints import mask_bytes
-from rank_page_cover import Directory
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +43,19 @@ def released(size,height):
 
 def live(size,height,index):
     return 2*released(size,height+1) <= index < released(size,height)
+
+
+def covering_height(size, index):
+    """The release times of the ancestors of a fixed leaf increase with height."""
+    require(type(index) is int and 0 <= index < size, "position outside local tape")
+    low, high = 0, size.bit_length()
+    while high - low > 1:
+        mid = (low + high) // 2
+        if index >> mid < released(size, mid):
+            low = mid
+        else:
+            high = mid
+    return low
 
 
 def address(height,index):
@@ -146,7 +158,7 @@ def verify(state,index,value,proof,*,verify_jump=None):
 
 class Archive:
     def __init__(self):
-        self.tree = Directory(TreeHash,True)
+        self.layers = [[]]
         self.frontier = None
         self.state = EMPTY
 
@@ -154,30 +166,55 @@ class Archive:
         size = self.state.size+1
         cut = bm.prove(self.frontier,edited_slots(size))
         state = append(self.state,value,cut)
-        self.tree.append_leaf(value)
+        self.layers[0].append(value)
         self.frontier = bm.put(self.frontier,address(0,size-1),value)
         merge = promotion(size)
         if merge is not None:
             h,i = merge
+            children = self.layers[h-1]
+            parent = TreeHash.join(children[2*i],children[2*i+1])
+            if h==len(self.layers):
+                self.layers.append([])
+            require(i==len(self.layers[h]), "nonsequential positional block release")
+            self.layers[h].append(parent)
             for cell in (address(h-1,2*i),address(h-1,2*i+1)):
                 self.frontier = bm.put(self.frontier,cell,None)
-            self.frontier = bm.put(self.frontier,address(h,i),self.tree.layers[h][i])
+            self.frontier = bm.put(self.frontier,address(h,i),parent)
         require(state.mask==bm.mask_of(self.frontier) and state.root==bm.root(self.frontier),
                 "positional frontier archive diverged")
         self.state = state
         return cut
 
-    def open(self,index,lower=None):
-        size = self.state.size
-        require(type(index) is int and 0<=index<size,"position outside local tape")
-        h = next(h for h in range(size.bit_length()) if live(size,h,index>>h))
+    def read_path(self,index,start,end):
+        return tuple(self.layers[k][(index>>k)^1] for k in range(start,end))
+
+    def prepare_jump(self,lower,upper,peak,block):
+        """Build the proof input once both children exist, including before peak release."""
+        require(0<=lower<upper<=31 and 0<=block<1<<(upper-lower) and peak>=0,
+                "invalid jump coordinates")
+        require(2*peak+1<released(self.state.size,upper-1),"jump children are not ready")
+        index = (peak<<upper)+(block<<lower)
+        children = self.layers[upper-1]
+        top = TreeHash.join(children[2*peak],children[2*peak+1])
+        bottom = self.layers[lower][index>>lower]
+        claim = Jump(lower,upper,block,bottom,top)
+        return claim,self.read_path(index,lower,upper)
+
+    def open_cached(self,index,lower=None):
+        """Make the reader input and cache key without fetching the upper binary path."""
+        h = covering_height(self.state.size,index)
         cell = address(h,index>>h)
-        path = tuple(self.tree.layers[k][(index>>k)^1] for k in range(h))
         siblings = bm.prove(self.frontier,1<<cell).siblings
         if lower is None or lower>=h:
-            return Opening(h,path,siblings),None
+            return Opening(h,self.read_path(index,0,h),siblings),None
         require(type(lower) is int and lower>=0,"invalid shortcut depth")
-        top = self.tree.layers[h][index>>h]
-        bottom = self.tree.layers[lower][index>>lower]
+        top = self.layers[h][index>>h]
+        bottom = self.layers[lower][index>>lower]
         claim = Jump(lower,h,(index%(1<<h))>>lower,bottom,top)
-        return Opening(h,path[:lower],siblings,top),(claim,path[lower:])
+        return Opening(h,self.read_path(index,0,lower),siblings,top),claim
+
+    def open(self,index,lower=None):
+        proof,claim = self.open_cached(index,lower)
+        if claim is None:
+            return proof,None
+        return proof,(claim,self.read_path(index,lower,claim.upper))
