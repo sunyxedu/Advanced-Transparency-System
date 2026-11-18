@@ -58,8 +58,11 @@ class BalanceRadix:
         self.depth = (width + digit_bits - 1) // digit_bits
         self.group = VectorHash() if group is None else group
 
-    def shifts(self, key):
+    def check_key(self, key):
         require(type(key) is int and 0 <= key < 1 << self.width, "invalid routed key")
+
+    def shifts(self, key):
+        self.check_key(key)
         return tuple(self.slot(key, level) for level in range(self.depth))
 
     def slot(self, key, level):
