@@ -1,0 +1,231 @@
+# Miden 0.36.4. Public operand stack, top first: [record count, catalog count].
+# Public result: eight SHA-256 limbs of the RFC root, then eight of the catalog.
+# Advice: (length, individual bytes)*, then one handle per decoded occurrence.
+use miden::core::crypto::hashes::sha256
+
+const N = 0
+const EXPECTED_ROWS = 1
+const RECORD = 2
+const OCCURRENCES = 3
+const ROWS = 4
+const CONSUMED = 5
+const PREVIOUS_KEY = 6
+const PREVIOUS_HANDLE = 7
+const PREVIOUS_RECORD = 8
+const RAW_ROOT = 32
+const CATALOG_ROOT = 40
+
+# All address ranges are disjoint even at the maximum supported dimensions.
+# Each record has at most 255 labels. Digests occupy eight consecutive cells.
+const BYTES = 128
+const PACKED = 70000
+const RAW_DIGESTS = 100000
+const INCIDENCES = 650000
+const TREE = 35000000
+
+# Convert between four individual byte cells and a big-endian u32.
+@locals(4)
+proc read_u32
+    loc_store.0
+    loc_load.0 mem_load mul.256
+    loc_load.0 add.1 mem_load add mul.256
+    loc_load.0 add.2 mem_load add mul.256
+    loc_load.0 add.3 mem_load add
+end
+
+# [destination, value]
+@locals(8)
+proc write_u32
+    loc_store.0 loc_store.4
+    loc_load.4 u32shr.24 loc_load.0 mem_store
+    loc_load.4 u32shr.16 push.255 u32and loc_load.0 add.1 mem_store
+    loc_load.4 u32shr.8 push.255 u32and loc_load.0 add.2 mem_store
+    loc_load.4 push.255 u32and loc_load.0 add.3 mem_store
+end
+
+# [length] -> [digest limbs]. Prepare precisely the zero padding that the
+# upstream SHA-256 procedure requires, even when reusing a previous buffer.
+# mem_loadw_be takes the highest-address cell of each four-limb word first.
+@locals(12)
+proc hash_buffer
+    loc_store.0
+    push.0 loc_load.0 push.BYTES add mem_store
+    push.0 loc_load.0 push.BYTES add add.1 mem_store
+    push.0 loc_load.0 push.BYTES add add.2 mem_store
+    loc_load.0 add.3 u32div.4 loc_store.4
+    push.0 loc_store.8
+    loc_load.8 loc_load.4 u32lt
+    while.true
+        loc_load.8 mul.4 push.BYTES add exec.read_u32
+        loc_load.8 push.3 u32xor push.PACKED add mem_store
+        loc_load.8 add.1 dup loc_store.8 loc_load.4 u32lt
+    end
+    loc_load.0 add.72 u32div.64 mul.16 loc_store.4
+    loc_load.8 loc_load.4 u32lt
+    while.true
+        push.0 loc_load.8 push.3 u32xor push.PACKED add mem_store
+        loc_load.8 add.1 dup loc_store.8 loc_load.4 u32lt
+    end
+    loc_load.0 push.PACKED exec.sha256::hash_bytes
+end
+
+# [aligned destination, d0,...,d7]
+@locals(4)
+proc store_digest
+    loc_store.0
+    loc_load.0 mem_storew_be dropw
+    loc_load.0 add.4 mem_storew_be dropw
+end
+
+# [aligned destination, aligned source]
+@locals(8)
+proc copy_digest
+    loc_store.0 loc_store.4
+    padw loc_load.4 mem_loadw_be loc_load.0 mem_storew_be dropw
+    padw loc_load.4 add.4 mem_loadw_be loc_load.0 add.4 mem_storew_be dropw
+end
+
+# [destination byte cell, aligned digest source]
+@locals(12)
+proc write_digest_bytes
+    loc_store.0 loc_store.4 push.0 loc_store.8
+    repeat.8
+        loc_load.4 loc_load.8 push.3 u32xor add mem_load
+        loc_load.0 loc_load.8 mul.4 add exec.write_u32
+        loc_load.8 add.1 loc_store.8
+    end
+end
+
+# Read a byte record. The total policy decodes the first byte as k followed by
+# k big-endian u32 keys. A truncated header or key list projects to no keys.
+# All remaining bytes, and all malformed records, are still included verbatim.
+@locals(12)
+proc read_record
+    adv_push u32assert dup u32lte.65535 assert loc_store.0
+    push.0 mem_store.BYTES
+    push.0 loc_store.4
+    loc_load.4 loc_load.0 u32lt
+    while.true
+        adv_push u32assert dup u32lte.255 assert
+        loc_load.4 push.BYTES add add.1 mem_store
+        loc_load.4 add.1 dup loc_store.4 loc_load.0 u32lt
+    end
+    loc_load.0 neq.0
+    if.true
+        push.BYTES add.1 mem_load loc_store.8
+        loc_load.8 mul.4 add.1 loc_load.0 u32lte
+        if.true
+            push.0 loc_store.4
+            loc_load.4 loc_load.8 u32lt
+            while.true
+                loc_load.4 mul.4 push.BYTES add add.2 exec.read_u32
+                mem_load.OCCURRENCES mul.2 push.INCIDENCES add mem_store
+                mem_load.RECORD mem_load.OCCURRENCES mul.2 push.INCIDENCES add add.1 mem_store
+                mem_load.OCCURRENCES add.1 mem_store.OCCURRENCES
+                loc_load.4 add.1 dup loc_store.4 loc_load.8 u32lt
+            end
+        end
+    end
+    loc_load.0 add.1 exec.hash_buffer
+    mem_load.RECORD mul.8 push.RAW_DIGESTS add exec.store_digest
+    mem_load.RECORD mul.8 push.RAW_DIGESTS add
+    mem_load.RECORD mul.8 push.TREE add exec.copy_digest
+end
+
+# [inner domain byte, positive width]. Pair neighboring nodes in-place and
+# promote a lone rightmost child unchanged. This is the RFC tree shape.
+@locals(16)
+proc fold_tree
+    loc_store.0 loc_store.4
+    loc_load.4 u32gt.1
+    while.true
+        push.0 loc_store.8 push.0 loc_store.12
+        loc_load.8 add.1 loc_load.4 u32lt
+        while.true
+            loc_load.0 mem_store.BYTES
+            loc_load.8 mul.8 push.TREE add push.BYTES add.1 exec.write_digest_bytes
+            loc_load.8 add.1 mul.8 push.TREE add push.BYTES add.33 exec.write_digest_bytes
+            push.65 exec.hash_buffer
+            loc_load.12 mul.8 push.TREE add exec.store_digest
+            loc_load.12 add.1 loc_store.12
+            loc_load.8 add.2 dup loc_store.8 add.1 loc_load.4 u32lt
+        end
+        loc_load.8 loc_load.4 u32lt
+        if.true
+            loc_load.8 mul.8 push.TREE add
+            loc_load.12 mul.8 push.TREE add exec.copy_digest
+            loc_load.12 add.1 loc_store.12
+        end
+        loc_load.12 dup loc_store.4 u32gt.1
+    end
+end
+
+# A permutation of occurrence handles is witnessed by strict (key, handle)
+# ordering, range checks and exact cardinality. Only verified RAM supplies
+# the key, record position and original digest. Duplicate keys in one
+# record produce one row in the public catalog.
+@locals(12)
+proc consume_handle
+    adv_push u32assert dup mem_load.OCCURRENCES u32lt assert loc_store.0
+    loc_load.0 mul.2 push.INCIDENCES add dup mem_load loc_store.4
+    add.1 mem_load loc_store.8
+    mem_load.CONSUMED neq.0
+    if.true
+        loc_load.4 mem_load.PREVIOUS_KEY eq
+        if.true
+            loc_load.0 mem_load.PREVIOUS_HANDLE u32gt assert
+        else
+            loc_load.4 mem_load.PREVIOUS_KEY u32gt assert
+        end
+    end
+    mem_load.CONSUMED eq.0
+    loc_load.4 mem_load.PREVIOUS_KEY neq or
+    loc_load.8 mem_load.PREVIOUS_RECORD neq or
+    if.true
+        push.2 mem_store.BYTES
+        loc_load.4 push.BYTES add.1 exec.write_u32
+        loc_load.8 push.BYTES add.5 exec.write_u32
+        loc_load.8 mul.8 push.RAW_DIGESTS add push.BYTES add.9 exec.write_digest_bytes
+        push.41 exec.hash_buffer
+        mem_load.ROWS mul.8 push.TREE add exec.store_digest
+        mem_load.ROWS add.1 mem_store.ROWS
+    end
+    loc_load.4 mem_store.PREVIOUS_KEY
+    loc_load.0 mem_store.PREVIOUS_HANDLE
+    loc_load.8 mem_store.PREVIOUS_RECORD
+end
+
+begin
+    u32assert dup u32lte.65536 assert mem_store.N
+    u32assert mem_store.EXPECTED_ROWS
+    mem_load.RECORD mem_load.N u32lt
+    while.true
+        exec.read_record
+        mem_load.RECORD add.1 dup mem_store.RECORD mem_load.N u32lt
+    end
+    mem_load.N neq.0
+    if.true
+        mem_load.N push.1 exec.fold_tree
+        push.TREE push.RAW_ROOT exec.copy_digest
+    else
+        push.0 exec.hash_buffer push.RAW_ROOT exec.store_digest
+    end
+    mem_load.CONSUMED mem_load.OCCURRENCES u32lt
+    while.true
+        exec.consume_handle
+        mem_load.CONSUMED add.1 dup mem_store.CONSUMED mem_load.OCCURRENCES u32lt
+    end
+    mem_load.ROWS mem_load.EXPECTED_ROWS assert_eq
+    mem_load.ROWS neq.0
+    if.true
+        mem_load.ROWS push.3 exec.fold_tree
+        push.TREE push.CATALOG_ROOT exec.copy_digest
+    else
+        push.4 mem_store.BYTES
+        push.1 exec.hash_buffer push.CATALOG_ROOT exec.store_digest
+    end
+    push.CATALOG_ROOT add.4 mem_loadw_be movdnw.3
+    push.CATALOG_ROOT mem_loadw_be movdnw.2
+    push.RAW_ROOT add.4 mem_loadw_be swapw
+    push.RAW_ROOT mem_loadw_be
+end
