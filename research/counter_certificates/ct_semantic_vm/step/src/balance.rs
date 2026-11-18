@@ -2,13 +2,15 @@ use super::{bind, index, local_groups, read, word, Frontier, Hash, MAPPER};
 use std::io::Read;
 
 mod belt;
+mod compact;
 use belt::{LIMIT, PAYLOAD, RAW};
 
 type Vector = [u8; 128];
 
-fn token(bits: u8, level: usize, slot: u32, body: &[u8]) -> Vector {
-    let mut input = Vec::with_capacity(17 + body.len());
+fn token_domain(domain: &[u8], bits: u8, level: usize, slot: u32, body: &[u8]) -> Vector {
+    let mut input = Vec::with_capacity(17 + domain.len() + body.len());
     input.extend_from_slice(b"BRATOM01");
+    input.extend_from_slice(domain);
     input.extend_from_slice(&256u16.to_be_bytes());
     input.push(bits);
     input.extend_from_slice(&(level as u16).to_be_bytes());
@@ -23,6 +25,10 @@ fn token(bits: u8, level: usize, slot: u32, body: &[u8]) -> Vector {
         chunk.copy_from_slice(&index::hash(&expansion));
     }
     out
+}
+
+fn token(bits: u8, level: usize, slot: u32, body: &[u8]) -> Vector {
+    token_domain(&[], bits, level, slot, body)
 }
 
 fn change(before: &Vector, old_token: Vector, new_token: Vector) -> Vector {
@@ -57,19 +63,21 @@ struct Head {
 }
 
 impl Head {
+    fn read_body(input: &mut impl Read) -> Self {
+        let last = u64::from_be_bytes(read(input));
+        let count: u32 = u64::from_be_bytes(read(input)).try_into().unwrap();
+        assert!(count > 0 && u64::from(count) <= last);
+        Self {
+            last,
+            count,
+            posting: read(input),
+        }
+    }
+
     fn read(input: &mut impl Read) -> Option<Self> {
         match read::<1>(input)[0] {
             0 => None,
-            1 => {
-                let last = u64::from_be_bytes(read(input));
-                let count: u32 = u64::from_be_bytes(read(input)).try_into().unwrap();
-                assert!(count > 0 && u64::from(count) <= last);
-                Some(Head {
-                    last,
-                    count,
-                    posting: read(input),
-                })
-            }
+            1 => Some(Self::read_body(input)),
             _ => panic!("invalid head tag"),
         }
     }
@@ -84,6 +92,35 @@ impl Head {
     }
 }
 
+fn route(label: &[u8]) -> Hash {
+    let mut key_bytes = b"BRROUT01".to_vec();
+    key_bytes.extend_from_slice(label);
+    index::hash(&key_bytes)
+}
+
+fn posting_update(
+    input: &mut impl Read,
+    old: Option<Head>,
+    base: u32,
+    raw: &[Hash],
+    positions: &[usize],
+) -> Head {
+    let first = u64::from(base) + positions[0] as u64 + 1;
+    assert!(old.is_none_or(|head| head.last < first));
+    let mut head = old.unwrap_or_else(|| Head {
+        last: 0,
+        count: 0,
+        posting: PAYLOAD.empty(),
+    });
+    for &local in positions {
+        let p = u64::from(base) + local as u64;
+        head.posting = PAYLOAD.append(input, head.count, head.posting, bind(p, raw[local]));
+        head.count += 1;
+        head.last = p + 1;
+    }
+    head
+}
+
 fn write_group(
     input: &mut impl Read,
     root: Vector,
@@ -93,12 +130,8 @@ fn write_group(
     group: &super::Group,
 ) -> Vector {
     let depth = 256usize.div_ceil(usize::from(bits));
-    let mut key_bytes = b"BRROUT01".to_vec();
-    key_bytes.extend_from_slice(&group.key);
-    let key = index::hash(&key_bytes);
+    let key = route(&group.key);
     let old = Head::read(input);
-    let first = u64::from(base) + group.positions[0] as u64 + 1;
-    assert!(old.is_none_or(|head| head.last < first));
     let entries = word(input);
     assert!(entries < depth);
     let mut prior = vec![[0; 128]; depth];
@@ -111,17 +144,7 @@ fn write_group(
         assert_ne!(prior[level + 1], [0; 128]);
         previous = Some(level);
     }
-    let mut head = old.unwrap_or_else(|| Head {
-        last: 0,
-        count: 0,
-        posting: PAYLOAD.empty(),
-    });
-    for &local in &group.positions {
-        let p = u64::from(base) + local as u64;
-        head.posting = PAYLOAD.append(input, head.count, head.posting, bind(p, raw[local]));
-        head.count += 1;
-        head.last = p + 1;
-    }
+    let head = posting_update(input, old, base, raw, &group.positions);
     let level = depth - 1;
     let slot = digit(&key, bits, level, depth);
     let old_body = old.map(Head::encode);
@@ -149,7 +172,8 @@ fn write_group(
 
 pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8; 144])) -> Vec<u8> {
     assert_eq!(&read::<8>(&mut input), b"BRWIT001");
-    let bits = read::<1>(&mut input)[0];
+    let profile = read::<1>(&mut input)[0];
+    let bits = profile & 0x7f;
     assert!((1..=8).contains(&bits));
     let before = read::<168>(&mut input);
     let base: u32 = u64::from_be_bytes(before[..8].try_into().unwrap())
@@ -182,12 +206,16 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8; 144])) 
     }
     let groups = local_groups(&mut input, raw.len(), source[80..112].try_into().unwrap());
     for group in &groups {
-        root = write_group(&mut input, root, bits, base, &raw, group);
+        root = if profile & 0x80 != 0 {
+            compact::write_group(&mut input, root, bits, base, &raw, group)
+        } else {
+            write_group(&mut input, root, bits, base, &raw, group)
+        };
     }
     assert_eq!(input.read(&mut [0u8; 1]).unwrap(), 0);
     let mut journal = b"BRSTEP01".to_vec();
     journal.extend_from_slice(&MAPPER);
-    journal.push(bits);
+    journal.push(profile);
     journal.extend_from_slice(&before);
     journal.extend_from_slice(&u64::from(end).to_be_bytes());
     journal.extend_from_slice(&raw_root);

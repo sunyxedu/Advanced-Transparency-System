@@ -19,7 +19,7 @@ fn main() {
     let mut input = env::stdin();
     let mut bits = [0; 1];
     input.read_exact(&mut bits).unwrap();
-    assert!((1..=8).contains(&bits[0]));
+    assert!((1..=8).contains(&(bits[0] & 0x7f)));
     let mut count = [0; 4];
     input.read_exact(&mut count).unwrap();
     let count = u32::from_le_bytes(count);

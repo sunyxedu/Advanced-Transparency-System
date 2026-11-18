@@ -8,6 +8,7 @@ from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
+from functools import partial
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -55,7 +56,8 @@ def exercise(args):
     pins = json.loads(args.images.read_bytes())
     mapper = bytes.fromhex(pins["policy"])
     assert mapper == sha256(args.wasm.read_bytes()).digest()
-    archive = Archive(args.bits, mapper)
+    archive = Archive(args.bits, mapper, compact=args.compact)
+    cold_read = partial(read,compact=args.compact)
     args.output.mkdir(exist_ok=True, parents=True)
     names, cuts, steps = [], [], []
     with policy(args.reader, args.wasm, mapper) as project:
@@ -66,7 +68,7 @@ def exercise(args):
             tape, before, after = archive.prepare(records, keys, source)
             names.extend(keys)
             cuts.append(after.size)
-            expected = b"BRSTEP01"+mapper+bytes([args.bits])+before.encode()+after.encode()
+            expected = b"BRSTEP01"+mapper+archive.code+before.encode()+after.encode()
             target = args.output / f"step-{i}.input"
             target.write_bytes(tape)
             journal = args.output / f"step-{i}.journal"
@@ -74,16 +76,17 @@ def exercise(args):
                            check=True, capture_output=True)
             assert journal.read_bytes() == expected
             steps.append(expected)
-    (args.output/"chain.input").write_bytes(bytes([args.bits])+len(steps).to_bytes(4,"little")+b"".join(steps))
-    (args.output/"chain.expected").write_bytes(b"BRROOT01"+mapper+bytes([args.bits])+archive.state.encode())
+    (args.output/"chain.input").write_bytes(archive.code+len(steps).to_bytes(4,"little")+b"".join(steps))
+    (args.output/"chain.expected").write_bytes(b"BRROOT01"+mapper+archive.code+archive.state.encode())
     state = archive.state
     if args.receipt:
         assert len(args.receipt) == len(steps)
-        state = verify_chain(args.host, pins["step"], args.receipt, mapper, args.bits)
+        state = verify_chain(args.host, pins["step"], args.receipt, mapper, args.bits,args.compact)
         assert state == archive.state
         rejected(verify_chain, args.host, pins["step"], args.receipt, mapper, args.bits % 8 + 1)
+        rejected(verify_chain, args.host, pins["step"], args.receipt, mapper, args.bits,not args.compact)
     if args.aggregate:
-        state = verify_aggregate(args.host, pins["chain"], args.aggregate, mapper, args.bits)
+        state = verify_aggregate(args.host, pins["chain"], args.aggregate, mapper, args.bits,args.compact)
         assert state == archive.state
         rejected(verify_aggregate, args.host, pins["chain"], args.aggregate, bytes(32), args.bits)
     roots, keys = signed_pins(args.fixture, args.wasm, archive.records, names, cuts)
@@ -94,7 +97,7 @@ def exercise(args):
             for low in {0, cut//2, cut}:
                 for latest in (False, True):
                     payload = archive.evidence(cut, key, low, cut, latest)
-                    result = read(state, args.bits, cut, root, key, low, cut, latest, payload)
+                    result = cold_read(state, args.bits, cut, root, key, low, cut, latest, payload)
                     correct = tuple((p,archive.records[p]) for p in range(low,cut) if key in names[p])
                     assert result == (correct[-1:] if latest else correct)
                     queries += 1
@@ -102,14 +105,14 @@ def exercise(args):
     if present is not None:
         cut = state.size
         proof = archive.evidence(cut,present,0,cut,False)
-        rejected(read,state,args.bits,cut,roots[cut],present,0,cut,False,replace(proof,tables=()))
-        rejected(read,state,args.bits,cut,bytes(32),present,0,cut,False,proof)
-        rejected(read,state,args.bits,cut,roots[cut],present,0,cut,False,
+        rejected(cold_read,state,args.bits,cut,roots[cut],present,0,cut,False,replace(proof,tables=()))
+        rejected(cold_read,state,args.bits,cut,bytes(32),present,0,cut,False,proof)
+        rejected(cold_read,state,args.bits,cut,roots[cut],present,0,cut,False,
                  replace(proof,payload=replace(proof.payload,records=())))
     assert state != GENESIS
     return dict(records=state.size, signed_pins=len(roots), queries=queries, groups=len(archive.postings),
                 verified_source_blocks=len(steps), verified_step_receipts=len(args.receipt),
-                verified_aggregate=bool(args.aggregate), radix_bits=args.bits)
+                verified_aggregate=bool(args.aggregate), radix_bits=args.bits, compact=args.compact)
 
 
 if __name__ == "__main__":
@@ -118,6 +121,7 @@ if __name__ == "__main__":
         p.add_argument(field,type=Path)
     p.add_argument("--block",nargs=2,action="append",required=True,metavar=("SOURCE_INPUT","SOURCE_RECEIPT"))
     p.add_argument("--bits",type=int,default=8)
+    p.add_argument("--compact",action="store_true")
     p.add_argument("--receipt",type=Path,action="append",default=[])
     p.add_argument("--aggregate",type=Path)
     print(json.dumps(exercise(p.parse_args()),sort_keys=True))
