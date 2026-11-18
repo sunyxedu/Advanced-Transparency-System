@@ -1,0 +1,11 @@
+// Optional prepared SumDB profile. Compile beside the unmodified upstream main.go.
+// This only initializes the fixed golang.org/x/mod pseudo-version regexp.
+package main
+
+import "golang.org/x/mod/module"
+
+func init() {
+	if !module.IsPseudoVersion("v0.0.0-20000101000000-abcdef123456") {
+		panic("unexpected constant pseudo-version policy")
+	}
+}
