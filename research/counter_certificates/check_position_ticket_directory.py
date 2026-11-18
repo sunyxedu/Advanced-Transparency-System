@@ -1,4 +1,4 @@
-"""Exercise every stopped snapshot phase, speculative first values and exact predecessors."""
+"""Exercise every stopped snapshot phase, checked first values and exact predecessors."""
 
 from dataclasses import replace
 from hashlib import sha256
@@ -82,7 +82,7 @@ def hot_slot():
     assert max(counts) == 3
 
 
-def speculative_first():
+def checked_first_and_snapshot():
     layout = Layout(4,4)
     entries = [(i,Leaf(i,append_head(None,i,i+1))) for i in range(4)]
     row = Row(layout,entries)
@@ -90,23 +90,24 @@ def speculative_first():
     for n in range(4):
         old = row.children.get(slot)
         child = Leaf(slot,append_head(old.head,slot,n+5))
-        event = Event(slot,digest(700) if n==0 else layout.child_hash(old),layout.child_hash(child))
+        event = Event(slot,layout.child_hash(old),layout.child_hash(child))
+        rejected(update,16,row.header,replace(event,old=digest(700)),row.closing(slot))
         header = update(16,row.header,event,row.closing(slot))
         row.install(event,child,header)
         point = row.read(slot,child).proof
-        rejected(verify_point,16,header,slot,event.new,point)
+        verify_point(16,header,slot,event.new,point)
+        rejected(verify_point,16,header,slot,event.old,point)
         untouched = entries[1][1]
         verify_point(16,header,1,layout.child_hash(untouched),row.read(1,untouched).proof)
     assert row.header.frozen is not None
-    # An honest old value detects this discrepancy on the very first frozen row.
     honest = row.closing(1).audit
-    rejected(sweep,16,row.header,honest,None)
-    # Supplying the guessed digest instead can match all row proofs. Closing both
-    # builders must still fail because the reconstructed old base is then wrong.
+    rejected(sweep,16,row.header,replace(honest,old_value=digest(700)),None)
+    # A false copy of an untouched slot does not enter a frozen position proof.
+    # Closing both builders must still detect it.
     before, after, header = Archive(), Archive(), row.header
     for j in range(4):
         changed = honest.changed_value if j == 0 else None
-        old = digest(700) if j == 0 else layout.child_hash(entries[j][1])
+        old = digest(700) if j == 1 else layout.child_hash(entries[j][1])
         audit = Audit(j,before.state,after.state,old,changed,honest.changed_proof if j==0 else None,
                       next_cut(before),next_cut(after))
         if j == 3:
@@ -119,7 +120,7 @@ def speculative_first():
 
 
 if __name__ == "__main__":
-    speculative_first()
+    checked_first_and_snapshot()
     hot_slot()
     for w,b in ((5,1),(11,3),(32,4),(256,8)):
         print(check_routes(w,b,613))

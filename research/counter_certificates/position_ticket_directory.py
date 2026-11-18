@@ -105,13 +105,16 @@ class Row:
             audit = table.Audit(j, before.state, after.state, old, value if i is not None else None,
                                 self.frozen.log.open_cached(i)[0] if i is not None else None,
                                 next_cut(before) if old is not None else None, next_cut(after))
-        return table.Write(audit, self.active.link(slot), next_cut(self.active.log))
+        point = self.point(slot)
+        return table.Write(audit,point.active,next_cut(self.active.log),point.frozen,point.base)
 
-    def read(self, slot, child):
+    def point(self, slot):
         base = (self.base.open_cached(table.rank(self.bitmap, slot))[0]
                 if self.bitmap & (1 << slot) else None)
-        proof = table.Point(self.active.link(slot), self.frozen.link(slot) if self.frozen else None, base)
-        return Read(self.header, proof, child)
+        return table.Point(self.active.link(slot), self.frozen.link(slot) if self.frozen else None, base)
+
+    def read(self, slot, child):
+        return Read(self.header, self.point(slot), child)
 
     def install(self, event, child, header):
         if self.frozen is not None:

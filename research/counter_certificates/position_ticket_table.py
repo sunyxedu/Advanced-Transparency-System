@@ -142,6 +142,8 @@ class Write:
     audit: Audit | None
     previous: Link | None
     cut: bm.Cut
+    frozen: Link | None
+    base: tape.Opening | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,8 +206,9 @@ def update(arity, header, event, witness, *, verify_jump=None):
     require(type(witness) is Write and type(event) is Event and type(event.slot) is int
             and 0 <= event.slot < arity, "invalid local table change")
     cap = max(1, header.target.bit_count())
-    bitmap, base, frozen = sweep(arity, header, witness.audit, verify_jump)
     first = unwind(arity, header.active, cap, event.slot, event.old, witness.previous, verify_jump)
+    check_origin(arity,header,event.slot,first,witness.frozen,witness.base,verify_jump)
+    bitmap, base, frozen = sweep(arity, header, witness.audit, verify_jump)
     row = tape.Record(event.slot, first, event.new)
     rows = tape.append(header.active.rows, row.hash(arity), witness.cut)
     active = header.active.push(event.slot, cap, rows)
@@ -215,19 +218,23 @@ def update(arity, header, event, witness, *, verify_jump=None):
     return Header(bitmap, base, frozen, active)
 
 
+def check_origin(arity, header, slot, base, frozen_proof, base_proof, verify_jump):
+    if header.frozen is not None:
+        base = unwind(arity, header.frozen.window, max(1, header.base.size), slot, base,
+                      frozen_proof, verify_jump)
+    else:
+        require(frozen_proof is None, "unexpected frozen row")
+    if header.bitmap & (1 << slot):
+        require(base != ABSENT, "missing occupied snapshot value")
+        tape.verify(header.base, rank(header.bitmap, slot), base, base_proof, verify_jump=verify_jump)
+    else:
+        require(base == ABSENT and base_proof is None, "incorrect absent snapshot value")
+
+
 def verify_point(arity, header, slot, claimed, proof, *, verify_jump=None):
     header.check(arity)
     require(type(proof) is Point and digest(claimed) and type(slot) is int and 0 <= slot < arity,
             "invalid positional table query")
     base = unwind(arity, header.active, max(1, header.target.bit_count()), slot, claimed,
                   proof.active, verify_jump)
-    if header.frozen is not None:
-        base = unwind(arity, header.frozen.window, max(1, header.base.size), slot, base,
-                      proof.frozen, verify_jump)
-    else:
-        require(proof.frozen is None, "unexpected frozen query row")
-    if header.bitmap & (1 << slot):
-        require(base != ABSENT, "missing occupied snapshot value")
-        tape.verify(header.base, rank(header.bitmap, slot), base, proof.base, verify_jump=verify_jump)
-    else:
-        require(base == ABSENT and proof.base is None, "incorrect absent snapshot value")
+    check_origin(arity,header,slot,base,proof.frozen,proof.base,verify_jump)
