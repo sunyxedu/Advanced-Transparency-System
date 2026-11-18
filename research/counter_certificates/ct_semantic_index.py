@@ -37,7 +37,7 @@ class Anchor:
                 and lookup['Map']==self.native.hex(), 'lookup does not open the certified native index')
 
 
-def verify_receipt(binary, pinned_image, receipt):
+def verified_journal(binary, pinned_image, receipt):
     """Use an out-of-band image ID. The verifier needs the receipt and no input records."""
     require(type(pinned_image) is str and len(pinned_image)==64 and bytes.fromhex(pinned_image).hex()==pinned_image,
             'noncanonical verifier image ID')
@@ -45,7 +45,11 @@ def verify_receipt(binary, pinned_image, receipt):
         journal=Path(tmp)/'verified.journal'
         proc=subprocess.run([binary,'verify',pinned_image,receipt,journal],capture_output=True)
         require(proc.returncode==0,'semantic execution receipt did not verify')
-        return Anchor.journal(journal.read_bytes())
+        return journal.read_bytes()
+
+
+def verify_receipt(binary, pinned_image, receipt):
+    return Anchor.journal(verified_journal(binary,pinned_image,receipt))
 
 
 def key_bytes(key):
@@ -224,6 +228,11 @@ def read_payload(anchor, pin, original, key, low, high, latest, proof, consisten
             and high<=pin, 'query exceeds authenticated CT pin')
     verify_consistency(pin,anchor.size,original,anchor.raw,consistency)
     value=verify_key(anchor.payload,key,proof.key_path)
+    return read_payload_rows(value,anchor.size,low,high,latest,proof)
+
+
+def read_payload_rows(value, size, low, high, latest, proof):
+    """value and the raw pin are authenticated by the caller's specific state format."""
     require(type(proof.records) is tuple and type(proof.boundaries) is tuple and len(proof.boundaries)<=2,
             'invalid payload evidence')
     records, front=iter(proof.records),iter(proof.boundaries)
@@ -239,7 +248,7 @@ def read_payload(anchor, pin, original, key, low, high, latest, proof, consisten
             h=next(front,end)
             require(digest(h),'missing boundary digest')
         return bound_leaf(p,h)
-    positions=verify_ordered_window(value,0,anchor.size,low,high,latest,proof.opening,row)
+    positions=verify_ordered_window(value,0,size,low,high,latest,proof.opening,row)
     require(tuple(p for p,_ in found)==positions and next(records,end) is end and next(front,end) is end,
             'inconsistent returned payload set')
     return tuple(found)

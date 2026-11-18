@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["guest", "host"]
+members = ["guest", "host", "step"]
 
 [profile.release]
 opt-level = 3

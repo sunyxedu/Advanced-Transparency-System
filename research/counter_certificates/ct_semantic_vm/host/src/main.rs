@@ -33,16 +33,21 @@ fn main() -> Result<()> {
             println!("{}", compute_image_id(&binary)?);
             fs::write(output,binary)?;
         }
-        [mode, program, private, journal] if mode == "execute" => {
+        [mode, program, private, journal, assumptions @ ..] if mode == "execute" => {
             let binary = fs::read(program)?;
             let bytes = fs::read(private)?;
-            let env = ExecutorEnv::builder().write_slice(&bytes).segment_limit_po2(19).build()?;
+            let mut builder = ExecutorEnv::builder();
+            builder.write_slice(&bytes).segment_limit_po2(19);
+            for path in assumptions {
+                builder.add_assumption(read_receipt(path)?);
+            }
+            let env = builder.build()?;
             let session = default_executor().execute(env,&binary)?;
             ensure!(session.exit_code == ExitCode::Halted(0), "unsuccessful guest exit");
             println!("user_cycles={} segments={}",session.cycles(),session.segments.len());
             fs::write(journal,session.journal.bytes)?;
         }
-        [mode, program, private, output, kind] if mode == "prove" => {
+        [mode, program, private, output, kind, assumptions @ ..] if mode == "prove" => {
             let opts = match kind.as_str() {
                 "composite" => ProverOpts::composite(),
                 "succinct" => ProverOpts::succinct(),
@@ -50,7 +55,12 @@ fn main() -> Result<()> {
             };
             let binary = fs::read(program)?;
             let bytes = fs::read(private)?;
-            let env = ExecutorEnv::builder().write_slice(&bytes).segment_limit_po2(19).build()?;
+            let mut builder = ExecutorEnv::builder();
+            builder.write_slice(&bytes).segment_limit_po2(19);
+            for path in assumptions {
+                builder.add_assumption(read_receipt(path)?);
+            }
+            let env = builder.build()?;
             let info = default_prover().prove_with_opts(env,&binary,&opts)?;
             verify(&info.receipt,compute_image_id(&binary)?)?;
             let encoded = bincode::serialize(&info.receipt)?;
@@ -75,7 +85,7 @@ fn main() -> Result<()> {
             verify(&receipt,expected_image(id)?)?;
             fs::write(journal,receipt.journal.bytes)?;
         }
-        _ => bail!("expected pack USER_ELF BIN, execute BIN INPUT JOURNAL, prove BIN INPUT RECEIPT KIND, compress PINNED_ID INPUT OUTPUT, or verify PINNED_ID RECEIPT JOURNAL"),
+        _ => bail!("expected pack USER_ELF BIN, execute BIN INPUT JOURNAL [ASSUMPTIONS...], prove BIN INPUT RECEIPT KIND [ASSUMPTIONS...], compress PINNED_ID INPUT OUTPUT, or verify PINNED_ID RECEIPT JOURNAL"),
     }
     Ok(())
 }
