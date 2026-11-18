@@ -41,7 +41,7 @@ class Layout(BalanceRadix):
     def default(self, level):
         return None
 
-    def _scope(self, level, prefix, slot, child):
+    def check_slot(self, level, prefix, slot, child):
         if child is None:
             return
         if type(child) is Leaf:
@@ -71,7 +71,7 @@ class Layout(BalanceRadix):
         level, balance, frames = 0, root, []
         for index, old in enumerate(path):
             slot, prefix = self.slot(key, level), self.prefix(key, level)
-            self._scope(level, prefix, slot, old)
+            self.check_slot(level, prefix, slot, old)
             frames.append((level, prefix, slot, old, balance))
             if not self.descends(old, key):
                 require(index+1 == len(path), "trailing compressed write hints")
@@ -113,7 +113,7 @@ class Layout(BalanceRadix):
             for slot, child in table:
                 require(type(slot) is int and last < slot < 1 << bits and child is not None,
                         "noncanonical compressed table")
-                self._scope(level, prefix, slot, child)
+                self.check_slot(level, prefix, slot, child)
                 total = self.group.add(total, self.contribution(level, slot, child))
                 if slot == self.slot(key, level):
                     selected = child
