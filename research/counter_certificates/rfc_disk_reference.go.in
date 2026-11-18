@@ -1,0 +1,40 @@
+// Run in a Go module pinned to github.com/transparency-dev/merkle v0.0.2.
+package main
+
+import (
+	"encoding/json"
+	"os"
+
+	"github.com/transparency-dev/merkle/proof"
+	"github.com/transparency-dev/merkle/rfc6962"
+	"github.com/transparency-dev/merkle/testonly"
+)
+
+func main() {
+	out := json.NewEncoder(os.Stdout)
+	hash := rfc6962.DefaultHasher
+	tree := testonly.New(hash)
+	for n := uint64(1); n <= 65; n++ {
+		tree.AppendData([]byte{byte(n - 1)})
+		for i := uint64(0); i < n; i++ {
+			m := i + 1
+			inc, err := tree.InclusionProof(i, n)
+			if err != nil {
+				panic(err)
+			}
+			if err := proof.VerifyInclusion(hash, i, n, hash.HashLeaf([]byte{byte(i)}), inc, tree.Hash()); err != nil {
+				panic(err)
+			}
+			path, err := tree.ConsistencyProof(m, n)
+			if err != nil {
+				panic(err)
+			}
+			if err := proof.VerifyConsistency(hash, m, n, path, tree.HashAt(m), tree.Hash()); err != nil {
+				panic(err)
+			}
+			if err := out.Encode([]any{n, i, tree.Hash(), inc, path}); err != nil {
+				panic(err)
+			}
+		}
+	}
+}

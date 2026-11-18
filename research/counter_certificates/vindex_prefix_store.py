@@ -9,7 +9,7 @@ from threading import Lock
 
 from ct_cold_disclosure import TreeHash
 from packed_digit_runs import require
-from vindex_history import HEADER, fold, leaf, uint
+from vindex_history import HEADER, digest, fold, leaf, uint
 
 WORD = 32
 
@@ -29,6 +29,27 @@ class Prefix:
     offset: int | None
 
 
+def write_at(fd, offset, data):
+    view = memoryview(data)
+    while view:
+        count = os.pwrite(fd, view, offset)
+        if not count:
+            raise OSError('incomplete archive write')
+        offset += count
+        view = view[count:]
+
+
+def read_at(fd, offset, size):
+    parts = []
+    while size:
+        part = os.pread(fd, size, offset)
+        require(part, 'incomplete archive extent')
+        parts.append(part)
+        offset += len(part)
+        size -= len(part)
+    return b''.join(parts)
+
+
 class PeakFile:
     """A shared word arena. One allocator owns reservations; independent readers use persisted offsets."""
 
@@ -46,26 +67,10 @@ class PeakFile:
             return previous // WORD
 
     def write(self, offset, nodes):
-        view = memoryview(b''.join(nodes))
-        start = offset*WORD
-        while view:
-            count = os.pwrite(self.fd, view, start)
-            if not count:
-                raise OSError('incomplete peak extent write')
-            start += count
-            view = view[count:]
+        write_at(self.fd, offset*WORD, b''.join(nodes))
 
     def read_span(self, offset, words):
-        size = words*WORD
-        parts = []
-        at = offset*WORD
-        while size:
-            part = os.pread(self.fd, size, at)
-            require(part, 'incomplete peak extent')
-            parts.append(part)
-            at += len(part)
-            size -= len(part)
-        return b''.join(parts)
+        return read_at(self.fd, offset*WORD, words*WORD)
 
     def frontier(self, prefix):
         require(type(prefix) is Prefix and uint(prefix.rank), 'invalid prefix descriptor')
@@ -88,30 +93,32 @@ class PeakFile:
         return tuple(peaks)
 
 
-class PostingFrontiers:
-    """One ordered writer per key. retain() makes the current rank available to later readers."""
+class CompactFrontiers:
+    """Retain selected RFC prefix frontiers of a growing stream of leaf hashes."""
 
     def __init__(self, arena):
         self.arena = arena
-        self.count, self.last, self.peaks = 0, -1, []
+        self.count, self.peaks = 0, []
         self.base, self.width = 0, 1
         self.base_peaks, self.local = (), []
         self.offset, self.written = None, 0
 
-    def append(self, position):
-        require(uint(position) and position > self.last and uint(self.count+1), 'nonincreasing posting')
+    def append_leaf(self, node):
+        require(digest(node) and uint(self.count+1), 'invalid RFC leaf or prefix size')
         rank = self.count+1
-        node = leaf(position)
+        completed = [node]
         for _ in range((rank & -rank).bit_length()-1):
             node = TreeHash.join(self.peaks.pop(), node)
+            completed.append(node)
         self.peaks.append(node)
-        self.count, self.last = rank, position
+        self.count = rank
         if rank == self.base+self.width:
             self.base, self.width = rank_group(rank)
             self.base_peaks, self.local = tuple(self.peaks), []
             self.offset, self.written = None, 0
         else:
             self.local.append(node)
+        return completed
 
     def root(self):
         return fold(self.peaks) if self.peaks else TreeHash.empty
@@ -130,6 +137,17 @@ class PostingFrontiers:
             self.arena.write(self.offset+self.written, pending)
             self.written += len(pending)
         return Prefix(self.count, self.offset)
+
+
+class PostingFrontiers(CompactFrontiers):
+    def __init__(self, arena):
+        super().__init__(arena)
+        self.last = -1
+
+    def append(self, position):
+        require(uint(position) and position > self.last, 'nonincreasing posting')
+        self.append_leaf(leaf(position))
+        self.last = position
 
 
 @dataclass
