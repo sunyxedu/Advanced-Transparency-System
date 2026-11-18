@@ -37,7 +37,7 @@ def raw_block(path):
     return records
 
 
-def signed_pins(fixture, wasm, records, names, cuts):
+def signed_pins(fixture, wasm, records, names, cuts, *, include_issuer=False):
     keys = sorted({k.decode() for row in names for k in row} | {"audit.absent."})
     bundle = call(fixture, "produce", wasm, {"Records": [b64encode(r).decode() for r in records],
                                              "Cuts": cuts, "Keys": keys})
@@ -51,7 +51,12 @@ def signed_pins(fixture, wasm, records, names, cuts):
         config.write_text(json.dumps(trust))
         checked = call(fixture, "primary-lookup", config, packet)
     assert len(checked["Pins"]) == len(records)+1
-    return [bytes.fromhex(value) for value in checked["Pins"]], [k.encode() for k in keys]
+    roots = [bytes.fromhex(value) for value in checked["Pins"]]
+    keys = [k.encode() for k in keys]
+    if include_issuer:
+        public = json.dumps(trust["Input"],sort_keys=True,separators=(",",":")).encode()
+        return roots,keys,sha256(public).digest()
+    return roots,keys
 
 
 def exercise(args):

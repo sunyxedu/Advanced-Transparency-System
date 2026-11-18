@@ -213,33 +213,41 @@ class Archive:
         return bytes(tape), before, self.state
 
     def evidence(self, pin, key, low, high, latest):
-        window(0, pin, low, high, latest)
-        require(pin <= self.state.size, "future pin")
-        tables = self.directory.open(route(key))
-        bridge = None
-        payload = PayloadProof(None, None, (), ())
-        if key in self.postings:
-            posting = self.postings[key]
-            bridge = posting.belt.bridge()
-            positions = posting.positions
-            opening, left, right = direct_opening(positions, posting.tree.at(len(positions)).subroot,
-                                                  low, high, latest)
-            opened = positions[left:right]
-            records = tuple(self.records[p] for p in opened if low <= p < high)
-            boundaries = tuple(self.hashes[p] for p in opened if not low <= p < high)
-            payload = PayloadProof(None, opening, records, boundaries)
-        return Evidence(self.belt.bridge(), consistency_path(self.raw.at(self.state.size), pin),
-                        tables, bridge, payload,self.directory.root if self.swept else None)
+        return opening_evidence(self,pin,key,low,high,latest,self.directory.root if self.swept else None)
 
 
-def read(state, bits, pin, original, key, low, high, latest, evidence, *, compact=False, swept=False, replay=False, merkle=False):
-    """The caller authenticates the state and bits with its configured proof verifier."""
-    profile(bits, compact, swept, replay,merkle)
+def opening_evidence(store, pin, key, low, high, latest, sweep_root=None):
+    window(0, pin, low, high, latest)
+    require(pin <= store.state.size, "future pin")
+    tables = store.directory.open(route(key))
+    bridge = None
+    payload = PayloadProof(None, None, (), ())
+    if key in store.postings:
+        posting = store.postings[key]
+        bridge = posting.belt.bridge()
+        positions = posting.positions
+        opening, left, right = direct_opening(positions,posting.tree.at(len(positions)).subroot,
+                                              low,high,latest)
+        opened = positions[left:right]
+        records = tuple(store.records[p] for p in opened if low <= p < high)
+        boundaries = tuple(store.hashes[p] for p in opened if not low <= p < high)
+        payload = PayloadProof(None,opening,records,boundaries)
+    return Evidence(store.belt.bridge(),consistency_path(store.raw.at(store.state.size),pin),
+                    tables,bridge,payload,sweep_root)
+
+
+def check_original(state, pin, original, high, evidence):
     require(type(state) is State and type(evidence) is Evidence
             and uint(pin) and pin <= state.size and uint(high) and high <= pin, "invalid pinned read")
     state.encode()
     raw = original_root(Stream.RAW, state.size, state.raw, evidence.raw)
     verify_consistency(pin, state.size, original, raw, evidence.consistency)
+
+
+def read(state, bits, pin, original, key, low, high, latest, evidence, *, compact=False, swept=False, replay=False, merkle=False):
+    """The caller authenticates the state and bits with its configured proof verifier."""
+    profile(bits, compact, swept, replay,merkle)
+    check_original(state,pin,original,high,evidence)
     if replay or merkle:
         require(evidence.swept_root is None,"unexpected sweep metadata")
         empty = MERKLE_EMPTY if merkle else EMPTY_REPLAY.seal()
@@ -260,6 +268,10 @@ def read(state, bits, pin, original, key, low, high, latest, evidence, *, compac
         require(evidence.swept_root is None,"unexpected sweep metadata")
         layout = (CompactLayout if compact else BalanceRadix)(256,bits)
         head = layout.open(state.mapping, route(key), evidence.tables)
+    return posting_answer(state,head,low,high,latest,evidence)
+
+
+def posting_answer(state, head, low, high, latest, evidence):
     require(type(evidence.payload) is PayloadProof and evidence.payload.key_path is None, "wrong payload format")
     posting = None
     if head is None:
