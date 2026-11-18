@@ -30,13 +30,15 @@ def route(key):
     return int.from_bytes(sha256(b"BRROUT01" + key).digest(), "big")
 
 
-def profile(bits, compact, swept=False, replay=False, merkle=False):
-    flags = (compact,swept,replay,merkle)
+def profile(bits, compact, swept=False, replay=False, merkle=False, packet=False):
+    flags = (compact,swept,replay,merkle,packet)
     require(type(bits) is int and 1 <= bits <= 8 and all(type(v) is bool for v in flags)
             and sum(flags) <= 1, "invalid directory profile")
     if merkle:
         require(bits == 1,"the conventional Patricia comparator uses binary digits")
         return b"\x21"
+    if packet:
+        return bytes([0x10|bits])
     return bytes([bits | (0xc0 if replay else 0x80 if compact else 0x40 if swept else 0)])
 
 
@@ -97,29 +99,9 @@ class Evidence:
     swept_root: object = None
 
 
-class Archive:
-    def __init__(self, bits=8, policy=MAPPER, *, compact=False, swept=False, replay=False, merkle=False):
-        self.code = profile(bits, compact, swept, replay,merkle)
+class SourceArchive:
+    def __init__(self, policy):
         require(digest(policy), "invalid balance mapper")
-        self.compact = compact
-        self.swept = swept
-        self.replay = replay
-        self.merkle = merkle
-        if merkle:
-            self.layout = None
-            self.directory = MerkleDirectory()
-        elif replay:
-            self.layout = ReplayLayout(256,bits)
-            self.directory = ReplayDirectory(self.layout)
-        elif swept:
-            self.layout = SweptLayout(256,bits)
-            self.directory = SweptDirectory(self.layout)
-        elif compact:
-            self.layout = CompactLayout(256,bits)
-            self.directory = CompactDirectory(self.layout)
-        else:
-            self.layout = BalanceRadix(256,bits)
-            self.directory = Directory(self.layout)
         self.policy = policy
         self.belt = TypedBelt(Stream.RAW)
         self.raw = BeltDirectory(self.belt)
@@ -128,8 +110,8 @@ class Archive:
         self.hashes = []
         self.state = GENESIS
 
-    def prepare(self, records, labels, source):
-        """Build a transition witness. The guest independently verifies the source receipt."""
+    def source_batch(self, records, labels, source):
+        """Bind the raw block and the official mapper's per-key positions to this source journal."""
         records = tuple(records)
         labels = tuple(tuple(keys) for keys in labels)
         require(len(records) == len(labels) and 0 < len(records) <= 1 << 20 and
@@ -157,6 +139,36 @@ class Archive:
             put32(tape, len(positions))
             for p in positions:
                 put32(tape, p)
+        return before,tape,local,keys
+
+
+class Archive(SourceArchive):
+    def __init__(self, bits=8, policy=MAPPER, *, compact=False, swept=False, replay=False, merkle=False):
+        self.code = profile(bits, compact, swept, replay,merkle)
+        self.compact = compact
+        self.swept = swept
+        self.replay = replay
+        self.merkle = merkle
+        if merkle:
+            self.layout = None
+            self.directory = MerkleDirectory()
+        elif replay:
+            self.layout = ReplayLayout(256,bits)
+            self.directory = ReplayDirectory(self.layout)
+        elif swept:
+            self.layout = SweptLayout(256,bits)
+            self.directory = SweptDirectory(self.layout)
+        elif compact:
+            self.layout = CompactLayout(256,bits)
+            self.directory = CompactDirectory(self.layout)
+        else:
+            self.layout = BalanceRadix(256,bits)
+            self.directory = Directory(self.layout)
+        super().__init__(policy)
+
+    def prepare(self, records, labels, source):
+        """Build a transition witness. The guest independently verifies the source receipt."""
+        before,tape,local,keys = self.source_batch(records,labels,source)
         if self.swept:
             tape.extend(self.layout.encoded(-1,self.directory.root))
         for key in keys:
@@ -282,9 +294,9 @@ def posting_answer(state, head, low, high, latest, evidence):
     return read_payload_rows(posting, state.size, low, high, latest, evidence.payload)
 
 
-def verify_chain(host, image, receipts, policy=MAPPER, bits=8, compact=False, swept=False, replay=False,merkle=False):
+def verify_chain(host, image, receipts, policy=MAPPER, bits=8, compact=False, swept=False, replay=False,merkle=False,packet=False):
     require(digest(policy), "invalid trusted policy")
-    marker = b"BRSTEP01" + policy + profile(bits, compact,swept,replay,merkle)
+    marker = b"BRSTEP01" + policy + profile(bits, compact,swept,replay,merkle,packet)
     state = GENESIS
     for receipt in receipts:
         journal = verified_journal(host, image, receipt)
@@ -295,9 +307,9 @@ def verify_chain(host, image, receipts, policy=MAPPER, bits=8, compact=False, sw
     return state
 
 
-def verify_aggregate(host, image, receipt, policy=MAPPER, bits=8, compact=False, swept=False, replay=False,merkle=False):
+def verify_aggregate(host, image, receipt, policy=MAPPER, bits=8, compact=False, swept=False, replay=False,merkle=False,packet=False):
     require(digest(policy), "invalid trusted policy")
     journal = verified_journal(host, image, receipt)
-    require(len(journal) == 209 and journal[:41] == b"BRROOT01" + policy + profile(bits, compact,swept,replay,merkle),
+    require(len(journal) == 209 and journal[:41] == b"BRROOT01" + policy + profile(bits, compact,swept,replay,merkle,packet),
             "wrong balance aggregate")
     return State.decode(journal[41:])
