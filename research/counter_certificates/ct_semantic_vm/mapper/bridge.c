@@ -11,7 +11,13 @@
 #define WASI_INVAL 28u
 
 extern void ct_mapping_abort(uint32_t code) __attribute__((noreturn));
+#ifdef CT_SNAPSHOT
+#include "ct_snapshot.h"
+extern uint8_t ct_wasm_seed[];
+#define wasm_pages ct_wasm_seed
+#else
 static uint8_t wasm_pages[MAX_PAGES * PAGE_BYTES] __attribute__((aligned(16)));
+#endif
 static wasm_rt_funcref_t table_space[5793];
 static w2c_ctmap module;
 struct w2c_wasi__snapshot__preview1 { w2c_ctmap *module; };
@@ -31,6 +37,11 @@ void wasm_rt_allocate_memory(wasm_rt_memory_t *m, uint64_t min, uint64_t max, bo
     m->size = min * PAGE_BYTES;
     m->is64 = false;
 }
+#ifdef CT_SNAPSHOT
+void ct_seed_memory(wasm_rt_memory_t *m) {
+    wasm_rt_allocate_memory(m,CT_PAGES,MAX_PAGES,false);
+}
+#endif
 uint64_t wasm_rt_grow_memory(wasm_rt_memory_t *m, uint64_t pages) {
     if (pages > m->max_pages - m->pages) return UINT64_MAX;
     uint64_t old = m->pages;
@@ -148,8 +159,19 @@ void ct_mapper_start(void) {
     initialized = 1;
     host.module = &module;
     wasm2c_ctmap_instantiate(&module,&host);
+#ifdef CT_SNAPSHOT
+    module.w2c_g0 = CT_G0; module.w2c_g1 = CT_G1;
+    module.w2c_g2 = CT_G2; module.w2c_g3 = CT_G3;
+    module.w2c_g4 = CT_G4; module.w2c_g5 = CT_G5;
+    module.w2c_g6 = CT_G6; module.w2c_g7 = CT_G7;
+    open_stdio = CT_OPEN_FDS;
+#endif
+#if defined(CT_SNAPSHOT) && CT_BOOT_READY
+    input_pointer = CT_INPUT_PTR;
+#else
     w2c_ctmap_0x5Finitialize(&module);
     input_pointer = w2c_ctmap_input_buffer(&module);
+#endif
     if (!input_pointer || !span(&host,input_pointer,SLAB_BYTES)) ct_mapping_abort(4);
 }
 

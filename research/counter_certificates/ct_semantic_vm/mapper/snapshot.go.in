@@ -1,0 +1,87 @@
+// Run in the pinned VIndex checkout against a copy of the original module with
+// extra inspection exports. These exports add no code and change no Wasm state.
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/tetratelabs/wazero"
+	"github.com/tetratelabs/wazero/api"
+	"github.com/tetratelabs/wazero/experimental"
+	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
+	"github.com/tetratelabs/wazero/sys"
+)
+
+type zeroReader struct{}
+
+func (zeroReader) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+func check(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+func main() {
+	if len(os.Args) != 4 {
+		panic("snapshot INSTRUMENTED_WASM MEMORY PHASE")
+	}
+	stage := os.Args[3]
+	if stage != "before" && stage != "ready" {
+		panic("invalid snapshot phase")
+	}
+	closes := 0
+	ctx := experimental.WithFunctionListenerFactory(context.Background(), experimental.FunctionListenerFactoryFunc(func(d api.FunctionDefinition) experimental.FunctionListener {
+		if d.ModuleName() == "wasi_snapshot_preview1" && d.Name() == "fd_close" {
+			return experimental.FunctionListenerFunc(func(context.Context, api.Module, api.FunctionDefinition, []uint64, experimental.StackIterator) {
+				closes++
+			})
+		}
+		return nil
+	}))
+	runtime := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithDebugInfoEnabled(false).WithMemoryLimitPages(1024).WithCloseOnContextDone(true))
+	defer runtime.Close(ctx)
+	wasi_snapshot_preview1.MustInstantiate(ctx, runtime)
+	wasm, err := os.ReadFile(os.Args[1])
+	check(err)
+	compiled, err := runtime.CompileModule(ctx, wasm)
+	check(err)
+	cfg := wazero.NewModuleConfig().WithName("").WithStartFunctions().WithStdout(io.Discard).WithStderr(io.Discard).
+		WithStdin(bytes.NewReader(nil)).WithArgs().WithWalltime(func() (int64, int32) { return 1, 0 }, sys.ClockResolution(1)).
+		WithNanotime(func() int64 { return 1_000_000 }, sys.ClockResolution(1)).WithNanosleep(func(int64) {}).WithRandSource(zeroReader{})
+	instance, err := runtime.InstantiateModule(ctx, compiled, cfg)
+	check(err)
+	var input uint32
+	if stage == "ready" {
+		_, err = instance.ExportedFunction("_initialize").Call(ctx)
+		check(err)
+		words, err := instance.ExportedFunction("input_buffer").Call(ctx)
+		check(err)
+		input = uint32(words[0])
+		if _, ok := instance.Memory().Read(input, 4<<20); input == 0 || !ok {
+			panic("unavailable input slab")
+		}
+	}
+	var globals [8]uint64
+	for i := range globals {
+		globals[i] = instance.ExportedGlobal(fmt.Sprintf("__ct_g%d", i)).Get()
+	}
+	size := instance.Memory().Size()
+	memory, ok := instance.Memory().Read(0, size)
+	if !ok {
+		panic("cannot read whole memory")
+	}
+	check(os.WriteFile(os.Args[2], memory, 0644))
+	if closes != 0 {
+		panic("startup changed the private WASI file descriptor state")
+	}
+	const mask uint32 = 7
+	check(json.NewEncoder(os.Stdout).Encode(struct {
+		Pages, Input, Open uint32
+		Globals            [8]uint64
+	}{size / 65536, input, mask, globals}))
+}
