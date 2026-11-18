@@ -9,6 +9,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 from functools import partial
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -16,6 +17,7 @@ from check_ct_certified_service import policy
 from check_vindex_ct_signed import call, without_witness
 from check_vindex_history import rejected
 from ct_balance_log import Archive, GENESIS, read, verify_aggregate, verify_chain
+from ct_semantic_epoch import Archive as VIndexArchive
 from ct_semantic_index import verified_journal
 
 
@@ -59,6 +61,8 @@ def exercise(args):
     archive = Archive(args.bits, mapper, compact=args.compact,swept=args.swept)
     cold_read = partial(read,compact=args.compact,swept=args.swept)
     args.output.mkdir(exist_ok=True, parents=True)
+    reference = VIndexArchive(mapper) if args.reference_step else None
+    costs = []
     names, cuts, steps = [], [], []
     with policy(args.reader, args.wasm, mapper) as project:
         for i, (raw_path, proof_path) in enumerate(args.block):
@@ -72,10 +76,23 @@ def exercise(args):
             target = args.output / f"step-{i}.input"
             target.write_bytes(tape)
             journal = args.output / f"step-{i}.journal"
-            subprocess.run([args.host, "execute", args.program, target, journal, proof_path],
-                           check=True, capture_output=True)
+            run = subprocess.run([args.host, "execute", args.program, target, journal, proof_path],
+                                 check=True, capture_output=True,text=True)
             assert journal.read_bytes() == expected
             steps.append(expected)
+            if reference is not None:
+                ref_tape, old, new, _ = reference.prepare(records,keys,source)
+                ref_input = args.output/f"reference-{i}.input"
+                ref_output = args.output/f"reference-{i}.journal"
+                ref_input.write_bytes(ref_tape)
+                ref = subprocess.run([args.host,"execute",args.reference_step,ref_input,ref_output,proof_path],
+                                     check=True,capture_output=True,text=True)
+                assert ref_output.read_bytes() == b"CTSTEP02"+mapper+old.encode()+new.encode()
+                assert new.raw == archive.raw.root() and old.size == before.size and new.size == after.size
+                def cycles(result):
+                    return int(re.search(r"user_cycles=(\d+)",result.stdout).group(1))
+                costs.append(dict(records=len(records),proposed_cycles=cycles(run),reference_cycles=cycles(ref),
+                                  proposed_witness_bytes=len(tape),reference_witness_bytes=len(ref_tape)))
     (args.output/"chain.input").write_bytes(archive.code+len(steps).to_bytes(4,"little")+b"".join(steps))
     (args.output/"chain.expected").write_bytes(b"BRROOT01"+mapper+archive.code+archive.state.encode())
     state = archive.state
@@ -110,9 +127,12 @@ def exercise(args):
         rejected(cold_read,state,args.bits,cut,roots[cut],present,0,cut,False,
                  replace(proof,payload=replace(proof.payload,records=())))
     assert state != GENESIS
-    return dict(records=state.size, signed_pins=len(roots), queries=queries, groups=len(archive.postings),
-                verified_source_blocks=len(steps), verified_step_receipts=len(args.receipt),
-                verified_aggregate=bool(args.aggregate), radix_bits=args.bits, compact=args.compact,swept=args.swept)
+    result = dict(records=state.size, signed_pins=len(roots), queries=queries, groups=len(archive.postings),
+                  verified_source_blocks=len(steps), verified_step_receipts=len(args.receipt),
+                  verified_aggregate=bool(args.aggregate), radix_bits=args.bits, compact=args.compact,swept=args.swept)
+    if reference is not None:
+        result["same_blocks_vindex_comparison"] = costs
+    return result
 
 
 if __name__ == "__main__":
@@ -126,4 +146,5 @@ if __name__ == "__main__":
     modes.add_argument("--swept",action="store_true")
     p.add_argument("--receipt",type=Path,action="append",default=[])
     p.add_argument("--aggregate",type=Path)
+    p.add_argument("--reference-step",type=Path)
     print(json.dumps(exercise(p.parse_args()),sort_keys=True))
