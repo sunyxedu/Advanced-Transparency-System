@@ -1,0 +1,362 @@
+"""Send full packets through a radix tree, checking the old directory once per visited page."""
+
+from dataclasses import dataclass
+from hashlib import sha256
+from struct import pack
+
+import bitmap_merkle as bm
+import packet_runs as runs
+from balance_radix import Head
+from ct_balance_log import Posting
+from ct_semantic_index import bound_leaf, direct_opening
+from hash_replay_batch import digest
+from packed_digit_runs import require
+from peak_endpoints import mask_bytes
+from rfc_typed_belt import Stream, commitment, original_root, verify_increment
+from vindex_history import verify_ordered_window, window
+
+
+NO_TARGET = sha256(b"PDEMPTY0").digest()
+
+
+def head_root(head):
+    return NO_TARGET if head is None else sha256(b"PDHEAD01"+head.encode()).digest()
+
+
+@dataclass(frozen=True, slots=True)
+class Cell:
+    queue: runs.Queue
+    target: bytes
+
+    def seal(self):
+        require(type(self.queue) is runs.Queue and digest(self.target),"invalid packet cell")
+        return sha256(b"PDCELL01"+self.queue.encode()+self.target).digest()
+
+
+EMPTY_CELL = Cell(runs.EMPTY,NO_TARGET)
+
+
+@dataclass(frozen=True, slots=True)
+class Header:
+    bitmap: int
+    table: bytes
+
+    def root(self):
+        if not self.bitmap:
+            require(self.table == bm.EMPTY,"incorrect empty page")
+            return NO_TARGET
+        require(digest(self.table),"invalid sparse packet root")
+        return sha256(b"PDPAGE01"+mask_bytes(self.bitmap)+self.table).digest()
+
+
+def page(entries, arity, limit):
+    """Build the contracted binary lookup tree with exactly s-1 joins for s occupied digits."""
+    mask, previous = 0,-1
+    values = []
+    for slot,cell in entries:
+        require(type(slot) is int and previous < slot < arity and
+                type(cell) is Cell and cell != EMPTY_CELL,"invalid active child")
+        cell.queue.check(limit)
+        mask |= 1 << slot
+        values.append(cell.seal())
+        previous = slot
+    cursor = iter(values)
+    def build(part):
+        if part.bit_count() == 1:
+            return bm.Node(part,next(cursor))
+        below = (1 << bm.divider(part))-1
+        return bm.fork(build(part&below),build(part&~below))
+    tree = build(mask) if mask else None
+    return Header(mask,bm.root(tree)),tree
+
+
+@dataclass(frozen=True, slots=True)
+class Profile:
+    width: int
+    bits: int
+    geometry: runs.Geometry
+
+    def __post_init__(self):
+        require(type(self.width) is int and 1 <= self.width <= 256 and type(self.bits) is int
+                and 1 <= self.bits <= min(self.width,16) and type(self.geometry) is runs.Geometry
+                and self.geometry == runs.Geometry.make(self.geometry.bases), "invalid packet profile")
+
+    @property
+    def depth(self):
+        return (self.width+self.bits-1)//self.bits
+
+    def arity(self, level):
+        return 1 << (self.width - self.bits*(self.depth-1) if level == 0 else self.bits)
+
+    def slot(self, key, level):
+        require(type(key) is int and 0 <= key < 1 << self.width and 0 <= level < self.depth,
+                "invalid routed packet key")
+        return (key >> (self.bits*(self.depth-level-1))) & (self.arity(level)-1)
+
+    def encode(self):
+        return (pack(">HBB",self.width,self.bits,len(self.geometry.bases))+
+                b"".join(pack(">Q",base) for base in self.geometry.bases))
+
+
+@dataclass(frozen=True, slots=True)
+class Terminal:
+    old: Head | None
+    increments: tuple
+
+
+def terminal(target, packet, proof):
+    require(type(proof) is Terminal and (proof.old is None or type(proof.old) is Head)
+            and head_root(proof.old) == target and type(proof.increments) is tuple and
+            len(proof.increments)==len(packet),"unbound packet posting")
+    count,last,root = 0,0,commitment(Stream.PAYLOAD,None)
+    if proof.old is not None:
+        count,last,root = proof.old.count,proof.old.last,proof.old.posting
+    for v,inc in zip(packet,proof.increments,strict=True):
+        require(v.key == packet[0].key and last <= v.position,"nonchronological posting packet")
+        root = verify_increment(Stream.PAYLOAD,count,root,bound_leaf(v.position,v.value),inc)
+        count,last = count+1,v.position+1
+    return head_root(Head(last,count,root))
+
+
+@dataclass(frozen=True, slots=True)
+class Batch:
+    old: tuple
+    carries: tuple
+    dispatches: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class State:
+    incoming: runs.Queue
+    root: bytes
+
+    def encode(self):
+        require(digest(self.root),"invalid packet directory root")
+        return self.incoming.encode()+self.root
+
+
+GENESIS = State(runs.EMPTY,NO_TARGET)
+
+
+def partition(profile, level, packet):
+    require(len(packet) == profile.geometry.limit,"incomplete page call")
+    fragments = {}
+    for v in packet:
+        fragments.setdefault(profile.slot(v.key,level),[]).append(v)
+    return fragments
+
+
+def process(profile, level, root, packet, proof):
+    require(type(proof) is Batch and type(proof.old) is tuple and type(proof.carries) is tuple
+            and type(proof.dispatches) is tuple, "invalid page transition")
+    shape = profile.geometry
+    arity = profile.arity(level)
+    before,_ = page(proof.old,arity,shape.limit)
+    require(before.root()==root and len(proof.carries)==shape.limit,"wrong start of page call")
+    entries = dict(proof.old)
+    carries,calls = iter(proof.carries),iter(proof.dispatches)
+    position = 0
+    for slot,rows in sorted(partition(profile,level,packet).items()):
+        old = entries.get(slot,EMPTY_CELL)
+        queue,target = old.queue,old.target
+        for v in rows:
+            queue,child = runs.append(shape,queue,v,next(carries))
+            if child is not None:
+                next_call = next(calls,None)
+                require(type(next_call) is tuple and len(next_call)==2 and next_call[0]==position,
+                        "missing or misplaced packet dispatch")
+                call = next_call[1]
+                if level+1 == profile.depth:
+                    target = terminal(target,child,call)
+                else:
+                    target = process(profile,level+1,target,child,call)
+            position += 1
+        entries[slot] = Cell(queue,target)
+    stop = object()
+    require(next(calls,stop) is stop,"extra child invocation")
+    after,_ = page(sorted(entries.items()),arity,shape.limit)
+    return after.root()
+
+
+@dataclass(frozen=True, slots=True)
+class Write:
+    carry: runs.Carry | None
+    batch: Batch | None
+
+
+def update(profile, state, row, proof):
+    require(type(state) is State and type(row) is runs.Row and type(proof) is Write
+            and 0 <= row.key < 1 << profile.width,"invalid source incidence")
+    queue,packet = runs.append(profile.geometry,state.incoming,row,proof.carry)
+    root = state.root
+    if packet is not None:
+        root = process(profile,0,root,packet,proof.batch)
+    else:
+        require(proof.batch is None,"unexpected root batch")
+    return State(queue,root)
+
+
+@dataclass(frozen=True, slots=True)
+class Level:
+    header: Header
+    cell: Cell | None
+    siblings: tuple
+    pending: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class Found:
+    head: Head
+    bridge: object
+    opening: object
+    digests: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class Evidence:
+    incoming: tuple
+    levels: tuple
+    finalized: Found | None
+
+
+def finalized(size, key, low, high, latest, target, proof):
+    require(type(proof) is Found and type(proof.head) is Head and proof.head.last <= size
+            and head_root(proof.head) == target and type(proof.digests) is tuple,
+            "unbound finalized posting")
+    root = original_root(Stream.PAYLOAD,proof.head.count,proof.head.posting,proof.bridge)
+    values = iter(proof.digests)
+    found = []
+    def leaf(p):
+        h = next(values,None)
+        require(digest(h),"missing finalized payload digest")
+        if low <= p < high:
+            found.append(runs.Row(key,p,h))
+        return bound_leaf(p,h)
+    positions = verify_ordered_window(root,0,size,low,high,latest,proof.opening,leaf)
+    end = object()
+    require(tuple(v.position for v in found)==positions and next(values,end) is end,
+            "incorrect finalized rows")
+    return tuple(found)
+
+
+def read(profile,state,size,key,low,high,latest,evidence):
+    window(0,size,low,high,latest)
+    require(type(evidence) is Evidence and type(evidence.levels) is tuple and
+            len(evidence.levels)<=profile.depth and 0 <= key < 1 << profile.width,"invalid packet query")
+    shape = profile.geometry
+    chunks = [runs.verify_query(shape,state.incoming,key,low,high,latest,evidence.incoming)]
+    target = state.root
+    for l,step in enumerate(evidence.levels):
+        require(target != NO_TARGET and type(step) is Level and type(step.header) is Header and
+                type(step.header.bitmap) is int and 0 < step.header.bitmap < 1 << profile.arity(l)
+                and step.header.root()==target,"unbound queried page")
+        slot = profile.slot(key,l)
+        require(step.cell is None or type(step.cell) is Cell,"invalid queried child")
+        bm.verify_point(step.header.bitmap,step.header.table,slot,
+                        None if step.cell is None else step.cell.seal(),step.siblings)
+        cell = EMPTY_CELL if step.cell is None else step.cell
+        chunks.append(runs.verify_query(shape,cell.queue,key,low,high,latest,step.pending))
+        target = cell.target
+    if target == NO_TARGET:
+        require(evidence.finalized is None,"unexpected posting")
+    else:
+        require(len(evidence.levels)==profile.depth,"missing packet page")
+        chunks.append(finalized(size,key,low,high,latest,target,evidence.finalized))
+    all_rows = tuple(v for chunk in reversed(chunks) for v in chunk)
+    require(all(x.position<y.position for x,y in zip(all_rows,all_rows[1:])),"unordered query parts")
+    return all_rows[-1:] if latest else all_rows
+
+
+class Page:
+    def __init__(self):
+        self.queues, self.targets = {},{}
+        self.header,self.tree = Header(0,bm.EMPTY),None
+
+    def snapshot(self):
+        return tuple((i,Cell(self.queues[i].state,self.targets.get(i,NO_TARGET))) for i in sorted(self.queues))
+
+
+class Archive:
+    def __init__(self, profile):
+        self.profile = profile
+        self.incoming = runs.Archive(profile.geometry)
+        self.pages, self.postings, self.values = {},{},{}
+        self.state = GENESIS
+
+    def finish(self,key,packet):
+        store = self.postings.get(key)
+        if store is None:
+            store = self.postings[key] = Posting()
+        positions = store.positions
+        old = Head(positions[-1]+1,len(positions),store.belt.root) if positions else None
+        increments = []
+        for row in packet:
+            require(row.key==key and (not positions or positions[-1]<row.position),"out-of-order delivery")
+            positions.append(row.position)
+            increments.append(store.belt.append_leaf(bound_leaf(row.position,row.value)))
+        return head_root(Head(positions[-1]+1,len(positions),store.belt.root)),Terminal(old,tuple(increments))
+
+    def receive(self, level, prefix, packet):
+        shape = self.profile.geometry
+        at = (level,prefix)
+        if at not in self.pages:
+            self.pages[at] = Page()
+        node = self.pages[at]
+        old = node.snapshot()
+        carries,dispatches = [],[]
+        for slot,rows in sorted(partition(self.profile,level,packet).items()):
+            if slot not in node.queues:
+                node.queues[slot] = runs.Archive(shape)
+            queue = node.queues[slot]
+            child_prefix = (prefix << self.profile.bits) | slot
+            for row in rows:
+                witness,child = queue.add(row)
+                carries.append(witness)
+                if child is not None:
+                    if level+1 == self.profile.depth:
+                        target,call = self.finish(child_prefix,child)
+                    else:
+                        target,call = self.receive(level+1,child_prefix,child)
+                    node.targets[slot] = target
+                    dispatches.append((len(carries)-1,call))
+        node.header,node.tree = page(node.snapshot(),self.profile.arity(level),shape.limit)
+        return node.header.root(),Batch(old,tuple(carries),tuple(dispatches))
+
+    def add(self,row):
+        require(type(row) is runs.Row and 0 <= row.key < 1 << self.profile.width,"invalid native incidence")
+        known = self.values.get(row.position)
+        require(known is None or known==row.value,"two raw hashes at one ordinal")
+        self.values[row.position] = row.value
+        carry,packet = self.incoming.add(row)
+        root,call = self.state.root,None
+        if packet is not None:
+            root,call = self.receive(0,0,packet)
+        self.state = State(self.incoming.state,root)
+        return Write(carry,call)
+
+    def open(self,key,lo,hi,latest):
+        inc = self.incoming.open(key,lo,hi,latest)
+        levels, prefix, target = [],0,self.state.root
+        for l in range(self.profile.depth):
+            if target == NO_TARGET:
+                break
+            node = self.pages[l,prefix]
+            slot = self.profile.slot(key,l)
+            cell = None
+            selection = ()
+            target = node.targets.get(slot,NO_TARGET)
+            if slot in node.queues:
+                q = node.queues[slot]
+                cell = Cell(q.state,target)
+                selection = q.open(key,lo,hi,latest)
+            siblings = bm.prove(node.tree,1 << slot).siblings if cell is not None else ()
+            levels.append(Level(node.header,cell,siblings,selection))
+            prefix = (prefix << self.profile.bits) | slot
+        done = None
+        if target != NO_TARGET:
+            store = self.postings[key]
+            pos = store.positions
+            opening,left,right = direct_opening(pos,store.tree.at(len(pos)).subroot,lo,hi,latest)
+            done = Found(Head(pos[-1]+1,len(pos),store.belt.root),store.belt.bridge(),opening,
+                         tuple(self.values[p] for p in pos[left:right]))
+        return Evidence(inc,tuple(levels),done)
