@@ -30,15 +30,16 @@ def route(key):
     return int.from_bytes(sha256(b"BRROUT01" + key).digest(), "big")
 
 
-def profile(bits, compact, swept=False, replay=False, merkle=False, packet=False):
+def profile(bits, compact, swept=False, replay=False, merkle=False, packet=False, greedy=False, block_root=False):
     flags = (compact,swept,replay,merkle,packet)
     require(type(bits) is int and 1 <= bits <= 8 and all(type(v) is bool for v in flags)
-            and sum(flags) <= 1, "invalid directory profile")
+            and sum(flags) <= 1 and type(greedy) is bool and (not greedy or packet)
+            and type(block_root) is bool and (not block_root or greedy),"invalid directory profile")
     if merkle:
         require(bits == 1,"the conventional Patricia comparator uses binary digits")
         return b"\x21"
     if packet:
-        return bytes([0x10|bits])
+        return bytes([(0x50 if block_root else 0x30 if greedy else 0x10)|bits])
     return bytes([bits | (0xc0 if replay else 0x80 if compact else 0x40 if swept else 0)])
 
 
@@ -294,9 +295,9 @@ def posting_answer(state, head, low, high, latest, evidence):
     return read_payload_rows(posting, state.size, low, high, latest, evidence.payload)
 
 
-def verify_chain(host, image, receipts, policy=MAPPER, bits=8, compact=False, swept=False, replay=False,merkle=False,packet=False):
+def verify_chain(host, image, receipts, policy=MAPPER, bits=8, compact=False, swept=False, replay=False,merkle=False,packet=False,greedy=False,block_root=False):
     require(digest(policy), "invalid trusted policy")
-    marker = b"BRSTEP01" + policy + profile(bits, compact,swept,replay,merkle,packet)
+    marker = b"BRSTEP01" + policy + profile(bits, compact,swept,replay,merkle,packet,greedy,block_root)
     state = GENESIS
     for receipt in receipts:
         journal = verified_journal(host, image, receipt)
@@ -307,9 +308,9 @@ def verify_chain(host, image, receipts, policy=MAPPER, bits=8, compact=False, sw
     return state
 
 
-def verify_aggregate(host, image, receipt, policy=MAPPER, bits=8, compact=False, swept=False, replay=False,merkle=False,packet=False):
+def verify_aggregate(host, image, receipt, policy=MAPPER, bits=8, compact=False, swept=False, replay=False,merkle=False,packet=False,greedy=False,block_root=False):
     require(digest(policy), "invalid trusted policy")
     journal = verified_journal(host, image, receipt)
-    require(len(journal) == 209 and journal[:41] == b"BRROOT01" + policy + profile(bits, compact,swept,replay,merkle,packet),
+    require(len(journal) == 209 and journal[:41] == b"BRROOT01" + policy + profile(bits, compact,swept,replay,merkle,packet,greedy,block_root),
             "wrong balance aggregate")
     return State.decode(journal[41:])

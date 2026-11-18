@@ -11,7 +11,7 @@ from check_ct_balance_log import raw_block, signed_pins
 from check_ct_certified_service import policy
 from check_vindex_history import rejected
 from ct_balance_log import Archive as BinaryArchive, GENESIS, verify_aggregate, verify_chain
-from ct_packet_log import Archive,read
+from ct_packet_log import Archive,NewerPin,evidence_during_proving,read,read_during_proving
 from ct_semantic_index import verified_journal
 
 
@@ -20,9 +20,9 @@ def check(a):
     mapper = bytes.fromhex(images["policy"])
     assert mapper == sha256(a.wasm.read_bytes()).digest()
     a.output.mkdir(parents=True,exist_ok=True)
-    archive = Archive(a.bits,tuple(a.bases),mapper)
+    archive = Archive(a.bits,tuple(a.bases),mapper,greedy=a.greedy,block_root=a.block_root)
     binary = BinaryArchive(1,mapper,merkle=True) if a.control else None
-    labels,cuts,journals,costs,receipts = [],[],[],[],[]
+    labels,cuts,journals,costs,receipts,sources = [],[],[],[],[],[]
     def run(*cmd,valid=True):
         proc = subprocess.run([a.host,*cmd],text=True,capture_output=True)
         if valid and proc.returncode:
@@ -36,6 +36,7 @@ def check(a):
             names = project(records)
             labels.extend(names)
             source = verified_journal(a.host,images["source"],Path(source_receipt))
+            sources.append(source)
             tape,before,after = archive.prepare(records,names,source)
             cuts.append(after.size)
             path = a.output/f"step-{i}.input"
@@ -69,7 +70,7 @@ def check(a):
             costs.append(entry)
     state = archive.state
     if receipts:
-        state = verify_chain(a.host,images["step"],receipts,mapper,a.bits,packet=True)
+        state = verify_chain(a.host,images["step"],receipts,mapper,a.bits,packet=True,greedy=a.greedy,block_root=a.block_root)
         assert state == archive.state
     target = a.output/"chain.input"
     target.write_bytes(archive.code+len(journals).to_bytes(4,"little")+b"".join(journals))
@@ -78,7 +79,7 @@ def check(a):
         receipt = a.output/"chain.receipt"
         if a.prove:
             total_proof = run("prove",a.chain,target,receipt,"succinct",*receipts)
-        assert verify_aggregate(a.host,images["chain"],receipt,mapper,a.bits,packet=True)==state
+        assert verify_aggregate(a.host,images["chain"],receipt,mapper,a.bits,packet=True,greedy=a.greedy,block_root=a.block_root)==state
     pins,keys = signed_pins(a.fixture,a.wasm,archive.records,labels,cuts)
     reads = 0
     for n,root in enumerate(pins):
@@ -96,12 +97,38 @@ def check(a):
     e = archive.evidence(n,present,0,n,False)
     rejected(read,archive.profile,state,n,bytes(32),present,0,n,False,e)
     rejected(read,archive.profile,state,n,pins[n],present,0,n,False,replace(e,payloads=()))
+    lag_reads = suppressed = clear_rows = 0
+    settled = Archive(a.bits,tuple(a.bases),mapper,greedy=a.greedy,block_root=a.block_root)
+    with policy(a.reader,a.wasm,mapper) as reader_project:
+        for block,end in enumerate(cuts):
+            begin = settled.state.size
+            assert settled.state.encode()==journals[block][41:209]
+            for pin in range(begin+1,end+1):
+                for key in keys:
+                    for lo in {0,pin//2,pin}:
+                        for latest in (False,True):
+                            witness = evidence_during_proving(settled,archive.raw,archive.records,labels,
+                                                              pin,key,lo,pin,latest)
+                            got = read_during_proving(archive.profile,settled.state,pin,pins[pin],key,lo,
+                                                      pin,latest,witness,reader_project)
+                            good = tuple((i,archive.records[i]) for i in range(lo,pin) if key in labels[i])
+                            assert got==(good[-1:] if latest else good)
+                            if type(witness) is NewerPin and witness.tail is not None:
+                                clear_rows += len(witness.tail.records)
+                                suppressed += int(latest and lo<begin and witness.covered is None)
+                                if key==present and not lo and not latest and pin==end:
+                                    rejected(read_during_proving,archive.profile,settled.state,pin,pins[pin],
+                                             key,lo,pin,latest,replace(witness,tail=None),reader_project)
+                            lag_reads += 1
+            _,_,replayed = settled.prepare(archive.records[begin:end],labels[begin:end],sources[block])
+            assert replayed.encode()==journals[block][209:]
     assert state != GENESIS
     return dict(records=n,pins=len(pins),historical_reads=reads,real_source_receipts=len(journals),
                 verified_step_receipts=len(receipts),verified_aggregate=bool(receipts),
-                aggregate_proof=total_proof,mapper=mapper.hex(),bits=a.bits,bases=a.bases,
+                aggregate_proof=total_proof,mapper=mapper.hex(),bits=a.bits,bases=a.bases,greedy=a.greedy,block_root=a.block_root,
                 pending=n and archive.index.state.incoming.size,actual_forks=len(archive.index.pages),
-                posted_keys=len(archive.index.postings),blocks=costs)
+                posted_keys=len(archive.index.postings),reads_during_lag=lag_reads,
+                earlier_latest_payloads_skipped=suppressed,tail_row_disclosures=clear_rows,blocks=costs)
 
 
 if __name__ == "__main__":
@@ -112,10 +139,13 @@ if __name__ == "__main__":
     parser.add_argument("--bits",type=int,default=8)
     parser.add_argument("--bases",type=int,nargs="+",default=[2,2])
     parser.add_argument("--control",action="store_true")
+    parser.add_argument("--greedy",action="store_true")
+    parser.add_argument("--block-root",action="store_true",help="send the final partial source block directly to the root")
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument("--prove",action="store_true")
     mode.add_argument("--existing",action="store_true")
     args=parser.parse_args()
     results=check(args)
-    (args.output/"results.json").write_text(json.dumps(results,indent=2)+"\n")
+    report = "recheck.json" if args.existing else "results.json"
+    (args.output/report).write_text(json.dumps(results,indent=2)+"\n")
     print(json.dumps(results))

@@ -5,10 +5,12 @@ from hashlib import sha256
 from struct import pack
 
 import compact_packet_directory as compact
+import packet_cups
 import packet_directory as pd
 import packet_runs as runs
 from ct_balance_log import SourceArchive, State, increment_bytes, profile as directory_code, route
-from ct_cold_disclosure import TreeHash
+from ct_cold_disclosure import TreeHash,visit
+from ct_certified_service import OriginalRange,replay
 from packed_digit_runs import require
 from rfc_catalog_query import consistency_path, verify_consistency
 from rfc_typed_belt import Stream,original_root
@@ -17,7 +19,8 @@ from vindex_history import window
 
 def mapping(profile,state):
     require(profile.width==256,"the source mapper uses 256-bit routed keys")
-    tag = sha256(b"PDPARAM1"+profile.encode()).digest()
+    domain = b"PDROOTB1" if profile.block_root else b"PDGREED1" if profile.greedy else b"PDPARAM1"
+    tag = sha256(domain+profile.encode()).digest()
     return tag+state.encode()+bytes(24)
 
 
@@ -52,6 +55,19 @@ def call_bytes(tape,call):
     tape.extend(pack(">H",len(body.old)))
     for slot,cell in body.old:
         tape.extend(pack(">H",slot)+cell.queue.encode()+cell.target)
+        if type(body) is packet_cups.Batch:
+            tape.extend(pack(">H",len(cell.ready))+b"".join(cell.ready))
+    if type(body) is packet_cups.Batch:
+        for carry in body.carries:
+            carry_bytes(tape,carry)
+        if body.merge is not None:
+            for group in body.merge.groups:
+                for row in group:
+                    tape.extend(row.encode())
+            for i in body.merge.order:
+                tape.extend(pack(">I",i))
+            call_bytes(tape,body.child)
+        return
     children = iter(body.dispatches)
     item = next(children,None)
     for i,carry in enumerate(body.carries):
@@ -71,10 +87,10 @@ class Evidence:
 
 
 class Archive(SourceArchive):
-    def __init__(self,bits,bases,policy):
-        self.profile = pd.Profile(256,bits,runs.Geometry.make(bases))
+    def __init__(self,bits,bases,policy,*,greedy=False,block_root=False):
+        self.profile = pd.Profile(256,bits,runs.Geometry.make(bases),greedy,block_root)
         require(len(bases)<=16 and self.profile.geometry.limit <= 1 << 20,"packet guest capacity exceeded")
-        self.code = directory_code(bits,False,packet=True)
+        self.code = directory_code(bits,False,packet=True,greedy=greedy,block_root=block_root)
         self.index = compact.Archive(self.profile)
         super().__init__(policy)
 
@@ -89,12 +105,27 @@ class Archive(SourceArchive):
             k = route(key)
             for i in local.positions[key]:
                 arrivals[i].append(k)
+        pending = []
+        def send():
+            order,call = self.index.add_block(pending)
+            for rank in order:
+                tape.extend(pack(">I",rank))
+            call_bytes(tape,call)
+            pending.clear()
         for i,items in enumerate(arrivals):
             for k in items:
-                witness = self.index.add(runs.Row(k,before.size+i,local.hashes[i]))
-                carry_bytes(tape,witness.carry)
-                if witness.batch is not None:
-                    call_bytes(tape,witness.batch)
+                row = runs.Row(k,before.size+i,local.hashes[i])
+                if self.profile.block_root:
+                    pending.append(row)
+                    if len(pending)==g.limit:
+                        send()
+                else:
+                    witness = self.index.add(row)
+                    carry_bytes(tape,witness.carry)
+                    if witness.batch is not None:
+                        call_bytes(tape,witness.batch)
+        if pending:
+            send()
         self.state = State(len(self.records),self.belt.root,mapping(self.profile,self.index.state))
         return bytes(tape),before,self.state
 
@@ -123,3 +154,57 @@ def read(profile,state,pin,original,key,low,high,latest,evidence):
         require(type(record) is bytes and TreeHash.leaf(record)==row.value,"original payload digest differs")
         output.append((row.position,record))
     return tuple(output)
+
+
+@dataclass(frozen=True, slots=True)
+class NewerPin:
+    bridge: object
+    consistency: tuple
+    covered: Evidence | None
+    tail: OriginalRange | None
+
+
+def evidence_during_proving(settled, raw_tree, records, labels, pin, key, low, high, latest):
+    """raw_tree can extend past the available semantic receipt. labels only help choose a witness."""
+    window(0,pin,low,high,latest)
+    m = settled.state.size
+    if pin<=m:
+        return settled.evidence(pin,key,low,high,latest)
+    cut = raw_tree.at(pin)
+    first,stop = max(low,m),high
+    tail = None
+    skip = False
+    if first<stop:
+        hidden = []
+        visit(pin,[(first,stop)],lambda i,n:hidden.append(cut.subroot(i,n)),lambda i:None,lambda a,b:None)
+        tail = OriginalRange(first,tuple(records[first:stop]),tuple(hidden))
+        skip = latest and any(key in labels[i] for i in range(first,stop))
+    covered = None
+    if not skip and low<min(m,high):
+        covered = settled.evidence(m,key,low,min(high,m),latest)
+    return NewerPin(settled.belt.bridge(),consistency_path(cut,m),covered,tail)
+
+
+def read_during_proving(profile,state,pin,original,key,low,high,latest,evidence,project):
+    """The reader configures project to the same policy ID pinned by the source proof image."""
+    window(0,pin,low,high,latest)
+    if pin<=state.size:
+        return read(profile,state,pin,original,key,low,high,latest,evidence)
+    require(type(evidence) is NewerPin, "missing evidence beyond the settled prefix")
+    state.encode()
+    old = original_root(Stream.RAW,state.size,state.raw,evidence.bridge)
+    verify_consistency(state.size,pin,old,original,evidence.consistency)
+    first = max(low,state.size)
+    tail = ()
+    if first<high:
+        tail = replay(pin,original,key,first,high,evidence.tail,project)
+    else:
+        require(evidence.tail is None,"unexpected raw suffix evidence")
+    covered = ()
+    end = min(high,state.size)
+    if low<end and not (latest and tail):
+        covered = read(profile,state,state.size,old,key,low,end,latest,evidence.covered)
+    else:
+        require(evidence.covered is None,"unexpected settled-prefix evidence")
+    rows = covered + tail
+    return rows[-1:] if latest else rows

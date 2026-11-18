@@ -66,15 +66,30 @@ fn push(stack: Hash, size: usize, root: Hash) -> Hash {
     hash_parts(&[b"PSSTACK1", &stack, &(size as u64).to_be_bytes(), &root])
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Cell {
     queue: Queue,
     target: Hash,
+    ready: Vec<Hash>,
 }
 
 impl Cell {
-    fn seal(self) -> Hash {
-        hash_parts(&[b"PDCELL01", &self.queue.encode(), &self.target])
+    fn seal(&self) -> Hash {
+        if self.ready.is_empty() {
+            return hash_parts(&[b"PDCELL01", &self.queue.encode(), &self.target]);
+        }
+        let mut data = b"PDWAIT01".to_vec();
+        data.extend_from_slice(&self.queue.encode());
+        data.extend_from_slice(&self.target);
+        data.extend_from_slice(&(self.ready.len() as u16).to_be_bytes());
+        for root in &self.ready {
+            data.extend_from_slice(root);
+        }
+        index::hash(&data)
+    }
+
+    fn mass(&self, limit: usize) -> usize {
+        self.queue.size + self.ready.len() * limit
     }
 }
 
@@ -86,15 +101,24 @@ struct Profile {
     param: Hash,
     nil: Hash,
     empty: Hash,
+    greedy: bool,
+    block_root: bool,
 }
 
 impl Profile {
-    fn read(input: &mut impl Read, bits: u8) -> Self {
+    fn read(input: &mut impl Read, bits: u8, greedy: bool, block_root: bool) -> Self {
         let n = read::<1>(input)[0];
         assert!((1..=16).contains(&n));
         let mut limit = 1usize;
         let mut bases = Vec::with_capacity(usize::from(n));
-        let mut params = b"PDPARAM1".to_vec();
+        let domain = if block_root {
+            b"PDROOTB1"
+        } else if greedy {
+            b"PDGREED1"
+        } else {
+            b"PDPARAM1"
+        };
+        let mut params = domain.to_vec();
         params.extend_from_slice(&256u16.to_be_bytes());
         params.extend_from_slice(&[bits, n]);
         for _ in 0..n {
@@ -113,6 +137,8 @@ impl Profile {
             param: index::hash(&params),
             nil: index::hash(b"PSSTACK0"),
             empty: index::hash(b"PDEMPTY0"),
+            greedy,
+            block_root,
         }
     }
 
@@ -150,9 +176,32 @@ impl Profile {
             return None;
         }
         let rest = read(input);
-        let mut stack = rest;
-        let mut flat = Vec::with_capacity(width);
-        for size in runs.into_iter().rev() {
+        let mut flat = self.open_runs(input, runs.into_iter().rev(), rest, queue.stack, width);
+        flat.push(value);
+        assert_eq!(flat.len(), width);
+        let dispatch = queue.size + 1 == self.limit;
+        let (sorted, tree) = self.ordered(input, &flat, dispatch);
+        if dispatch {
+            assert!(width == self.limit && rest == self.nil);
+            *queue = self.empty_queue();
+            Some(sorted)
+        } else {
+            queue.stack = push(rest, width, tree.root());
+            queue.size += 1;
+            None
+        }
+    }
+
+    fn open_runs(
+        &self,
+        input: &mut impl Read,
+        sizes: impl Iterator<Item = usize>,
+        mut stack: Hash,
+        root: Hash,
+        capacity: usize,
+    ) -> Vec<Row> {
+        let mut flat = Vec::with_capacity(capacity);
+        for size in sizes {
             let mut frontier = Frontier::default();
             for _ in 0..size {
                 let row = Row::read(input);
@@ -161,14 +210,15 @@ impl Profile {
             }
             stack = push(stack, size, frontier.root());
         }
-        assert_eq!(stack, queue.stack);
-        flat.push(value);
-        assert_eq!(flat.len(), width);
-        let dispatch = queue.size + 1 == self.limit;
-        let mut sorted = Vec::with_capacity(if dispatch { width } else { 0 });
+        assert_eq!(stack, root);
+        flat
+    }
+
+    fn ordered(&self, input: &mut impl Read, flat: &[Row], dispatch: bool) -> (Vec<Row>, Frontier) {
+        let mut sorted = Vec::with_capacity(if dispatch { flat.len() } else { 0 });
         let mut tree = Frontier::default();
         let mut previous = None;
-        for _ in 0..width {
+        for _ in 0..flat.len() {
             let i = u32::from_be_bytes(read(input)) as usize;
             let row = flat[i];
             assert!(previous.is_none_or(|k| k < row.order()));
@@ -179,15 +229,35 @@ impl Profile {
                 tree.append(row.leaf);
             }
         }
-        if dispatch {
-            assert!(width == self.limit && rest == self.nil);
-            *queue = self.empty_queue();
-            Some(sorted)
-        } else {
-            queue.stack = push(rest, width, tree.root());
-            queue.size += 1;
-            None
+        (sorted, tree)
+    }
+
+    fn release(&self, input: &mut impl Read, root: Hash) -> Vec<Row> {
+        let mut sizes = Vec::new();
+        let mut width = 1;
+        for &base in &self.bases {
+            sizes.extend(std::iter::repeat_n(width, base - 1));
+            width *= base;
         }
+        let sizes = sizes.into_iter().rev().chain(std::iter::once(1));
+        let flat = self.open_runs(input, sizes, self.nil, root, self.limit);
+        assert_eq!(flat.len(), self.limit);
+        self.ordered(input, &flat, true).0
+    }
+
+    fn check_load(&self, cells: &[Option<Cell>]) {
+        let mass: usize = cells
+            .iter()
+            .flatten()
+            .map(|cell| cell.mass(self.limit))
+            .sum();
+        assert!(
+            (self.block_root || mass % self.limit == 0) && mass <= cells.len() * (self.limit - 1)
+        );
+        assert!(cells
+            .iter()
+            .flatten()
+            .all(|cell| cell.ready.len() <= cells.len().ilog2() as usize + 1));
     }
 
     fn descriptor(&self, child: Child<32>) -> Hash {
@@ -265,7 +335,13 @@ impl Profile {
         target: Hash,
         packet: &[Row],
     ) -> Hash {
-        assert_eq!(packet.len(), self.limit);
+        assert!(
+            packet.len() == self.limit
+                || (self.block_root
+                    && first == 0
+                    && !packet.is_empty()
+                    && packet.len() < self.limit)
+        );
         assert!(packet
             .windows(2)
             .all(|pair| pair[0].order() < pair[1].order()));
@@ -315,8 +391,19 @@ impl Profile {
             assert!(slot < arity && prev.is_none_or(|i| i < slot));
             let queue = Queue::read(input, self.limit, self.nil);
             let target = read(input);
-            assert!(queue.size > 0 || target != self.empty);
-            cells[slot] = Some(Cell { queue, target });
+            let ready: Vec<Hash> = if self.greedy {
+                let n = usize::from(u16::from_be_bytes(read(input)));
+                assert!(n <= arity.ilog2() as usize + 1);
+                (0..n).map(|_| read(input)).collect()
+            } else {
+                Vec::new()
+            };
+            assert!(queue.size > 0 || !ready.is_empty() || target != self.empty);
+            cells[slot] = Some(Cell {
+                queue,
+                target,
+                ready,
+            });
             prev = Some(slot);
         }
         match old {
@@ -327,20 +414,55 @@ impl Profile {
             _ => {
                 assert_eq!(count, 1);
                 let slot = digit(&old.ident().unwrap(), self.bits, level, self.depth) as usize;
-                let retained = cells[slot].unwrap();
-                assert!(retained.queue.size == 0 && retained.target == target);
+                let retained = cells[slot].as_ref().unwrap();
+                assert!(
+                    retained.queue.size == 0
+                        && retained.ready.is_empty()
+                        && retained.target == target
+                );
             }
+        }
+        if self.greedy {
+            self.check_load(&cells);
         }
         for &row in packet {
             let slot = digit(&row.key, self.bits, level, self.depth) as usize;
-            let cell = cells[slot].get_or_insert(Cell {
+            let cell = cells[slot].get_or_insert_with(|| Cell {
                 queue: self.empty_queue(),
                 target: self.empty,
+                ready: Vec::new(),
             });
+            if self.greedy && cell.queue.size + 1 == self.limit {
+                cell.ready.push(push(cell.queue.stack, 1, row.leaf));
+                cell.queue = self.empty_queue();
+                continue;
+            }
             if let Some(next) = self.append(input, &mut cell.queue, row) {
+                assert!(!self.greedy);
                 let start = prefix(row.key, self.bits, level + 1, self.depth);
                 cell.target = self.call(input, level + 1, start, cell.target, &next);
             }
+        }
+        if self.greedy {
+            let chosen = cells
+                .iter()
+                .enumerate()
+                .filter_map(|(i, cell)| cell.as_ref().map(|c| (i, c)))
+                .filter(|(_, cell)| !cell.ready.is_empty())
+                .max_by_key(|(i, cell)| (cell.mass(self.limit), std::cmp::Reverse(*i)))
+                .map(|(i, _)| i);
+            if let Some(slot) = chosen {
+                let cell = cells[slot].as_mut().unwrap();
+                let packet = self.release(input, cell.ready.remove(0));
+                assert_eq!(prefix(packet[0].key, self.bits, level, self.depth), start);
+                assert_eq!(
+                    digit(&packet[0].key, self.bits, level, self.depth) as usize,
+                    slot
+                );
+                let child_start = prefix(packet[0].key, self.bits, level + 1, self.depth);
+                cell.target = self.call(input, level + 1, child_start, cell.target, &packet);
+            }
+            self.check_load(&cells);
         }
         assert!(cells.iter().filter(|v| v.is_some()).count() >= 2);
         self.descriptor(Child::Fork {
@@ -355,11 +477,13 @@ pub(super) fn write_batch(
     input: &mut impl Read,
     state: Vector,
     bits: u8,
+    greedy: bool,
+    block_root: bool,
     base: u32,
     raw: &[Hash],
     groups: &[Group],
 ) -> Vector {
-    let p = Profile::read(input, bits);
+    let p = Profile::read(input, bits, greedy, block_root);
     let (mut incoming, mut root) = if base == 0 {
         assert_eq!(state, [0; 128]);
         (p.empty_queue(), p.empty)
@@ -376,13 +500,28 @@ pub(super) fn write_batch(
             items[i].push(k);
         }
     }
+    if block_root {
+        assert!(incoming.size == 0 && incoming.stack == p.nil);
+    }
+    let mut staged = Vec::new();
     for (i, keys) in items.into_iter().enumerate() {
         for k in keys {
             let row = Row::new(k, u64::from(base) + i as u64, raw[i]);
-            if let Some(packet) = p.append(input, &mut incoming, row) {
+            if block_root {
+                staged.push(row);
+                if staged.len() == p.limit {
+                    let packet = p.ordered(input, &staged, true).0;
+                    root = p.call(input, 0, [0; 32], root, &packet);
+                    staged.clear();
+                }
+            } else if let Some(packet) = p.append(input, &mut incoming, row) {
                 root = p.call(input, 0, [0; 32], root, &packet);
             }
         }
+    }
+    if !staged.is_empty() {
+        let packet = p.ordered(input, &staged, true).0;
+        root = p.call(input, 0, [0; 32], root, &packet);
     }
     let mut result = [0; 128];
     result[..32].copy_from_slice(&p.param);
