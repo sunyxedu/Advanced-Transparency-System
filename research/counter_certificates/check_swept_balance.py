@@ -6,6 +6,7 @@ from random import Random
 
 from check_compact_balance import append_head
 from swept_balance_radix import Directory, Hints, Layout
+from swept_balance_archive import Directory as CompactArchive
 
 
 @dataclass(frozen=True)
@@ -121,7 +122,40 @@ def reordered_child():
     return dict(stats)
 
 
+def check_compressed_storage():
+    rng, checks, max_nodes = Random(2477),0,0
+    for width,bits in ((16,2),(23,4),(32,3),(256,8)):
+        layout = Layout(width,bits)
+        dense, sparse, heads = Directory(layout),CompactArchive(layout),{}
+        # Split unary edges before and after their aligned frozen boundaries.
+        run = [0]*(layout.arity+2) + [1,1<<(width-1),2] + [0]*(layout.arity+3)
+        pool = [0,1,2,(1<<width)-1] + [1<<rng.randrange(width) for _ in range(15)]
+        run += [rng.choice(pool) for _ in range(100)]
+        for n,key in enumerate(run,1):
+            head = append_head(heads.get(key),key,n)
+            assert dense.put(key,head) == sparse.put(key,head)
+            heads[key] = head
+            assert dense.root == sparse.root
+            if n < 12 or n % 11 == 0 or n in (layout.arity,layout.arity+3,len(run)):
+                for q in (key,0,1,rng.getrandbits(width)):
+                    table = sparse.open(q)
+                    assert table == dense.open(q)
+                    assert layout.open(sparse.root,q,table) == heads.get(q)
+                    checks += 1
+        nodes = [sparse.top]
+        total = 0
+        while nodes:
+            node = nodes.pop()
+            total += 1
+            if node.children:
+                nodes.extend(edge.node for edge in node.children.edges)
+        assert total <= 2*len(heads)
+        max_nodes = max(max_nodes,total)
+    return checks,max_nodes
+
+
 if __name__ == "__main__":
     for b in (1,2,3,4):
         print("radix",1<<b,normal_stream(b))
     print("reordered",reordered_child())
+    print("two-version compressed archive",check_compressed_storage())
