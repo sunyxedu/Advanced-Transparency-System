@@ -156,6 +156,13 @@ class Reader:
     def _size(self, size):
         require(uint(size) and size <= self.files.size('checkpoints')//ENTRY.size, 'unpublished archive size')
 
+    def perfect(self, start, width):
+        require(uint(start) and uint(width) and width and width & (width-1) == 0
+                and start % width == 0, 'invalid aligned subtree')
+        self._size(start+width)
+        at = postorder(start+width, width.bit_length()-1)
+        return self.files.read('postorder', WORD*at, WORD)
+
     def _peaks(self, size):
         if not size:
             return ()
@@ -201,7 +208,7 @@ class Reader:
                 if row[at]:
                     path.append(row[at+1:at+SLOT])
                 else:
-                    path.append(self.files.read('postorder', WORD*postorder(start+length, level), WORD))
+                    path.append(self.perfect(start, length))
         return path
 
     def inclusion(self, index, size):
@@ -225,7 +232,7 @@ class Reader:
         height = trailing(old)
         path = self.inclusion(old-1,size)[height:]
         if old & (old-1):
-            return (self.files.read('postorder', WORD*postorder(old, height), WORD), *path)
+            return (self.perfect(old-(1 << height), 1 << height), *path)
         return path
 
 
@@ -246,8 +253,7 @@ class Reader:
             if width & (width-1):
                 value = suffixes[start]
             else:
-                at = postorder(start+width, width.bit_length()-1)
-                value = self.files.read('postorder', WORD*at, WORD)
+                value = self.perfect(start,width)
             siblings.append(value)
         def inside(index):
             records.append(self.record(index))
