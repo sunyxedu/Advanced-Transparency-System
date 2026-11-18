@@ -45,9 +45,8 @@ def joint_frontier(store, pin, positions):
     return siblings
 
 
-def case(width, bits, group, first_depth, gap):
-    p = SummaryProfile(sha256(b'separated terminal receipts').digest(), width, bits, group, 2, 2)
-    tape = SummaryTape(p)
+def separated_history(tape, first_depth, gap):
+    p, group = tape.p, tape.p.group
     source = SourceTrace(raw.example_suite(threshold=2))
     empty = raw.encode_record([])
     rows = []
@@ -89,6 +88,13 @@ def case(width, bits, group, first_depth, gap):
         pad(cut-len(rows))
         pins.append(tape.pin())
     tape.detach()
+    return rows, source, target, latest, terminals, pins
+
+
+def case(width, bits, group, first_depth, gap):
+    p = SummaryProfile(sha256(b'separated terminal receipts').digest(), width, bits, group, 2, 2)
+    tape = SummaryTape(p)
+    rows, source, target, latest, terminals, pins = separated_history(tape, first_depth, gap)
     ell = gap.bit_length()-1
     cuts = []
     for pin in pins:
