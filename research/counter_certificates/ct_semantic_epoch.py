@@ -99,14 +99,32 @@ def peaks(tree):
     return tuple(p for p in reversed(tree.peaks) if p is not None)
 
 
-def collect_cut(root, keys, *, merged=True):
+def collect_cut(root, keys, *, merged=True, all_present=False):
     if root is None or not keys:
         return [],[],([(0,False)]*len(keys) if merged else None)
     ranks=None
     # The separate-route comparator switches to one full traversal for dense batches.
     all_open=len(keys)>=root.leaves
     opened=set()
-    if merged:
+    if merged and all_present and len(keys)==root.leaves:
+        ranks=[(i,True) for i in range(len(keys))]
+        all_open=True
+    elif merged and all_present and len(keys)<=8:
+        ranks=[]
+        for k in keys:
+            node,rank=root,0
+            while isinstance(node,Branch):
+                opened.add(node)
+                if bit(k,node.split):
+                    rank+=node.left.leaves
+                    node=node.right
+                else:
+                    node=node.left
+            require(node.key==k,'inconsistent native lookup')
+            opened.add(node)
+            ranks.append((rank,True))
+        all_open=False
+    elif merged:
         opened,ranks=overlay(root,keys,Branch,different)
         all_open=False
     elif not all_open:
@@ -150,6 +168,8 @@ class Archive:
 
     def prepare(self, records, labels, journal=None):
         """Append an honest batch and return witness bytes, public endpoints, and cut sizes."""
+        records=tuple(records)
+        labels=tuple(tuple(row) for row in labels)
         require(len(records)==len(labels) and 0<len(records)<=1<<20,'invalid epoch batch')
         old=self.state
         for raw,keys in zip(records,labels):
@@ -194,7 +214,9 @@ class Archive:
             put32(tape,len(incoming[key]))
             for p,_ in incoming[key]:
                 put32(tape,p-old.size)
-        atoms,splits,placements=collect_cut(self.map,keys,merged=self.merged)
+        direct=self.map is not None and (len(keys)==self.map.leaves or len(keys)<=8)
+        present=self.merged and direct and all(k in self.lists for k in keys)
+        atoms,splits,placements=collect_cut(self.map,keys,merged=self.merged,all_present=present)
         put32(tape,len(atoms))
         for i,(node,shown) in enumerate(atoms):
             if i:

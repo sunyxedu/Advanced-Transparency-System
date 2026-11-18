@@ -63,11 +63,25 @@ def mismatch(a,b,first,stop):
     return None
 
 
+def reveal_anchor(old,visited,old_branch):
+    while isinstance(old,old_branch):
+        visited.add(old)
+        old=old.left if old.left.anchor_cost<=old.right.anchor_cost else old.right
+    visited.add(old)
+
+
 def overlay(root, keys, old_branch, different):
     """Return exposed old nodes and (old rank, membership) for every sorted incoming key."""
     if not keys or root is None:
         return set(),[(0,False)]*len(keys)
     visited=set()
+    # The extremes describe an entirely disjoint batch without building its trie.
+    if isinstance(root,old_branch):
+        below=keys[-1]<root.minimum and mismatch(root.minimum,keys[-1],0,root.split) is not None
+        above=keys[0]>root.maximum and mismatch(root.minimum,keys[0],0,root.split) is not None
+        if below or above:
+            reveal_anchor(root,visited,old_branch)
+            return visited,[(0 if below else root.leaves,False)]*len(keys)
     ranks=[None]*len(keys)
     work=[(root,incoming_tree(keys,different),0,0)]
     def place(group,rank):
@@ -87,10 +101,7 @@ def overlay(root, keys, old_branch, different):
             before=bit(keys[new.first],diff)==0
             place(new,start if before else start+old.leaves)
             # One true descendant suffices to justify the compressed prefix.
-            while isinstance(old,old_branch):
-                visited.add(old)
-                old=old.left if old.left.anchor_cost<=old.right.anchor_cost else old.right
-            visited.add(old)
+            reveal_anchor(old,visited,old_branch)
         elif new.depth is None or old.split<new.depth:
             visited.add(old)
             if bit(keys[new.first],depth):
