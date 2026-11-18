@@ -1,0 +1,116 @@
+"""Count native Merkle² absence digests and minimize peak cost at published cuts."""
+
+from fractions import Fraction
+from math import comb
+
+
+def absence_hashes_at_cuts(routed_keys, query):
+    """Yield the full-prefix count at every insertion for one absent routed key."""
+    if query < 0:
+        raise ValueError("expected an unsigned routed query")
+    peaks = []
+    total = 0
+    for key in routed_keys:
+        if key < 0 or key == query:
+            raise ValueError("expected an unsigned routed key different from the query")
+        differing_bit = (key ^ query).bit_length() - 1
+        classes = 1 << differing_bit
+        height = 0
+        while peaks and peaks[-1][0] == height:
+            _, left_classes, previous_cost = peaks.pop()
+            total -= previous_cost
+            classes |= left_classes
+            height += 1
+        # The singleton uses a content hash. Other roots also disclose both children.
+        cost = classes.bit_count() + (2 if height else 0)
+        peaks.append((height, classes, cost))
+        total += cost
+        yield total
+
+
+def distinct_peak_expectation(width, height):
+    """Exact rational expectation for distinct uniform routed IDs excluding the query.
+
+    This finite-population formula computes potentially very large binomial integers.
+    """
+    if not 0 <= height < width:
+        raise ValueError("expected a positive width and room for the absent query")
+    if not height:
+        return Fraction(1)
+    population = (1 << width) - 1
+    count = 1 << height
+    choices = comb(population, count)
+    missed = sum(comb(population - (1 << bit), count) for bit in range(width))
+    return 2 + width - Fraction(missed, choices)
+
+
+def cheapest_tail_mask(lower, prices):
+    """Minimize the sum of set-bit prices over [lower, 2**len(prices))."""
+    if not 0 <= lower < (1 << len(prices)) or any(price < 0 for price in prices):
+        raise ValueError("invalid mask interval or negative peak price")
+    best = lower
+    cost = sum(price for bit, price in enumerate(prices) if lower & (1 << bit))
+    higher_mask = 0
+    higher_cost = 0
+    for bit in reversed(range(len(prices))):
+        place = 1 << bit
+        if lower & place:
+            higher_mask |= place
+            higher_cost += prices[bit]
+        elif higher_cost + prices[bit] < cost:
+            best = higher_mask | place
+            cost = higher_cost + prices[bit]
+    return best, cost
+
+
+def optimal_calendar(horizon, gap, prices):
+    """Return the minimum worst price and a compact schedule of (block size, mask).
+
+    Each immutable peak of height h is charged prices[h]. In each block publish
+    the positive submasks of its mask in order, then the full block endpoint.
+    """
+    heights = horizon.bit_length()
+    if horizon < 0 or gap < 1 or len(prices) < heights:
+        raise ValueError("invalid horizon, gap, or price table length")
+    prices = prices[:heights]
+    if any(price < 0 for price in prices):
+        raise ValueError("peak prices must be nonnegative")
+    if not horizon:
+        return 0, []
+    gap = min(gap, horizon)
+    width = (gap - 1).bit_length()
+    low_mask, low_cost = cheapest_tail_mask((1 << width) - gap, prices[:width])
+    prefix = [0]
+    for price in prices:
+        prefix.append(prefix[-1] + price)
+
+    worst = 0
+    blocks = []
+    previous = 0
+    for h in reversed(range(heights)):
+        size = 1 << h
+        if not horizon & size:
+            continue
+        mask = 0
+        last_price = 0
+        if size > gap:
+            # Every size in the last required window has the same higher bits.
+            mask = (size - (1 << width)) | low_mask
+            last_price = prefix[h] - prefix[width] + low_cost
+        worst = max(worst, previous + max(prices[h], last_price))
+        blocks.append((size, mask))
+        previous += prices[h]
+    return worst, blocks
+
+
+def published_sizes(blocks):
+    """Expand a compact calendar as a stream, including genesis."""
+    start = 0
+    yield start
+    for size, mask in blocks:
+        submask = 0
+        while submask != mask:
+            submask = (submask - mask) & mask
+            yield start + submask
+        start += size
+        yield start

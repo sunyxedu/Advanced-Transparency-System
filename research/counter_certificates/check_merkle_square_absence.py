@@ -1,0 +1,98 @@
+"""Independent finite checks of Merkle² proof counts and checkpoint schedules."""
+
+from fractions import Fraction
+from itertools import combinations
+import json
+from random import Random
+
+from merkle_square_absence import (
+    absence_hashes_at_cuts,
+    distinct_peak_expectation,
+    optimal_calendar,
+    published_sizes,
+)
+
+
+def prefix_opening(keys, query, bit):
+    """Visit the compressed query path, adding one digest for each nonempty sibling."""
+    if len(keys) == 1:
+        return 1
+    closer = [key for key in keys if (key ^ query) & (1 << bit) == 0]
+    if not closer:
+        return 1
+    return int(len(closer) < len(keys)) + prefix_opening(closer, query, bit - 1)
+
+
+def check_finite_populations():
+    cases = 0
+    for width in range(1, 5):
+        for query in (0, (1 << width) - 1):
+            alphabet = [key for key in range(1 << width) if key != query]
+            for h in range(width):
+                count = 0
+                total = 0
+                for keys in combinations(alphabet, 1 << h):
+                    hashes = prefix_opening(keys, query, width - 1) + (2 if h else 0)
+                    assert list(absence_hashes_at_cuts(keys, query))[-1] == hashes
+                    total += hashes
+                    count += 1
+                assert Fraction(total, count) == distinct_peak_expectation(width, h)
+                cases += count
+    return cases
+
+
+def minimax_prefixes(costs, gap):
+    # Exhaust every possible previous checkpoint for each endpoint.
+    optimum = [0]
+    for cut in range(1, len(costs)):
+        predecessor = min(optimum[max(0, cut - gap):cut])
+        optimum.append(max(costs[cut], predecessor))
+    return optimum
+
+
+def check_calendars():
+    cases = 0
+    random = Random(29991)
+    prices_to_check = [[1, 2, 3, 4, 5, 6, 7], [0] * 7, [8, 0, 16, 2, 1, 31, 2]]
+    prices_to_check += [[random.randrange(20) for _ in range(7)] for _ in range(4)]
+    prices_to_check.append([distinct_peak_expectation(8, h) for h in range(7)])
+    for prices in prices_to_check:
+        costs = [sum(p for h, p in enumerate(prices) if cut & (1 << h)) for cut in range(95)]
+        for gap in range(1, len(costs) + 2):
+            best = minimax_prefixes(costs, gap)
+            for cut in range(len(costs)):
+                price, blocks = optimal_calendar(cut, gap, prices)
+                times = list(published_sizes(blocks))
+                assert times[0] == 0 and times[-1] == cut
+                assert all(0 < b - a <= gap for a, b in zip(times, times[1:]))
+                assert price == max(costs[t] for t in times) == best[cut]
+                cases += 1
+    return cases
+
+
+def check_input_dependent_prices():
+    cases = 0
+    random = Random(91031)
+    for keys in ([1] * 119, list(range(1, 120)), [random.randrange(1, 256) for _ in range(119)]):
+        costs = [0, *absence_hashes_at_cuts(keys, 0)]
+        for gap in range(1, len(costs)):
+            spacing = 1 << (gap.bit_length() - 1)
+            best = minimax_prefixes(costs, gap)
+            grid_max = 0
+            for cut in range(1, len(costs)):
+                if cut % spacing == 0:
+                    grid_max = max(grid_max, costs[cut])
+                grid_with_endpoint = max(grid_max, costs[cut])
+                assert best[cut] <= grid_with_endpoint <= 2 * best[cut]
+                if gap == spacing:
+                    assert grid_with_endpoint == best[cut]
+                cases += 1
+    return cases
+
+
+if __name__ == "__main__":
+    print(json.dumps({
+        "finite_trie_openings": check_finite_populations(),
+        "optimal_fixed_price_calendars": check_calendars(),
+        "input_dependent_calendar_checks": check_input_dependent_prices(),
+    }))
