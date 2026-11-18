@@ -40,6 +40,12 @@ class Suite:
     def present_slot(self, pin, slot, proof):
         return proof
 
+    def index_extension(self, index, old, new):
+        return index.store.consistency(old.items, new.items)
+
+    def verify_index_extension(self, old, new, proof):
+        verify_consistency(self.rank.domain, old.items, old.root, new.items, new.root, proof)
+
     def make_locator(self, seed):
         return WordTrie(256, seed, self.w)
 
@@ -137,7 +143,7 @@ class Producer(raw.Producer):
     def extension(self, old, new):
         proof = super().extension(old, new)
         if proof is not None:
-            proof['tape'] = self.index.store.consistency(old.index.items, new.index.items)
+            proof['tape'] = self.suite.index_extension(self.index, old.index, new.index)
         return proof
 
     def detach(self):
@@ -218,8 +224,7 @@ class Reader(raw.Reader):
             assert type(proof) is dict and set(proof) == {'raw', 'rows', 'tape'}
             verify_consistency(self.suite.raw, old.raw_count, old.raw_root, new.raw_count, new.raw_root, proof['raw'])
             verify_consistency(self.suite.rows, old.rows, old.row_root, new.rows, new.row_root, proof['rows'])
-            verify_consistency(self.suite.rank.domain, old.index.items, old.index.root,
-                               new.index.items, new.index.root, proof['tape'])
+            self.suite.verify_index_extension(old.index, new.index, proof['tape'])
         return True
 
 
