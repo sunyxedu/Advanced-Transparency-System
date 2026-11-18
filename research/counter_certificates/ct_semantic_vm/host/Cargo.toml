@@ -1,0 +1,13 @@
+[package]
+name = "ct-semantic-host"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+anyhow = "1"
+bincode = "1.3"
+hex = "0.4"
+risc0-binfmt = "=3.0.6"
+risc0-zkos-v1compat = "=2.2.3"
+risc0-zkvm = { version = "=3.1.0", default-features = false, features = ["client", "disable-dev-mode"] }
