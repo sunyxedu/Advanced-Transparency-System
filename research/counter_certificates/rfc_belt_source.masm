@@ -1,0 +1,421 @@
+# Direct source interval. Public stack: [start, end, beforeDigest[8]].
+# Result: afterDigest[8] followed by zero padding. Digest words use SHA order.
+use miden::core::crypto::hashes::sha256
+
+const RECORD = 0
+const END = 1
+const NKEYS = 2
+const UNIQUE_COUNT = 3
+const KEY = 4
+const PHYSICAL = 5
+const PHYSICAL_KEY = 6
+const POST_COUNT = 7
+const NBRANCH = 8
+const SPLIT = 9
+const INNER = 10
+const PIECES = 11
+const DEPTH = 12
+const CURSOR = 13
+const CLOSED_COUNT = 14
+const EXPECTED = 64
+const RAW = 80
+const MAP = 88
+const STATE = 96
+const RAW_LEAF = 104
+const ROW_LEAF = 112
+const OLD_POST = 120
+const NEW_POST = 128
+const OLD_NODE = 136
+const NEW_NODE = 144
+const EMPTY_MAP = 152
+const EMPTY_POST = 160
+const EMPTY_ITEM = 176
+const WRAPPED = 192
+# Item stride 12: encoded count/kind, padding[3], digest[8].
+const ITEMS = 400
+const STACK = 1024
+const PATH = 1536
+const KEYS = 2048
+const UNIQUE = 2304
+const BYTES = 4096
+const PACKED = 72000
+
+# Convert between four individual byte cells and a big-endian u32.
+@locals(4)
+proc read_u32
+    loc_store.0
+    loc_load.0 mem_load mul.256
+    loc_load.0 add.1 mem_load add mul.256
+    loc_load.0 add.2 mem_load add mul.256
+    loc_load.0 add.3 mem_load add
+end
+
+# [destination, value]
+@locals(8)
+proc write_u32
+    loc_store.0 loc_store.4
+    loc_load.4 u32shr.24 loc_load.0 mem_store
+    loc_load.4 u32shr.16 push.255 u32and loc_load.0 add.1 mem_store
+    loc_load.4 u32shr.8 push.255 u32and loc_load.0 add.2 mem_store
+    loc_load.4 push.255 u32and loc_load.0 add.3 mem_store
+end
+
+# [length] -> [digest limbs]. Prepare precisely the zero padding that the
+# upstream SHA-256 procedure requires, even when reusing a previous buffer.
+# mem_loadw_be takes the highest-address cell of each four-limb word first.
+@locals(12)
+proc hash_buffer
+    loc_store.0
+    push.0 loc_load.0 push.BYTES add mem_store
+    push.0 loc_load.0 push.BYTES add add.1 mem_store
+    push.0 loc_load.0 push.BYTES add add.2 mem_store
+    loc_load.0 add.3 u32div.4 loc_store.4
+    push.0 loc_store.8
+    loc_load.8 loc_load.4 u32lt
+    while.true
+        loc_load.8 mul.4 push.BYTES add exec.read_u32
+        loc_load.8 push.3 u32xor push.PACKED add mem_store
+        loc_load.8 add.1 dup loc_store.8 loc_load.4 u32lt
+    end
+    loc_load.0 add.72 u32div.64 mul.16 loc_store.4
+    loc_load.8 loc_load.4 u32lt
+    while.true
+        push.0 loc_load.8 push.3 u32xor push.PACKED add mem_store
+        loc_load.8 add.1 dup loc_store.8 loc_load.4 u32lt
+    end
+    loc_load.0 push.PACKED exec.sha256::hash_bytes
+end
+
+# Digests use eight consecutive u32 limbs in SHA word order.
+# [dest, source]
+@locals(12)
+proc copy8
+    loc_store.0 loc_store.4 push.0 loc_store.8
+    repeat.8
+        loc_load.4 loc_load.8 add mem_load
+        loc_load.0 loc_load.8 add mem_store
+        loc_load.8 add.1 loc_store.8
+    end
+end
+
+# [address, address]
+@locals(12)
+proc equal8
+    loc_store.0 loc_store.4 push.0 loc_store.8
+    repeat.8
+        loc_load.0 loc_load.8 add mem_load loc_load.4 loc_load.8 add mem_load assert_eq
+        loc_load.8 add.1 loc_store.8
+    end
+end
+
+@locals(8)
+proc read8
+    loc_store.0 push.0 loc_store.4
+    repeat.8
+        adv_push u32assert loc_load.0 loc_load.4 add mem_store
+        loc_load.4 add.1 loc_store.4
+    end
+end
+
+# [destination, length]. Output can alias a message source already serialized.
+@locals(8)
+proc hash_to
+    loc_store.0 exec.hash_buffer push.0 loc_store.4
+    repeat.8
+        loc_load.0 loc_load.4 add mem_store
+        loc_load.4 add.1 loc_store.4
+    end
+end
+
+# [destination byte address, source digest address]
+@locals(12)
+proc write_digest
+    loc_store.0 loc_store.4 push.0 loc_store.8
+    repeat.8
+        loc_load.4 loc_load.8 add mem_load
+        loc_load.0 loc_load.8 mul.4 add exec.write_u32
+        loc_load.8 add.1 loc_store.8
+    end
+end
+
+proc hash_state
+    push.0x2d mem_store.BYTES
+    mem_load.RECORD push.BYTES add.1 exec.write_u32
+    push.RAW push.BYTES add.5 exec.write_digest
+    push.MAP push.BYTES add.37 exec.write_digest
+    push.69 push.STATE exec.hash_to
+end
+
+# [item address] -> wrapper at WRAPPED, element count at CLOSED_COUNT.
+@locals(4)
+proc wrap
+    loc_store.0
+    mem_load.INNER add.41 mem_store.BYTES
+    loc_load.0 mem_load dup u32shr.1 mem_store.CLOSED_COUNT
+    push.BYTES add.1 exec.write_u32
+    loc_load.0 add.4 push.BYTES add.5 exec.write_digest
+    push.37 push.WRAPPED exec.hash_to
+end
+
+# [left item address]. Right item immediately follows left on the closing stack.
+@locals(16)
+proc join_items
+    loc_store.0
+    loc_load.0 mem_load loc_store.4
+    loc_load.0 add.12 mem_load loc_store.8
+    loc_load.4 u32shr.1 loc_load.8 u32shr.1 add dup u32lte.65536 assert mul.2 loc_store.12
+    loc_load.4 loc_load.8 eq loc_load.4 is_odd not and
+    if.true
+        mem_load.INNER mem_store.BYTES
+        loc_load.0 add.4 push.BYTES add.1 exec.write_digest
+        loc_load.0 add.16 push.BYTES add.33 exec.write_digest
+        push.65
+    else
+        mem_load.INNER add.40 mem_store.BYTES
+        loc_load.4 push.BYTES add.1 exec.write_u32
+        loc_load.0 add.4 push.BYTES add.5 exec.write_digest
+        loc_load.8 push.BYTES add.37 exec.write_u32
+        loc_load.0 add.16 push.BYTES add.41 exec.write_digest
+        loc_load.12 add.1 loc_store.12
+        push.73
+    end
+    loc_load.0 add.4 exec.hash_to
+    loc_load.12 loc_load.0 mem_store
+end
+
+# [pieces]. Read exactly one postfix program, consuming the supplied pieces in order.
+@locals(16)
+proc close
+    loc_store.0
+    loc_load.0 eq.0
+    if.true
+        push.EMPTY_ITEM exec.wrap
+    else
+        push.0 mem_store.DEPTH push.0 mem_store.CURSOR
+        loc_load.0 mul.2 sub.1 loc_store.4
+        loc_load.4 neq.0
+        while.true
+            adv_push u32assert dup u32lte.1 assert
+            if.true
+                mem_load.DEPTH u32gte.2 assert
+                mem_load.DEPTH sub.2 mul.12 push.STACK add exec.join_items
+                mem_load.DEPTH sub.1 mem_store.DEPTH
+            else
+                mem_load.CURSOR loc_load.0 u32lt assert
+                mem_load.CURSOR mul.12 push.ITEMS add loc_store.8
+                mem_load.DEPTH mul.12 push.STACK add loc_store.12
+                loc_load.8 mem_load loc_load.12 mem_store
+                loc_load.8 add.4 loc_load.12 add.4 exec.copy8
+                mem_load.CURSOR add.1 mem_store.CURSOR
+                mem_load.DEPTH add.1 mem_store.DEPTH
+            end
+            loc_load.4 sub.1 dup loc_store.4 neq.0
+        end
+        mem_load.CURSOR loc_load.0 assert_eq
+        mem_load.DEPTH eq.1 assert
+        push.STACK exec.wrap
+    end
+end
+
+# [new root destination, leaf, old root address, old count, inner domain].
+@locals(28)
+proc increment
+    loc_store.0 loc_store.4 loc_store.8 loc_store.12 mem_store.INNER
+    adv_push u32assert dup u32lte.31 assert mem_store.PIECES
+    push.0 loc_store.16
+    loc_load.16 mem_load.PIECES u32lt
+    while.true
+        loc_load.16 mul.12 push.ITEMS add loc_store.20
+        adv_push u32assert dup loc_load.20 mem_store
+        dup u32shr.1 dup neq.0 assert dup u32lte.65536 assert loc_store.24
+        is_odd
+        if.true
+            loc_load.24 u32gte.3 assert
+        else
+            loc_load.24 loc_load.24 sub.1 u32and assertz
+        end
+        loc_load.20 add.4 exec.read8
+        loc_load.16 add.1 dup loc_store.16 mem_load.PIECES u32lt
+    end
+    mem_load.PIECES exec.close
+    mem_load.CLOSED_COUNT loc_load.12 assert_eq
+    push.WRAPPED loc_load.8 exec.equal8
+    mem_load.PIECES mul.12 push.ITEMS add loc_store.20
+    push.2 loc_load.20 mem_store
+    loc_load.4 loc_load.20 add.4 exec.copy8
+    mem_load.PIECES add.1 exec.close
+    mem_load.CLOSED_COUNT loc_load.12 add.1 assert_eq
+    push.WRAPPED loc_load.0 exec.copy8
+end
+
+# Hash original bytes and extract a complete strictly ordered list of unique keys.
+# At equal keys increasing occurrence handles force all witnessed indices distinct.
+@locals(28)
+proc read_record
+    adv_push u32assert dup u32lte.65535 assert loc_store.0
+    push.0 mem_store.BYTES push.0 loc_store.4
+    loc_load.4 loc_load.0 u32lt
+    while.true
+        adv_push u32assert dup u32lte.255 assert loc_load.4 push.BYTES add add.1 mem_store
+        loc_load.4 add.1 dup loc_store.4 loc_load.0 u32lt
+    end
+    push.0 mem_store.NKEYS push.0 mem_store.UNIQUE_COUNT
+    loc_load.0 neq.0
+    if.true
+        push.BYTES add.1 mem_load loc_store.8
+        loc_load.8 mul.4 add.1 loc_load.0 u32lte
+        if.true
+            loc_load.8 mem_store.NKEYS
+            push.0 loc_store.4
+            loc_load.4 mem_load.NKEYS u32lt
+            while.true
+                loc_load.4 mul.4 push.BYTES add add.2 exec.read_u32
+                loc_load.4 push.KEYS add mem_store
+                loc_load.4 add.1 dup loc_store.4 mem_load.NKEYS u32lt
+            end
+        end
+    end
+    loc_load.0 add.1 push.RAW_LEAF exec.hash_to
+    push.0 loc_store.4
+    loc_load.4 mem_load.NKEYS u32lt
+    while.true
+        adv_push u32assert dup mem_load.NKEYS u32lt assert dup loc_store.12
+        push.KEYS add mem_load loc_store.16
+        loc_load.4 neq.0
+        if.true
+            loc_load.16 loc_load.20 eq
+            if.true loc_load.12 loc_load.24 u32gt assert
+            else loc_load.16 loc_load.20 u32gt assert end
+        end
+        loc_load.4 eq.0 loc_load.16 loc_load.20 neq or
+        if.true
+            loc_load.16 mem_load.UNIQUE_COUNT push.UNIQUE add mem_store
+            mem_load.UNIQUE_COUNT add.1 mem_store.UNIQUE_COUNT
+        end
+        loc_load.16 loc_store.20 loc_load.12 loc_store.24
+        loc_load.4 add.1 dup loc_store.4 mem_load.NKEYS u32lt
+    end
+end
+
+# [destination, posting root, count, key]
+@locals(8)
+proc hash_entry
+    loc_store.0 loc_store.4
+    push.BYTES add.5 exec.write_u32
+    push.BYTES add.1 exec.write_u32
+    push.0x15 mem_store.BYTES
+    loc_load.4 push.BYTES add.9 exec.write_digest
+    push.41 loc_load.0 exec.hash_to
+end
+
+# [destination, child, sibling, bit depth, routing key]
+@locals(20)
+proc hash_edge
+    loc_store.0 loc_store.4 loc_store.8 loc_store.12 loc_store.16
+    push.0x16 mem_store.BYTES loc_load.12 push.BYTES add.1 mem_store
+    loc_load.16 push.31 loc_load.12 sub u32shr is_odd
+    if.true
+        loc_load.8 push.BYTES add.2 exec.write_digest
+        loc_load.4 push.BYTES add.34 exec.write_digest
+    else
+        loc_load.4 push.BYTES add.2 exec.write_digest
+        loc_load.8 push.BYTES add.34 exec.write_digest
+    end
+    push.66 loc_load.0 exec.hash_to
+end
+
+proc insert_split
+    mem_load.KEY mem_load.SPLIT push.OLD_NODE push.NEW_NODE push.NEW_NODE exec.hash_edge
+    push.32 mem_store.SPLIT
+end
+
+# Verify the existing map route and splice the updated posting commitment into it.
+@locals(16)
+proc update_key
+    push.32 mem_store.SPLIT
+    adv_push u32assert dup u32lte.1 assert dup mem_store.PHYSICAL
+    if.true
+        adv_push u32assert mem_store.PHYSICAL_KEY
+        adv_push u32assert dup neq.0 assert dup u32lte.65536 assert mem_store.POST_COUNT
+        push.OLD_POST exec.read8
+        mem_load.PHYSICAL_KEY mem_load.POST_COUNT push.OLD_POST push.OLD_NODE exec.hash_entry
+        mem_load.PHYSICAL_KEY mem_load.KEY neq
+        if.true
+            mem_load.PHYSICAL_KEY mem_load.KEY u32xor u32clz mem_store.SPLIT
+            push.0 mem_store.POST_COUNT push.EMPTY_POST push.OLD_POST exec.copy8
+        end
+    else
+        push.EMPTY_MAP push.OLD_NODE exec.copy8
+        push.0 mem_store.POST_COUNT push.EMPTY_POST push.OLD_POST exec.copy8
+    end
+    mem_load.POST_COUNT mem_load.RECORD u32lte assert
+    adv_push u32assert dup u32lte.32 assert mem_store.NBRANCH
+    mem_load.PHYSICAL not if.true mem_load.NBRANCH assertz end
+    push.0 loc_store.0
+    loc_load.0 mem_load.NBRANCH u32lt
+    while.true
+        loc_load.0 mul.12 push.PATH add loc_store.4
+        adv_push u32assert dup u32lt.32 assert dup loc_store.8 loc_load.4 mem_store
+        loc_load.0 neq.0 if.true loc_load.8 loc_load.12 u32gt assert end
+        mem_load.PHYSICAL_KEY mem_load.KEY u32xor push.31 loc_load.8 sub u32shr is_odd assertz
+        loc_load.8 loc_store.12
+        loc_load.4 add.4 exec.read8
+        loc_load.0 add.1 dup loc_store.0 mem_load.NBRANCH u32lt
+    end
+    push.2 mem_store.BYTES mem_load.KEY push.BYTES add.1 exec.write_u32
+    mem_load.RECORD push.BYTES add.5 exec.write_u32
+    push.RAW_LEAF push.BYTES add.9 exec.write_digest push.41 push.ROW_LEAF exec.hash_to
+    push.3 mem_load.POST_COUNT push.OLD_POST push.ROW_LEAF push.NEW_POST exec.increment
+    mem_load.KEY mem_load.POST_COUNT add.1 push.NEW_POST push.NEW_NODE exec.hash_entry
+    mem_load.NBRANCH loc_store.0
+    loc_load.0 neq.0
+    while.true
+        loc_load.0 sub.1 dup loc_store.0 mul.12 push.PATH add dup loc_store.4 mem_load loc_store.8
+        mem_load.SPLIT u32lt.32 loc_load.8 mem_load.SPLIT u32lt and
+        if.true exec.insert_split end
+        mem_load.SPLIT eq.32
+        if.true
+            mem_load.KEY loc_load.8 loc_load.4 add.4 push.NEW_NODE push.NEW_NODE exec.hash_edge
+        end
+        mem_load.PHYSICAL_KEY loc_load.8 loc_load.4 add.4 push.OLD_NODE push.OLD_NODE exec.hash_edge
+        loc_load.0 neq.0
+    end
+    mem_load.SPLIT u32lt.32 if.true exec.insert_split end
+    push.OLD_NODE push.MAP exec.equal8
+    push.NEW_NODE push.MAP exec.copy8
+end
+
+@locals(4)
+proc step
+    exec.read_record
+    push.1 mem_load.RECORD push.RAW push.RAW_LEAF push.RAW exec.increment
+    push.0 loc_store.0
+    loc_load.0 mem_load.UNIQUE_COUNT u32lt
+    while.true
+        loc_load.0 push.UNIQUE add mem_load mem_store.KEY exec.update_key
+        loc_load.0 add.1 dup loc_store.0 mem_load.UNIQUE_COUNT u32lt
+    end
+    mem_load.RECORD add.1 mem_store.RECORD
+end
+
+begin
+    u32assert dup u32lte.65536 assert mem_store.RECORD
+    u32assert dup u32lte.65536 assert mem_store.END
+    mem_load.RECORD mem_load.END u32lt assert
+    push.EXPECTED mem_store.CURSOR
+    repeat.8
+        u32assert mem_load.CURSOR mem_store
+        mem_load.CURSOR add.1 mem_store.CURSOR
+    end
+    push.RAW exec.read8 push.MAP exec.read8 exec.hash_state
+    push.STATE push.EXPECTED exec.equal8
+    push.0x17 mem_store.BYTES push.1 push.EMPTY_MAP exec.hash_to
+    push.3 mem_store.INNER push.EMPTY_ITEM exec.wrap push.WRAPPED push.EMPTY_POST exec.copy8
+    mem_load.RECORD mem_load.END u32lt
+    while.true
+        exec.step mem_load.RECORD mem_load.END u32lt
+    end
+    exec.hash_state
+    push.STATE add.4 mem_loadw_le swapw
+    push.STATE mem_loadw_le
+end
