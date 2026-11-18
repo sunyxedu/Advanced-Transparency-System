@@ -566,6 +566,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ct-semantic-chain"
+version = "0.1.0"
+dependencies = [
+ "risc0-zkvm",
+]
+
+[[package]]
 name = "ct-semantic-guest"
 version = "0.1.0"
 dependencies = [
