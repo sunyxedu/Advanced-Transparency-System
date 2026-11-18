@@ -6,6 +6,7 @@ from certified_rank_pages import Pages, Profile, read
 from linear_belt import verify_consistency
 from packed_digit_runs import require
 from rank_page_batches import Block
+from rank_page_cover import verify_directory_extension
 
 
 class BlockArchive:
@@ -42,16 +43,23 @@ class Suite(source.Suite):
 
     def index_extension(self, index, old, new):
         tape = index.tape
-        return (tape.archived_roots(old.items),tape.archived_roots(new.items),
-                tuple(tape.store.consistency(old.items,new.items)))
+        result = (tape.archived_roots(old.items),tape.archived_roots(new.items),
+                  tuple(tape.store.consistency(old.items,new.items)))
+        if tape.directory is not None:
+            batch = self.rank.policy.size
+            result += (tape.directory.at(new.items//batch).extension(old.items//batch),)
+        return result
 
     def verify_index_extension(self, old, new, proof):
-        require(type(proof) is tuple and len(proof) == 3,'page extension')
-        a,b,path = proof
         policy = self.rank.policy
+        require(type(proof) is tuple and len(proof) == 3+int(policy.directory_domain is not None),'page extension')
+        a,b,path = proof[:3]
         require(policy.anchor(old.items,a) == old.root and policy.anchor(new.items,b) == new.root and
                 type(path) is tuple, 'page extension endpoints')
         verify_consistency(policy.global_domain,old.items,a.full,new.items,b.full,path)
+        if policy.directory_domain is not None:
+            verify_directory_extension(policy.directory_domain, old.items//policy.size, new.items//policy.size,
+                                       a.directory, b.directory, proof[3])
 
 
 class Producer(source.Producer):

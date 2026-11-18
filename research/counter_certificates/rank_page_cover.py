@@ -65,6 +65,49 @@ class DirectoryCut:
         require(start+size == self.n,'directory suffix')
         return self.spine[start]
 
+    def extension(self, old):
+        require(type(old) is int and 0 <= old <= self.n, 'directory prefix')
+        if old == 0 or old == self.n:
+            return ()
+        path = boundary_siblings(old, self.n)
+        return (self.subroot(old-1, 1), *(self.subroot(start, size) for _, start, size in reversed(path)))
+
+
+def boundary_siblings(old, new):
+    """Siblings of the last old leaf. A left sibling survives prefix truncation."""
+    start, size, path = 0, new, []
+    while size > 1:
+        left = split_size(size)
+        if old <= start+left:
+            path.append((False, start+left, size-left))
+            size = left
+        else:
+            path.append((True, start, left))
+            start, size = start+left, size-left
+    return path
+
+
+def verify_directory_extension(domain, old, new, old_root, new_root, proof):
+    require(type(old) is int and type(new) is int and 0 <= old <= new < 1 << 64 and
+            type(proof) is tuple and len(proof) <= new.bit_length()+1 and
+            all(type(x) is bytes and len(x) == 32 for x in (old_root, new_root)), 'original directory endpoints')
+    if old == 0:
+        require(not proof and old_root == domain.empty and (new > 0 or new_root == domain.empty), 'empty prefix')
+        return
+    if old == new:
+        require(not proof and old_root == new_root, 'same completed batches')
+        return
+    path = boundary_siblings(old, new)
+    require(len(proof) == 1+len(path) and all(type(x) is bytes and len(x) == 32 for x in proof),
+            'directory extension path')
+    prefix = full = proof[0]
+    for (left, _, _), sibling in zip(reversed(path), proof[1:]):
+        if left:
+            prefix, full = domain.join(sibling, prefix), domain.join(sibling, full)
+        else:
+            full = domain.join(full, sibling)
+    require(prefix == old_root and full == new_root, 'directory prefix hashes')
+
 
 @dataclass
 class Choice:

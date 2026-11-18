@@ -6,7 +6,7 @@ import json
 
 from check_rank_page_batches import rejects
 from rank_page_batches import Batches, Block, Ed25519, Original, Policy
-from rank_page_cover import Cover
+from rank_page_cover import Cover, verify_directory_extension
 
 
 def check():
@@ -63,12 +63,28 @@ def check():
     first = Original(policy, 2, policy.anchor(2, one), one, small, 1)
     first.open(tape.open(2, 0, bytes(2)), bytes(2))
     first.finish()
+    checks = 0
+    directory = tape.directory
+    for new in range(65):
+        endpoint = directory.at(new)
+        for old in range(new+1):
+            before = directory.at(old)
+            prefix_proof = endpoint.extension(old)
+
+            def verify(packet):
+                verify_directory_extension(policy.directory_domain, old, new, before.root, endpoint.root, packet)
+
+            verify(prefix_proof)
+            rejects(lambda: verify(prefix_proof+(bytes(32),)))
+            if prefix_proof:
+                rejects(lambda: verify((bytes(32), *prefix_proof[1:])))
+            checks += 1
     return dict(completed_batches=count//2, original_position=count, target_count=len(targets),
                 tree_openings=len(plan.linked), independent_certificates=len(plan.signed),
                 root_table_bytes=40*len(targets), mixed_authentication_bytes=len(data),
                 all_hash_authentication_bytes=Cover(plan.n, targets, 32, 7261).cost,
                 all_certificate_bytes=policy.certificate_bytes*len(targets), rejected_packets=bad,
-                timing_run=False)
+                prefix_pairs=checks, timing_run=False)
 
 
 if __name__ == '__main__':

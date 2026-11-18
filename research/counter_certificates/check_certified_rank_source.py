@@ -97,12 +97,16 @@ def check(scheme, mixed=False):
             assert pair.extension(old,cp,extension) is True
             counts['extensions'] += 1
             if extension:
-                a,b,path = extension['tape']
-                altered = dict(extension,tape=(replace(a,full=bytes(32)),b,path))
+                a,b,path,*directory = extension['tape']
+                altered = dict(extension,tape=(replace(a,full=bytes(32)),b,path,*directory))
                 assert pair.extension(old,cp,altered) is None
                 counts['wrong_full_roots'] += 1
-                altered = dict(extension,tape=(a,b,()))
+                altered = dict(extension,tape=(a,b,(),*directory))
                 assert pair.extension(old,cp,altered) is None
+                if mixed:
+                    altered = dict(extension,tape=(a,b,path,(*directory[0],bytes(32))))
+                    assert pair.extension(old,cp,altered) is None
+                    counts['wrong_directory_proofs'] += 1
             else:
                 assert pair.extension(cp,old,None) is None
                 counts['reversed_equal_raw'] += 1
