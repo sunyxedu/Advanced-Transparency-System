@@ -164,19 +164,21 @@ class Gateway:
         self.fetch = fetch
         self.start, self.end, self.root = start, end, value_root
 
-    def _page(self, cutoff):
+    def page(self, cutoff):
+        """Parse an upstream response. Its claimed rank is only a navigation hint."""
         require(self.start <= cutoff <= self.end, 'cutoff outside anchored input')
         body = self.fetch(cutoff) if cutoff > self.start else None
         return None if body is None else Page.parse(body, self.start, cutoff)
 
-    def _locate(self, rank, known):
+    def page_containing(self, rank, known=()):
+        """Locate a claimed posting rank using the unmodified numeric cutoff endpoint."""
         for page in known:
             if page is not None and page.preceding <= rank < page.end:
                 return page
         low, high = self.start+1, self.end
         while low <= high:
             mid = (low+high)//2
-            page = self._page(mid)
+            page = self.page(mid)
             if page is None or page.end <= rank:
                 low = mid+1
             elif page.preceding > rank:
@@ -186,7 +188,7 @@ class Gateway:
         raise ValueError('page search did not locate posting')
 
     def _positions(self, left, right, known):
-        page = self._locate(right-1, known)
+        page = self.page_containing(right-1, known)
         chunks = []
         while right > left:
             require(page is not None and page.preceding < right <= page.end, 'discontinuous posting pages')
@@ -194,19 +196,19 @@ class Gateway:
             chunks.append(page.positions[first-page.preceding:right-page.preceding])
             right = first
             if right > left:
-                page = self._page(page.positions[0])
+                page = self.page(page.positions[0])
                 require(page is not None and page.end == right, 'wrong backward page boundary')
         return tuple(p for chunk in reversed(chunks) for p in chunk)
 
     def prove(self, low, high, latest=False):
         window(self.start, self.end, low, high, latest)
-        head = self._page(self.end)
+        head = self.page(self.end)
         require(head is not None, 'missing authentic head page')
         count = head.end
         peaks, _ = head.frontier(count)
         require(fold(peaks) == self.root, 'incorrect head root')
-        upper = head if high == self.end else self._page(high)
-        lower = upper if latest or low == high else self._page(low)
+        upper = head if high == self.end else self.page(high)
+        lower = upper if latest or low == high else self.page(low)
         first = 0 if lower is None else lower.end
         stop = 0 if upper is None else upper.end
         require(0 <= first <= stop <= count, 'inconsistent rank hints')
@@ -239,7 +241,7 @@ class Gateway:
                 node = nodes.get((base, size))
                 if node is None:
                     require(size & (size-1) == 0 and end % size == 0, 'unexpected nonperfect subtree')
-                    page = self._locate(end-1, known)
+                    page = self.page_containing(end-1, known)
                     _, closed = page.frontier(end)
                     node = closed[size.bit_length()-1]
                 hidden.append(node)
