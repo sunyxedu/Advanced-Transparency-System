@@ -23,6 +23,10 @@ const MAPPER: Hash =
 
 pub fn source_id() -> Digest {
     let pin=option_env!("CT_SOURCE_IMAGE_ID").unwrap_or("54f05ff10f21971ad8caa92ed66feb53b3441385cab08ee89f9498264c220551");
+    image_id(pin)
+}
+
+pub fn image_id(pin:&str) -> Digest {
     assert_eq!(pin.len(),64);
     let mut bytes=[0;32];
     for (i,result) in bytes.iter_mut().enumerate() {
@@ -337,3 +341,4 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;144])) -
 }
 
 pub mod balance;
+pub mod position;
