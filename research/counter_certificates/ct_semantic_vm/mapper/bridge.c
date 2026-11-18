@@ -18,7 +18,10 @@ extern uint8_t ct_wasm_seed[];
 #else
 static uint8_t wasm_pages[MAX_PAGES * PAGE_BYTES] __attribute__((aligned(16)));
 #endif
-static wasm_rt_funcref_t table_space[5793];
+#ifndef CT_TABLE_CAPACITY
+#define CT_TABLE_CAPACITY 5793
+#endif
+static wasm_rt_funcref_t table_space[CT_TABLE_CAPACITY];
 static w2c_ctmap module;
 struct w2c_wasi__snapshot__preview1 { w2c_ctmap *module; };
 typedef struct w2c_wasi__snapshot__preview1 wasi;

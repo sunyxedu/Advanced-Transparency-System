@@ -1,6 +1,7 @@
 """Link the publicly reconstructed CT mapper snapshot and unchanged compiled Wasm functions."""
 
 import argparse
+import json
 from pathlib import Path
 import subprocess
 
@@ -8,7 +9,8 @@ from build import HERE
 
 
 def link(generated, objects, snapshot, cc, ar):
-    flags=['-march=rv32im','-mabi=ilp32','-Os','-ffunction-sections','-fdata-sections','-fno-strict-aliasing',
+    table=json.loads((snapshot/'snapshot.json').read_bytes()).get('table_capacity',5793)
+    flags=[f'-DCT_TABLE_CAPACITY={table}','-march=rv32im','-mabi=ilp32','-Os','-ffunction-sections','-fdata-sections','-fno-strict-aliasing',
            '-DWASM_RT_USE_MMAP=0','-DWASM_RT_USE_STACK_DEPTH_COUNT=0','-DCT_SNAPSHOT',
            '-I',str(snapshot),'-I',str(generated),'-I',str(objects)]
     # WABT's own headers are copied beside generated code by build.py.

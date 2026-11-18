@@ -6,6 +6,7 @@ go build -trimpath -ldflags=-buildid= -buildmode=c-shared in mapfn/examples/ct.
 """
 
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
@@ -67,6 +68,11 @@ def build(snapshot, target, rustc, gcc, host, executable):
     environment=dict(os.environ,RUSTC=str(rustc),CARGO_TARGET_DIR=str(target),
                      CT_MAPPER_LIB=str(snapshot/'libctmapper.a'),CT_RV_LIBGCC=libgcc,
                      CT_SNAPSHOT_LINK=str(snapshot/'ct-memory.ld'))
+    metadata=json.loads((snapshot/'snapshot.json').read_bytes())
+    policy=metadata.get('module_sha256','e773dff5876963a255a19c4023e7fa396a24aaf5a237a6f014943f03ac877c36')
+    if len(policy)!=64 or bytes.fromhex(policy).hex()!=policy:
+        raise ValueError('invalid prepared policy fingerprint')
+    environment['VINDEX_POLICY_SHA256']=policy
     environment['CARGO_TARGET_RISCV32IM_RISC0_ZKVM_ELF_RUSTFLAGS']=(
         '-C passes=lower-atomic -C link-arg=-Ttext=0x00200800 -C panic=abort --cfg getrandom_backend="custom"')
     subprocess.run(['cargo','build','--locked','--release','--target',target_name,'--manifest-path',HERE/'Cargo.toml',

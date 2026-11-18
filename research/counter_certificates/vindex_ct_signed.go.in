@@ -26,7 +26,7 @@ import (
 	"golang.org/x/mod/sumdb/note"
 )
 
-const inputOrigin = "research.example/ct"
+const defaultInputOrigin = "research.example/ct"
 const outputOrigin = "research.example/vindex"
 
 type public struct{ Origin, LogKey, WitnessKey string }
@@ -39,9 +39,10 @@ type packet struct {
 	Lookups map[string][]byte
 }
 type fixture struct {
-	Records [][]byte
-	Cuts    []int
-	Keys    []string
+	InputOrigin string
+	Records     [][]byte
+	Cuts        []int
+	Keys        []string
 }
 type actors struct {
 	keys        public
@@ -110,6 +111,10 @@ func produce(wasmPath string) {
 	operatorMap, auditMap := mpt.NewMem(), mpt.NewMem()
 	defer operatorMap.Close()
 	defer auditMap.Close()
+	inputOrigin := data.InputOrigin
+	if inputOrigin == "" {
+		inputOrigin = defaultInputOrigin
+	}
 	source := participants(inputOrigin, "research.example/chronology")
 	output := participants(outputOrigin, "research.example/semantic-replay")
 	h := rfc6962.DefaultHasher
@@ -194,7 +199,8 @@ func produce(wasmPath string) {
 func verify(trustPath string, requireSemanticWitness bool) {
 	var keys trust
 	check(json.Unmarshal(must(os.ReadFile(trustPath)), &keys))
-	need(keys.Input.Origin == inputOrigin && keys.Output.Origin == outputOrigin, "incorrect local origins")
+	inputOrigin := keys.Input.Origin
+	need(inputOrigin != "" && keys.Output.Origin == outputOrigin, "incorrect verifier-configured origins")
 	var p packet
 	check(json.NewDecoder(os.Stdin).Decode(&p))
 	sourcePolicy := policy(keys.Input)

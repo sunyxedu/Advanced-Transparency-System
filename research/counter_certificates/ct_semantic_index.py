@@ -25,9 +25,9 @@ class Anchor:
     payload: bytes
 
     @classmethod
-    def journal(cls, body):
+    def journal(cls, body, expected_policy=MAPPER):
         require(type(body) is bytes and len(body)==144 and body[:8]==b'CTVX0001'
-                and body[8:40]==MAPPER, 'unexpected execution journal or mapper')
+                and digest(expected_policy) and body[8:40]==expected_policy, 'unexpected execution journal or mapper')
         n=int.from_bytes(body[40:48],'big')
         require(n<=1<<20, 'unsupported proof horizon')
         return cls(n,body[48:80],body[80:112],body[112:144])
@@ -48,8 +48,8 @@ def verified_journal(binary, pinned_image, receipt):
         return journal.read_bytes()
 
 
-def verify_receipt(binary, pinned_image, receipt):
-    return Anchor.journal(verified_journal(binary,pinned_image,receipt))
+def verify_receipt(binary, pinned_image, receipt, expected_policy=MAPPER):
+    return Anchor.journal(verified_journal(binary,pinned_image,receipt),expected_policy)
 
 
 def key_bytes(key):

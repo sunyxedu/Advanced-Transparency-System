@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
-from build import MODULE, HERE
+from build import MODULE, HERE, module_shape
 
 
 def leb(value):
@@ -30,8 +30,8 @@ def unsigned(data, at):
     raise ValueError('invalid Wasm section length')
 
 
-def inspection_module(data):
-    if sha256(data).hexdigest()!=MODULE:
+def inspection_module(data,expected):
+    if sha256(data).hexdigest()!=expected:
         raise ValueError('unexpected CT WASM artifact')
     result=bytearray(data[:8])
     at=8
@@ -54,10 +54,10 @@ def inspection_module(data):
     return result
 
 
-def prepare(wasm, generated, upstream, out, go, stage):
+def prepare(wasm, generated, upstream, out, go, stage, expected):
     out.mkdir(parents=True,exist_ok=True)
     observed=out/'inspect.wasm'
-    observed.write_bytes(inspection_module(wasm.read_bytes()))
+    observed.write_bytes(inspection_module(wasm.read_bytes(),expected))
     # Reinstantiation recreates the original function pointers. The pinned
     # module has no run-time mutation of its function table or passive segments.
     forbidden=re.compile(rb'\|\s*(table\.(set|grow|fill|copy|init)|elem\.drop|data\.drop|memory\.init)\b')
@@ -77,7 +77,7 @@ def prepare(wasm, generated, upstream, out, go, stage):
         raise ValueError('inconsistent deterministic memory snapshot')
     seed=out/'memory-prefix.bin'
     seed.write_bytes(memory.rstrip(b'\x00'))
-    metadata.update(phase=stage, memory_sha256=sha256(memory).hexdigest(), seed_bytes=seed.stat().st_size)
+    metadata.update(module_sha256=expected,table_capacity=module_shape(wasm),phase=stage, memory_sha256=sha256(memory).hexdigest(), seed_bytes=seed.stat().st_size)
     (out/'snapshot.json').write_text(json.dumps(metadata,sort_keys=True)+'\n')
     values=metadata['Globals']
     definitions=[f"#define CT_BOOT_READY {int(stage=='ready')}",f"#define CT_INPUT_PTR {metadata['Input']}u",
@@ -106,7 +106,8 @@ if __name__=='__main__':
     for field in ('wasm','generated','upstream','output'):
         parser.add_argument(field,type=Path)
     parser.add_argument('--go',default='go')
+    parser.add_argument('--expected-sha',default=MODULE)
     parser.add_argument('--phase',choices=['before','ready'],default='ready')
     args=parser.parse_args()
     print(json.dumps(prepare(args.wasm.resolve(),args.generated.resolve(),args.upstream.resolve(),
-                             args.output.resolve(),args.go,args.phase),sort_keys=True))
+                             args.output.resolve(),args.go,args.phase,args.expected_sha),sort_keys=True))

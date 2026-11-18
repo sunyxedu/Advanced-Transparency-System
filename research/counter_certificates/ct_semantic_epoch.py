@@ -126,7 +126,9 @@ def put32(tape,value):
 
 
 class Archive:
-    def __init__(self):
+    def __init__(self,policy=MAPPER):
+        require(digest(policy),'invalid configured mapper identity')
+        self.policy=policy
         self.raw=Directory(TreeHash,True)
         self.lists={}
         self.map=None
@@ -142,8 +144,9 @@ class Archive:
         incoming={}
         if journal is None:
             local=SourceIndex(records,labels).anchor()
-            journal=b'CTVX0001'+MAPPER+local.size.to_bytes(8,'big')+local.raw+local.native+local.payload
-        require(type(journal) is bytes and len(journal)==144, 'local mapper journal')
+            journal=b'CTVX0001'+self.policy+local.size.to_bytes(8,'big')+local.raw+local.native+local.payload
+        require(type(journal) is bytes and len(journal)==144 and journal[:40]==b'CTVX0001'+self.policy
+                and int.from_bytes(journal[40:48],'big')==len(records), 'local mapper journal')
         tape=bytearray(b'CTVW0002'+old.encode()+journal+b''.join(peaks(self.raw)))
         for p,(raw,keys) in enumerate(zip(records,labels),old.size):
             h=TreeHash.leaf(raw)
@@ -220,20 +223,20 @@ class Archive:
         self.state=State(self.raw.count,self.raw.root(),*roots)
         return bytes(tape),old,self.state,dict(atoms=len(atoms),old_splits=len(splits),touched=updates)
 
-def verify_steps(host, image, receipts):
+def verify_steps(host, image, receipts, expected_policy=MAPPER):
     running=GENESIS
     for path in receipts:
         journal=verified_journal(host,image,path)
-        require(len(journal)==248 and journal[:40]==b'CTSTEP02'+MAPPER, 'unexpected transition journal')
+        require(len(journal)==248 and journal[:40]==b'CTSTEP02'+expected_policy, 'unexpected transition journal')
         before,after=State.decode(journal[40:144]),State.decode(journal[144:])
         require(before==running and after.size>before.size, 'unlinked semantic transition')
         running=after
     return running
 
 
-def verify_aggregate(host, image, receipt):
+def verify_aggregate(host, image, receipt, expected_policy=MAPPER):
     journal=verified_journal(host,image,receipt)
-    require(len(journal)==144 and journal[:40]==b'CTCHAIN2'+MAPPER,'wrong aggregate journal')
+    require(len(journal)==144 and journal[:40]==b'CTCHAIN2'+expected_policy,'wrong aggregate journal')
     return State.decode(journal[40:])
 
 

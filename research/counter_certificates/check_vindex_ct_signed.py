@@ -26,8 +26,8 @@ def call(binary, mode, path, value, *, valid=True):
 
 def without_witness(encoded):
     signed = b64decode(encoded)
-    lines = [line for line in signed.splitlines(keepends=True) if not line.startswith('— research.example/'.encode())
-             or line.startswith(('— research.example/ct '.encode(), '— research.example/vindex '.encode()))]
+    roles = ('— research.example/chronology '.encode(), '— research.example/semantic-replay '.encode())
+    lines = [line for line in signed.splitlines(keepends=True) if not line.startswith(roles)]
     return b64encode(b''.join(lines)).decode()
 
 
