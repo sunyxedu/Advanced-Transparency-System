@@ -32,7 +32,14 @@ class Read:
     child: object
 
 
-class Layout:
+class RadixLayout:
+    header_type = Header
+    update_table = staticmethod(update)
+
+    @staticmethod
+    def snapshot_header(base):
+        return Header(len(base),base_hash(base),0,EMPTY_TAIL)
+
     def __init__(self,width,bits):
         self.routes = Routes(width,bits,DigestEncoding())
         self.bits,self.width = bits,width
@@ -51,7 +58,7 @@ class Layout:
         require(level < split < (r.depth if type(old) is Leaf else old.level),"invalid hash-table split")
         entries = tuple(sorted(((r.slot(other,split),old),(r.slot(key,split),new)),key=lambda pair:pair[0]))
         base = tuple((j,self.child_hash(value)) for j,value in entries)
-        header = Header(2,base_hash(base),0,EMPTY_TAIL)
+        header = self.snapshot_header(base)
         return Fork(split,r.prefix(key,split),header.seal()),entries
 
     def rewrite(self,root,key,hints,head):
@@ -62,7 +69,7 @@ class Layout:
                 0 < len(hints) <= r.depth,"invalid hash-table write")
         expected,level,stack = root,0,[]
         for i,frame in enumerate(hints):
-            require(type(frame) is Hint and type(frame.header) is Header and frame.header.seal() == expected,
+            require(type(frame) is Hint and type(frame.header) is self.header_type and frame.header.seal() == expected,
                     "unbound hash-table header")
             prefix,slot,old = r.prefix(key,level),r.slot(key,level),frame.old
             r.check_slot(level,prefix,slot,old)
@@ -82,11 +89,12 @@ class Layout:
         edits = []
         for level,prefix,slot,frame in reversed(stack):
             event = Event(slot,self.child_hash(frame.old),self.child_hash(new))
-            header = update(self.arity(level),frame.header,event,frame.closing)
+            header = self.update_table(self.arity(level),frame.header,event,frame.closing)
             edits.append((level,prefix,event,new,header))
             new = Fork(level,prefix,header.seal())
         return new.state,prior,born,edits
 
+class Layout(RadixLayout):
     def open(self,root,key,evidence):
         r = self.routes
         r.check_key(key)
@@ -158,6 +166,9 @@ class Row:
     def snapshot(self):
         return tuple((j,self.layout.child_hash(v)) for j,v in zip(self.children.slots,self.children.edges))
 
+    def read(self,slot,child):
+        return Read(self.header,self.base,tuple(self.pending),child)
+
     def closing(self,slot):
         if len(self.pending)+1 < max(1,self.header.occupied):
             return None
@@ -178,9 +189,11 @@ class Row:
 
 
 class Directory:
+    row_type = Row
+
     def __init__(self,layout):
         self.layout = layout
-        self.rows = {(0,0):Row(layout)}
+        self.rows = {(0,0):self.row_type(layout)}
 
     @property
     def root(self):
@@ -195,7 +208,7 @@ class Directory:
             slot = r.slot(key,level)
             child = row.children.get(slot)
             if reading:
-                proof.append(Read(row.header,row.base,tuple(row.pending),child))
+                proof.append(row.read(slot,child))
             else:
                 proof.append(Hint(row.header,child,row.closing(slot)))
             if not r.descends(child,key):
@@ -211,7 +224,7 @@ class Directory:
         if born is not None:
             level,prefix,entries = born
             require((level,prefix) not in self.rows,"duplicate hash-table birth")
-            self.rows[level,prefix] = Row(self.layout,entries)
+            self.rows[level,prefix] = self.row_type(self.layout,entries)
         for level,prefix,event,child,header in edits:
             self.rows[level,prefix].install(event,child,header)
         require(root == self.root,"hash-table archive diverged")
