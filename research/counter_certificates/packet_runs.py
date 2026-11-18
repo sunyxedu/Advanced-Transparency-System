@@ -157,7 +157,7 @@ def result(before, hits, lower, latest):
 
 def verify_window(size, key, low, high, latest, proof):
     """Return the authenticated root and answer; roots are subsequently bound by the queue stack."""
-    require(type(proof) is Window and type(proof.rank) is int and type(proof.hits) is tuple and
+    require(type(size) is int and size > 0 and type(proof) is Window and type(proof.rank) is int and type(proof.hits) is tuple and
             type(proof.siblings) is tuple and type(latest) is bool and 0 <= low <= high,
             "invalid pending window")
     rank, end = proof.rank, proof.rank+len(proof.hits)
@@ -186,14 +186,17 @@ def verify_window(size, key, low, high, latest, proof):
 
 def verify_query(geometry, state, key, low, high, latest, windows):
     state.check(geometry.limit)
-    widths = geometry.pieces(state.size)
+    return verify_parts(geometry.pieces(state.size),state.stack,key,low,high,latest,windows)
+
+
+def verify_parts(widths, stack_root, key, low, high, latest, windows):
     require(type(windows) is tuple and len(windows) == len(widths),"missing pending runs")
     stack, found = NIL, []
     for width,window in zip(widths,windows,strict=True):
         root, rows = verify_window(width,key,low,high,latest,window)
         stack = push(stack,width,root)
         found.extend(rows)
-    require(stack == state.stack, "unbound queue lookup")
+    require(stack == stack_root, "unbound queue lookup")
     require(all(x.position < y.position for x,y in zip(found,found[1:])),"overlapping packet times")
     return tuple(found[-1:] if latest else found)
 

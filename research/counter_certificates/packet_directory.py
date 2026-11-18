@@ -27,9 +27,14 @@ def head_root(head):
 class Cell:
     queue: runs.Queue
     target: bytes
+    ready: tuple = ()
 
     def seal(self):
         require(type(self.queue) is runs.Queue and digest(self.target),"invalid packet cell")
+        require(type(self.ready) is tuple and all(map(digest,self.ready)),"invalid frozen packet roots")
+        if self.ready:
+            return sha256(b"PDWAIT01"+self.queue.encode()+self.target+pack(">H",len(self.ready))+
+                          b"".join(self.ready)).digest()
         return sha256(b"PDCELL01"+self.queue.encode()+self.target).digest()
 
 
@@ -75,11 +80,15 @@ class Profile:
     width: int
     bits: int
     geometry: runs.Geometry
+    greedy: bool = False
+    block_root: bool = False
 
     def __post_init__(self):
         require(type(self.width) is int and 1 <= self.width <= 256 and type(self.bits) is int
                 and 1 <= self.bits <= min(self.width,16) and type(self.geometry) is runs.Geometry
-                and self.geometry == runs.Geometry.make(self.geometry.bases), "invalid packet profile")
+                and self.geometry == runs.Geometry.make(self.geometry.bases) and type(self.greedy) is bool
+                and type(self.block_root) is bool and (not self.block_root or self.greedy),
+                "invalid packet profile")
 
     @property
     def depth(self):
@@ -139,7 +148,7 @@ GENESIS = State(runs.EMPTY,NO_TARGET)
 
 
 def partition(profile, level, packet):
-    require(len(packet) == profile.geometry.limit,"incomplete page call")
+    require(0 < len(packet) <= profile.geometry.limit,"invalid page call length")
     fragments = {}
     for v in packet:
         fragments.setdefault(profile.slot(v.key,level),[]).append(v)
@@ -180,6 +189,9 @@ def process(profile, level, root, packet, proof):
         if level+1 == profile.depth:
             return head_root(updated_head(target,child,call))
         return process(profile,level+1,target,child,call)
+    if profile.greedy:
+        from packet_cups import process_page as scheduled
+        return scheduled(profile,level,root,packet,proof,deliver)
     return process_page(profile,level,root,packet,proof,deliver)
 
 
@@ -253,6 +265,10 @@ def lookup_page(profile,level,target,step,key,low,high,latest):
     bm.verify_point(step.header.bitmap,step.header.table,slot,
                     None if step.cell is None else step.cell.seal(),step.siblings)
     cell = EMPTY_CELL if step.cell is None else step.cell
+    if profile.greedy:
+        from packet_cups import verify_pending
+        return cell.target,verify_pending(profile,level,cell,key,low,high,latest,step.pending)
+    require(not cell.ready,"frozen FIFO in immediate dispatch mode")
     return cell.target,runs.verify_query(profile.geometry,cell.queue,key,low,high,latest,step.pending)
 
 
@@ -337,7 +353,11 @@ class Archive:
     def receive(self, level, prefix, packet):
         at = (level,prefix)
         if at not in self.pages:
-            self.pages[at] = Page()
+            if self.profile.greedy:
+                from packet_cups import Page as ScheduledPage
+                self.pages[at] = ScheduledPage()
+            else:
+                self.pages[at] = Page()
         def deliver(slot,child):
             child_prefix = (prefix << self.profile.bits) | slot
             if level+1 == self.profile.depth:

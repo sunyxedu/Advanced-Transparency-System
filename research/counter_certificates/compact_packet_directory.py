@@ -5,6 +5,7 @@ from hashlib import sha256
 from struct import pack
 
 import packet_directory as pd
+import packet_cups
 import packet_runs as runs
 from balance_radix import Head
 from hash_replay_batch import digest
@@ -58,7 +59,9 @@ def validate(profile, first, start, desc):
 
 def location(profile,first,start,old,packet):
     validate(profile,first,start,old)
-    require(len(packet)==profile.geometry.limit and all(x.order<y.order for x,y in zip(packet,packet[1:])),
+    full = len(packet) == profile.geometry.limit
+    require((full or (profile.block_root and first==0 and 0<len(packet)<profile.geometry.limit))
+            and all(x.order<y.order for x,y in zip(packet,packet[1:])),
             "unordered compressed input")
     lo,hi = packet[0].key,packet[-1].key
     require(0 <= lo <= hi < 1 << profile.width and prefix(profile,lo,first)==start==prefix(profile,hi,first),
@@ -100,13 +103,15 @@ def check_call(profile,first,start,target,packet,proof):
             entries = ((profile.slot(point,level),pd.Cell(runs.EMPTY,target)),)
         previous = pd.page(entries,profile.arity(level),profile.geometry.limit)[0].root()
     def deliver(slot,prior,child,call):
-        return check_call(profile,level+1,prefix(profile,child[0].key,level+1),prior,child,call)
-    after = pd.process_page(profile,level,previous,packet,body,deliver)
+        child_start = base | (slot << ((profile.depth-level-1)*profile.bits))
+        return check_call(profile,level+1,child_start,prior,child,call)
+    processor = packet_cups.process_page if profile.greedy else pd.process_page
+    after = processor(profile,level,previous,packet,body,deliver)
     return seal(Fork(level,base,after))
 
 
 def update(profile,state,row,witness):
-    require(type(state) is pd.State and type(witness) is pd.Write and type(row) is runs.Row and
+    require(not profile.block_root and type(state) is pd.State and type(witness) is pd.Write and type(row) is runs.Row and
             0 <= row.key < 1 << profile.width,"invalid compressed incidence")
     queue,packet = runs.append(profile.geometry,state.incoming,row,witness.carry)
     root = state.root
@@ -115,6 +120,13 @@ def update(profile,state,row,witness):
     else:
         root = check_call(profile,0,0,root,packet,witness.batch)
     return pd.State(queue,root)
+
+
+def update_block(profile,state,rows,order,call):
+    require(profile.block_root and state.incoming==runs.EMPTY and
+            0<len(rows)<=profile.geometry.limit,"invalid root work block")
+    packet = runs.sorted_rows(rows,order)
+    return pd.State(runs.EMPTY,check_call(profile,0,0,state.root,packet,call))
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,6 +175,18 @@ class Archive(pd.Archive):
         self.top = desc
         return seal(desc),proof
 
+    def add_block(self,rows):
+        require(self.profile.block_root and self.state.incoming==runs.EMPTY and
+                0<len(rows)<=self.profile.geometry.limit,"invalid native root work block")
+        for row in rows:
+            h = self.values.get(row.position)
+            require(h is None or h==row.value,"different original hash at the same ordinal")
+            self.values[row.position] = row.value
+        order = tuple(sorted(range(len(rows)),key=lambda i:rows[i].order))
+        root,call = self.receive(0,0,runs.sorted_rows(rows,order))
+        self.state = pd.State(runs.EMPTY,root)
+        return order,call
+
     def rewrite(self,first,start,old,packet):
         p = self.profile
         level,base = location(p,first,start,old,packet)
@@ -174,7 +198,8 @@ class Archive(pd.Archive):
         at = (level,base)
         if type(old) is not Fork or old.level != level:
             require(at not in self.pages,"duplicate compressed fork")
-            node,children = pd.Page(),{}
+            node = packet_cups.Page() if p.greedy else pd.Page()
+            children = {}
             self.pages[at],self.children[at] = node,children
             if old is not None:
                 sample = old.key if type(old) is Leaf else old.start
