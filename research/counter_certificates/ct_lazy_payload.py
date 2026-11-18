@@ -101,30 +101,43 @@ class LateTree:
             total+=dyadic_gap(positions[i-1]+1,positions[i])
         return total
 
-    def cut(self,positions,raw_leaf):
+    def cut(self,positions,raw_leaf,count=None):
+        count=self.rule.count if count is None else count
+        require(self.rule.first_retained is not None and self.rule.first_retained<=count<=self.rule.count,
+                'payload cut outside retained ranks')
+        def perfect(start,width):
+            if width>=self.stride:
+                return (self.nodes[start,width] if self.pool is None else
+                        self.pool.nodes[width][self.key,start])
+            stack=[]
+            for i in range(width):
+                p=positions[start+i]
+                node=bound_leaf(p,raw_leaf(p))
+                carries=i
+                while carries&1:
+                    node=TreeHash.join(stack.pop(),node)
+                    carries>>=1
+                stack.append(node)
+            return stack[0]
+        if count==self.rule.count:
+            mountains=self.peaks
+        else:
+            mountains=[]
+            start=0
+            for h in reversed(range(count.bit_length())):
+                w=1<<h
+                if count&w:
+                    mountains.append((start,w,perfect(start,w)))
+                    start+=w
         suffixes={}
         root=None
-        for start,_,h in reversed(self.peaks):
+        for start,_,h in reversed(mountains):
             root=h if root is None else TreeHash.join(h,root)
             suffixes[start]=root
         def subroot(start,width):
             if width & (width-1)==0:
-                if width>=self.stride:
-                    return (self.nodes[start,width] if self.pool is None else
-                            self.pool.nodes[width][self.key,start])
-                # The native positions and the original chronological leaf
-                # digests are available independently of auxiliary retention.
-                stack=[]
-                for i in range(width):
-                    p=positions[start+i]
-                    node=bound_leaf(p,raw_leaf(p))
-                    carries=i
-                    while carries&1:
-                        node=TreeHash.join(stack.pop(),node)
-                        carries>>=1
-                    stack.append(node)
-                return stack[0]
-            require(start+width==self.rule.count,'ragged posting interval')
+                return perfect(start,width)
+            require(start+width==count,'ragged posting interval')
             return suffixes[start]
         return subroot
 
@@ -218,22 +231,39 @@ class Archive:
         self.by_key={}
         self.state=None
 
+    def align_stride(self,source_size):
+        if self.pool is not None and source_size:
+            self.pool.advance(source_size)
+            self.stride=self.pool.stride
+
+    def ingest_raw(self,start,records):
+        """Idempotent append or check of an overlapping original source range."""
+        require(uint(start) and start<=len(self.records) and all(type(r) is bytes for r in records),
+                'raw source gap or invalid record')
+        shared=min(len(records),len(self.records)-start)
+        require(all(self.records[start+i]==records[i] for i in range(shared)),'inconsistent original source retry')
+        for raw in records[shared:]:
+            self.records.append(raw)
+            self.raw.append_leaf(TreeHash.leaf(raw))
+        return len(self.records)
+
+    def posting(self,key):
+        if key not in self.by_key:
+            self.by_key[key]=Posting(self.factor,self.allowance,self.retain_all,self.stride,self.pool,key)
+        return self.by_key[key]
+
     def append(self,raw,keys):
         keys=set(keys)
         require(type(raw) is bytes and all(key_bytes(k) for k in keys),'invalid source projection')
         pos=len(self.records)
-        if self.pool is not None:
-            self.pool.advance(pos+1)
-            self.stride=self.pool.stride
         h=TreeHash.leaf(raw)
         self.raw.append_leaf(h)
         self.records.append(raw)
+        self.align_stride(len(self.records))
         if keys:
             ordinary,augmented=leaf(pos),bound_leaf(pos,h)
         for key in keys:
-            if key not in self.by_key:
-                self.by_key[key]=Posting(self.factor,self.allowance,self.retain_all,self.stride,self.pool,key)
-            posting=self.by_key[key]
+            posting=self.posting(key)
             posting.positions.append(pos)
             posting.normal.append_leaf(ordinary)
             posting.bound.append(pos,augmented)
@@ -250,7 +280,9 @@ class Archive:
 
     def publish(self):
         self.native=Patricia({k:p.normal.root() for k,p in self.by_key.items()})
-        self.counted=Patricia({k:sealed(len(p.positions),p.bound.root()) for k,p in self.by_key.items()})
+        catalog={k:(len(p.positions),p.bound.root()) for k,p in self.by_key.items()}
+        self.counted=Patricia({k:sealed(count,root) for k,(count,root) in catalog.items()})
+        self.lookup=catalog.get
         self.state=State(len(self.records),self.raw.root(),self.native.root,self.counted.root)
         return self.state
 
@@ -258,7 +290,8 @@ class Archive:
         require(self.state is not None and uint(pin) and pin<=self.state.size and high<=pin
                 and key_bytes(key),'no compatible current index')
         window(0,pin,low,high,latest)
-        if key not in self.by_key:
+        metadata=self.lookup(key)
+        if metadata is None:
             if mode=='bound' and self.retain_all:
                 path=self.counted.open(key)
                 return CountedProof(PayloadProof(path,None,(),()),0,None),{'bound':path_words(path)}
@@ -267,12 +300,14 @@ class Archive:
             return NativeWindow(path,None,(),(),0,None),{'native':path_words(path)}
         posting=self.by_key[key]
         positions=posting.positions
-        count=len(positions)
-        low_rank,stop=bisect_left(positions,low),bisect_left(positions,high)
+        count,bound_root=metadata
+        low_rank,stop=bisect_left(positions,low,0,count),bisect_left(positions,high,0,count)
         first=stop if latest else low_rank
         start=max(low_rank,stop-1) if latest else low_rank
         left,right=first-int(first>0),stop+int(stop<count)
         keep=posting.bound.rule.first_retained
+        if keep is not None and keep>=count:
+            keep=None
         take=stop-start if keep is None else max(0,min(stop-start,keep-start))
         # The two maps have the same authenticated key set and split positions.
         counted_path=None
@@ -307,16 +342,16 @@ class Archive:
         records=tuple(self.records[p] for p in positions[start:stop])
         if chosen=='bound':
             path=counted_path if counted_path is not None else self.counted.open(key)
-            opening,l,r=direct_opening(positions,posting.bound.cut(positions,self.raw.layers[0].__getitem__),low,high,latest)
+            opening,l,r=direct_opening(positions,posting.bound.cut(positions,self.raw.layers[0].__getitem__,count),low,high,latest,count)
             boundaries=tuple(self.raw.layers[0][p] for p in positions[l:r] if not low<=p<high)
-            result=CountedProof(PayloadProof(path,opening,records,boundaries),count,posting.bound.root())
+            result=CountedProof(PayloadProof(path,opening,records,boundaries),count,bound_root)
             all_native=native_base+(gain or 0)
         else:
-            opening,_,_=direct_opening(positions,posting.normal.at(count).subroot,low,high,latest)
+            opening,_,_=direct_opening(positions,posting.normal.at(count).subroot,low,high,latest,count)
             tail=None
             if chosen=='mixed':
-                hidden=hidden_range(count,tail_rank,stop-tail_rank,posting.bound.cut(positions,self.raw.layers[0].__getitem__))
-                tail=TailBlock(self.counted.open(key),count,posting.bound.root(),tail_rank,hidden)
+                hidden=hidden_range(count,tail_rank,stop-tail_rank,posting.bound.cut(positions,self.raw.layers[0].__getitem__,count))
+                tail=TailBlock(self.counted.open(key),count,bound_root,tail_rank,hidden)
             else:
                 take=stop-start
             siblings=[]

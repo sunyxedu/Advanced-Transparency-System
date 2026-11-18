@@ -163,13 +163,14 @@ class PayloadProof:
     boundaries: tuple
 
 
-def direct_opening(positions,subroot,low,high,latest):
+def direct_opening(positions,subroot,low,high,latest,count=None):
     """Build the canonical complete window from direct subtree access; ranks aid only generation."""
-    first=bisect_left(positions,high if latest else low)
-    stop=bisect_left(positions,high)
-    left,right=first-int(first>0),stop+int(stop<len(positions))
+    count=len(positions) if count is None else count
+    first=bisect_left(positions,high if latest else low,0,count)
+    stop=bisect_left(positions,high,0,count)
+    left,right=first-int(first>0),stop+int(stop<count)
     before=positions[first-1] if first else None
-    after=positions[stop] if stop<len(positions) else None
+    after=positions[stop] if stop<count else None
     hits=tuple(positions[first:stop])
     hidden,ops=[],bytearray()
     def visit(start,size):
@@ -183,7 +184,7 @@ def direct_opening(positions,subroot,low,high,latest):
             visit(start,split)
             visit(start+split,size-split)
             ops.append(JOIN)
-    visit(0,len(positions))
+    visit(0,count)
     return Opening(before,hits,after,tuple(hidden),bytes(ops)),left,right
 
 

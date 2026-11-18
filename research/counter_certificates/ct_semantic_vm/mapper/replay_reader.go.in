@@ -5,10 +5,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"runtime"
 	"time"
@@ -92,7 +94,54 @@ func scan(ctx context.Context, runner *wasmhost.WASMRunner, data, expected []byt
 	return len(todo), nil
 }
 
+func project(path, pin string) {
+	module, err := os.ReadFile(path)
+	if err != nil {
+		panic(err)
+	}
+	if fmt.Sprintf("%x", sha256.Sum256(module)) != pin {
+		panic("untrusted local policy")
+	}
+	ctx := context.Background()
+	host, err := wasmhost.NewWASMHost(ctx, module, 1)
+	if err != nil {
+		panic(err)
+	}
+	defer host.Close(ctx)
+	runner, err := host.NewRunner(ctx)
+	if err != nil {
+		panic(err)
+	}
+	defer runner.Close(ctx)
+	input, output := json.NewDecoder(os.Stdin), json.NewEncoder(os.Stdout)
+	for {
+		var rows [][]byte
+		if err = input.Decode(&rows); err == io.EOF {
+			return
+		} else if err != nil {
+			panic(err)
+		}
+		labels := make([][]string, len(rows))
+		for i, raw := range rows {
+			projected, err := runner.MapBundle(ctx, [][]byte{raw})
+			if err != nil {
+				panic(err)
+			}
+			for _, entry := range projected[0] {
+				labels[i] = append(labels[i], entry.Key)
+			}
+		}
+		if err = output.Encode(labels); err != nil {
+			panic(err)
+		}
+	}
+}
+
 func main() {
+	if len(os.Args) == 4 && os.Args[1] == "project" {
+		project(os.Args[2], os.Args[3])
+		return
+	}
 	if len(os.Args) != 5 {
 		panic("use WASM INPUT EXPECTED_RAW_ROOT ABSENT_KEY")
 	}

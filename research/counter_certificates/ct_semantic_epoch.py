@@ -126,11 +126,13 @@ def put32(tape,value):
 
 
 class Archive:
-    def __init__(self,policy=MAPPER):
+    def __init__(self,policy=MAPPER,*,storage=None):
         require(digest(policy),'invalid configured mapper identity')
         self.policy=policy
-        self.raw=Directory(TreeHash,True)
-        self.lists={}
+        require(storage is None or (storage.raw.count==0 and not storage.by_key),'expected an empty shared archive')
+        self.storage=storage
+        self.raw=Directory(TreeHash,False) if storage is None else storage.raw
+        self.lists={} if storage is None else storage.by_key
         self.map=None
         self.state=GENESIS
 
@@ -147,11 +149,29 @@ class Archive:
             journal=b'CTVX0001'+self.policy+local.size.to_bytes(8,'big')+local.raw+local.native+local.payload
         require(type(journal) is bytes and len(journal)==144 and journal[:40]==b'CTVX0001'+self.policy
                 and int.from_bytes(journal[40:48],'big')==len(records), 'local mapper journal')
-        tape=bytearray(b'CTVW0002'+old.encode()+journal+b''.join(peaks(self.raw)))
+        end=old.size+len(records)
+        if self.storage is None:
+            require(self.raw.count==old.size,'unlinked raw frontier')
+            prior_raw=peaks(self.raw)
+        else:
+            self.storage.ingest_raw(old.size,records)
+            self.storage.align_stride(end)
+            prior_raw=[]
+            left=0
+            for height in reversed(range(old.size.bit_length())):
+                width=1<<height
+                if width&old.size:
+                    prior_raw.append(self.raw.layers[height][left//width])
+                    left+=width
+        tape=bytearray(b'CTVW0002'+old.encode()+journal+b''.join(prior_raw))
+        posting_hashes={}
         for p,(raw,keys) in enumerate(zip(records,labels),old.size):
-            h=TreeHash.leaf(raw)
+            if self.storage is None:
+                h=TreeHash.leaf(raw)
+                self.raw.append_leaf(h)
+            else:
+                h=self.raw.layers[0][p]
             tape.extend(h)
-            self.raw.append_leaf(h)
             for k in set(keys):
                 incoming.setdefault(k,[]).append((p,h))
         keys=sorted(incoming)
@@ -193,16 +213,28 @@ class Archive:
                 node=prior
                 old_at+=1
             else:
-                if action==UPDATE:
+                if self.storage is None:
+                    if action==INSERT:
+                        self.lists[k]=Directory(TreeHash,False),Directory(TreeHash,False)
                     normal,companion=self.lists[k]
-                    tape.extend(b''.join(peaks(normal))+b''.join(peaks(companion)))
-                    old_at+=1
+                    posting=None
                 else:
-                    normal,companion=Directory(TreeHash,True),Directory(TreeHash,True)
-                    self.lists[k]=(normal,companion)
+                    posting=self.storage.posting(k)
+                    normal,companion=posting.normal,posting.bound
+                if action==UPDATE:
+                    prior_bound=(peaks(companion) if posting is None else tuple(h for _,_,h in companion.peaks))
+                    tape.extend(b''.join(peaks(normal))+b''.join(prior_bound))
+                    old_at+=1
                 for p,h in incoming[k]:
-                    normal.append_leaf(leaf(p))
-                    companion.append_leaf(bound_leaf(p,h))
+                    if p not in posting_hashes:
+                        posting_hashes[p]=leaf(p),bound_leaf(p,h)
+                    ordinal,binding=posting_hashes[p]
+                    normal.append_leaf(ordinal)
+                    if posting is None:
+                        companion.append_leaf(binding)
+                    else:
+                        posting.positions.append(p)
+                        companion.append(p,binding)
                 node=item(k,normal.count,normal.root(),companion.root())
                 updates+=1
                 new_at+=1
@@ -220,7 +252,8 @@ class Archive:
                 current=branch(depth,left,current)
             self.map=current
         roots=self.map.roots if self.map is not None else (TreeHash.empty,TreeHash.empty)
-        self.state=State(self.raw.count,self.raw.root(),*roots)
+        raw_root=self.raw.root() if self.storage is None else self.raw.at(end).root
+        self.state=State(end,raw_root,*roots)
         return bytes(tape),old,self.state,dict(atoms=len(atoms),old_splits=len(splits),touched=updates)
 
 def verify_steps(host, image, receipts, expected_policy=MAPPER):
