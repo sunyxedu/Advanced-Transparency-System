@@ -1,0 +1,93 @@
+// Build as a program beneath vindex/ in transparency-dev/incubator at
+// 28790bca21a6dde587fce9c68d40372e31dff274. The test adapter reads its
+// stdin/stdout as JSON lines and receives the actual production page bytes.
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"sort"
+
+	"github.com/transparency-dev/incubator/vindex/client"
+	"github.com/transparency-dev/incubator/vindex/internal/kvstore"
+	"github.com/transparency-dev/incubator/vindex/internal/wire"
+)
+
+type source struct {
+	Positions []uint64
+	End       uint64
+	ChunkSize uint64
+}
+
+func run() error {
+	input, output := json.NewDecoder(os.Stdin), json.NewEncoder(os.Stdout)
+	var data source
+	if err := input.Decode(&data); err != nil {
+		return err
+	}
+	work, err := os.MkdirTemp("", "vindex-history-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	db, err := kvstore.Open(work, &kvstore.Options{ChunkSize: data.ChunkSize})
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	const key = "com.example.history"
+	keyHash := sha256.Sum256([]byte(key))
+	result, err := kvstore.NewKVIndexer(db).IndexMappedBatch(context.Background(),
+		&kvstore.MappedBatch{EndLeafIdx: data.End, KeyIndices: map[string][]uint64{key: data.Positions}}, nil, data.End)
+	if err != nil {
+		return err
+	}
+	root, present := result.ModifiedKeyValueRoots[key]
+	if !present {
+		return fmt.Errorf("missing mapped key")
+	}
+	if err := output.Encode(hex.EncodeToString(root[:])); err != nil {
+		return err
+	}
+	for {
+		var cutoff uint64
+		if err := input.Decode(&cutoff); err == io.EOF {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		page, err := db.Lookup(keyHash, &cutoff, 100, data.End)
+		if err != nil {
+			return err
+		}
+		var body []byte
+		if len(page.MatchedIndices) > 0 {
+			body = wire.FormatValuesResponse(page.Preceding, page.CompactRange, page.MatchedIndices)
+			// Independent oracle for the test only. The gateway never sees
+			// this prefix root or the backing records.
+			rank := sort.Search(len(data.Positions), func(i int) bool { return data.Positions[i] >= cutoff })
+			expected, err := wire.ComputeValueLogRoot(nil, 0, data.Positions[:rank])
+			if err != nil {
+				return err
+			}
+			if _, err = client.VerifyValuesResponse(body, expected, 0, cutoff); err != nil {
+				return err
+			}
+		}
+		if err := output.Encode(body); err != nil {
+			return err
+		}
+	}
+}
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
