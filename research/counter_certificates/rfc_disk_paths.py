@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import struct
 
-from ct_cold_disclosure import TreeHash
+from ct_cold_disclosure import TreeHash, visit
 from packed_digit_runs import require
 from vindex_history import fold, peak_nodes, uint
 from vindex_prefix_store import CompactFrontiers, PeakFile, Prefix, WORD, read_at, write_at
@@ -227,3 +227,29 @@ class Reader:
         if old & (old-1):
             return (self.files.read('postorder', WORD*postorder(old, height), WORD), *path)
         return path
+
+
+    def disclose(self, positions, size):
+        """Return records and the shared original RFC multiproof in left-to-right traversal order."""
+        self._size(size)
+        require(type(positions) is tuple and all(uint(i) and i < size for i in positions)
+                and all(a < b for a,b in zip(positions, positions[1:])), 'noncanonical raw disclosure')
+        if not positions:
+            return (), ()
+        peaks = self._peaks(size)
+        suffixes, suffix = {}, None
+        for start, _, node in reversed(tuple(peak_nodes(size, iter(peaks)))):
+            suffix = node if suffix is None else TreeHash.join(node, suffix)
+            suffixes[start] = suffix
+        records, siblings = [], []
+        def outside(start, width):
+            if width & (width-1):
+                value = suffixes[start]
+            else:
+                at = postorder(start+width, width.bit_length()-1)
+                value = self.files.read('postorder', WORD*at, WORD)
+            siblings.append(value)
+        def inside(index):
+            records.append(self.record(index))
+        visit(size, [(p,p+1) for p in positions], outside, inside, lambda a,b: None)
+        return tuple(records), tuple(siblings)

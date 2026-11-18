@@ -8,7 +8,7 @@ from random import Random
 from tempfile import TemporaryDirectory
 
 from check_vindex_history import rejected
-from ct_cold_disclosure import TreeHash
+from ct_cold_disclosure import TreeHash, visit
 from rank_page_cover import Directory, split_size
 from rfc_catalog_query import consistency_path, verify_consistency
 from rfc_disk_paths import Files, Reader, Writer, SLOT, WORD
@@ -146,12 +146,26 @@ def archive(work, vectors):
             path = reader.consistency(old,n)
             assert len(files.trace) <= 6 and path == consistency_path(cut,old)
             verify_consistency(old,n,tree.at(old).root,cut.root,path)
+        for j in range(640):
+            n = rng.randrange(1, count+1)
+            u = j % 57 if j % 31 else n
+            positions = tuple(sorted(rng.sample(range(n),min(u,n))))
+            records, proof = reader.disclose(positions,n)
+            assert records == tuple(data[p] for p in positions)
+            expected = []
+            cut = tree.at(n)
+            if positions:
+                visit(n, [(p,p+1) for p in positions], lambda s,k: expected.append(cut.subroot(s,k)),
+                      lambda _: None, lambda a,b: None)
+            assert proof == tuple(expected)
+        rejected(reader.disclose, (3,3),count)
+        rejected(reader.disclose, (count,),count)
         rejected(reader.record,count)
         rejected(reader.inclusion,0,0)
         rejected(reader.root,count+1)
         rejected(reader.consistency,count,1)
     return dict(**summary, inclusion_reads=reads, fallback_queries=with_fallback, historical_during_growth=short_pins,
-                max_inclusion_regions=max(max_spans), paired_upstream_vectors=go_cases)
+                max_inclusion_regions=max(max_spans), paired_upstream_vectors=go_cases, shared_payload_openings=640)
 
 
 if __name__ == '__main__':
