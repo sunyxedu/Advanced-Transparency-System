@@ -3,6 +3,7 @@ use std::io::Read;
 
 mod belt;
 mod compact;
+mod merkle;
 mod replay;
 mod swept;
 use belt::{LIMIT, PAYLOAD, RAW};
@@ -182,7 +183,7 @@ fn write_group(
 pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8; 144])) -> Vec<u8> {
     assert_eq!(&read::<8>(&mut input), b"BRWIT001");
     let profile = read::<1>(&mut input)[0];
-    let bits = profile & 0x3f;
+    let bits = if profile == 0x21 { 1 } else { profile & 0x3f };
     assert!((1..=8).contains(&bits));
     let before = read::<168>(&mut input);
     let base: u32 = u64::from_be_bytes(before[..8].try_into().unwrap())
@@ -214,7 +215,9 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8; 144])) 
         raw_root = RAW.append(&mut input, base + i as u32, raw_root, leaf);
     }
     let groups = local_groups(&mut input, raw.len(), source[80..112].try_into().unwrap());
-    if profile & 0xc0 == 0xc0 {
+    if profile == 0x21 {
+        root = merkle::write_batch(&mut input, root, base, &raw, &groups);
+    } else if profile & 0xc0 == 0xc0 {
         root = replay::write_batch(&mut input, root, bits, base, &raw, &groups);
     } else if profile & 0x40 != 0 {
         root = swept::write_batch(&mut input, root, bits, base, &raw, &groups);

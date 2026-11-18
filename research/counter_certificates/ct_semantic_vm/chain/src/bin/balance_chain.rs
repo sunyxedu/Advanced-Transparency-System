@@ -9,7 +9,7 @@ risc0_zkvm::guest::entry!(main);
 const POLICY: [u8; 32] = include!("../../../policy_id.rs");
 
 fn main() {
-    let pin = env!("CT_BALANCE_STEP_IMAGE_ID");
+    let pin = option_env!("CT_BALANCE_STEP_IMAGE_ID").expect("missing trusted balance step image");
     assert_eq!(pin.len(), 64);
     let mut id = [0; 32];
     for (i, byte) in id.iter_mut().enumerate() {
@@ -19,7 +19,7 @@ fn main() {
     let mut input = env::stdin();
     let mut bits = [0; 1];
     input.read_exact(&mut bits).unwrap();
-    assert!((1..=8).contains(&(bits[0] & 0x3f)));
+    assert!(bits[0] == 0x21 || (1..=8).contains(&(bits[0] & 0x3f)));
     let mut count = [0; 4];
     input.read_exact(&mut count).unwrap();
     let count = u32::from_le_bytes(count);
