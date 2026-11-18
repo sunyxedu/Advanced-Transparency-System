@@ -10,6 +10,7 @@ from certified_rank_source import Certification, Producer, Role, Suite
 import check_selective_raw as raw
 from coarse_rank_source import Reader
 from historical_latest_locator import HistoricalLocator
+from original_cut_locator import CutLocator
 from rank_page_batches import Block, Ed25519, MLDSA44
 
 
@@ -87,11 +88,14 @@ def signed(n, q, seed, scheme):
     normalized = [raw.key_for(original.config['mapper_id'], label) for label in labels]
     assert len(set(normalized)) == n
     original_by_size = {}
+    inputs = []
     policy = suite.rank.policy
     for number, (key, color) in enumerate(records, 1):
         blob = raw.encode_record([]) if key is None else raw.encode_record([labels[key]], bytes([color]))
         writer.append(blob)
-        locator.append(() if key is None else (key,), blob)
+        identifier = () if key is None else (key,)
+        inputs.append((identifier, blob))
+        locator.append(identifier, blob)
         for role in roles:
             role.append(blob)
         if number%q:
@@ -112,6 +116,7 @@ def signed(n, q, seed, scheme):
         original_by_size[number] = pin, cert
     writer.detach()
     del keys, role, roles
+    static = CutLocator(inputs, cuts)
     queries = seeded = bottom = 0
     for low, size in enumerate(cuts):
         cp, cert = original_by_size[size]
@@ -121,6 +126,7 @@ def signed(n, q, seed, scheme):
             assert proof['head']['selected'] == cp and proof['head']['extension'] is None
             found, accepted = client.latest(cp, normalized[high], proof)
             position, blob = locator.latest(high, size)
+            assert static.latest(high, low)[0] == (position, blob)
             assert found and accepted['raw_position'] == position and accepted['raw'] == blob
             value = oracle(points, high*slices+low)
             assert blob[-1] == value
