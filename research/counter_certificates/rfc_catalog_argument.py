@@ -129,8 +129,10 @@ class Catalog:
 class MidenArgument:
     """Use a locally trusted v0.36.4 CLI, its default kernel, and the pinned MAST."""
 
-    def __init__(self, executable):
+    def __init__(self, executable, *, proof_hash='blake3-256'):
+        require(proof_hash in ('blake3-256', 'poseidon2'), 'unsupported catalog transcript hash')
         self.executable = str(Path(executable).resolve(strict=True))
+        self.proof_hash = proof_hash
 
     def _call(self, *args):
         result = subprocess.run([self.executable, *args], capture_output=True, text=True)
@@ -151,7 +153,8 @@ class MidenArgument:
             output = work / 'prover.outputs'
             proof = work / 'argument.proof'
             private.write_text(json.dumps({**claim.inputs(), 'advice_stack': catalog.advice()}))
-            self._call('prove', PROGRAM, '-i', private, '-o', output, '-p', proof)
+            self._call('prove', PROGRAM, '-i', private, '-o', output, '-p', proof,
+                       '--hasher', self.proof_hash)
             require(json.loads(output.read_text()) == claim.outputs(), 'guest and host roots differ')
             certificate = proof.read_bytes()
         self.verify(claim, certificate)
