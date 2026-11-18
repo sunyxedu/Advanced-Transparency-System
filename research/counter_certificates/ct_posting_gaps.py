@@ -57,14 +57,15 @@ class SuffixRule:
         require(uint(factor) and uint(allowance),'invalid internal gap budget')
         self.factor,self.allowance=factor,allowance
         self.previous=None
-        self.count=self.debt=0
+        self.count=self.debt=self.last_gap=0
         self.first_retained=None
 
     def append(self, position):
         require(uint(position) and (self.previous is None or self.previous<position),'posting order')
         promoted=False
+        self.last_gap=0 if self.previous is None else dyadic_gap(self.previous+1,position)
         if self.previous is not None and self.first_retained is None:
-            self.debt=max(0,self.debt+dyadic_gap(self.previous+1,position)-self.factor)
+            self.debt=max(0,self.debt+self.last_gap-self.factor)
             if self.debt>self.allowance:
                 self.first_retained=self.count
                 promoted=True

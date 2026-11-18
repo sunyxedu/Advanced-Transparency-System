@@ -271,6 +271,11 @@ def verify_at_checkpoint(value_root, indexed_from, indexed_size, indexed_root, p
     require(uint(pin) and uint(high) and high <= pin, 'query extends beyond original CT checkpoint')
     verify_consistency(pin, indexed_size, original, indexed_root, consistency)
     positions = verify_positions(value_root, indexed_from, indexed_size, low, high, latest, opening)
+    return verify_raw_records(pin, original, positions, records, siblings)
+
+
+def verify_raw_records(pin, original, positions, records, siblings):
+    """positions are the authenticated increasing source ordinals in the query's original prefix."""
     require(type(records) is tuple and len(positions) == len(records) and type(siblings) is tuple,
             'incomplete original records')
     if not positions:
