@@ -112,6 +112,16 @@ class Producer(raw.Producer):
         return (dict(selected=cp, key=proof), self.postings[row['slot']] if present else [],
                 row['count'] if present else 0)
 
+    def detach(self):
+        require(not self.poisoned and self.raw.count == self.head.raw_count and
+                self.rows.count == self.head.rows, "unpublished state")
+        self.keys = self.keys.freeze()
+        self.poisoned = True
+        self.current = self.locator = None
+        self.flags.current = self.flags.dirty = None
+        for store in (self.raw, self.rows):
+            store.manager.peaks = store.manager.regions = store.manager.pairs = None
+
 
 def event_row(suite, key, previous, existing, slot, position, raw_position, ordinal, raw_hash):
     count = previous['count']+1 if existing else 1

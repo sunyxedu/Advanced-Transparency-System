@@ -32,6 +32,10 @@ class BatchedProducer(Producer):
     def append(self, blob):
         self.append_epoch((blob,))
 
+    def detach(self):
+        super().detach()
+        self.handles = None
+
     def append_epoch(self, records):
         require(not self.poisoned, "source must be rebuilt after an interrupted batch")
         try:

@@ -141,3 +141,18 @@ class Validated:
         self.require(old)
         verify(self.suite, self.mapper, old, new, proof)
         self.known.add(new.identity())
+
+
+class SignedHistory:
+    def __init__(self, validated, scheme, public_key, signatures):
+        require(type(public_key) is bytes and len(public_key) == scheme.key_bytes, "pinned origin")
+        self.validated, self.scheme, self.public_key = validated, scheme, public_key
+        self.signatures = signatures
+
+    def require(self, cp):
+        self.validated.require(cp)
+        if cp != self.validated.suite.genesis:
+            identity = cp.identity()
+            signature = self.signatures.get(identity)
+            require(type(signature) is bytes and len(signature) == self.scheme.sig_bytes and
+                    self.scheme.verify(self.public_key, identity, signature), "origin signature")

@@ -10,7 +10,7 @@ import check_selective_raw as raw
 from check_retained_fifo_source import records
 from live_row_epoch import BatchedProducer
 from live_row_source import Producer, Reader, Suite
-from live_row_transition import Validated, prove
+from live_row_transition import SignedHistory, Validated, prove
 from rank_page_batches import Ed25519, MLDSA44
 
 
@@ -40,7 +40,7 @@ def check(scheme, batched=False):
                                                              independent.events)
             assert cp.slots == len(independent.current) and cp.rows == independent.rows.count
             cuts.append(cp)
-            signatures[cp] = scheme.sign(secret, cp.identity())
+            signatures[cp.identity()] = scheme.sign(secret, cp.identity())
         if i < len(blobs):
             if batched:
                 pending.append(blobs[i])
@@ -48,14 +48,17 @@ def check(scheme, batched=False):
                 writer.append(blobs[i])
             independent.append(blobs[i])
     del secret
+    writer.detach()
+    rejects(lambda: writer.append(blobs[0]))
     counts = Counter()
     verifier = Validated(suite, raw.decode_labels)
-    reader = Reader(suite, verifier)
+    reader = Reader(suite, SignedHistory(verifier, scheme, public, signatures))
+    missing_origin = Reader(suite, SignedHistory(verifier, scheme, public, {}))
     labels = (b'hot', b'future-only', b'', b'\x00\xff', b'never')
     for endpoint, cp in enumerate(cuts[1:], 1):
-        assert scheme.verify(public, cp.identity(), signatures[cp])
+        assert scheme.verify(public, cp.identity(), signatures[cp.identity()])
         forged_cp = replace(cp, flags=bytes(32))
-        assert not scheme.verify(public, forged_cp.identity(), signatures[cp])
+        assert not scheme.verify(public, forged_cp.identity(), signatures[cp.identity()])
         rejects(lambda: verifier.require(cp))
         old = cuts[endpoint-1]
         proof = prove(writer, old, cp)
@@ -85,6 +88,7 @@ def check(scheme, batched=False):
             key = raw.key_for(suite.config['mapper_id'], label)
             expected = oracle.get(key, [])
             latest = writer.latest(cp, key)
+            assert missing_origin.latest(cp, key, latest) is None
             assert reader.latest(cp, key, latest) == (bool(expected), expected[-1] if expected else None)
             counts['latest'] += 1
             cut = cp.raw_count//2
