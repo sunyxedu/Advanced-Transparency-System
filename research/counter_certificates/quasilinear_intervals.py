@@ -50,7 +50,7 @@ def scales_for(horizon, depth, alpha, beta):
         # polylogarithmic threshold wins for all sufficiently large heights.
         outer.append(min(outer[-1]//2, ceil_log((1+outer[-1])**(alpha+beta+3))))
     boundaries = list(reversed(outer))
-    radix_bits = 1 if depth == 1 else max(1, ceil_log(1+height))
+    radix_bits = 1 if depth == 1 else max(1, ceil_log(1+height)//2)
     result = []
 
     def add(exponent, level, child):
@@ -126,18 +126,25 @@ class Calendar:
         """Consecutive receipts guaranteed ready at the instant of this cut."""
         if type(cut) is not int or not 0 <= cut <= self.horizon:
             raise ValueError('cut outside horizon')
-        if cut == 0:
-            return ()
-        pending = [(0, len(self.scales)-1)]
-        result = []
+        return tuple(item for item in self.cover_visits(0, cut, cut, len(self.scales)-1, 0) if item is not None)
+
+    def cover_visits(self, base, end, tick, top, bottom):
+        """Walk one aligned region. An internal visit yields None so a binary walk can pause there."""
+        if base == end:
+            return
+        if not (base < end <= base+self.scales[top].width and base % self.scales[top].width == 0 and end <= tick):
+            raise ValueError('invalid aligned cover region')
+        pending = [(base, top)]
         while pending:
             start, level = pending.pop()
             s = self.scales[level]
-            end = start+s.width
-            if end <= cut and s.ready(end) <= cut:
-                result.append(Interval(start, end, s))
+            stop = start+s.width
+            if stop <= end and s.ready(stop) <= tick:
+                yield Interval(start, stop, s)
                 continue
+            if level <= bottom:
+                raise ValueError('unavailable smallest receipt in requested cover')
             child = self.scales[level-1].width
-            last = start + (min(cut, end)-1-start)//child*child
+            last = start + (min(end, stop)-1-start)//child*child
             pending.extend((i, level-1) for i in range(last, start-1, -child))
-        return tuple(result)
+            yield None
