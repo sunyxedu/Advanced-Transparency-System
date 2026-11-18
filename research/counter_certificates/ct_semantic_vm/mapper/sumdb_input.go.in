@@ -1,0 +1,175 @@
+// Download public sample records from the Go checksum log and verify their original signed inclusions.
+// Run from a module with golang.org/x/mod, as used by the pinned upstream VIndex.
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"golang.org/x/mod/sumdb/note"
+	"golang.org/x/mod/sumdb/tlog"
+)
+
+const origin = "https://sum.golang.org/"
+const verificationKey = "sum.golang.org+033de0ae+Ac4zctda0e5eza+HJyk9SxEdh+s3Ux18htTTAD8OuAn8"
+
+type record struct {
+	Module           string
+	Index            int64
+	Text, SignedHead []byte
+	Path             tlog.RecordProof
+	ToLatest         tlog.TreeProof
+}
+
+type tiles struct {
+	client *http.Client
+	cache  map[tlog.Tile][]byte
+}
+
+func (s tiles) get(path string, max int64) ([]byte, error) {
+	response, err := s.client.Get(origin + path)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s returned %s", path, response.Status)
+	}
+	b, err := io.ReadAll(io.LimitReader(response.Body, max+1))
+	if int64(len(b)) > max {
+		return nil, fmt.Errorf("oversized public response")
+	}
+	return b, err
+}
+
+func (s tiles) Height() int { return 8 }
+func (s tiles) ReadTiles(request []tlog.Tile) ([][]byte, error) {
+	data := make([][]byte, len(request))
+	for i, t := range request {
+		if b, ok := s.cache[t]; ok {
+			data[i] = b
+			continue
+		}
+		b, err := s.get(t.Path(), int64(32*t.W))
+		if err != nil {
+			return nil, err
+		}
+		data[i] = b
+	}
+	return data, nil
+}
+func (s tiles) SaveTiles(request []tlog.Tile, data [][]byte) {
+	for i, t := range request {
+		s.cache[t] = data[i]
+	}
+}
+
+func tree(signed []byte) (tlog.Tree, error) {
+	v, err := note.NewVerifier(verificationKey)
+	if err != nil {
+		return tlog.Tree{}, err
+	}
+	n, err := note.Open(signed, note.VerifierList(v))
+	if err != nil {
+		return tlog.Tree{}, err
+	}
+	return tlog.ParseTree([]byte(n.Text))
+}
+
+func read(s tiles, module string) (record, error) {
+	response, err := s.get("lookup/"+module, 1<<20)
+	if err != nil {
+		return record{}, err
+	}
+	i, text, signed, err := tlog.ParseRecord(response)
+	if err != nil {
+		return record{}, err
+	}
+	head, err := tree(signed)
+	if err != nil {
+		return record{}, err
+	}
+	path, err := tlog.ProveRecord(head.N, i, tlog.TileHashReader(head, s))
+	if err != nil {
+		return record{}, err
+	}
+	return record{Module: module, Index: i, Text: text, SignedHead: signed, Path: path}, nil
+}
+
+func run() error {
+	if len(os.Args) != 2 {
+		return fmt.Errorf("expected fetch or verify")
+	}
+	var values []record
+	s := tiles{&http.Client{Timeout: 20 * time.Second}, make(map[tlog.Tile][]byte)}
+	switch os.Args[1] {
+	case "fetch":
+		for _, q := range []string{"golang.org/x/text@v0.3.2", "golang.org/x/crypto@v0.14.0", "github.com/gorilla/mux@v1.8.0"} {
+			r, err := read(s, q)
+			if err != nil {
+				return err
+			}
+			values = append(values, r)
+		}
+	case "verify", "link":
+		if err := json.NewDecoder(os.Stdin).Decode(&values); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("unknown mode")
+	}
+	if len(values) == 0 {
+		return fmt.Errorf("empty sample")
+	}
+	var latest tlog.Tree
+	for _, r := range values {
+		h, err := tree(r.SignedHead)
+		if err != nil {
+			return err
+		}
+		if h.N > latest.N {
+			latest = h
+		}
+	}
+	for i, r := range values {
+		head, err := tree(r.SignedHead)
+		if err != nil {
+			return err
+		}
+		if err = tlog.CheckRecord(r.Path, head.N, head.Hash, r.Index, tlog.RecordHash(r.Text)); err != nil {
+			return err
+		}
+		if os.Args[1] != "verify" {
+			values[i].ToLatest, err = tlog.ProveTree(latest.N, head.N, tlog.TileHashReader(latest, s))
+			if err != nil {
+				return err
+			}
+		}
+		if err = tlog.CheckTree(values[i].ToLatest, latest.N, latest.Hash, head.N, head.Hash); err != nil {
+			return err
+		}
+		mod, version, ok := strings.Cut(r.Module, "@")
+		if !ok {
+			return fmt.Errorf("invalid sample name")
+		}
+		for _, line := range bytes.Split(bytes.TrimSpace(r.Text), []byte{'\n'}) {
+			fields := bytes.Fields(line)
+			if len(fields) != 3 || string(fields[0]) != mod || (string(fields[1]) != version && string(fields[1]) != version+"/go.mod") {
+				return fmt.Errorf("unexpected module or version")
+			}
+		}
+	}
+	return json.NewEncoder(os.Stdout).Encode(values)
+}
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
