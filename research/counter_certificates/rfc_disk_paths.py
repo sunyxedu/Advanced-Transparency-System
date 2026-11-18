@@ -149,6 +149,13 @@ class Writer:
         self.files.write('checkpoints', ENTRY.size*i, ENTRY.pack(ref.offset, self.raw_end))
 
 
+    def checkpoint(self, cache=None):
+        """Return the original root to sign, collecting requested suffixes in the same fold."""
+        if cache is None:
+            return self.frontier.root()
+        return cache.publish(self.frontier.count, self.frontier.peaks, checkpoint=True)
+
+
 class Reader:
     def __init__(self, files):
         self.files = files

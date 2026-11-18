@@ -10,6 +10,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from rfc_disk_paths import Files, Reader, Writer
+from rfc_consistency_cache import SuffixCache
 from vindex_history import Gateway, verify_at_checkpoint, verify_positions
 from vindex_prefix_store import ChunkPages, PeakFile
 
@@ -70,8 +71,11 @@ def exercise(binary, wasm, golden, work):
         arena = PeakFile(backing)
         lists = {}
         writer = Writer(f)
+        cache = SuffixCache(1)
+        assert writer.checkpoint(cache).hex() == checked['Pins'][0]
         for i, (raw, mapped) in enumerate(zip(raws, bundle['Mapped'])):
             writer.append(raw)
+            assert writer.checkpoint(cache).hex() == checked['Pins'][i+1]
             for key in mapped or ():
                 if key not in lists:
                     lists[key] = ChunkPages(arena,4)
@@ -94,8 +98,10 @@ def exercise(binary, wasm, golden, work):
                             opening = gate.prove(lower,pin,latest) if gate else None
                             ordinals = verify_positions(value,0,size,lower,pin,latest,opening)
                             bodies,siblings = reader.disclose(ordinals,pin)
+                            path = cache.cut(size,reader.perfect).consistency(pin)
+                            assert path == reader.consistency(pin,size)
                             ans = verify_at_checkpoint(value,0,size,root,pin,original,lower,pin,latest,opening,
-                                                       reader.consistency(pin,size),bodies,siblings)
+                                                       path,bodies,siblings)
                             want = tuple((p,raws[p]) for p in range(lower,pin) if key in labels[p])
                             assert ans == (want[-1:] if latest else want)
                             lookups += 1

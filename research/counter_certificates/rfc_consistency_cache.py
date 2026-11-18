@@ -143,11 +143,23 @@ class SuffixCache:
         self.plans = {}
         self.rows = {}
         self.last = self.hashes = self.stored = 0
+        self.last_root = self.last_peak_snapshot = None
 
-    def publish(self, size, peaks):
-        require(uint(size) and size>self.last and len(peaks)==size.bit_count(), 'incorrect current peak count or order')
+    def publish(self, size, peaks, *, checkpoint=False):
+        """A publisher requests the canonical root; a mirror stops at the first required anchor."""
+        require(type(checkpoint) is bool and uint(size), 'invalid publication')
+        if not size:
+            require(not peaks and not self.last, 'invalid genesis')
+            return TreeHash.empty if checkpoint else None
+        require(size>=self.last and len(peaks)==size.bit_count(), 'incorrect current peak count or order')
+        if size==self.last and self.last_peak_snapshot is not None:
+            require(tuple(peaks)==self.last_peak_snapshot, 'conflicting repeated publication')
+            return self.last_root if checkpoint else None
+        repeated = size==self.last
         s = len(peaks)
-        if self.calendar is None and s in self.plans:
+        if repeated:
+            depths = tuple(t for t,_ in self.rows[size])
+        elif self.calendar is None and s in self.plans:
             depths = self.plans[s]
         elif self.calendar is None and s not in self.weights:
             depths = all_depths(s, self.factor, self.allowance)
@@ -158,20 +170,26 @@ class SuffixCache:
         if self.calendar is None:
             self.plans[s] = depths
         row = []
-        if depths:
-            needed = set(depths)
-            node = peaks[-1]
-            for j in range(len(peaks)-2, depths[0]-1, -1):
-                node = TreeHash.join(peaks[j],node)
-                self.hashes += 1
-                if j in needed:
-                    row.append((j,node))
-            row.reverse()
-        self.rows[size] = tuple(row)
-        self.stored += len(row)
-        if self.calendar is not None:
-            self.calendar.add(size)
-        self.last = size
+        needed = set(depths)
+        stop = 0 if checkpoint else (depths[0] if depths else s-1)
+        node = peaks[-1]
+        for j in range(s-2,stop-1,-1):
+            node = TreeHash.join(peaks[j],node)
+            if j in needed:
+                row.append((j,node))
+        self.hashes += s-1-stop
+        row.reverse()
+        if repeated:
+            require(self.rows[size]==tuple(row), 'conflicting repeated cache row')
+        else:
+            self.rows[size] = tuple(row)
+            self.stored += len(row)
+            if self.calendar is not None:
+                self.calendar.add(size)
+            self.last = size
+        self.last_root = node if checkpoint else None
+        self.last_peak_snapshot = tuple(peaks) if checkpoint else None
+        return self.last_root
 
     def cut(self, size, perfect):
         require(uint(size) and (not size or size in self.rows), 'unpublished cache endpoint')
