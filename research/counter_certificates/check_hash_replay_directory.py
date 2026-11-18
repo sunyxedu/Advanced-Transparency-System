@@ -90,9 +90,45 @@ def backwards():
     return checked
 
 
+def simultaneous_closures(bits,depth):
+    arity = 1<<bits
+    layout = Layout(bits*depth,bits)
+    directory = Directory(layout)
+    heads = {}
+    ordinal = 0
+    def put(k):
+        nonlocal ordinal
+        ordinal += 1
+        head = append_head(heads.get(k),k,ordinal)
+        heads[k] = head
+        return directory.put(k,head)[0]
+    put(0)
+    for level in range(depth):
+        for j in range(1,arity):
+            put(j << (bits*(depth-1-level)))
+    for level in reversed(range(depth)):
+        side = 1 << (bits*(depth-1-level))
+        row = directory.rows[level,0]
+        visits = 0
+        while (row.header.occupied,row.header.pending) != (arity,arity-1):
+            put(side)
+            visits += 1
+            assert visits <= 2*arity
+    evidence = directory.open(0)
+    assert layout.open(directory.root,0,evidence) == heads[0]
+    assert sum(len(row.base)+len(row.events) for row in evidence) == depth*(2*arity-1)
+    hints = put(0)
+    assert len(hints) == depth and all(len(h.closing.union) == arity and
+                                      len(h.closing.events) == arity-1 for h in hints)
+    return dict(radix=arity,depth=depth,keys=len(heads),records=ordinal,
+                queried_base_and_tail_rows=depth*(2*arity-1),closing_units=2*arity*depth)
+
+
 if __name__ == "__main__":
     single_table()
     print("backward transports",backwards())
+    for b in (1,2,3,4):
+        print("simultaneous closes",simultaneous_closures(b,6))
     rng = Random(6491)
     for width,bits in ((8,1),(14,3),(32,4),(256,8)):
         keys = [rng.getrandbits(width) for _ in range(400)]
