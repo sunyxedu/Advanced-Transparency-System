@@ -12,6 +12,7 @@ import (
 	"math/rand"
 	"os"
 	"runtime"
+	"slices"
 	"time"
 
 	"github.com/transparency-dev/merkle/compact"
@@ -60,7 +61,7 @@ type plan struct {
 	closest []choice
 }
 
-func schedule(s int, mode string) plan {
+func schedule(s int, mode string, trained [][]int) plan {
 	factor := 1
 	if mode == "full" {
 		factor = 0
@@ -92,6 +93,17 @@ func schedule(s int, mode string) plan {
 			}
 		}
 	}
+	if mode == "weighted" {
+		if len(trained) <= s || len(trained[s]) != len(p.depths) || (len(p.depths) > 0 && trained[s][0] != p.depths[0]) {
+			panic("trained placement changes retained size or preprocessing")
+		}
+		for i, d := range trained[s] {
+			if d <= 0 || d >= last || (i > 0 && d <= trained[s][i-1]) {
+				panic("invalid trained depths")
+			}
+		}
+		p.depths = trained[s]
+	}
 	p.closest = make([]choice, s)
 	next := 0
 	for j := 1; j < last; j++ {
@@ -104,6 +116,17 @@ func schedule(s int, mode string) plan {
 			p.closest[j] = choice{last, -1}
 		}
 	}
+	if mode == "weighted" || mode == "bounded" {
+		for j := 1; j < last; j++ {
+			q := j + 1
+			if j == 1 {
+				q = 1
+			}
+			if p.closest[j].depth-j > q {
+				panic("worst-case budget violated")
+			}
+		}
+	}
 	return p
 }
 
@@ -114,11 +137,11 @@ type cache struct {
 	hashes  uint64
 }
 
-func preprocess(t tree, mode string) *cache {
+func preprocess(t tree, mode string, trained [][]int) *cache {
 	n := len(t[0])
-	c := &cache{plans: make([]plan, len(t)+1), offsets: make([]int, n+1)}
+	c := &cache{plans: make([]plan, len(t)), offsets: make([]int, n+1)}
 	for s := range c.plans {
-		c.plans[s] = schedule(s, mode)
+		c.plans[s] = schedule(s, mode, trained)
 	}
 	total := 0
 	for p := 1; p <= n; p++ {
@@ -275,6 +298,9 @@ func main() {
 	h := flag.Int("height", 16, "power-of-two source height between 4 and 22")
 	q := flag.Int("queries", 10000, "queries per method per round and workload")
 	rounds := flag.Int("rounds", 12, "repetitions (method order rotates)")
+	training := flag.String("plans", "", "optional JSON produced by check_rfc_weighted_cache.py")
+	seed := flag.Int64("seed", 723, "held-out workload seed")
+	reverse := flag.Bool("reverse-build", false, "reverse cache allocation order for an independent process")
 	flag.Parse()
 	if *h < 4 || *h > 22 || *q < 1 || *rounds < 1 {
 		panic("invalid dimensions")
@@ -283,21 +309,50 @@ func main() {
 	t := makeTree(*h)
 	methods := []service{{"upstream", t, nil}, {"direct", t, nil}}
 	setups := []setup{}
-	for _, mode := range []string{"bounded", "full", "clustered", "even"} {
-		start := time.Now()
-		c := preprocess(t, mode)
-		ms := float64(time.Since(start).Nanoseconds()) / 1e6
-		methods = append(methods, service{mode, t, c})
-		setups = append(setups, setup{mode, len(c.digests), len(c.offsets), c.hashes, ms})
+	modes := []string{"bounded", "full", "clustered", "even"}
+	var trained struct {
+		Height          int
+		Plans           [][]int
+		TrainingQueries int
+		TrainingSeconds float64
 	}
-	for _, i := range []int{2, 3} {
+	if *training != "" {
+		b, err := os.ReadFile(*training)
+		if err != nil {
+			panic(err)
+		}
+		if err = json.Unmarshal(b, &trained); err != nil {
+			panic(err)
+		}
+		if trained.Height != *h || len(trained.Plans) != *h+1 {
+			panic("incorrect training horizon")
+		}
+		modes = append(modes, "weighted")
+	}
+	order := slices.Clone(modes)
+	if *reverse {
+		slices.Reverse(order)
+	}
+	built := make(map[string]*cache)
+	buildTimes := make(map[string]float64)
+	for _, mode := range order {
+		start := time.Now()
+		built[mode] = preprocess(t, mode, trained.Plans)
+		buildTimes[mode] = float64(time.Since(start).Nanoseconds()) / 1e6
+	}
+	for _, mode := range modes {
+		c := built[mode]
+		methods = append(methods, service{mode, t, c})
+		setups = append(setups, setup{mode, len(c.digests), len(c.offsets), c.hashes, buildTimes[mode]})
+	}
+	for i := 2; i < len(setups); i++ {
 		if setups[i].DigestWords != setups[0].DigestWords || setups[i].Joins != setups[0].Joins {
 			panic("equal-resource comparators diverged")
 		}
 	}
 	var samples []sample
 	for k, kind := range []string{"uniform", "recent", "one-hash", "peak-boundaries"} {
-		qs := workload(len(t[0]), *q, kind, 723+int64(k))
+		qs := workload(len(t[0]), *q, kind, *seed+int64(k))
 		for i, p := range qs {
 			canonical, _ := methods[0].query(p)
 			if i%64 == 0 {
@@ -307,7 +362,7 @@ func main() {
 			}
 			for _, s := range methods[1:] {
 				actual, fresh := s.query(p)
-				if len(actual) != len(canonical) || (s.name == "bounded" && fresh > len(actual)) || (s.name == "full" && fresh != 0) {
+				if len(actual) != len(canonical) || ((s.name == "bounded" || s.name == "weighted") && fresh > len(actual)) || (s.name == "full" && fresh != 0) {
 					panic("proof budget mismatch")
 				}
 				for j := range actual {
@@ -328,9 +383,13 @@ func main() {
 		Height, Queries, PerfectWords int
 		Setups                        []setup
 		Samples                       []sample
+		TrainingQueries               int
+		TrainingSeconds               float64
+		Seed                          int64
+		ReverseBuild                  bool
 		Checksum                      uint64
 	}{
-		runtime.Version(), runtime.GOARCH, *h, *q, 2*len(t[0]) - 1, setups, samples, sink}
+		runtime.Version(), runtime.GOARCH, *h, *q, 2*len(t[0]) - 1, setups, samples, trained.TrainingQueries, trained.TrainingSeconds, *seed, *reverse, sink}
 	if err := json.NewEncoder(os.Stdout).Encode(out); err != nil {
 		panic(fmt.Sprint(err))
 	}

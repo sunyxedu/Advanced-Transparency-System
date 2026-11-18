@@ -89,22 +89,74 @@ def calendar_depths(peaks, demands, factor, allowance):
     return tuple(anchors)
 
 
+def weighted_depths(peaks, demands, weights, factor, allowance):
+    """Minimize weighted fresh joins at the exact minimum digest count and preparation budget."""
+    demands = tuple(demands)
+    optimum = calendar_depths(peaks, demands, factor, allowance)
+    require(type(weights) is dict and all(type(j) is int and 1 <= j < peaks-1
+            and type(w) is int and w >= 0 for j,w in weights.items()), 'invalid demand weights')
+    if len(optimum) < 2 or not any(weights.values()):
+        return optimum
+    last = peaks-1
+    limit = [last]*(last+1)
+    for j,q in demands:
+        limit[j-1] = min(limit[j-1], j+factor*q+allowance)
+    for p in reversed(range(last)):
+        limit[p] = min(limit[p],limit[p+1])
+    mass, moment = [0], [0]
+    for j in range(1,last+1):
+        w = weights.get(j,0)
+        mass.append(mass[-1]+w)
+        moment.append(moment[-1]+j*w)
+    def cost(p,t):
+        return t*(mass[t]-mass[p])-(moment[t]-moment[p])
+    first = optimum[0]
+    states = {first:cost(0,first)}
+    parents = []
+    for _ in optimum[1:]:
+        next_states, parent = {}, {}
+        for p,previous in states.items():
+            for t in range(p+1,min(last-1,limit[p])+1):
+                total = previous+cost(p,t)
+                if t not in next_states or total < next_states[t]:
+                    next_states[t], parent[t] = total, p
+        states = next_states
+        parents.append(parent)
+    _, tail = min((previous+cost(p,last),p) for p,previous in states.items() if limit[p]>=last)
+    result = [tail]
+    for parent in reversed(parents):
+        tail = parent[tail]
+        result.append(tail)
+    return tuple(reversed(result))
+
+
 class SuffixCache:
     """Perfect subtree digests are stored separately. The calendar restricts the guaranteed hash budget."""
 
-    def __init__(self, factor, allowance=0, *, published_only=False):
+    def __init__(self, factor, allowance=0, *, published_only=False, weights=None):
         require(uint(factor) and uint(allowance) and type(published_only) is bool, 'invalid digest budget')
         self.factor, self.allowance = factor, allowance
         self.calendar = PublishedCuts() if published_only else None
+        require(weights is None or (type(weights) is dict and all(uint(s) and s <= 64 and type(row) is dict
+                for s,row in weights.items())), 'invalid weights by peak count')
+        self.weights = {s:row.copy() for s,row in (weights or {}).items()}
+        self.plans = {}
         self.rows = {}
         self.last = self.hashes = self.stored = 0
 
     def publish(self, size, peaks):
         require(uint(size) and size>self.last and len(peaks)==size.bit_count(), 'incorrect current peak count or order')
-        if self.calendar is None:
-            depths = all_depths(len(peaks), self.factor, self.allowance)
+        s = len(peaks)
+        if self.calendar is None and s in self.plans:
+            depths = self.plans[s]
+        elif self.calendar is None and s not in self.weights:
+            depths = all_depths(s, self.factor, self.allowance)
         else:
-            depths = calendar_depths(len(peaks), self.calendar.demands(size), self.factor, self.allowance)
+            demands = (self.calendar.demands(size) if self.calendar is not None else
+                       ((j, 1 if j == 1 else j+1) for j in range(1,s-1)))
+            depths = weighted_depths(s, demands, self.weights.get(s,{}), self.factor, self.allowance)
+        if self.calendar is None:
+            self.plans[s] = depths
         row = []
         if depths:
             needed = set(depths)
