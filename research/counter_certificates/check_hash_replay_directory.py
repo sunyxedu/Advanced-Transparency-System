@@ -67,8 +67,32 @@ def trial(width,bits,keys):
                 reads=reads,distinct=len(heads),branch_nodes=len(directory.rows),auxiliary_rows=auxiliary)
 
 
+def backwards():
+    rng = Random(9438)
+    layout = Layout(16,3)
+    directory = Directory(layout)
+    seeded = [0,1,2,3,4,8,1<<5,1<<7,1<<10,1<<14,65535]
+    keys = seeded + [rng.choice(seeded) for _ in range(113)]
+    heads,trace = {},[]
+    for n,key in enumerate(keys,1):
+        head = append_head(heads.get(key),key,n)
+        root = directory.root
+        hints,_ = directory.put(key,head)
+        heads[key] = head
+        trace.append((root,key,hints,head))
+    checked = 0
+    for q in [*seeded,5,9,32768]:
+        proof = directory.open(q)
+        for before,key,hints,head in reversed(trace):
+            proof = layout.rewind(before,key,hints,head,q,proof)
+            checked += 1
+        assert layout.open(EMPTY.seal(),q,proof) is None
+    return checked
+
+
 if __name__ == "__main__":
     single_table()
+    print("backward transports",backwards())
     rng = Random(6491)
     for width,bits in ((8,1),(14,3),(32,4),(256,8)):
         keys = [rng.getrandbits(width) for _ in range(400)]

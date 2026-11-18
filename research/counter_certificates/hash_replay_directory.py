@@ -106,6 +106,46 @@ class Layout:
             expected,level = row.child.state,row.child.level
         raise ValueError("missing child table")
 
+    def rewind(self,before,key,hints,head,query,evidence):
+        """Transport a successful point opening to the root immediately before a write."""
+        after,previous,_,edits = self.rewrite(before,key,hints,head)
+        new_answer = self.open(after,query,evidence)
+        r = self.routes
+        newer,level = {},0
+        for row in evidence:
+            newer[level,r.prefix(query,level)] = row
+            if r.descends(row.child,query):
+                level = row.child.level
+        changes = {(level,prefix):(frame,event) for frame,(level,prefix,event,_,_) in
+                   zip(hints,reversed(edits),strict=True)}
+        previous_proof,level = [],0
+        while True:
+            address = level,r.prefix(query,level)
+            require(address in newer,"existing queried fork disappeared")
+            row = newer[address]
+            if address in changes:
+                frame,event = changes[address]
+                slot = r.slot(query,level)
+                if frame.closing is None:
+                    require(row.events and row.events[-1] == event,"different final tail event")
+                    base,events = row.base,row.events[:-1]
+                else:
+                    base = tuple((j,v) for j,v in frame.closing.union if v != ABSENT)
+                    events = frame.closing.events
+                child = frame.old if slot == event.slot else row.child
+                row = Read(frame.header,base,events,child)
+            previous_proof.append(row)
+            if not r.descends(row.child,query):
+                break
+            level = row.child.level
+        previous_proof = tuple(previous_proof)
+        old_answer = self.open(before,query,previous_proof)
+        if key == query:
+            require(old_answer == previous and new_answer == head,"inconsistent target head transition")
+        else:
+            require(new_answer == old_answer,"unrelated posting changed")
+        return previous_proof
+
 
 class Row:
     def __init__(self,layout,entries=()):
