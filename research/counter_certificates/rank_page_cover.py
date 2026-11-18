@@ -17,7 +17,10 @@ class Directory:
         self.layers = [] if retain else None
 
     def append(self, root):
-        value, h = self.domain.leaf(number(self.count)+root), 0
+        self.append_leaf(self.domain.leaf(number(self.count)+root))
+
+    def append_leaf(self, value):
+        h = 0
         while True:
             if h == len(self.peaks):
                 self.peaks.append(None)
