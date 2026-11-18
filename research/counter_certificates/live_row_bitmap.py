@@ -113,6 +113,10 @@ class Archive:
         self.current[page] = previous | bit
         self.dirty.add(page)
 
+    def detach(self):
+        require(self.dirty is not None and not self.dirty, "unpublished or detached bitmap")
+        self.current = self.dirty = None
+
     def _digest(self, node, level):
         return self.bitmap.empty[level] if node is None else node.digest
 

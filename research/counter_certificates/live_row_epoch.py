@@ -22,11 +22,11 @@ def normalized(suite, mapper, records, digit_bits):
 
 
 class BatchedProducer(Producer):
-    def __init__(self, suite, mapper, block_size=None, digit_bits=None):
+    def __init__(self, suite, mapper, block_size=None, digit_bits=None, *, archive_bands=None):
         w = suite.w
         locator = EpochLocator(256, w if block_size is None else block_size,
                                max(1, (suite.limit.bit_length()-1)//2) if digit_bits is None else digit_bits)
-        super().__init__(suite, mapper, locator)
+        super().__init__(suite, mapper, locator, archive_bands=archive_bands)
         self.handles = [None]
 
     def append(self, blob):

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 
 import check_selective_raw as raw
+from banded_bitmap_archive import BandedArchive
 from check_known_gap_history import History, KnownGapMap
 from linear_belt import Store, verify_consistency
 from live_row_bitmap import Archive, Bitmap, require
@@ -60,14 +61,16 @@ class Suite:
 
 
 class Producer(raw.Producer):
-    def __init__(self, suite, mapper, locator=None):
+    def __init__(self, suite, mapper, locator=None, *, archive_bands=None):
         self.suite, self.mapper = suite, mapper
         self.raw, self.rows = Store(suite.raw, suite.limit), Store(suite.rows, suite.limit)
         self.current, self.postings = [raw.sentinel(suite.source_ctx)], [[]]
         self.locator = suite.make_locator(379) if locator is None else locator
         self.keys = KnownGapMap(256, suite.w)
         self.events, self.poisoned, self.pending = 0, False, None
-        self.flags, self.versions, self.hints = Archive(suite.bitmap), [], []
+        self.flags = (Archive(suite.bitmap) if archive_bands is None else
+                      BandedArchive(suite.bitmap, archive_bands))
+        self.versions, self.hints = [], []
         self.head = suite.genesis
         self.accepted = {self.head.identity(): self.head}
         self.assign(self.current[0])
@@ -118,7 +121,7 @@ class Producer(raw.Producer):
         self.keys = self.keys.freeze()
         self.poisoned = True
         self.current = self.locator = None
-        self.flags.current = self.flags.dirty = None
+        self.flags.detach()
         for store in (self.raw, self.rows):
             store.manager.peaks = store.manager.regions = store.manager.pairs = None
 

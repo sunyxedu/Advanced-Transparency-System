@@ -22,16 +22,17 @@ def rejects(call):
     raise AssertionError("invalid evidence accepted")
 
 
-def check(scheme, batched=False):
+def check(scheme, batched=False, *, archive_bands=None, every_record=False):
     suite = Suite(raw.example_suite(), 32)
-    writer = (BatchedProducer if batched else Producer)(suite, raw.decode_labels)
+    writer = (BatchedProducer if batched else Producer)(suite, raw.decode_labels,
+                                                        archive_bands=archive_bands)
     independent = raw.Replay(suite.original, raw.decode_labels)
     cuts, blobs = [suite.genesis], records()
     public, secret = scheme.new_key()
     signatures = {}
     pending = []
     for i in range(len(blobs)+1):
-        if i in (0, 1, 2, 8, 10, 16, 32, 55, 75, 76):
+        if every_record or i in (0, 1, 2, 8, 10, 16, 32, 55, 75, 76):
             if batched:
                 writer.append_epoch(pending)
                 pending.clear()
@@ -124,5 +125,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--ml-dsa', action='store_true')
     parser.add_argument('--batched', action='store_true')
+    parser.add_argument('--archive-bands', type=int)
+    parser.add_argument('--every-record', action='store_true')
     args = parser.parse_args()
-    print(json.dumps(check(MLDSA44() if args.ml_dsa else Ed25519(), args.batched), sort_keys=True))
+    print(json.dumps(check(MLDSA44() if args.ml_dsa else Ed25519(), args.batched,
+                           archive_bands=args.archive_bands, every_record=args.every_record),
+                     sort_keys=True))
