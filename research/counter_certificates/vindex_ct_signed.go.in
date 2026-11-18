@@ -191,15 +191,23 @@ func produce(wasmPath string) {
 		trust{source.keys, output.keys, hex.EncodeToString(digest[:])}, result, keysAt}))
 }
 
-func verify(trustPath string) {
+func verify(trustPath string, requireSemanticWitness bool) {
 	var keys trust
 	check(json.Unmarshal(must(os.ReadFile(trustPath)), &keys))
 	need(keys.Input.Origin == inputOrigin && keys.Output.Origin == outputOrigin, "incorrect local origins")
 	var p packet
 	check(json.NewDecoder(os.Stdin).Decode(&p))
 	sourcePolicy := policy(keys.Input)
+	var indexPolicy client.CheckpointPolicy
+	if requireSemanticWitness {
+		indexPolicy = policy(keys.Output)
+	} else {
+		// The calling receipt verifier separately binds the raw and semantic
+		// roots. This check covers the ordinary signed VIndex publication.
+		indexPolicy = must(client.SingleKeyPolicy(outputOrigin, must(note.NewVerifier(keys.Output.LogKey))))
+	}
 	cfg := client.Config{ExpectedInputLogOrigin: inputOrigin, ExpectedOutputLogOrigin: outputOrigin,
-		OutputLogPolicy: policy(keys.Output)}
+		OutputLogPolicy: indexPolicy}
 	pins := make([]string, len(p.Pins))
 	for i, b := range p.Pins {
 		cp := must(sourcePolicy.Verify(b))
@@ -229,13 +237,15 @@ func verify(trustPath string) {
 
 func main() {
 	if len(os.Args) != 3 {
-		panic("use produce WASM or verify TRUST_FILE")
+		panic("use produce WASM, verify TRUST_FILE or primary-lookup TRUST_FILE")
 	}
 	switch os.Args[1] {
 	case "produce":
 		produce(os.Args[2])
 	case "verify":
-		verify(os.Args[2])
+		verify(os.Args[2], true)
+	case "primary-lookup":
+		verify(os.Args[2], false)
 	default:
 		panic(fmt.Sprintf("unknown command %q", os.Args[1]))
 	}

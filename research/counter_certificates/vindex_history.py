@@ -105,6 +105,11 @@ def window(start, end, low, high, latest):
 
 def verify_positions(value_root, start, end, low, high, latest, opening):
     """value_root (None for absence), coverage and key must come from an authenticated map lookup."""
+    return verify_ordered_window(value_root, start, end, low, high, latest, opening, leaf)
+
+
+def verify_ordered_window(value_root, start, end, low, high, latest, opening, hash_position):
+    """Check an ordered posting tree using its configured leaf commitment."""
     window(start, end, low, high, latest)
     if value_root is None:
         require(opening is None, 'unexpected proof for absent map key')
@@ -134,7 +139,7 @@ def verify_positions(value_root, start, end, low, high, latest, opening):
             previous = op
             if op == OPEN:
                 require(shown < len(opened), 'extra disclosed leaf')
-                stack.append(leaf(opened[shown]))
+                stack.append(hash_position(opened[shown]))
                 shown += 1
             else:
                 require((before is not None if op == LEFT else after is not None)
