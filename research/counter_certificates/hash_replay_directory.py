@@ -94,6 +94,28 @@ class RadixLayout:
             new = Fork(level,prefix,header.seal())
         return new.state,prior,born,edits
 
+class PointLayout(RadixLayout):
+    """Spatial routing for tables with one proof at each visited slot."""
+
+    def open(self,root,key,evidence):
+        r = self.routes
+        r.check_key(key)
+        require(digest(root) and type(evidence) is tuple and 0 < len(evidence) <= r.depth,
+                "invalid radix point query")
+        expected,level = root,0
+        for i,row in enumerate(evidence):
+            require(type(row) is self.read_type and type(row.header) is self.header_type and
+                    row.header.seal()==expected, "unbound queried table header")
+            slot = r.slot(key,level)
+            r.check_slot(level,r.prefix(key,level),slot,row.child)
+            self.verify_point(self.arity(level),row.header,slot,self.child_hash(row.child),row.proof)
+            if not r.descends(row.child,key):
+                require(i+1 == len(evidence),"extra radix point levels")
+                return row.child.head if type(row.child) is Leaf and row.child.key == key else None
+            expected,level = row.child.state,row.child.level
+        raise ValueError("missing queried child table")
+
+
 class Layout(RadixLayout):
     def open(self,root,key,evidence):
         r = self.routes
