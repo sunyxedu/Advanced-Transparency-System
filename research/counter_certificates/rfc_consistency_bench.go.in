@@ -137,38 +137,101 @@ type cache struct {
 	hashes  uint64
 }
 
-func preprocess(t tree, mode string, trained [][]int) *cache {
+func buildCache(t tree, mode string, trained [][]int, publish bool) (*cache, uint64) {
 	n := len(t[0])
-	c := &cache{plans: make([]plan, len(t)), offsets: make([]int, n+1)}
-	for s := range c.plans {
-		c.plans[s] = schedule(s, mode, trained)
+	c := &cache{}
+	if mode != "plain" {
+		c.plans = make([]plan, len(t))
+		c.offsets = make([]int, n+1)
+		for s := range c.plans {
+			c.plans[s] = schedule(s, mode, trained)
+		}
+		total := 0
+		for p := 1; p <= n; p++ {
+			c.offsets[p] = total
+			total += len(c.plans[bits.OnesCount(uint(p))].depths)
+		}
+		c.digests = make([]digest, total)
 	}
-	total := 0
-	for p := 1; p <= n; p++ {
-		c.offsets[p] = total
-		total += len(c.plans[bits.OnesCount(uint(p))].depths)
-	}
-	c.digests = make([]digest, total)
+	var fingerprint uint64
 	for p := uint64(1); p <= uint64(n); p++ {
 		s := bits.OnesCount64(p)
-		keep := c.plans[s].depths
-		if len(keep) == 0 {
-			continue
+		var keep []int
+		if mode != "plain" {
+			keep = c.plans[s].depths
+		}
+		stop := 0
+		if !publish {
+			if len(keep) == 0 {
+				continue
+			}
+			stop = keep[0]
 		}
 		acc := t.endPeak(p)
 		end := p & (p - 1)
 		wanted := len(keep) - 1
-		for j := s - 2; j >= keep[0]; j-- {
+		for j := s - 2; j >= stop; j-- {
 			acc = hash.HashChildren(t.endPeak(end), acc)
 			end &= end - 1
 			c.hashes++
-			if j == keep[wanted] {
+			if wanted >= 0 && j == keep[wanted] {
 				c.digests[c.offsets[p]+wanted] = digest(acc)
 				wanted--
 			}
 		}
+		if publish {
+			fingerprint = fingerprint*31 + binary.LittleEndian.Uint64(acc)
+		}
 	}
-	return c
+	return c, fingerprint
+}
+
+type publicationSample struct {
+	Method                   string
+	Round                    int
+	Seconds                  float64
+	FoldJoins                uint64
+	DigestWords, OffsetWords int
+	AllocatedBytes           uint64
+	Collections              uint32
+}
+
+func publicationRuns(t tree, height, rounds int) {
+	n := len(t[0])
+	modes := []string{"plain", "bounded", "full"}
+	var reference uint64
+	var samples []publicationSample
+	for r := 0; r < rounds; r++ {
+		for i := range modes {
+			mode := modes[(r+i)%len(modes)]
+			runtime.GC()
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			begin := time.Now()
+			c, fingerprint := buildCache(t, mode, nil, true)
+			elapsed := time.Since(begin).Seconds()
+			runtime.ReadMemStats(&after)
+			if r == 0 && i == 0 {
+				reference = fingerprint
+			}
+			if fingerprint != reference || c.hashes != uint64(height*n/2-n+1) {
+				panic("original publication root or exact hash count changed")
+			}
+			samples = append(samples, publicationSample{mode, r, elapsed, c.hashes, len(c.digests), len(c.offsets),
+				after.TotalAlloc - before.TotalAlloc, after.NumGC - before.NumGC})
+			runtime.KeepAlive(c)
+		}
+	}
+	out := struct {
+		Go                   string
+		Height, PerfectJoins int
+		Fingerprint          uint64
+		Samples              []publicationSample
+	}{
+		runtime.Version(), height, n - 1, reference, samples}
+	if err := json.NewEncoder(os.Stdout).Encode(out); err != nil {
+		panic(err)
+	}
 }
 
 type service struct {
@@ -301,12 +364,17 @@ func main() {
 	training := flag.String("plans", "", "optional JSON produced by check_rfc_weighted_cache.py")
 	seed := flag.Int64("seed", 723, "held-out workload seed")
 	reverse := flag.Bool("reverse-build", false, "reverse cache allocation order for an independent process")
+	publication := flag.Bool("publication", false, "measure writing the cache during required original root folds")
 	flag.Parse()
 	if *h < 4 || *h > 22 || *q < 1 || *rounds < 1 {
 		panic("invalid dimensions")
 	}
 	runtime.GOMAXPROCS(1)
 	t := makeTree(*h)
+	if *publication {
+		publicationRuns(t, *h, *rounds)
+		return
+	}
 	methods := []service{{"upstream", t, nil}, {"direct", t, nil}}
 	setups := []setup{}
 	modes := []string{"bounded", "full", "clustered", "even"}
@@ -337,7 +405,7 @@ func main() {
 	buildTimes := make(map[string]float64)
 	for _, mode := range order {
 		start := time.Now()
-		built[mode] = preprocess(t, mode, trained.Plans)
+		built[mode], _ = buildCache(t, mode, trained.Plans, false)
 		buildTimes[mode] = float64(time.Since(start).Nanoseconds()) / 1e6
 	}
 	for _, mode := range modes {
