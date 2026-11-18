@@ -1,6 +1,7 @@
 """Rebuild compressed tables independently and check accepted reads in a free abelian group."""
 
 from collections import Counter
+import argparse
 from hashlib import sha256
 from itertools import product
 from random import Random
@@ -39,10 +40,10 @@ def static_tables(layout, heads):
     return build(0, list(heads)), rows
 
 
-def check_archive():
+def check_archive(group=None):
     rng, checks = Random(1441), 0
     for width, bits in [(4,1), (7,3), (32,8), (256,5), (256,8)]:
-        layout = Layout(width,bits)
+        layout = Layout(width,bits,group)
         directory, heads = Directory(layout), {}
         pool = [rng.getrandbits(width) for _ in range(24)] + [0,1,(1<<width)-1]
         pool += [1<<i for i in range(0,width,max(1,width//12))]
@@ -192,5 +193,11 @@ def check_untrusted_hints():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--ristretto",action="store_true")
+    args = parser.parse_args()
     print("independent compressed-table queries",check_archive())
     print("formal transitions, accepted and unavailable openings",check_untrusted_hints())
+    if args.ristretto:
+        from balance_ristretto import Ristretto
+        print("Ristretto compressed-table queries",check_archive(Ristretto()))
