@@ -61,7 +61,7 @@ class Directory:
             level = node.level
             if full:
                 proof.append(tuple((j,edge.value) for j,edge in zip(node.children.slots,node.children.edges)))
-            phase = node.serial % layout.arity
+            phase = node.serial % layout.radix(level)
             checking = node.children.get(phase)
             if checking is not None:
                 audit[level] = checking.saved if checking.generation == node.generation else checking.value
@@ -97,7 +97,7 @@ class Directory:
             generation = node.generation
             node.current = states[level]
             node.serial = node.current.serial
-            if node.serial % layout.arity == 0:
+            if node.serial % layout.radix(level) == 0:
                 node.frozen = node.current
                 node.generation += 1
             if edge is None:

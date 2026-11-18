@@ -17,6 +17,8 @@ from packed_digit_runs import require
 from rfc_belt_view import BeltDirectory
 from rfc_catalog_query import consistency_path, verify_consistency
 from rfc_typed_belt import MAX_COUNT, Stream, TypedBelt, commitment, original_root
+from swept_balance_archive import Directory as SweptDirectory
+from swept_balance_radix import Layout as SweptLayout
 from vindex_history import digest, uint, window
 
 
@@ -25,9 +27,10 @@ def route(key):
     return int.from_bytes(sha256(b"BRROUT01" + key).digest(), "big")
 
 
-def profile(bits, compact):
-    require(type(bits) is int and 1 <= bits <= 8 and type(compact) is bool, "invalid balance directory profile")
-    return bytes([bits | (0x80 if compact else 0)])
+def profile(bits, compact, swept=False):
+    require(type(bits) is int and 1 <= bits <= 8 and type(compact) is bool and
+            type(swept) is bool and not (compact and swept), "invalid balance directory profile")
+    return bytes([bits | (0x80 if compact else 0) | (0x40 if swept else 0)])
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,16 +75,20 @@ class Evidence:
     tables: tuple
     posting: object
     payload: PayloadProof
+    swept_root: object = None
 
 
 class Archive:
-    def __init__(self, bits=8, policy=MAPPER, *, compact=False):
-        self.code = profile(bits, compact)
+    def __init__(self, bits=8, policy=MAPPER, *, compact=False, swept=False):
+        self.code = profile(bits, compact, swept)
         require(digest(policy), "invalid balance mapper")
         self.compact = compact
-        self.layout = (CompactLayout if compact else BalanceRadix)(256, bits)
+        self.swept = swept
+        pair = ((SweptLayout,SweptDirectory) if swept else
+                (CompactLayout,CompactDirectory) if compact else (BalanceRadix,Directory))
+        self.layout = pair[0](256, bits)
         self.policy = policy
-        self.directory = (CompactDirectory if compact else Directory)(self.layout)
+        self.directory = pair[1](self.layout)
         self.belt = TypedBelt(Stream.RAW)
         self.raw = BeltDirectory(self.belt)
         self.postings = {}
@@ -118,6 +125,8 @@ class Archive:
             put32(tape, len(positions))
             for p in positions:
                 put32(tape, p)
+        if self.swept:
+            tape.extend(self.layout.encoded(-1,self.directory.root))
         for key in keys:
             if key not in self.postings:
                 self.postings[key] = Posting()
@@ -129,7 +138,12 @@ class Archive:
                 posting.positions.append(p)
                 upgrades.extend(increment_bytes(inc))
             head = Head(posting.positions[-1]+1, len(posting.positions), posting.belt.root)
-            if self.compact:
+            if self.swept:
+                hints,_ = self.directory.put(route(key),head,len(local.positions[key]))
+                for level,(old,audit) in enumerate(zip(hints.children,hints.audit)):
+                    tape.extend(self.layout.encoded(level,old))
+                    tape.extend(self.layout.encoded(level,audit))
+            elif self.compact:
                 path, _ = self.directory.put(route(key), head)
                 tape.extend(pack(">H", len(path)))
                 for child in path:
@@ -142,7 +156,8 @@ class Archive:
                 for i, child in given:
                     tape.extend(pack(">H", i) + child)
             tape.extend(upgrades)
-        root = self.directory.state if self.compact else self.directory.root.state
+        root = (self.layout.seal(self.directory.root) if self.swept else
+                self.directory.state if self.compact else self.directory.root.state)
         self.state = State(len(self.records), self.belt.root, root)
         return bytes(tape), before, self.state
 
@@ -163,19 +178,25 @@ class Archive:
             boundaries = tuple(self.hashes[p] for p in opened if not low <= p < high)
             payload = PayloadProof(None, opening, records, boundaries)
         return Evidence(self.belt.bridge(), consistency_path(self.raw.at(self.state.size), pin),
-                        tables, bridge, payload)
+                        tables, bridge, payload,self.directory.root if self.swept else None)
 
 
-def read(state, bits, pin, original, key, low, high, latest, evidence, *, compact=False):
+def read(state, bits, pin, original, key, low, high, latest, evidence, *, compact=False, swept=False):
     """The caller authenticates the state and bits with its configured proof verifier."""
-    profile(bits, compact)
+    profile(bits, compact, swept)
     require(type(state) is State and type(evidence) is Evidence
             and uint(pin) and pin <= state.size and uint(high) and high <= pin, "invalid pinned read")
     state.encode()
     raw = original_root(Stream.RAW, state.size, state.raw, evidence.raw)
     verify_consistency(pin, state.size, original, raw, evidence.consistency)
-    layout = (CompactLayout if compact else BalanceRadix)(256, bits)
-    head = layout.open(state.mapping, route(key), evidence.tables)
+    if swept:
+        layout = SweptLayout(256,bits)
+        require(layout.seal(evidence.swept_root) == state.mapping,"unbound swept root")
+        head = layout.open(evidence.swept_root,route(key),evidence.tables)
+    else:
+        require(evidence.swept_root is None,"unexpected sweep metadata")
+        layout = (CompactLayout if compact else BalanceRadix)(256,bits)
+        head = layout.open(state.mapping, route(key), evidence.tables)
     require(type(evidence.payload) is PayloadProof and evidence.payload.key_path is None, "wrong payload format")
     posting = None
     if head is None:
@@ -186,9 +207,9 @@ def read(state, bits, pin, original, key, low, high, latest, evidence, *, compac
     return read_payload_rows(posting, state.size, low, high, latest, evidence.payload)
 
 
-def verify_chain(host, image, receipts, policy=MAPPER, bits=8, compact=False):
+def verify_chain(host, image, receipts, policy=MAPPER, bits=8, compact=False, swept=False):
     require(digest(policy), "invalid trusted policy")
-    marker = b"BRSTEP01" + policy + profile(bits, compact)
+    marker = b"BRSTEP01" + policy + profile(bits, compact,swept)
     state = GENESIS
     for receipt in receipts:
         journal = verified_journal(host, image, receipt)
@@ -199,9 +220,9 @@ def verify_chain(host, image, receipts, policy=MAPPER, bits=8, compact=False):
     return state
 
 
-def verify_aggregate(host, image, receipt, policy=MAPPER, bits=8, compact=False):
+def verify_aggregate(host, image, receipt, policy=MAPPER, bits=8, compact=False, swept=False):
     require(digest(policy), "invalid trusted policy")
     journal = verified_journal(host, image, receipt)
-    require(len(journal) == 209 and journal[:41] == b"BRROOT01" + policy + profile(bits, compact),
+    require(len(journal) == 209 and journal[:41] == b"BRROOT01" + policy + profile(bits, compact,swept),
             "wrong balance aggregate")
     return State.decode(journal[41:])

@@ -1,6 +1,7 @@
 """Bound each checked multiset discrepancy by auditing one frozen slot on every local visit."""
 
 from dataclasses import dataclass
+from hashlib import sha256
 from struct import Struct, pack
 
 from balance_radix import BalanceRadix, Head, VectorHash
@@ -33,27 +34,36 @@ class Layout(BalanceRadix):
         self.arity = 1 << bits
         self.modulus = self.arity * 4
 
-    def check_cell(self,cell):
+    def radix(self,level):
+        return self.arity if level else 1 << (self.width-(self.depth-1)*self.bits)
+
+    def check_cell(self,cell,level):
         if cell is not None:
             require(type(cell) is Cell and type(cell.serial) is int and
-                    0 <= cell.serial < self.modulus, "invalid sweep serial")
+                    0 <= cell.serial < 4*self.radix(level), "invalid sweep serial")
             self.group.check(cell.balance)
             self.group.check(cell.residual)
 
     def default(self,level):
         return None
 
-    def token(self,level,slot,child):
+    def encoded(self,level,child):
         if child is None:
-            body = b"\0"
-        elif level+1 == self.depth:
+            return b"\0"
+        if level+1 == self.depth:
             require(type(child) is Head,"invalid swept posting head")
-            body = child.encode()
-        else:
-            self.check_cell(child)
-            body = b"\x02"+pack(">Q",child.serial)+child.balance+child.residual
+            return child.encode()
+        self.check_cell(child,level+1)
+        return b"\x02"+pack(">Q",child.serial)+child.balance+child.residual
+
+    def seal(self,root):
+        if root is None:
+            return bytes(128)
+        return sha256(b"BRSROOT1"+bytes([self.bits])+self.encoded(-1,root)).digest()+bytes(96)
+
+    def token(self,level,slot,child):
         header = b"BRSWP001"+pack(">HBHI",self.width,self.bits,level,slot)
-        return self.group.token(header+body)
+        return self.group.token(header+self.encoded(level,child))
 
     def contribution(self,level,slot,child):
         if child is None:
@@ -73,27 +83,26 @@ class Layout(BalanceRadix):
         states = [None] * self.depth + [new_head]
         for level in reversed(range(self.depth)):
             current = before[level]
-            self.check_cell(current)
+            self.check_cell(current,level)
             serial = current.serial if current is not None else 0
-            phase = serial % self.arity
+            arity = self.radix(level)
+            phase = serial % arity
             checked = hints.audit[level]
-            if level == 0 and phase >= 1 << (self.width-(self.depth-1)*self.bits):
-                require(checked is None,"nonempty unreachable leading slot")
             old_balance = current.balance if current is not None else self.group.zero
             old_residual = current.residual if current is not None else self.group.zero
             slot = self.slot(key,level)
             delta = self.difference(level,slot,before[level+1],states[level+1])
             balance = self.group.add(old_balance,delta)
             residual = self.group.subtract(old_residual,self.contribution(level,phase,checked))
-            if phase == self.arity-1:
+            if phase == arity-1:
                 require(residual == self.group.zero,"incomplete frozen radix table")
                 residual = balance
-            states[level] = Cell((serial+1) % self.modulus,balance,residual)
+            states[level] = Cell((serial+1) % (4*arity),balance,residual)
         return tuple(states)
 
     def open(self,root,key,tables):
         self.check_key(key)
-        self.check_cell(root)
+        self.check_cell(root,0)
         require(type(tables) is tuple and len(tables) <= self.depth,"invalid swept opening")
         state = root
         for level in range(self.depth):
@@ -158,14 +167,14 @@ class Directory:
             if address not in self.rows:
                 self.rows[address] = Row()
             row = self.rows[address]
-            audit.append(row.get((before.serial if before else 0) % self.layout.arity,True))
+            audit.append(row.get((before.serial if before else 0) % self.layout.radix(level),True))
             before = row.get(slot)
             children.append(before)
         hints = Hints(tuple(children),tuple(audit))
         states = self.layout.update_states(self.root,key,hints,head,added)
         for level, slot in enumerate(digits):
             row = self.rows[digits[:level]]
-            row.update(slot,states[level+1],states[level].serial % self.layout.arity == 0)
+            row.update(slot,states[level+1],states[level].serial % self.layout.radix(level) == 0)
         self.root = states[0]
         return hints,states
 

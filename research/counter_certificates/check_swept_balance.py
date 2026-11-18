@@ -29,18 +29,19 @@ def recover(layout,root,key,tables,events,stats):
     digits = layout.shifts(key)
     ordered = events
     for level, selected in enumerate(digits):
+        arity = layout.radix(level)
         state, frozen = None, {}
         snapshots = [(0,{})]
         for i,event in enumerate(ordered):
             assert event.before[level] == state
-            phase = (state.serial if state else 0) % layout.arity
-            assert phase == i % layout.arity
+            phase = (state.serial if state else 0) % arity
+            assert phase == i % arity
             value = event.audit[level]
             if value is not None:
                 frozen[phase] = value
             state = event.after[level]
-            if phase == layout.arity-1:
-                start = i+1-layout.arity
+            if phase == arity-1:
+                start = i+1-arity
                 balance = layout.group.zero
                 for j,v in frozen.items():
                     balance = layout.group.add(balance,layout.contribution(level,j,v))
@@ -53,9 +54,9 @@ def recover(layout,root,key,tables,events,stats):
         children = []
         for (start,initial),(stop,last) in zip(snapshots,snapshots[1:]):
             segment = ordered[start:stop]
-            assert len(segment) <= 2*layout.arity-1
-            produced = Counter((j,initial.get(j)) for j in range(layout.arity))
-            consumed = Counter((j,last.get(j)) for j in range(layout.arity))
+            assert len(segment) <= 2*arity-1
+            produced = Counter((j,initial.get(j)) for j in range(arity))
+            consumed = Counter((j,last.get(j)) for j in range(arity))
             outgoing = {}
             for event in segment:
                 j = layout.slot(event.key,level)
@@ -69,7 +70,7 @@ def recover(layout,root,key,tables,events,stats):
             stats["intervals"] += 1
             stats["longest_interval"] = max(stats["longest_interval"],len(segment))
             stats["largest_two_sides"] = max(stats["largest_two_sides"],2*sum(produced.values()))
-            assert 2*sum(produced.values()) <= 6*layout.arity
+            assert 2*sum(produced.values()) <= 6*arity
             value = initial.get(selected)
             while value in outgoing:
                 event = outgoing.pop(value)

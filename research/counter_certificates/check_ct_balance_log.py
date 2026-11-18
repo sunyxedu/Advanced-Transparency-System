@@ -56,8 +56,8 @@ def exercise(args):
     pins = json.loads(args.images.read_bytes())
     mapper = bytes.fromhex(pins["policy"])
     assert mapper == sha256(args.wasm.read_bytes()).digest()
-    archive = Archive(args.bits, mapper, compact=args.compact)
-    cold_read = partial(read,compact=args.compact)
+    archive = Archive(args.bits, mapper, compact=args.compact,swept=args.swept)
+    cold_read = partial(read,compact=args.compact,swept=args.swept)
     args.output.mkdir(exist_ok=True, parents=True)
     names, cuts, steps = [], [], []
     with policy(args.reader, args.wasm, mapper) as project:
@@ -81,12 +81,12 @@ def exercise(args):
     state = archive.state
     if args.receipt:
         assert len(args.receipt) == len(steps)
-        state = verify_chain(args.host, pins["step"], args.receipt, mapper, args.bits,args.compact)
+        state = verify_chain(args.host, pins["step"], args.receipt, mapper, args.bits,args.compact,args.swept)
         assert state == archive.state
         rejected(verify_chain, args.host, pins["step"], args.receipt, mapper, args.bits % 8 + 1)
         rejected(verify_chain, args.host, pins["step"], args.receipt, mapper, args.bits,not args.compact)
     if args.aggregate:
-        state = verify_aggregate(args.host, pins["chain"], args.aggregate, mapper, args.bits,args.compact)
+        state = verify_aggregate(args.host, pins["chain"], args.aggregate, mapper, args.bits,args.compact,args.swept)
         assert state == archive.state
         rejected(verify_aggregate, args.host, pins["chain"], args.aggregate, bytes(32), args.bits)
     roots, keys = signed_pins(args.fixture, args.wasm, archive.records, names, cuts)
@@ -112,7 +112,7 @@ def exercise(args):
     assert state != GENESIS
     return dict(records=state.size, signed_pins=len(roots), queries=queries, groups=len(archive.postings),
                 verified_source_blocks=len(steps), verified_step_receipts=len(args.receipt),
-                verified_aggregate=bool(args.aggregate), radix_bits=args.bits, compact=args.compact)
+                verified_aggregate=bool(args.aggregate), radix_bits=args.bits, compact=args.compact,swept=args.swept)
 
 
 if __name__ == "__main__":
@@ -121,7 +121,9 @@ if __name__ == "__main__":
         p.add_argument(field,type=Path)
     p.add_argument("--block",nargs=2,action="append",required=True,metavar=("SOURCE_INPUT","SOURCE_RECEIPT"))
     p.add_argument("--bits",type=int,default=8)
-    p.add_argument("--compact",action="store_true")
+    modes = p.add_mutually_exclusive_group()
+    modes.add_argument("--compact",action="store_true")
+    modes.add_argument("--swept",action="store_true")
     p.add_argument("--receipt",type=Path,action="append",default=[])
     p.add_argument("--aggregate",type=Path)
     print(json.dumps(exercise(p.parse_args()),sort_keys=True))
