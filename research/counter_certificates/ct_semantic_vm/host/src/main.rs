@@ -1,3 +1,5 @@
+mod absence;
+
 use std::{env, fs};
 use anyhow::{bail, ensure, Context, Result};
 use bincode::Options;
@@ -18,15 +20,19 @@ fn expected_image(text: &str) -> Result<Digest> {
 }
 
 fn read_receipt(path: &str) -> Result<Receipt> {
-    let bytes = fs::read(path)?;
+    decode_receipt(&fs::read(path)?)
+}
+
+fn decode_receipt(bytes: &[u8]) -> Result<Receipt> {
     let config = bincode::DefaultOptions::new().with_fixint_encoding()
         .with_limit(bytes.len() as u64).reject_trailing_bytes();
-    Ok(config.deserialize(&bytes)?)
+    Ok(config.deserialize(bytes)?)
 }
 
 fn main() -> Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();
     match args.as_slice() {
+        [mode, rest @ ..] if mode == "absence-bench" => absence::measure(rest)?,
         [mode, user, output] if mode == "pack" => {
             let elf = fs::read(user)?;
             let binary = ProgramBinary::new(&elf, risc0_zkos_v1compat::V1COMPAT_ELF).encode();

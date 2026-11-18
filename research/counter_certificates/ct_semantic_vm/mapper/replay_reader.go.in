@@ -1,0 +1,154 @@
+// Cold-log absence by direct raw replay, with only the separately authenticated
+// original head and a preconfigured WASM policy. No prior input index is used.
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"runtime"
+	"time"
+
+	"github.com/transparency-dev/incubator/vindex/internal/wasmhost"
+	"github.com/transparency-dev/merkle/rfc6962"
+)
+
+func scan(ctx context.Context, runner *wasmhost.WASMRunner, data, expected []byte, target string, memo bool) (int, error) {
+	if len(data) < 4 {
+		return 0, fmt.Errorf("missing record count")
+	}
+	count := int(binary.LittleEndian.Uint32(data))
+	data = data[4:]
+	peaks := make([][]byte, 0, 64)
+	todo := make([][]byte, 0)
+	seen := make(map[string][]byte)
+	for i := 0; i < count; i++ {
+		if len(data) < 4 {
+			return 0, fmt.Errorf("missing record size")
+		}
+		n := int(binary.LittleEndian.Uint32(data))
+		data = data[4:]
+		if n > len(data) || n > (4<<20)-12 {
+			return 0, fmt.Errorf("invalid record")
+		}
+		raw := data[:n]
+		data = data[n:]
+		var h []byte
+		if memo {
+			h = seen[string(raw)]
+		}
+		if h == nil {
+			h = rfc6962.DefaultHasher.HashLeaf(raw)
+			todo = append(todo, raw)
+			if memo {
+				seen[string(raw)] = h
+			}
+		}
+		for k := i; k&1 != 0; k >>= 1 {
+			h = rfc6962.DefaultHasher.HashChildren(peaks[len(peaks)-1], h)
+			peaks = peaks[:len(peaks)-1]
+		}
+		peaks = append(peaks, h)
+	}
+	if len(data) != 0 {
+		return 0, fmt.Errorf("trailing records")
+	}
+	root := rfc6962.DefaultHasher.EmptyRoot()
+	if len(peaks) > 0 {
+		root = peaks[len(peaks)-1]
+		for i := len(peaks) - 2; i >= 0; i-- {
+			root = rfc6962.DefaultHasher.HashChildren(peaks[i], root)
+		}
+	}
+	if !bytes.Equal(root, expected) {
+		return 0, fmt.Errorf("input differs from the trusted original root")
+	}
+	for first := 0; first < len(todo); {
+		last, used := first, 8
+		for last < len(todo) && last-first < 256 && used+4+len(todo[last]) <= 4<<20 {
+			used += 4 + len(todo[last])
+			last++
+		}
+		if last == first {
+			return 0, fmt.Errorf("record outside mapper slab")
+		}
+		keys, err := runner.MapBundle(ctx, todo[first:last])
+		if err != nil {
+			return 0, err
+		}
+		for _, row := range keys {
+			for _, k := range row {
+				if k.Key == target {
+					return 0, fmt.Errorf("queried key is present")
+				}
+			}
+		}
+		first = last
+	}
+	return len(todo), nil
+}
+
+func main() {
+	if len(os.Args) != 5 {
+		panic("use WASM INPUT EXPECTED_RAW_ROOT ABSENT_KEY")
+	}
+	ctx := context.Background()
+	module, err := os.ReadFile(os.Args[1])
+	if err != nil {
+		panic(err)
+	}
+	data, err := os.ReadFile(os.Args[2])
+	if err != nil {
+		panic(err)
+	}
+	root, err := hex.DecodeString(os.Args[3])
+	if err != nil || len(root) != 32 {
+		panic("expected trusted raw root")
+	}
+	runtime.GOMAXPROCS(1)
+	start := time.Now()
+	host, err := wasmhost.NewWASMHost(ctx, module, 1)
+	if err != nil {
+		panic(err)
+	}
+	defer host.Close(ctx)
+	runner, err := host.NewRunner(ctx)
+	if err != nil {
+		panic(err)
+	}
+	defer runner.Close(ctx)
+	setup := time.Since(start)
+	type sample struct {
+		Memo              bool
+		Round, UniqueWork int
+		Microseconds      float64
+	}
+	var out []sample
+	for round := 0; round < 8; round++ {
+		for j := 0; j < 2; j++ {
+			memo := (round+j)%2 == 1
+			start = time.Now()
+			var work int
+			for r := 0; r < 16; r++ {
+				work, err = scan(ctx, runner, data, root, os.Args[4], memo)
+				if err != nil {
+					panic(err)
+				}
+			}
+			out = append(out, sample{memo, round, work, float64(time.Since(start).Nanoseconds()) / 16000})
+		}
+	}
+	err = json.NewEncoder(os.Stdout).Encode(struct {
+		InputBytes    int
+		PublicSetupMS float64
+		Samples       []sample
+	}{
+		len(data), float64(setup.Nanoseconds()) / 1e6, out})
+	if err != nil {
+		panic(err)
+	}
+}
