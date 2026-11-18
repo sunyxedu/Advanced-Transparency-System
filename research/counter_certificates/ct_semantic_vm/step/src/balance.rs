@@ -3,10 +3,18 @@ use std::io::Read;
 
 mod belt;
 mod compact;
+mod replay;
 mod swept;
 use belt::{LIMIT, PAYLOAD, RAW};
 
 type Vector = [u8; 128];
+
+fn wrapped_digest(hash: Hash) -> Vector {
+    let mut out = [0; 128];
+    out[..32].copy_from_slice(&hash);
+    out[32] = u8::from(hash == [0; 32]);
+    out
+}
 
 fn token_domain(domain: &[u8], bits: u8, level: usize, slot: u32, body: &[u8]) -> Vector {
     let mut input = Vec::with_capacity(17 + domain.len() + body.len());
@@ -175,7 +183,7 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8; 144])) 
     assert_eq!(&read::<8>(&mut input), b"BRWIT001");
     let profile = read::<1>(&mut input)[0];
     let bits = profile & 0x3f;
-    assert!((1..=8).contains(&bits) && profile & 0xc0 != 0xc0);
+    assert!((1..=8).contains(&bits));
     let before = read::<168>(&mut input);
     let base: u32 = u64::from_be_bytes(before[..8].try_into().unwrap())
         .try_into()
@@ -206,7 +214,9 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8; 144])) 
         raw_root = RAW.append(&mut input, base + i as u32, raw_root, leaf);
     }
     let groups = local_groups(&mut input, raw.len(), source[80..112].try_into().unwrap());
-    if profile & 0x40 != 0 {
+    if profile & 0xc0 == 0xc0 {
+        root = replay::write_batch(&mut input, root, bits, base, &raw, &groups);
+    } else if profile & 0x40 != 0 {
         root = swept::write_batch(&mut input, root, bits, base, &raw, &groups);
     } else {
         for group in &groups {

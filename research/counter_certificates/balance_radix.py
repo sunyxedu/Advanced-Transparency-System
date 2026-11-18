@@ -7,6 +7,12 @@ from struct import Struct, pack
 from packed_digit_runs import require
 
 
+def wrapped_digest(digest):
+    """Encode a present 32-byte digest distinctly from the all-zero empty-state field."""
+    require(type(digest) is bytes and len(digest) == 32,"invalid wrapped digest")
+    return digest + bytes([int(digest == bytes(32))]) + bytes(95)
+
+
 class VectorHash:
     """Finite hash-to-vector profile for checking the relation, with no security estimate."""
 

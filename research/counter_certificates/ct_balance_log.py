@@ -4,9 +4,11 @@ from dataclasses import dataclass
 from hashlib import sha256
 from struct import pack
 
-from balance_radix import BalanceRadix, Head
+from balance_radix import BalanceRadix, Head, wrapped_digest
 from balance_radix_archive import Directory
 from compact_balance_radix import Directory as CompactDirectory, Layout as CompactLayout
+from hash_replay_batch import EMPTY as EMPTY_REPLAY
+from hash_replay_directory import Directory as ReplayDirectory, Layout as ReplayLayout
 from ct_cold_disclosure import TreeHash
 from ct_semantic_epoch import put32
 from ct_semantic_index import (
@@ -27,10 +29,23 @@ def route(key):
     return int.from_bytes(sha256(b"BRROUT01" + key).digest(), "big")
 
 
-def profile(bits, compact, swept=False):
-    require(type(bits) is int and 1 <= bits <= 8 and type(compact) is bool and
-            type(swept) is bool and not (compact and swept), "invalid balance directory profile")
-    return bytes([bits | (0x80 if compact else 0) | (0x40 if swept else 0)])
+def profile(bits, compact, swept=False, replay=False):
+    flags = (compact,swept,replay)
+    require(type(bits) is int and 1 <= bits <= 8 and all(type(v) is bool for v in flags)
+            and sum(flags) <= 1, "invalid directory profile")
+    return bytes([bits | (0xc0 if replay else 0x80 if compact else 0x40 if swept else 0)])
+
+
+def closing_bytes(closing):
+    tape = bytearray()
+    put32(tape,len(closing.union))
+    for slot,value in closing.union:
+        tape.extend(pack(">I",slot)+value)
+    for event in closing.events:
+        tape.extend(pack(">I",event.slot)+event.old+event.new)
+    for rank in closing.ranks:
+        put32(tape,rank)
+    return tape
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,16 +94,23 @@ class Evidence:
 
 
 class Archive:
-    def __init__(self, bits=8, policy=MAPPER, *, compact=False, swept=False):
-        self.code = profile(bits, compact, swept)
+    def __init__(self, bits=8, policy=MAPPER, *, compact=False, swept=False, replay=False):
+        self.code = profile(bits, compact, swept, replay)
         require(digest(policy), "invalid balance mapper")
         self.compact = compact
         self.swept = swept
-        pair = ((SweptLayout,SweptDirectory) if swept else
-                (CompactLayout,CompactDirectory) if compact else (BalanceRadix,Directory))
-        self.layout = pair[0](256, bits)
+        self.replay = replay
+        if replay:
+            layout_type,store_type = ReplayLayout,ReplayDirectory
+        elif swept:
+            layout_type,store_type = SweptLayout,SweptDirectory
+        elif compact:
+            layout_type,store_type = CompactLayout,CompactDirectory
+        else:
+            layout_type,store_type = BalanceRadix,Directory
+        self.layout = layout_type(256, bits)
         self.policy = policy
-        self.directory = pair[1](self.layout)
+        self.directory = store_type(self.layout)
         self.belt = TypedBelt(Stream.RAW)
         self.raw = BeltDirectory(self.belt)
         self.postings = {}
@@ -138,7 +160,14 @@ class Archive:
                 posting.positions.append(p)
                 upgrades.extend(increment_bytes(inc))
             head = Head(posting.positions[-1]+1, len(posting.positions), posting.belt.root)
-            if self.swept:
+            closings = ()
+            if self.replay:
+                hints,_ = self.directory.put(route(key),head)
+                tape.extend(pack(">H",len(hints)))
+                for hint in hints:
+                    tape.extend(hint.header.encode()+self.layout.routes.encoded(hint.old))
+                closings = tuple(h.closing for h in reversed(hints) if h.closing is not None)
+            elif self.swept:
                 hints,_ = self.directory.put(route(key),head,len(local.positions[key]))
                 for level,(old,audit) in enumerate(zip(hints.children,hints.audit)):
                     tape.extend(self.layout.encoded(level,old))
@@ -156,8 +185,16 @@ class Archive:
                 for i, child in given:
                     tape.extend(pack(">H", i) + child)
             tape.extend(upgrades)
-        root = (self.layout.seal(self.directory.root) if self.swept else
-                self.directory.state if self.compact else self.directory.root.state)
+            for c in closings:
+                tape.extend(closing_bytes(c))
+        if self.replay:
+            root = bytes(128) if self.directory.root == EMPTY_REPLAY.seal() else wrapped_digest(self.directory.root)
+        elif self.swept:
+            root = self.layout.seal(self.directory.root)
+        elif self.compact:
+            root = self.directory.state
+        else:
+            root = self.directory.root.state
         self.state = State(len(self.records), self.belt.root, root)
         return bytes(tape), before, self.state
 
@@ -181,15 +218,22 @@ class Archive:
                         tables, bridge, payload,self.directory.root if self.swept else None)
 
 
-def read(state, bits, pin, original, key, low, high, latest, evidence, *, compact=False, swept=False):
+def read(state, bits, pin, original, key, low, high, latest, evidence, *, compact=False, swept=False, replay=False):
     """The caller authenticates the state and bits with its configured proof verifier."""
-    profile(bits, compact, swept)
+    profile(bits, compact, swept, replay)
     require(type(state) is State and type(evidence) is Evidence
             and uint(pin) and pin <= state.size and uint(high) and high <= pin, "invalid pinned read")
     state.encode()
     raw = original_root(Stream.RAW, state.size, state.raw, evidence.raw)
     verify_consistency(pin, state.size, original, raw, evidence.consistency)
-    if swept:
+    if replay:
+        require(evidence.swept_root is None,"unexpected sweep metadata")
+        root = EMPTY_REPLAY.seal()
+        if state.mapping != bytes(128):
+            root = state.mapping[:32]
+            require(root != EMPTY_REPLAY.seal() and wrapped_digest(root) == state.mapping,"bad hash-only state")
+        head = ReplayLayout(256,bits).open(root,route(key),evidence.tables)
+    elif swept:
         layout = SweptLayout(256,bits)
         require(layout.seal(evidence.swept_root) == state.mapping,"unbound swept root")
         head = layout.open(evidence.swept_root,route(key),evidence.tables)
@@ -207,9 +251,9 @@ def read(state, bits, pin, original, key, low, high, latest, evidence, *, compac
     return read_payload_rows(posting, state.size, low, high, latest, evidence.payload)
 
 
-def verify_chain(host, image, receipts, policy=MAPPER, bits=8, compact=False, swept=False):
+def verify_chain(host, image, receipts, policy=MAPPER, bits=8, compact=False, swept=False, replay=False):
     require(digest(policy), "invalid trusted policy")
-    marker = b"BRSTEP01" + policy + profile(bits, compact,swept)
+    marker = b"BRSTEP01" + policy + profile(bits, compact,swept,replay)
     state = GENESIS
     for receipt in receipts:
         journal = verified_journal(host, image, receipt)
@@ -220,9 +264,9 @@ def verify_chain(host, image, receipts, policy=MAPPER, bits=8, compact=False, sw
     return state
 
 
-def verify_aggregate(host, image, receipt, policy=MAPPER, bits=8, compact=False, swept=False):
+def verify_aggregate(host, image, receipt, policy=MAPPER, bits=8, compact=False, swept=False, replay=False):
     require(digest(policy), "invalid trusted policy")
     journal = verified_journal(host, image, receipt)
-    require(len(journal) == 209 and journal[:41] == b"BRROOT01" + policy + profile(bits, compact,swept),
+    require(len(journal) == 209 and journal[:41] == b"BRROOT01" + policy + profile(bits, compact,swept,replay),
             "wrong balance aggregate")
     return State.decode(journal[41:])

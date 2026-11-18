@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from struct import Struct, pack
 
-from balance_radix import BalanceRadix, Head, VectorHash
+from balance_radix import BalanceRadix, Head, VectorHash, wrapped_digest
 from packed_digit_runs import require
 
 
@@ -59,7 +59,7 @@ class Layout(BalanceRadix):
     def seal(self,root):
         if root is None:
             return bytes(128)
-        return sha256(b"BRSROOT1"+bytes([self.bits])+self.encoded(-1,root)).digest()+bytes(96)
+        return wrapped_digest(sha256(b"BRSROOT1"+bytes([self.bits])+self.encoded(-1,root)).digest())
 
     def token(self,level,slot,child):
         header = b"BRSWP001"+pack(">HBHI",self.width,self.bits,level,slot)

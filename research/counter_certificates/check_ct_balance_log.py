@@ -58,8 +58,8 @@ def exercise(args):
     pins = json.loads(args.images.read_bytes())
     mapper = bytes.fromhex(pins["policy"])
     assert mapper == sha256(args.wasm.read_bytes()).digest()
-    archive = Archive(args.bits, mapper, compact=args.compact,swept=args.swept)
-    cold_read = partial(read,compact=args.compact,swept=args.swept)
+    archive = Archive(args.bits, mapper, compact=args.compact,swept=args.swept,replay=args.hash_replay)
+    cold_read = partial(read,compact=args.compact,swept=args.swept,replay=args.hash_replay)
     args.output.mkdir(exist_ok=True, parents=True)
     reference = VIndexArchive(mapper) if args.reference_step else None
     costs = []
@@ -98,12 +98,12 @@ def exercise(args):
     state = archive.state
     if args.receipt:
         assert len(args.receipt) == len(steps)
-        state = verify_chain(args.host, pins["step"], args.receipt, mapper, args.bits,args.compact,args.swept)
+        state = verify_chain(args.host, pins["step"], args.receipt, mapper, args.bits,args.compact,args.swept,args.hash_replay)
         assert state == archive.state
         rejected(verify_chain, args.host, pins["step"], args.receipt, mapper, args.bits % 8 + 1)
         rejected(verify_chain, args.host, pins["step"], args.receipt, mapper, args.bits,not args.compact)
     if args.aggregate:
-        state = verify_aggregate(args.host, pins["chain"], args.aggregate, mapper, args.bits,args.compact,args.swept)
+        state = verify_aggregate(args.host, pins["chain"], args.aggregate, mapper, args.bits,args.compact,args.swept,args.hash_replay)
         assert state == archive.state
         rejected(verify_aggregate, args.host, pins["chain"], args.aggregate, bytes(32), args.bits)
     roots, keys = signed_pins(args.fixture, args.wasm, archive.records, names, cuts)
@@ -129,7 +129,8 @@ def exercise(args):
     assert state != GENESIS
     result = dict(records=state.size, signed_pins=len(roots), queries=queries, groups=len(archive.postings),
                   verified_source_blocks=len(steps), verified_step_receipts=len(args.receipt),
-                  verified_aggregate=bool(args.aggregate), radix_bits=args.bits, compact=args.compact,swept=args.swept)
+                  verified_aggregate=bool(args.aggregate), radix_bits=args.bits, compact=args.compact,
+                  swept=args.swept,hash_replay=args.hash_replay)
     if reference is not None:
         result["same_blocks_vindex_comparison"] = costs
     return result
@@ -144,6 +145,7 @@ if __name__ == "__main__":
     modes = p.add_mutually_exclusive_group()
     modes.add_argument("--compact",action="store_true")
     modes.add_argument("--swept",action="store_true")
+    modes.add_argument("--hash-replay",action="store_true")
     p.add_argument("--receipt",type=Path,action="append",default=[])
     p.add_argument("--aggregate",type=Path)
     p.add_argument("--reference-step",type=Path)

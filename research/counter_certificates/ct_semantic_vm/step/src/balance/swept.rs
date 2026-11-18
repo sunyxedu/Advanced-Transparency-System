@@ -1,4 +1,6 @@
-use super::{digit, index, posting_update, read, route, token_domain, Hash, Head, Vector};
+use super::{
+    digit, index, posting_update, read, route, token_domain, wrapped_digest, Hash, Head, Vector,
+};
 use std::io::Read;
 
 #[derive(Clone, Copy)]
@@ -53,18 +55,16 @@ impl Descriptor {
     }
 
     fn seal(self, bits: u8) -> Vector {
-        let mut out = [0; 128];
         match self {
-            Self::Empty => {}
+            Self::Empty => [0; 128],
             Self::Node(_) => {
                 let mut input = b"BRSROOT1".to_vec();
                 input.push(bits);
                 input.extend_from_slice(&self.body());
-                out[..32].copy_from_slice(&index::hash(&input));
+                wrapped_digest(index::hash(&input))
             }
             Self::Leaf(_) => panic!("leaf at source root"),
         }
-        out
     }
 }
 

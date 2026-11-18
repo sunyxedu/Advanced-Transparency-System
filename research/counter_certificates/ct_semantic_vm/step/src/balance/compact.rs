@@ -2,18 +2,18 @@ use super::{change, digit, posting_update, read, route, token_domain, Hash, Head
 use std::io::Read;
 
 #[derive(Clone, Copy)]
-enum Child {
+pub(super) enum Child<const N: usize> {
     Empty,
     Leaf(Hash, Head),
     Fork {
         level: usize,
         prefix: Hash,
-        state: Vector,
+        state: [u8; N],
     },
 }
 
-impl Child {
-    fn read(input: &mut impl Read) -> Self {
+impl<const N: usize> Child<N> {
+    pub(super) fn read(input: &mut impl Read) -> Self {
         match read::<1>(input)[0] {
             0 => Self::Empty,
             1 => Self::Leaf(read(input), Head::read_body(input)),
@@ -26,7 +26,7 @@ impl Child {
         }
     }
 
-    fn token(self, bits: u8, level: usize, slot: u32) -> Vector {
+    pub(super) fn body(self) -> Vec<u8> {
         let mut body = Vec::new();
         match self {
             Self::Empty => body.push(0),
@@ -46,19 +46,50 @@ impl Child {
                 body.extend_from_slice(&state);
             }
         }
-        token_domain(b"BRCMP001", bits, level, slot, &body)
+        body
     }
 
-    fn ident(self) -> Option<Hash> {
+    fn token(self, bits: u8, level: usize, slot: u32) -> Vector {
+        token_domain(b"BRCMP001", bits, level, slot, &self.body())
+    }
+
+    pub(super) fn ident(self) -> Option<Hash> {
         match self {
             Self::Empty => None,
             Self::Leaf(key, _) => Some(key),
             Self::Fork { prefix, .. } => Some(prefix),
         }
     }
+
+    pub(super) fn descend(
+        self,
+        key: Hash,
+        bits: u8,
+        level: usize,
+        depth: usize,
+    ) -> Option<(usize, [u8; N])> {
+        if let Some(ident) = self.ident() {
+            assert_eq!(
+                prefix(ident, bits, level + 1, depth),
+                prefix(key, bits, level + 1, depth)
+            );
+        }
+        if let Self::Fork {
+            level: next,
+            prefix: p,
+            state,
+        } = self
+        {
+            assert!(level < next && next < depth && prefix(p, bits, next, depth) == p);
+            if prefix(key, bits, next, depth) == p {
+                return Some((next, state));
+            }
+        }
+        None
+    }
 }
 
-fn prefix(mut key: Hash, bits: u8, level: usize, depth: usize) -> Hash {
+pub(super) fn prefix(mut key: Hash, bits: u8, level: usize, depth: usize) -> Hash {
     let trailing = (depth - level) * usize::from(bits);
     if trailing >= 256 {
         return [0; 32];
@@ -69,7 +100,7 @@ fn prefix(mut key: Hash, bits: u8, level: usize, depth: usize) -> Hash {
     key
 }
 
-fn divergence(a: Hash, b: Hash, bits: u8, depth: usize) -> usize {
+pub(super) fn divergence(a: Hash, b: Hash, bits: u8, depth: usize) -> usize {
     for i in 0..32 {
         let delta = a[i] ^ b[i];
         if delta != 0 {
@@ -97,26 +128,12 @@ pub(super) fn write_group(
     let mut path = Vec::with_capacity(count);
     for i in 0..count {
         let child = Child::read(input);
-        if let Some(ident) = child.ident() {
-            assert_eq!(
-                prefix(ident, bits, level + 1, depth),
-                prefix(key, bits, level + 1, depth)
-            );
-        }
         path.push((level, balance, child));
-        if let Child::Fork {
-            level: next,
-            prefix: p,
-            state,
-        } = child
-        {
-            assert!(level < next && next < depth && prefix(p, bits, next, depth) == p);
-            if prefix(key, bits, next, depth) == p {
-                assert!(i + 1 < count);
-                level = next;
-                balance = state;
-                continue;
-            }
+        if let Some((next, state)) = child.descend(key, bits, level, depth) {
+            assert!(i + 1 < count);
+            level = next;
+            balance = state;
+            continue;
         }
         assert_eq!(i + 1, count);
         break;
@@ -139,12 +156,12 @@ pub(super) fn write_group(
         let j = digit(&key, bits, split, depth);
         let sum = change(
             &[0; 128],
-            Child::Empty.token(bits, split, i),
+            Child::<128>::Empty.token(bits, split, i),
             old.token(bits, split, i),
         );
         let sum = change(
             &sum,
-            Child::Empty.token(bits, split, j),
+            Child::<128>::Empty.token(bits, split, j),
             new.token(bits, split, j),
         );
         new = Child::Fork {
