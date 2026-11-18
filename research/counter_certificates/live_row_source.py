@@ -60,11 +60,12 @@ class Suite:
 
 
 class Producer(raw.Producer):
-    def __init__(self, suite, mapper):
+    def __init__(self, suite, mapper, locator=None):
         self.suite, self.mapper = suite, mapper
         self.raw, self.rows = Store(suite.raw, suite.limit), Store(suite.rows, suite.limit)
         self.current, self.postings = [raw.sentinel(suite.source_ctx)], [[]]
-        self.locator, self.keys = suite.make_locator(379), KnownGapMap(256, suite.w)
+        self.locator = suite.make_locator(379) if locator is None else locator
+        self.keys = KnownGapMap(256, suite.w)
         self.events, self.poisoned, self.pending = 0, False, None
         self.flags, self.versions, self.hints = Archive(suite.bitmap), [], []
         self.head = suite.genesis
@@ -110,6 +111,17 @@ class Producer(raw.Producer):
         present = row['key'] == key
         return (dict(selected=cp, key=proof), self.postings[row['slot']] if present else [],
                 row['count'] if present else 0)
+
+
+def event_row(suite, key, previous, existing, slot, position, raw_position, ordinal, raw_hash):
+    count = previous['count']+1 if existing else 1
+    prior_head = previous['head'] if existing else raw.empty_head(suite.source_ctx, key)
+    event = dict(position=position, raw_position=raw_position, label_ordinal=ordinal,
+                 tag=int(key != raw.MARKER), raw_hash=raw_hash)
+    value = raw.event_value(suite.source_ctx, key, event, suite.w)
+    return dict(context=suite.source_ctx, kind='event', slot=slot, key=key, next=previous['next'],
+                count=count, last=position, event=event, value=value,
+                head=raw.chain(suite.source_ctx, key, count, prior_head, position, value, suite.w))
 
 
 class Reader(raw.Reader):

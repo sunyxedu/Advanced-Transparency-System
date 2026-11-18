@@ -8,6 +8,7 @@ import json
 
 import check_selective_raw as raw
 from check_retained_fifo_source import records
+from live_row_epoch import BatchedProducer
 from live_row_source import Producer, Reader, Suite
 from live_row_transition import Validated, prove
 from rank_page_batches import Ed25519, MLDSA44
@@ -21,15 +22,19 @@ def rejects(call):
     raise AssertionError("invalid evidence accepted")
 
 
-def check(scheme):
+def check(scheme, batched=False):
     suite = Suite(raw.example_suite(), 32)
-    writer = Producer(suite, raw.decode_labels)
+    writer = (BatchedProducer if batched else Producer)(suite, raw.decode_labels)
     independent = raw.Replay(suite.original, raw.decode_labels)
     cuts, blobs = [suite.genesis], records()
     public, secret = scheme.new_key()
     signatures = {}
+    pending = []
     for i in range(len(blobs)+1):
         if i in (0, 1, 2, 8, 10, 16, 32, 55, 75, 76):
+            if batched:
+                writer.append_epoch(pending)
+                pending.clear()
             cp = writer.publish()
             assert (cp.raw_root, cp.row_root, cp.events) == (independent.raw.root, independent.rows.root,
                                                              independent.events)
@@ -37,7 +42,10 @@ def check(scheme):
             cuts.append(cp)
             signatures[cp] = scheme.sign(secret, cp.identity())
         if i < len(blobs):
-            writer.append(blobs[i])
+            if batched:
+                pending.append(blobs[i])
+            else:
+                writer.append(blobs[i])
             independent.append(blobs[i])
     del secret
     counts = Counter()
@@ -111,4 +119,6 @@ def check(scheme):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--ml-dsa', action='store_true')
-    print(json.dumps(check(MLDSA44() if parser.parse_args().ml_dsa else Ed25519()), sort_keys=True))
+    parser.add_argument('--batched', action='store_true')
+    args = parser.parse_args()
+    print(json.dumps(check(MLDSA44() if args.ml_dsa else Ed25519(), args.batched), sort_keys=True))

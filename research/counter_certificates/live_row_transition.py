@@ -6,7 +6,7 @@ import json
 import check_selective_raw as raw
 from linear_belt import Topology
 from live_row_bitmap import require
-from live_row_source import chronological
+from live_row_source import chronological, event_row
 
 
 def walk(count, positions, outside, inside, join):
@@ -115,14 +115,8 @@ def verify(suite, mapper, old, new, proof):
             if not existing:
                 require((previous['key'] is None or previous['key'] < key) and
                         (previous['next'] is None or key < previous['next']), "false insertion gap")
-            count = previous['count']+1 if existing else 1
-            prior_head = previous['head'] if existing else raw.empty_head(suite.source_ctx, key)
-            event = dict(position=events, raw_position=raw_position, label_ordinal=j-1 if j else len(ordered),
-                         tag=int(j != 0), raw_hash=raw_hash)
-            value = raw.event_value(suite.source_ctx, key, event, suite.w)
-            fresh.append(dict(context=suite.source_ctx, kind='event', slot=previous['slot'] if existing else slots,
-                              key=key, next=previous['next'], count=count, last=events, event=event, value=value,
-                              head=raw.chain(suite.source_ctx, key, count, prior_head, events, value, suite.w)))
+            fresh.append(event_row(suite, key, previous, existing, previous['slot'] if existing else slots,
+                                   events, raw_position, j-1 if j else len(ordered), raw_hash))
             if not existing:
                 slots += 1
                 fresh.append(dict(previous, kind='repair', next=key))
