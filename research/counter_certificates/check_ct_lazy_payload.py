@@ -117,7 +117,7 @@ def large():
                 rejections=6)
 
 
-def real(args,work):
+def real(args,work,stride=1,auto_stride=False):
     r,names=corpus(args.golden)
     r,names=r[:1]*2+r+r[:1],names[:1]*2+names+names[:1]
     keys=sorted({k for row in names for k in row}|{'com.example.absent.'})
@@ -131,7 +131,7 @@ def real(args,work):
     packet['Lookups']={k:without_witness(b) for k,b in packet['Lookups'].items()}
     checked=call(args.fixture,'primary-lookup',policy,packet)
     public=verify_aggregate(args.host,args.chain_id,args.receipt)
-    db=Archive(0,0)
+    db=Archive(0,0,stride=stride,auto_stride=auto_stride)
     for raw,row in zip(r,names):
         db.append(raw,[k.encode() for k in row])
     assert db.publish()==public and checked['Pins'][-1]==public.raw.hex()

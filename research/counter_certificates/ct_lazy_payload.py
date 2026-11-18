@@ -4,7 +4,7 @@ from bisect import bisect_left
 from dataclasses import dataclass
 
 from ct_cold_disclosure import TreeHash, visit
-from ct_posting_gaps import SuffixRule, right_siblings
+from ct_posting_gaps import SuffixRule, dyadic_gap, right_siblings
 from ct_semantic_epoch import CountedProof, State, read_counted, sealed
 from ct_semantic_index import Patricia, PayloadProof, bound_leaf, direct_opening, key_bytes, verify_key
 from packed_digit_runs import require
@@ -13,36 +13,95 @@ from rfc_catalog_query import verify_consistency
 from vindex_history import digest, fold, leaf, uint, verify_positions, verify_raw_records, window
 
 
+class HeightStore:
+    """Removing an obsolete stride level releases only that level's nodes and counters."""
+    def __init__(self):
+        self.stride=1
+        self.nodes={}
+        self.gaps={}
+        self.dropped_nodes=self.dropped_gaps=0
+
+    def advance(self,source_size):
+        height=source_size.bit_length()
+        desired=1 << (height.bit_length()-1)
+        while self.stride<desired:
+            self.dropped_nodes+=len(self.nodes.pop(self.stride,{}))
+            self.dropped_gaps+=len(self.gaps.pop(self.stride,{}))
+            self.stride*=2
+
+
 class LateTree:
-    def __init__(self, factor, allowance, retain_all=False):
+    def __init__(self, factor, allowance, retain_all=False, stride=1, pool=None, key=None):
         self.rule=SuffixRule(factor,allowance)
         if retain_all:
             self.rule.first_retained=0
         self.peaks=[]
-        self.nodes={}
-        self.gaps=[]
+        self.pool,self.key=pool,key
+        self.nodes={} if pool is None else None
+        self.gaps=[] if pool is None else None
+        self.gap_total=0
+        self.fixed_stride=stride
+
+    @property
+    def stride(self):
+        return self.fixed_stride if self.pool is None else self.pool.stride
+
+    def _keep_node(self,first,width,node):
+        if self.pool is None:
+            self.nodes[first,width]=node
+        else:
+            self.pool.nodes.setdefault(width,{})[self.key,first]=node
 
     def append(self, position, node):
         first=self.rule.count
         if self.rule.append(position):
-            self.nodes.update({(a,w):h for a,w,h in self.peaks})
+            for a,w,h in self.peaks:
+                if w>=self.stride:
+                    self._keep_node(a,w,h)
         retain=self.rule.first_retained is not None
         width=1
         if retain:
-            self.gaps.append((self.gaps[-1] if self.gaps else 0)+self.rule.last_gap)
-            self.nodes[first,width]=node
+            self.gap_total+=self.rule.last_gap
+            end=first+1
+            if end%self.stride==0:
+                if self.pool is None:
+                    self.gaps.append(self.gap_total)
+                else:
+                    self.pool.gaps.setdefault(end & -end,{})[self.key,first]=self.gap_total
+            if width>=self.stride:
+                self._keep_node(first,width,node)
         while self.peaks and self.peaks[-1][1]==width:
             first,_,left=self.peaks.pop()
             width*=2
             node=TreeHash.join(left,node)
-            if retain:
-                self.nodes[first,width]=node
+            if retain and width>=self.stride:
+                self._keep_node(first,width,node)
         self.peaks.append((first,width,node))
 
     def root(self):
         return fold([h for _,_,h in self.peaks]) if self.peaks else TreeHash.empty
 
-    def cut(self):
+    def gap_at(self,rank,positions):
+        first=self.rule.first_retained
+        require(first is not None and first<=rank<self.rule.count,'rank outside retained gap summaries')
+        if rank==self.rule.count-1:
+            return self.gap_total
+        first_sample=first | (self.stride-1)
+        last_sample=(rank+1)//self.stride*self.stride-1
+        if last_sample>=first_sample:
+            if self.pool is None:
+                total=self.gaps[(last_sample-first_sample)//self.stride]
+            else:
+                end=last_sample+1
+                total=self.pool.gaps[end & -end][self.key,last_sample]
+            start=last_sample+1
+        else:
+            total,start=0,first
+        for i in range(max(1,start),rank+1):
+            total+=dyadic_gap(positions[i-1]+1,positions[i])
+        return total
+
+    def cut(self,positions,raw_leaf):
         suffixes={}
         root=None
         for start,_,h in reversed(self.peaks):
@@ -50,17 +109,31 @@ class LateTree:
             suffixes[start]=root
         def subroot(start,width):
             if width & (width-1)==0:
-                return self.nodes[start,width]
+                if width>=self.stride:
+                    return (self.nodes[start,width] if self.pool is None else
+                            self.pool.nodes[width][self.key,start])
+                # The native positions and the original chronological leaf
+                # digests are available independently of auxiliary retention.
+                stack=[]
+                for i in range(width):
+                    p=positions[start+i]
+                    node=bound_leaf(p,raw_leaf(p))
+                    carries=i
+                    while carries&1:
+                        node=TreeHash.join(stack.pop(),node)
+                        carries>>=1
+                    stack.append(node)
+                return stack[0]
             require(start+width==self.rule.count,'ragged posting interval')
             return suffixes[start]
         return subroot
 
 
 class Posting:
-    def __init__(self, factor, allowance, retain_all):
+    def __init__(self, factor, allowance, retain_all, stride, pool, key):
         self.positions=[]
         self.normal=Directory(TreeHash,True)
-        self.bound=LateTree(factor,allowance,retain_all)
+        self.bound=LateTree(factor,allowance,retain_all,stride,pool,key)
 
 
 @dataclass(frozen=True)
@@ -133,9 +206,12 @@ def read_adaptive(state,pin,original,key,low,high,latest,proof,consistency):
 
 
 class Archive:
-    def __init__(self,factor=1,allowance=2,*,retain_all=False):
+    def __init__(self,factor=1,allowance=2,*,retain_all=False,stride=1,auto_stride=False):
         require(uint(factor) and uint(allowance),'invalid gap profile')
-        require(type(retain_all) is bool,'invalid retention mode')
+        require(type(auto_stride) is bool and (not auto_stride or stride==1) and type(retain_all) is bool and uint(stride) and stride and stride & (stride-1)==0,
+                'invalid retention mode or non-dyadic stride')
+        self.stride=stride
+        self.pool=HeightStore() if auto_stride else None
         self.factor,self.allowance,self.retain_all=factor,allowance,retain_all
         self.records=[]
         self.raw=Directory(TreeHash,True)
@@ -146,6 +222,9 @@ class Archive:
         keys=set(keys)
         require(type(raw) is bytes and all(key_bytes(k) for k in keys),'invalid source projection')
         pos=len(self.records)
+        if self.pool is not None:
+            self.pool.advance(pos+1)
+            self.stride=self.pool.stride
         h=TreeHash.leaf(raw)
         self.raw.append_leaf(h)
         self.records.append(raw)
@@ -153,12 +232,21 @@ class Archive:
             ordinary,augmented=leaf(pos),bound_leaf(pos,h)
         for key in keys:
             if key not in self.by_key:
-                self.by_key[key]=Posting(self.factor,self.allowance,self.retain_all)
+                self.by_key[key]=Posting(self.factor,self.allowance,self.retain_all,self.stride,self.pool,key)
             posting=self.by_key[key]
             posting.positions.append(pos)
             posting.normal.append_leaf(ordinary)
             posting.bound.append(pos,augmented)
         self.state=None
+
+    def auxiliary_words(self):
+        if self.pool is None:
+            nodes=sum(len(p.bound.nodes) for p in self.by_key.values())
+            gaps=sum(len(p.bound.gaps) for p in self.by_key.values())
+        else:
+            nodes=sum(map(len,self.pool.nodes.values()))
+            gaps=sum(map(len,self.pool.gaps.values()))
+        return nodes,gaps
 
     def publish(self):
         self.native=Patricia({k:p.normal.root() for k,p in self.by_key.items()})
@@ -202,12 +290,12 @@ class Archive:
         tail_rank=start+take
         if mode!='native' and keep is not None:
             if tail_rank<stop:
-                cumulative=posting.bound.gaps
+                last_cost=posting.bound.gap_at(stop-1,positions)
                 if take:
-                    gain=(cumulative[stop-1-keep]+right_siblings(positions[stop-1],pin)
+                    gain=(last_cost+right_siblings(positions[stop-1],pin)
                           -right_siblings(positions[tail_rank-1],pin))
                 else:
-                    gain=(positions[start].bit_count()+cumulative[stop-1-keep]-cumulative[start-keep]
+                    gain=(positions[start].bit_count()+last_cost-posting.bound.gap_at(start,positions)
                           +right_siblings(positions[stop-1],pin))
                 relative['mixed']=key_size+1+tail_rank.bit_count()+right_siblings(stop-1,count)-gain
             if left>=keep:
@@ -219,7 +307,7 @@ class Archive:
         records=tuple(self.records[p] for p in positions[start:stop])
         if chosen=='bound':
             path=counted_path if counted_path is not None else self.counted.open(key)
-            opening,l,r=direct_opening(positions,posting.bound.cut(),low,high,latest)
+            opening,l,r=direct_opening(positions,posting.bound.cut(positions,self.raw.layers[0].__getitem__),low,high,latest)
             boundaries=tuple(self.raw.layers[0][p] for p in positions[l:r] if not low<=p<high)
             result=CountedProof(PayloadProof(path,opening,records,boundaries),count,posting.bound.root())
             all_native=native_base+(gain or 0)
@@ -227,7 +315,7 @@ class Archive:
             opening,_,_=direct_opening(positions,posting.normal.at(count).subroot,low,high,latest)
             tail=None
             if chosen=='mixed':
-                hidden=hidden_range(count,tail_rank,stop-tail_rank,posting.bound.cut())
+                hidden=hidden_range(count,tail_rank,stop-tail_rank,posting.bound.cut(positions,self.raw.layers[0].__getitem__))
                 tail=TailBlock(self.counted.open(key),count,posting.bound.root(),tail_rank,hidden)
             else:
                 take=stop-start
