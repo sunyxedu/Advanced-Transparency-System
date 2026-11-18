@@ -19,8 +19,8 @@ from ct_semantic_index import MAPPER
 
 
 @contextmanager
-def policy(binary, wasm):
-    with subprocess.Popen([binary,'project',wasm,MAPPER.hex()],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as proc:
+def policy(binary, wasm, expected=MAPPER):
+    with subprocess.Popen([binary,'project',wasm,expected.hex()],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as proc:
         def project(rows):
             proc.stdin.write(json.dumps([b64encode(r).decode() for r in rows])+'\n')
             proc.stdin.flush()

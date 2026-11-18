@@ -17,6 +17,7 @@ MAX_STEP_PIECES = 32
 class Stream(Enum):
     RAW = (TreeHash, b'\x29', b'\x2a')
     POSTING = (CatalogHash, b'\x2b', b'\x2c')
+    PAYLOAD = (TreeHash, b'\x75', b'\x76')
 
     def __init__(self, tree, bag_tag, root_tag):
         self.tree, self.bag_tag, self.root_tag = tree, bag_tag, root_tag

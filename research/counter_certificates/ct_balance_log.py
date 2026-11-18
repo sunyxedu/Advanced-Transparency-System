@@ -1,0 +1,190 @@
+"""Original CT checkpoints and historical raw payloads with a balance-radix index."""
+
+from dataclasses import dataclass
+from hashlib import sha256
+from struct import pack
+
+from balance_radix import BalanceRadix, Head
+from balance_radix_archive import Directory
+from ct_cold_disclosure import TreeHash
+from ct_semantic_epoch import put32
+from ct_semantic_index import (
+    MAPPER, PayloadProof, SourceIndex, bound_leaf, direct_opening, key_bytes,
+    read_payload_rows, verified_journal,
+)
+from packed_digit_runs import require
+from rfc_belt_view import BeltDirectory
+from rfc_catalog_query import consistency_path, verify_consistency
+from rfc_typed_belt import MAX_COUNT, Stream, TypedBelt, commitment, original_root
+from vindex_history import digest, uint, window
+
+
+def route(key):
+    require(key_bytes(key), "invalid canonical VIndex key")
+    return int.from_bytes(sha256(b"BRROUT01" + key).digest(), "big")
+
+
+@dataclass(frozen=True, slots=True)
+class State:
+    size: int
+    raw: bytes
+    mapping: bytes
+
+    def encode(self):
+        require(type(self.size) is int and 0 <= self.size <= MAX_COUNT and digest(self.raw)
+                and type(self.mapping) is bytes and len(self.mapping) == 128, "invalid balance state")
+        return pack(">Q", self.size) + self.raw + self.mapping
+
+    @classmethod
+    def decode(cls, data):
+        require(type(data) is bytes and len(data) == 168, "invalid balance state length")
+        state = cls(int.from_bytes(data[:8], "big"), data[8:40], data[40:])
+        state.encode()
+        return state
+
+
+GENESIS = State(0, commitment(Stream.RAW, None), bytes(128))
+
+
+def increment_bytes(increment):
+    pieces = increment.prior
+    return (bytes([len(pieces)]) + b"".join(item.encoding() for item in pieces)
+            + increment.old_program + increment.new_program)
+
+
+class Posting:
+    def __init__(self):
+        self.positions = []
+        self.belt = TypedBelt(Stream.PAYLOAD)
+        self.tree = BeltDirectory(self.belt)
+
+
+@dataclass(frozen=True, slots=True)
+class Evidence:
+    raw: object
+    consistency: tuple
+    tables: tuple
+    posting: object
+    payload: PayloadProof
+
+
+class Archive:
+    def __init__(self, bits=8, policy=MAPPER):
+        require(type(bits) is int and 1 <= bits <= 8 and digest(policy), "invalid balance profile")
+        self.layout = BalanceRadix(256, bits)
+        self.policy = policy
+        self.directory = Directory(self.layout)
+        self.belt = TypedBelt(Stream.RAW)
+        self.raw = BeltDirectory(self.belt)
+        self.postings = {}
+        self.records = []
+        self.hashes = []
+        self.state = GENESIS
+
+    def prepare(self, records, labels, source):
+        """Build a transition witness. The guest independently verifies the source receipt."""
+        records = tuple(records)
+        labels = tuple(tuple(keys) for keys in labels)
+        require(len(records) == len(labels) and 0 < len(records) <= 1 << 20 and
+                self.state.size + len(records) <= MAX_COUNT, "invalid batch length")
+        require(all(type(raw) is bytes for raw in records) and
+                all(key_bytes(key) for keys in labels for key in keys), "invalid batch content")
+        local = SourceIndex(records, labels)
+        anchor = local.anchor()
+        expected = b"CTVX0001" + self.policy + pack(">Q", anchor.size) + anchor.raw + anchor.native + anchor.payload
+        require(expected == source, "batch does not match the supplied source journal")
+        before = self.state
+        tape = bytearray(b"BRWIT001" + bytes([self.layout.bits]) + before.encode() + source)
+        tape.extend(b"".join(local.hashes))
+        for h in local.hashes:
+            tape.extend(increment_bytes(self.belt.append_leaf(h)))
+        self.records.extend(records)
+        self.hashes.extend(local.hashes)
+
+        keys = sorted(local.positions)
+        put32(tape, len(keys))
+        for key in keys:
+            put32(tape, len(key))
+            tape.extend(key)
+            positions = local.positions[key]
+            put32(tape, len(positions))
+            for p in positions:
+                put32(tape, p)
+        for key in keys:
+            if key not in self.postings:
+                self.postings[key] = Posting()
+            posting = self.postings[key]
+            upgrades = bytearray()
+            for local_position in local.positions[key]:
+                p = before.size + local_position
+                inc = posting.belt.append_leaf(bound_leaf(p, self.hashes[p]))
+                posting.positions.append(p)
+                upgrades.extend(increment_bytes(inc))
+            head = Head(posting.positions[-1]+1, len(posting.positions), posting.belt.root)
+            old = self.directory.put(route(key), head)
+            tape.extend(b"\0" if old.head is None else old.head.encode())
+            given = [(i, child) for i, child in enumerate(old.interior) if child != self.layout.group.zero]
+            put32(tape, len(given))
+            for i, child in given:
+                tape.extend(pack(">H", i) + child)
+            tape.extend(upgrades)
+        self.state = State(len(self.records), self.belt.root, self.directory.root.state)
+        return bytes(tape), before, self.state
+
+    def evidence(self, pin, key, low, high, latest):
+        window(0, pin, low, high, latest)
+        require(pin <= self.state.size, "future pin")
+        tables = self.directory.open(route(key))
+        bridge = None
+        payload = PayloadProof(None, None, (), ())
+        if key in self.postings:
+            posting = self.postings[key]
+            bridge = posting.belt.bridge()
+            positions = posting.positions
+            opening, left, right = direct_opening(positions, posting.tree.at(len(positions)).subroot,
+                                                  low, high, latest)
+            opened = positions[left:right]
+            records = tuple(self.records[p] for p in opened if low <= p < high)
+            boundaries = tuple(self.hashes[p] for p in opened if not low <= p < high)
+            payload = PayloadProof(None, opening, records, boundaries)
+        return Evidence(self.belt.bridge(), consistency_path(self.raw.at(self.state.size), pin),
+                        tables, bridge, payload)
+
+
+def read(state, bits, pin, original, key, low, high, latest, evidence):
+    """The caller authenticates the state and bits with its configured proof verifier."""
+    require(type(state) is State and type(evidence) is Evidence and 1 <= bits <= 8
+            and uint(pin) and pin <= state.size and uint(high) and high <= pin, "invalid pinned read")
+    state.encode()
+    raw = original_root(Stream.RAW, state.size, state.raw, evidence.raw)
+    verify_consistency(pin, state.size, original, raw, evidence.consistency)
+    head = BalanceRadix(256, bits).open(state.mapping, route(key), evidence.tables)
+    require(type(evidence.payload) is PayloadProof and evidence.payload.key_path is None, "wrong payload format")
+    posting = None
+    if head is None:
+        require(evidence.posting is None, "unexpected absent posting")
+    else:
+        require(head.last <= state.size, "future posting head")
+        posting = original_root(Stream.PAYLOAD, head.count, head.posting, evidence.posting)
+    return read_payload_rows(posting, state.size, low, high, latest, evidence.payload)
+
+
+def verify_chain(host, image, receipts, policy=MAPPER, bits=8):
+    require(digest(policy) and type(bits) is int and 1 <= bits <= 8, "invalid trusted profile")
+    marker = b"BRSTEP01" + policy + bytes([bits])
+    state = GENESIS
+    for receipt in receipts:
+        journal = verified_journal(host, image, receipt)
+        require(len(journal) == 377 and journal[:41] == marker, "wrong balance proof profile")
+        before, after = State.decode(journal[41:209]), State.decode(journal[209:])
+        require(before == state and after.size > before.size, "unlinked balance proof")
+        state = after
+    return state
+
+
+def verify_aggregate(host, image, receipt, policy=MAPPER, bits=8):
+    require(digest(policy) and type(bits) is int and 1 <= bits <= 8, "invalid trusted profile")
+    journal = verified_journal(host, image, receipt)
+    require(len(journal) == 209 and journal[:41] == b"BRROOT01" + policy + bytes([bits]),
+            "wrong balance aggregate")
+    return State.decode(journal[41:])
