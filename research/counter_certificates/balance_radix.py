@@ -60,8 +60,10 @@ class BalanceRadix:
 
     def shifts(self, key):
         require(type(key) is int and 0 <= key < 1 << self.width, "invalid routed key")
-        mask = (1 << self.bits) - 1
-        return tuple((key >> (i*self.bits)) & mask for i in reversed(range(self.depth)))
+        return tuple(self.slot(key, level) for level in range(self.depth))
+
+    def slot(self, key, level):
+        return (key >> ((self.depth-1-level)*self.bits)) & ((1 << self.bits)-1)
 
     def default(self, level):
         return None if level == self.depth - 1 else self.group.zero

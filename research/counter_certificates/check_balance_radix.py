@@ -4,6 +4,7 @@ from hashlib import sha256
 from random import Random
 
 from balance_radix import BalanceRadix, Head, WritePath
+from balance_radix_archive import Directory
 from packed_digit_runs import require
 
 
@@ -44,9 +45,12 @@ def test_full_tables():
     for width, bits in [(3, 3), (7, 2), (10, 3), (32, 4), (256, 5)]:
         layout = BalanceRadix(width, bits)
         full = FullTables(layout)
+        compact = Directory(layout)
         heads = {}
         root = layout.group.zero
-        keys = [rng.getrandbits(width) for _ in range(24)]
+        keys = [rng.getrandbits(width) for _ in range(16)]
+        keys += [1 << i for i in range(0, width, max(1, width//10))]
+        keys += [0, keys[0]^1]
         for ordinal in range(1, 82):
             key = rng.choice(keys)
             old, _ = full.path(key)
@@ -54,12 +58,23 @@ def test_full_tables():
             head = Head(ordinal, 1 + (old.head.count if old.head else 0), digest)
             computed = layout.update_states(root, key, old, head)[0]
             root = full.put(key, head)
+            assert compact.put(key, head) == old
             heads[key] = head
-            assert computed == root
+            assert computed == compact.root.state == root
             for q in [key, rng.choice(keys), rng.getrandbits(width)]:
                 _, table = full.path(q)
+                assert compact.open(q) == table
                 assert layout.open(root, q, table) == heads.get(q)
                 openings += 1
+        nodes = [compact.root]
+        total = 0
+        while nodes:
+            node = nodes.pop()
+            total += 1
+            if node.children:
+                assert node is compact.root or len(node.children.edges) >= 2
+                nodes.extend(edge.node for edge in node.children.edges)
+        assert total <= 2*len(heads)
     return openings
 
 
