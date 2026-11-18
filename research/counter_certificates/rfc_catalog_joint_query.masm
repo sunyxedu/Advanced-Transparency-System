@@ -1,0 +1,392 @@
+# Verify keyed windows against two ordered, certified descriptor lists.
+# Public inputs: high count, low count, pinned size, covering size, key, lo,
+# hi, latest flag, high descriptor commitment[4], low commitment[4].
+# Public outputs: pinned RFC SHA-256 root[8], ordered result digest[8].
+use miden::core::crypto::hashes::poseidon2
+use miden::core::crypto::hashes::sha256
+
+const NH = 0
+const NL = 1
+const PIN = 2
+const COVER = 3
+const KEY = 4
+const LO = 5
+const HI = 6
+const LATEST = 7
+const HIGH_COMMIT = 8
+const LOW_COMMIT = 12
+const TOTAL = 16
+const IDX = 17
+const OFFSET = 18
+const LAST_WIDTH = 19
+const START = 20
+const WIDTH = 21
+const ROWS = 22
+const DESC = 23
+const LOCAL_LO = 24
+const LOCAL_HI = 25
+const RANK = 26
+const END_RANK = 27
+const EXPOSE_START = 28
+const EXPOSE_END = 29
+const CURSOR = 30
+const HEIGHT = 31
+const ATOM_WIDTH = 32
+const ROW_KEY = 33
+const POS = 34
+const HAS_LATEST = 35
+const LAST_POS = 36
+const HAS_PREFIX = 37
+const SOURCE = 128
+const ANSWER = 136
+const LAST_DIGEST = 144
+const RAW_FULL = 152
+const RAW_PART = 160
+const SIBLING = 168
+const ATOM = 176
+const ROW_DIGEST = 184
+const TREE_ROOT = 192
+const MESSAGE = 256
+const PACKED = 320
+const PEAKS = 512
+const POINTERS = 832
+const STARTS = 896
+const HIGH_TABLE = 2048
+const LOW_TABLE = 4096
+const LIST_DOMAIN = 0x43415431
+
+# Digests use eight consecutive u32 limbs in SHA word order.
+# [dest, source]
+@locals(12)
+proc copy8
+    loc_store.0 loc_store.4 push.0 loc_store.8
+    repeat.8
+        loc_load.4 loc_load.8 add mem_load
+        loc_load.0 loc_load.8 add mem_store
+        loc_load.8 add.1 loc_store.8
+    end
+end
+
+# [address, address]
+@locals(12)
+proc equal8
+    loc_store.0 loc_store.4 push.0 loc_store.8
+    repeat.8
+        loc_load.0 loc_load.8 add mem_load loc_load.4 loc_load.8 add mem_load assert_eq
+        loc_load.8 add.1 loc_store.8
+    end
+end
+
+@locals(8)
+proc read8
+    loc_store.0 push.0 loc_store.4
+    repeat.8
+        adv_push u32assert loc_load.0 loc_load.4 add mem_store
+        loc_load.4 add.1 loc_store.4
+    end
+end
+
+# [dest, byte_tag, number_of_u32_words_in_MESSAGE]. The largest message has
+# 69 bytes, hence zero 32 packed cells before applying the upstream padding.
+@locals(20)
+proc hash_tagged
+    loc_store.0 u32shl.24 loc_store.4 loc_store.8
+    push.0 loc_store.12
+    repeat.32
+        push.0 loc_load.12 push.PACKED add mem_store
+        loc_load.12 add.1 loc_store.12
+    end
+    push.0 loc_store.12
+    loc_load.12 loc_load.8 u32lt
+    while.true
+        loc_load.12 push.MESSAGE add mem_load dup loc_store.16
+        u32shr.8 loc_load.4 add
+        loc_load.12 push.3 u32xor push.PACKED add mem_store
+        loc_load.16 push.255 u32and u32shl.24 loc_store.4
+        loc_load.12 add.1 dup loc_store.12 loc_load.8 u32lt
+    end
+    loc_load.4 loc_load.8 push.3 u32xor push.PACKED add mem_store
+    loc_load.8 mul.4 add.1 push.PACKED exec.sha256::hash_bytes
+    push.0 loc_store.12
+    repeat.8
+        loc_load.0 loc_load.12 add mem_store
+        loc_load.12 add.1 loc_store.12
+    end
+end
+
+# [dest, byte_tag, right, left]. Both inputs can alias the destination.
+@locals(16)
+proc join
+    loc_store.0 loc_store.4 loc_store.8 loc_store.12
+    loc_load.12 push.MESSAGE exec.copy8
+    loc_load.8 push.MESSAGE add.8 exec.copy8
+    push.16 loc_load.4 loc_load.0 exec.hash_tagged
+end
+
+# [table, count, expected_commitment_address]
+@locals(16)
+proc read_group
+    loc_store.0 loc_store.4 loc_store.8
+    loc_load.4 loc_load.0 mem_store
+    loc_load.4 mul.18 add.1 loc_store.4
+    push.1 loc_store.12
+    loc_load.12 loc_load.4 u32lt
+    while.true
+        adv_push u32assert loc_load.0 loc_load.12 add mem_store
+        loc_load.12 add.1 dup loc_store.12 loc_load.4 u32lt
+    end
+    push.LIST_DOMAIN loc_load.4 loc_load.0 exec.poseidon2::hash_elements_in_domain
+    padw loc_load.8 mem_loadw_le assert_eqw
+end
+
+proc load_run
+    mem_load.IDX push.POINTERS add mem_load dup mem_store.DESC
+    dup mem_load mem_store.WIDTH add.1 mem_load mem_store.ROWS
+    mem_load.IDX push.STARTS add mem_load mem_store.START
+end
+
+proc geometry
+    push.HIGH_COMMIT mem_load.NH push.HIGH_TABLE exec.read_group
+    push.LOW_COMMIT mem_load.NL push.LOW_TABLE exec.read_group
+    mem_load.NH mem_load.NL add dup u32lte.17 assert mem_store.TOTAL
+    push.131072 mem_store.LAST_WIDTH
+    push.0 mem_store.IDX
+    mem_load.IDX mem_load.TOTAL u32lt
+    while.true
+        mem_load.IDX mem_load.NH u32lt
+        if.true
+            mem_load.IDX mul.18 push.HIGH_TABLE add add.1
+        else
+            mem_load.IDX mem_load.NH sub mul.18 push.LOW_TABLE add add.1
+        end
+        dup mem_load.IDX push.POINTERS add mem_store
+        dup mem_load dup neq.0 assert dup u32lte.65536 assert
+        dup sub.1 dup.1 u32and assertz
+        dup mem_load.LAST_WIDTH u32lt assert dup mem_store.LAST_WIDTH
+        dup mul.255 movup.2 add.1 mem_load u32gte assert
+        mem_load.OFFSET dup mem_load.IDX push.STARTS add mem_store
+        add mem_store.OFFSET
+        mem_load.IDX add.1 dup mem_store.IDX mem_load.TOTAL u32lt
+    end
+    mem_load.OFFSET mem_load.COVER assert_eq
+end
+
+# Read the inclusion path of the last protected raw leaf in this perfect peak.
+# Keep an ordinary whole root and a prefix accumulator that takes left siblings.
+@locals(8)
+proc split_raw_peak
+    mem_load.PIN mem_load.START sub sub.1 loc_store.0
+    mem_load.WIDTH loc_store.4
+    push.RAW_FULL exec.read8 push.RAW_FULL push.RAW_PART exec.copy8
+    loc_load.4 u32gt.1
+    while.true
+        push.SIBLING exec.read8
+        loc_load.0 is_odd
+        if.true
+            push.SIBLING push.RAW_FULL push.1 push.RAW_FULL exec.join
+            push.SIBLING push.RAW_PART push.1 push.RAW_PART exec.join
+        else
+            push.RAW_FULL push.SIBLING push.1 push.RAW_FULL exec.join
+        end
+        loc_load.0 u32shr.1 loc_store.0
+        loc_load.4 u32shr.1 dup loc_store.4 u32gt.1
+    end
+    push.RAW_FULL mem_load.DESC add.2 exec.equal8
+    push.RAW_PART push.SOURCE exec.copy8
+end
+
+proc source_root
+    mem_load.TOTAL mem_store.IDX
+    mem_load.IDX neq.0
+    while.true
+        mem_load.IDX sub.1 mem_store.IDX exec.load_run
+        mem_load.START mem_load.PIN u32lt
+        if.true
+            mem_load.START mem_load.WIDTH add mem_load.PIN u32gt
+            if.true
+                mem_load.HAS_PREFIX assertz exec.split_raw_peak
+            else
+                mem_load.HAS_PREFIX
+                if.true
+                    mem_load.DESC add.2 push.SOURCE push.1 push.SOURCE exec.join
+                else
+                    mem_load.DESC add.2 push.SOURCE exec.copy8
+                end
+            end
+            push.1 mem_store.HAS_PREFIX
+        end
+        mem_load.IDX neq.0
+    end
+    mem_load.HAS_PREFIX not
+    if.true
+        # SHA-256 of the empty byte string. No raw input has been protected.
+        push.0xe3b0c442 mem_store.SOURCE
+        push.0x98fc1c14 push.SOURCE add.1 mem_store
+        push.0x9afbf4c8 push.SOURCE add.2 mem_store
+        push.0x996fb924 push.SOURCE add.3 mem_store
+        push.0x27ae41e4 push.SOURCE add.4 mem_store
+        push.0x649b934c push.SOURCE add.5 mem_store
+        push.0xa495991b push.SOURCE add.6 mem_store
+        push.0x7852b855 push.SOURCE add.7 mem_store
+    end
+end
+
+# [position_bound] -> [(row_key,local_position) < (query_key,position_bound)].
+proc below
+    mem_load.POS swap u32lt
+    mem_load.ROW_KEY mem_load.KEY eq and
+    mem_load.ROW_KEY mem_load.KEY u32lt or
+end
+
+# [raw_leaf_digest_address, absolute_position]
+@locals(8)
+proc emit_result
+    loc_store.0 loc_store.4
+    push.ANSWER push.MESSAGE exec.copy8
+    loc_load.4 push.MESSAGE add.8 mem_store
+    loc_load.0 push.MESSAGE add.9 exec.copy8
+    push.17 push.6 push.ANSWER exec.hash_tagged
+end
+
+proc read_row
+    adv_push u32assert mem_store.ROW_KEY
+    adv_push u32assert dup mem_load.WIDTH u32lt assert mem_store.POS
+    push.ROW_DIGEST exec.read8
+    mem_load.ROW_KEY mem_store.MESSAGE
+    mem_load.POS push.MESSAGE add.1 mem_store
+    push.ROW_DIGEST push.MESSAGE add.2 exec.copy8
+    push.10 push.2 push.ATOM exec.hash_tagged
+    mem_load.CURSOR mem_load.RANK u32lt
+    if.true
+        mem_load.LATEST
+        if.true
+            mem_load.LOCAL_HI exec.below assert
+            mem_load.LOCAL_LO exec.below not
+            if.true
+                push.1 mem_store.HAS_LATEST
+                mem_load.START mem_load.POS add mem_store.LAST_POS
+                push.ROW_DIGEST push.LAST_DIGEST exec.copy8
+            end
+        else
+            mem_load.LOCAL_LO exec.below assert
+        end
+    else
+        mem_load.CURSOR mem_load.END_RANK u32gte
+        if.true
+            mem_load.LOCAL_HI exec.below assertz
+        else
+            mem_load.ROW_KEY mem_load.KEY assert_eq
+            mem_load.POS mem_load.LOCAL_LO u32gte assert
+            mem_load.POS mem_load.LOCAL_HI u32lt assert
+            mem_load.START mem_load.POS add push.ROW_DIGEST exec.emit_result
+        end
+    end
+end
+
+# [end_of_hidden_range]. Pick the largest aligned dyadic atom in the gap.
+proc read_hidden
+    mem_load.CURSOR sub u32clz push.31 swap sub
+    mem_load.CURSOR u32ctz u32min mem_store.HEIGHT
+    push.ATOM exec.read8
+end
+
+# Append the ATOM digest of size 2^HEIGHT at CURSOR.
+@locals(4)
+proc append_atom
+    push.1 mem_load.HEIGHT u32shl mem_store.ATOM_WIDTH
+    mem_load.CURSOR mem_load.HEIGHT u32shr loc_store.0
+    loc_load.0 is_odd
+    while.true
+        mem_load.HEIGHT mul.8 push.PEAKS add push.ATOM push.3 push.ATOM exec.join
+        mem_load.HEIGHT add.1 mem_store.HEIGHT
+        loc_load.0 u32shr.1 dup loc_store.0 is_odd
+    end
+    push.ATOM mem_load.HEIGHT mul.8 push.PEAKS add exec.copy8
+    mem_load.CURSOR mem_load.ATOM_WIDTH add mem_store.CURSOR
+end
+
+@locals(12)
+proc check_window
+    adv_push u32assert dup mem_load.ROWS u32lte assert mem_store.RANK
+    adv_push u32assert dup mem_load.ROWS mem_load.RANK sub u32lte assert
+    mem_load.LATEST if.true dup assertz end
+    mem_load.RANK add mem_store.END_RANK
+    mem_load.RANK dup neq.0 sub mem_store.EXPOSE_START
+    mem_load.END_RANK dup mem_load.ROWS u32lt add mem_store.EXPOSE_END
+    push.0 mem_store.CURSOR
+    mem_load.CURSOR mem_load.ROWS u32lt
+    while.true
+        mem_load.CURSOR mem_load.EXPOSE_START u32lt
+        if.true
+            mem_load.EXPOSE_START exec.read_hidden
+        else
+            mem_load.CURSOR mem_load.EXPOSE_END u32lt
+            if.true
+                push.0 mem_store.HEIGHT exec.read_row
+            else
+                mem_load.ROWS exec.read_hidden
+            end
+        end
+        exec.append_atom
+        mem_load.CURSOR mem_load.ROWS u32lt
+    end
+    mem_load.ROWS loc_store.0 push.0 loc_store.4 push.0 loc_store.8
+    loc_load.0 neq.0
+    while.true
+        loc_load.0 is_odd
+        if.true
+            loc_load.4 mul.8 push.PEAKS add
+            loc_load.8
+            if.true
+                push.TREE_ROOT push.3 push.TREE_ROOT exec.join
+            else
+                push.TREE_ROOT exec.copy8 push.1 loc_store.8
+            end
+        end
+        loc_load.4 add.1 loc_store.4
+        loc_load.0 u32shr.1 dup loc_store.0 neq.0
+    end
+    loc_load.8 assert
+    push.TREE_ROOT mem_load.DESC add.10 exec.equal8
+end
+
+proc answer_rows
+    push.0 push.5 push.ANSWER exec.hash_tagged
+    push.0 mem_store.IDX
+    mem_load.IDX mem_load.TOTAL u32lt
+    while.true
+        exec.load_run
+        mem_load.LO mem_load.START u32max
+        mem_load.HI mem_load.START mem_load.WIDTH add u32min
+        dup.1 dup.1 u32lt mem_load.ROWS neq.0 and
+        if.true
+            mem_load.START sub mem_store.LOCAL_HI
+            mem_load.START sub mem_store.LOCAL_LO exec.check_window
+        else
+            drop drop
+        end
+        mem_load.IDX add.1 dup mem_store.IDX mem_load.TOTAL u32lt
+    end
+    mem_load.HAS_LATEST
+    if.true
+        mem_load.LAST_POS push.LAST_DIGEST exec.emit_result
+    end
+end
+
+begin
+    u32assert dup u32lte.17 assert mem_store.NH
+    u32assert dup u32lte.17 assert mem_store.NL
+    u32assert mem_store.PIN
+    u32assert dup u32lte.65536 assert mem_store.COVER
+    u32assert mem_store.KEY u32assert mem_store.LO u32assert mem_store.HI
+    dup eq.0 dup.1 eq.1 or assert mem_store.LATEST
+    mem_storew_le.HIGH_COMMIT dropw mem_storew_le.LOW_COMMIT dropw
+    mem_load.PIN mem_load.COVER u32lte assert
+    mem_load.LO mem_load.HI u32lte assert
+    mem_load.HI mem_load.PIN u32lte assert
+    exec.geometry exec.source_root exec.answer_rows
+    push.ANSWER add.4 mem_loadw_le movdnw.3
+    push.ANSWER mem_loadw_le movdnw.2
+    push.SOURCE add.4 mem_loadw_le swapw
+    push.SOURCE mem_loadw_le
+end
