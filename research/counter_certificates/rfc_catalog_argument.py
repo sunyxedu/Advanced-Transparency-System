@@ -57,6 +57,19 @@ class CatalogHash:
         return sha256(b'\x03' + left + right).digest()
 
 
+def ordered_handles(incidences):
+    """Sort u32 keys stably, preserving chronological occurrence handles at equal keys."""
+    handles = list(range(len(incidences)))
+    if len(handles) < 256:
+        return sorted(handles, key=lambda h: incidences[h].key)
+    for shift in range(0, 32, 8):
+        buckets = [[] for _ in range(256)]
+        for h in handles:
+            buckets[(incidences[h].key >> shift) & 255].append(h)
+        handles = [h for bucket in buckets for h in bucket]
+    return handles
+
+
 @dataclass(frozen=True)
 class Statement:
     size: int
@@ -95,7 +108,7 @@ class Catalog:
             value = TreeHash.leaf(record)
             raw.append_leaf(value)
             incidences.extend(Row(key, i, value) for key in keys)
-        self.handles = sorted(range(len(incidences)), key=lambda h: (incidences[h].key, h))
+        self.handles = ordered_handles(incidences)
         self.rows = []
         for handle in self.handles:
             row = incidences[handle]

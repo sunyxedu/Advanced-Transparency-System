@@ -10,7 +10,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from rfc_catalog_argument import Catalog, MidenArgument, PROGRAM
+from rfc_catalog_argument import Catalog, MidenArgument, PROGRAM, Row, ordered_handles
 
 
 def frame(keys, payload=b''):
@@ -54,6 +54,10 @@ def run_guest(vm, directory, claim, advice, *, accepted):
 def check(vm, proof_out=None):
     vm.check_program()
     rng = random.Random(37191)
+    for count in (0, 1, 255, 256, 257, 1400):
+        keys = [rng.randrange(2**32) for _ in range(31)] + [0, 2**32-1, 0x01020304]
+        rows = [Row(rng.choice(keys), i, bytes(32)) for i in range(count)]
+        assert ordered_handles(rows) == sorted(range(count), key=lambda i: (rows[i].key, i))
     cases = [(), (b'',), (b'\0',), (b'\xffshort', frame([2**32-1, 0, 0])),
              (frame([7, 7], b'a'), frame([2, 0x09040005], b'b'), b'\xffabc')]
     for width in (1, 2, 3, 4, 53, 54, 55, 56, 62, 63, 64, 65, 118, 119, 127, 130, 257):
