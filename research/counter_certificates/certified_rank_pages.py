@@ -11,11 +11,12 @@ from rank_page_bounds import PageBounds
 
 
 class Profile(SummaryProfile):
-    def __init__(self, context, width, bits, group, lanes, words, batch, scheme, keys, table_cells=None):
+    def __init__(self, context, width, bits, group, lanes, words, batch, scheme, keys, table_cells=None,
+                 mixed=False):
         super().__init__(context,width,bits,group,lanes,words,table_cells)
-        self.policy = Policy(self.context, batch, scheme, keys)
-        self.context, self.domain = self.policy.context, self.policy.global_domain
         self.tape_limit = self.limit*(1+self.depth*(bits+2))
+        self.policy = Policy(self.context, batch, scheme, keys, self.tape_limit if mixed else None)
+        self.context, self.domain = self.policy.context, self.policy.global_domain
 
 
 @dataclass(frozen=True)
@@ -60,7 +61,7 @@ class Step:
 @dataclass(frozen=True)
 class Lookup:
     roots: object
-    certificates: tuple
+    certificates: object
     levels: tuple
     posting: Opening
 
@@ -199,7 +200,7 @@ class Pages:
             levels.append(Step(dense,tuple(cats),tail))
             x = count
         posting = opening(self.posts[self.by_slot[slot][x-1]][0])
-        certificates = tuple(self.certificate(i) for i in sorted(needed))
+        certificates = self.tape.authorization(pin.items,needed,self.certificate)
         return Lookup(roots,certificates,tuple(levels),posting)
 
 

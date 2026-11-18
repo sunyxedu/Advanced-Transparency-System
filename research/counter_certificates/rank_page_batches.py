@@ -6,6 +6,7 @@ from hashlib import sha256
 from coarse_rank_catalog import number
 from linear_belt import Domains, Manager, Store, Topology
 from packed_digit_runs import require
+from rank_page_cover import Cover, Directory
 
 
 def digest(data):
@@ -20,6 +21,7 @@ def hash_value(value):
 class Roots:
     full: bytes
     partial: bytes
+    directory: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,12 @@ class Block:
     index: int
     root: bytes
     votes: tuple
+
+
+@dataclass(frozen=True)
+class DirectoryEvidence:
+    batches: tuple
+    authentication: bytes
 
 
 @dataclass(frozen=True)
@@ -78,7 +86,7 @@ class MLDSA44:
 class Policy:
     """Four role identities pinned across batch and checkpoint votes."""
 
-    def __init__(self, context, size, scheme, keys):
+    def __init__(self, context, size, scheme, keys, directory_limit=None):
         require(hash_value(context) and type(size) is int and size >= 2 and size & (size-1) == 0,
                 'batch geometry')
         require(len(keys) == 4 and all(type(k) is bytes and len(k) == scheme.key_bytes for k in keys)
@@ -86,6 +94,16 @@ class Policy:
         self.size, self.scheme, self.keys = size, scheme, tuple(keys)
         self.context = digest(b'ats/rank-pages/roster/v1\0'+context+number(size)+
                               number(len(scheme.name))+scheme.name+b''.join(keys))
+        self.directory_limit = directory_limit
+        self.certificate_bytes = 1+3*scheme.sig_bytes
+        self.directory_domain = None
+        self.uses_auxiliary = True
+        if directory_limit is not None:
+            require(type(directory_limit) is int and 0 < directory_limit < 1 << 64, 'directory horizon')
+            self.context = digest(b'ats/rank-pages/directory/v1\0'+self.context+number(directory_limit))
+            self.directory_domain = Domains(self.context.hex(), 'completed-batch-directory')
+            height = (max(1, directory_limit//size)-1).bit_length()
+            self.uses_auxiliary = self.certificate_bytes < 32*height
         self.local = Domains(self.context.hex(), 'rank-page-block')
         self.global_domain = Domains(self.context.hex(), 'rank-page-sequence')
 
@@ -93,7 +111,14 @@ class Policy:
         require(type(roots) is Roots and hash_value(roots.full) and hash_value(roots.partial),
                 'rank page roots')
         require(count % self.size != 0 or roots.partial == self.local.empty, 'aligned partial root')
-        return digest(self.context+b'A'+number(count)+roots.full+roots.partial)
+        payload = self.context+b'A'+number(count)+roots.full+roots.partial
+        if self.directory_domain is None:
+            require(roots.directory is None, 'unexpected directory root')
+        else:
+            require(count <= self.directory_limit and hash_value(roots.directory), 'original directory root')
+            require(count >= self.size or roots.directory == self.directory_domain.empty, 'empty directory')
+            payload += roots.directory
+        return digest(payload)
 
     def block_message(self, index, root):
         require(hash_value(root), 'certified block root')
@@ -120,6 +145,10 @@ class Batches:
         self.policy, self.limit, self.retain, self.on_closed = policy, limit, retain, on_closed
         self.store = Store(policy.global_domain, limit) if retain else None
         self.global_tree = (self.store.manager if retain else Manager(policy.global_domain, False, limit))
+        self.directory = None
+        if policy.directory_domain is not None:
+            require(limit <= policy.directory_limit, 'object limit exceeds directory horizon')
+            self.directory = Directory(policy.directory_domain, retain)
         self.blocks = [] if retain else None
         self.start_block()
 
@@ -140,7 +169,9 @@ class Batches:
         if self.local_tree.count == self.policy.size:
             if self.retain:
                 self.blocks.append(self.local_store)
-            if self.on_closed is not None:
+            if self.directory is not None:
+                self.directory.append(self.local_tree.root)
+            if self.on_closed is not None and self.policy.uses_auxiliary:
                 self.on_closed(at//self.policy.size, self.local_tree.root)
             self.start_block()
         return at
@@ -150,7 +181,8 @@ class Batches:
         return self.global_tree.count
 
     def roots(self):
-        return Roots(self.global_tree.root, self.local_tree.root)
+        directory = self.directory.root() if self.directory is not None else None
+        return Roots(self.global_tree.root, self.local_tree.root, directory)
 
     def local_at(self, index):
         require(self.retain and 0 <= index <= len(self.blocks), 'retained batch')
@@ -160,7 +192,27 @@ class Batches:
         require(self.retain and 0 <= count <= self.count, 'original object cut')
         index, length = divmod(count, self.policy.size)
         partial = self.local_at(index).root(length) if length else self.policy.local.empty
-        return Roots(self.store.root(count), partial)
+        directory = self.directory.at(index).root if self.directory is not None else None
+        return Roots(self.store.root(count), partial, directory)
+
+    def authorization(self, count, needed, certificate):
+        targets = tuple(sorted(needed))
+        if self.directory is None:
+            return tuple(certificate(i) for i in targets)
+        plan = Cover(count//self.policy.size, targets, 32, self.policy.certificate_bytes)
+        batches = tuple((i, self.blocks[i].manager.root) for i in targets)
+        auth = bytearray(b''.join(plan.siblings(self.directory.at(plan.n))))
+        for i in plan.signed:
+            cert = certificate(i)
+            require(type(cert) is Block and cert.index == i and cert.root == self.blocks[i].manager.root,
+                    'batch certificate unavailable')
+            votes = cert.votes[:3]
+            require(len(votes) == 3 and all(0 <= member < 4 for member, _ in votes), 'batch signer mask')
+            auth.append(sum(1 << member for member, _ in votes))
+            for _, signature in votes:
+                auth.extend(signature)
+        require(len(auth) == plan.cost, 'batch authentication width')
+        return DirectoryEvidence(batches, bytes(auth))
 
     def open(self, count, at, entry):
         require(self.retain and 0 <= at < count <= self.count, 'original object position')
@@ -188,15 +240,44 @@ def verify_local(domain, blob, at, size, root, path):
 class Original:
     def __init__(self, policy, count, anchor, roots, certificates, max_blocks):
         require(type(count) is int and count > 0 and policy.anchor(count, roots) == anchor, 'original anchor')
-        require(type(certificates) is tuple and len(certificates) <= max_blocks, 'too many batches')
         self.p, self.count, self.partial = policy, count, roots.partial
         self.roots, self.used = {}, set()
+        if policy.directory_domain is not None:
+            self.read_directory(roots.directory, certificates, max_blocks)
+            return
+        require(type(certificates) is tuple and len(certificates) <= max_blocks, 'too many batches')
         last = -1
         for cert in certificates:
             require(type(cert) is Block and type(cert.index) is int and last < cert.index < count//policy.size,
                     'ineligible batch')
             policy.authenticate(policy.block_message(cert.index, cert.root), cert.votes)
             self.roots[cert.index], last = cert.root, cert.index
+
+    def read_directory(self, pinned, evidence, max_blocks):
+        require(type(evidence) is DirectoryEvidence and type(evidence.batches) is tuple and
+                len(evidence.batches) <= max_blocks and type(evidence.authentication) is bytes,
+                'original directory evidence')
+        for pair in evidence.batches:
+            require(type(pair) is tuple and len(pair) == 2 and hash_value(pair[1]), 'batch root entry')
+        targets = tuple(index for index, _ in evidence.batches)
+        p = self.p
+        plan = Cover(self.count//p.size, targets, 32, p.certificate_bytes)
+        data = evidence.authentication
+        require(len(data) == plan.cost, 'original authentication length')
+        self.roots.update(evidence.batches)
+        pos = len(data)-p.certificate_bytes*len(plan.signed)
+        hashes = tuple(data[i:i+32] for i in range(0, pos, 32))
+        plan.verify(p.directory_domain, pinned, self.roots, hashes)
+        for index in plan.signed:
+            mask = data[pos]
+            pos += 1
+            require(mask < 16 and mask.bit_count() == 3, 'three distinct batch voters')
+            votes = []
+            for member in range(4):
+                if mask & (1 << member):
+                    votes.append((member, data[pos:pos+p.scheme.sig_bytes]))
+                    pos += p.scheme.sig_bytes
+            p.authenticate(p.block_message(index, self.roots[index]), tuple(votes))
 
     def open(self, proof, blob):
         require(type(proof) is Opening and type(proof.position) is int and 0 <= proof.position < self.count,

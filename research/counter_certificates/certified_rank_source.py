@@ -22,10 +22,11 @@ class BlockArchive:
 
 
 class Suite(source.Suite):
-    def __init__(self, original, scheme, keys, batch=64, bits=3, group=4, lanes=2, words=2, table_cells=None):
+    def __init__(self, original, scheme, keys, batch=64, bits=3, group=4, lanes=2, words=2, table_cells=None,
+                 mixed=False):
         self.original = original
         self.rank = Profile(raw.hash_bytes(original.source_ctx),original.w,bits,group,lanes,words,
-                            batch,scheme,keys,table_cells)
+                            batch,scheme,keys,table_cells,mixed)
         self.ctx = self.rank.context.hex()
         self.selective = dict(original.selective,freeze=original.limit+1)
         self.archive = BlockArchive(self.rank.policy)
@@ -56,7 +57,8 @@ class Suite(source.Suite):
 class Producer(source.Producer):
     def prepare(self):
         index = self.index
-        require(len(self.suite.archive.blocks) >= index.tape.count//index.p.policy.size,
+        require(not index.p.policy.uses_auxiliary or
+                len(self.suite.archive.blocks) >= index.tape.count//index.p.policy.size,
                 'completed batch unavailable at publication')
         return super().prepare()
 

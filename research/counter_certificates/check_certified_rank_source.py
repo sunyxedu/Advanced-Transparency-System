@@ -13,18 +13,18 @@ from coarse_rank_source import Reader
 from rank_page_batches import Block, Ed25519, MLDSA44
 
 
-def check(scheme):
+def check(scheme, mixed=False):
     original = raw.example_suite()
     keys = [scheme.new_key() for _ in range(4)]
     public = tuple(public for public,_ in keys)
-    suite = Suite(original,scheme,public)
-    reader_suite = Suite(original,scheme,public)
+    suite = Suite(original,scheme,public,mixed=mixed)
+    reader_suite = Suite(original,scheme,public,mixed=mixed)
     writer = Producer(suite,raw.decode_labels)
     roles = [Role(suite,i,key,raw.decode_labels) for i,(_,key) in enumerate(keys)]
     blobs, cuts, counts = records(), [], Counter()
 
     def publish():
-        complete = writer.index.tape.count//suite.rank.policy.size
+        complete = writer.index.tape.count//suite.rank.policy.size if suite.rank.policy.uses_auxiliary else 0
         if complete > len(suite.archive.blocks):
             counts['blocked_premature_cut'] += rejects(writer.prepare)
             assert writer.pending is None
@@ -59,6 +59,8 @@ def check(scheme):
             publish()
     final = cuts[-1][0]
     assert all(r.raw.index.facts is None and r.raw.index.tape.store is None for r in roles)
+    if not suite.rank.policy.uses_auxiliary:
+        assert all(not role.blocks for role in roles)
     del role, roles, keys
     writer.detach()
     query_keys = [raw.key_for(suite.config['mapper_id'],s) for s in (b'never',b'hot',b'future-only',b'',b'\0\xff')]
@@ -111,12 +113,18 @@ def check(scheme):
     bad = dict(slot=gap['slot'],index=genuine,row=writer.row_proof(final,old['row']['index']))
     counts['stale_genuine_gap'] += rejects(lambda: client.key(final,query_keys[2],bad))
     assert not reader_suite.archive.blocks
-    return dict(scheme=scheme.name.decode(),quorum='3/4',raw_records=len(blobs),rows=final.rows,
+    result = dict(scheme=scheme.name.decode(),quorum='3/4',raw_records=len(blobs),rows=final.rows,
                 slots=final.slots,objects=final.index.items,certified_batches=len(suite.archive.blocks),
                 cuts=len(cuts),counts=dict(counts),timing_run=False)
+    if mixed:
+        result['directory_batches'] = final.index.items//suite.rank.policy.size
+        result['auxiliary_enabled'] = suite.rank.policy.uses_auxiliary
+    return result
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--ml-dsa', action='store_true')
-    print(json.dumps(check(MLDSA44() if parser.parse_args().ml_dsa else Ed25519()),indent=2))
+    parser.add_argument('--mixed', action='store_true')
+    args = parser.parse_args()
+    print(json.dumps(check(MLDSA44() if args.ml_dsa else Ed25519(), args.mixed),indent=2))
