@@ -10,6 +10,7 @@ from certified_rank_source import Certification, Producer, Role, Suite
 import check_selective_raw as raw
 from coarse_rank_source import Reader
 from historical_latest_locator import HistoricalLocator
+from online_cut_locator import OnlineCuts
 from original_cut_locator import CutLocator
 from rank_page_batches import Block, Ed25519, MLDSA44
 
@@ -84,6 +85,7 @@ def signed(n, q, seed, scheme):
     writer = Producer(suite, raw.decode_labels)
     roles = [Role(suite, i, key, raw.decode_labels) for i, (_, key) in enumerate(keys)]
     locator = HistoricalLocator(len(records).bit_length(), seed)
+    online = OnlineCuts(len(records).bit_length(), len(records)//q, seed)
     labels = [b'predecessor/'+i.to_bytes(2, 'big') for i in range(n)]
     normalized = [raw.key_for(original.config['mapper_id'], label) for label in labels]
     assert len(set(normalized)) == n
@@ -96,6 +98,7 @@ def signed(n, q, seed, scheme):
         identifier = () if key is None else (key,)
         inputs.append((identifier, blob))
         locator.append(identifier, blob)
+        online.append(identifier, blob)
         for role in roles:
             role.append(blob)
         if number%q:
@@ -107,6 +110,7 @@ def signed(n, q, seed, scheme):
                 voters = tuple((r.member, r.blocks[i][1]) for r in roles if r.member != i%4)
                 suite.archive.add(Block(i, root, voters))
         pin = writer.prepare()
+        assert online.publish() == pin.sequence-1
         assert all(r.prepare() == pin for r in roles)
         voters = tuple(r.vote(pin) for r in roles if r.member != pin.sequence%4)
         cert = pin.identity(), voters
@@ -127,6 +131,7 @@ def signed(n, q, seed, scheme):
             found, accepted = client.latest(cp, normalized[high], proof)
             position, blob = locator.latest(high, size)
             assert static.latest(high, low)[0] == (position, blob)
+            assert online.latest(high, cp.sequence-1) == (position, blob)
             assert found and accepted['raw_position'] == position and accepted['raw'] == blob
             value = oracle(points, high*slices+low)
             assert blob[-1] == value
