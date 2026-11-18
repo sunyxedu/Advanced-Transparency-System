@@ -57,10 +57,30 @@ def cheapest_tail_mask(lower, prices):
         if lower & place:
             higher_mask |= place
             higher_cost += prices[bit]
-        elif higher_cost + prices[bit] < cost:
-            best = higher_mask | place
-            cost = higher_cost + prices[bit]
+        else:
+            candidate = higher_mask | place
+            candidate_cost = higher_cost + prices[bit]
+            if (candidate_cost, candidate) < (cost, best):
+                best = candidate
+                cost = candidate_cost
     return best, cost
+
+
+def optimal_publication_cycle(gap, prices):
+    """Return a period and one optional offset for a horizon-independent calendar.
+
+    Publish at each period boundary and nonzero offset, and at any final size.
+    Only prices for heights below the period are needed. The worst price is
+    simultaneously minimal at every stopping size for any nonnegative higher prices.
+    """
+    if gap < 1:
+        raise ValueError("expected a positive gap")
+    bits = (gap - 1).bit_length()
+    if len(prices) < bits:
+        raise ValueError("missing prices for peaks below the publication period")
+    period = 1 << bits
+    offset, _ = cheapest_tail_mask(period - gap, prices[:bits])
+    return period, offset
 
 
 def optimal_calendar(horizon, gap, prices):

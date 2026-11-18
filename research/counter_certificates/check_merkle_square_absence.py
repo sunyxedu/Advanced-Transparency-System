@@ -12,6 +12,7 @@ from merkle_square_absence import (
     absence_hashes_at_cuts,
     distinct_peak_expectation,
     optimal_calendar,
+    optimal_publication_cycle,
     published_sizes,
 )
 
@@ -63,7 +64,13 @@ def check_calendars():
         costs = [sum(p for h, p in enumerate(prices) if cut & (1 << h)) for cut in range(95)]
         for gap in range(1, len(costs) + 2):
             best = minimax_prefixes(costs, gap)
+            period, offset = optimal_publication_cycle(gap, prices)
+            assert 0 <= offset <= gap and period - offset <= gap
+            periodic_max = 0
             for cut in range(len(costs)):
+                if cut % period in (0, offset):
+                    periodic_max = max(periodic_max, costs[cut])
+                assert max(periodic_max, costs[cut]) == best[cut]
                 price, blocks = optimal_calendar(cut, gap, prices)
                 times = list(published_sizes(blocks))
                 assert times[0] == 0 and times[-1] == cut
