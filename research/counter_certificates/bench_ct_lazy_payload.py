@@ -62,8 +62,8 @@ def deserialize(wire):
     raise ValueError('invalid benchmark envelope')
 
 
-def populate(full):
-    index=Archive(1,2,retain_all=full)
+def populate(full, stride=1):
+    index=Archive(1,2,retain_all=full,stride=stride)
     n=1<<15
     for p in range(n):
         labels=[b'dense']
@@ -133,13 +133,20 @@ if __name__=='__main__':
     p.add_argument('--rounds',type=int,default=4)
     p.add_argument('--seed',type=int,default=723)
     p.add_argument('--reverse-build',action='store_true')
+    p.add_argument('--coarse-stride',type=int,help='compare coarse and full-resolution archives in the same process')
     args=p.parse_args()
+    specs=[('lazy',False,1),('all',True,1)]
+    if args.coarse_stride:
+        specs.extend([('coarse_late',False,args.coarse_stride),('coarse_all',True,args.coarse_stride)])
     if args.reverse_build:
-        full=populate(True);lazy=populate(False)
-    else:
-        lazy=populate(False);full=populate(True)
-    assert full.state==lazy.state
+        specs.reverse()
+    archives={name:populate(full,stride) for name,full,stride in specs}
+    lazy,full=archives['lazy'],archives['all']
+    assert all(db.state==lazy.state for db in archives.values())
     methods=[('native',lazy,'native'),('always_bound',full,'bound'),('full_choice',full,None),('lazy',lazy,None)]
+    if args.coarse_stride:
+        methods=[('native',lazy,'native'),('always_bound',full,'bound'),('coarse_bound',archives['coarse_all'],'bound'),
+                 ('lazy',lazy,None),('coarse_late',archives['coarse_late'],None),('coarse_choice',archives['coarse_all'],None)]
     queries=cases(lazy,args.queries,args.seed)
     for workload,rows in queries.items():
         # Every method is checked on the exact same individual pairs and bytes before timing.
@@ -159,9 +166,8 @@ if __name__=='__main__':
                 gc.collect()
                 samples.append(dict(round=r,workload=workload,method=name,**run_method(idx,mode,rows)))
     storage={}
-    for name,idx in [('lazy',lazy),('all',full)]:
-        storage[name]=dict(retained=sum(len(s.bound.nodes) for s in idx.by_key.values()),
-                           gap_counters=sum(len(s.bound.gaps) for s in idx.by_key.values()),
-                           live_peaks=sum(len(s.bound.peaks) for s in idx.by_key.values()))
+    for name,idx in archives.items():
+        nodes,gaps=idx.auxiliary_words()
+        storage[name]=dict(retained=nodes,gap_counters=gaps,live_peaks=sum(len(s.bound.peaks) for s in idx.by_key.values()))
     print(json.dumps(dict(records=len(lazy.records),queries=args.queries,rounds=args.rounds,seed=args.seed,
                           storage=storage,samples=samples)))
