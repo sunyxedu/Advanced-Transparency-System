@@ -11,13 +11,13 @@ enum Body {
     Branch(u8, Box<Cut>, Box<Cut>),
 }
 
-struct Cut {
-    hash: Hash,
+pub(super) struct Cut {
+    pub(super) hash: Hash,
     sample: Option<Hash>,
     body: Body,
 }
 
-fn decode(
+pub(super) fn decode(
     input: &mut impl Read,
     parent: Option<u8>,
     known: &mut BTreeMap<Hash, Head>,
@@ -66,7 +66,7 @@ fn decode(
     }
 }
 
-fn merge(old: Option<&Cut>, items: &[(Hash, Hash)], empty: Hash) -> Hash {
+pub(super) fn merge(old: Option<&Cut>, items: &[(Hash, Hash)], empty: Hash) -> Hash {
     if items.is_empty() {
         return old.map_or(empty, |node| node.hash);
     }

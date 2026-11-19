@@ -1,0 +1,118 @@
+use crate::{index::{hash, Hash}, read, MAPPER};
+use super::{joint_binary, merkle, Head};
+use std::{collections::BTreeMap, io::Read};
+
+#[allow(dead_code)]
+mod core { include!("../../../../checkpoint_hash.rs"); }
+mod history;
+mod routing;
+use core::History;
+
+type Row = (Hash, History);
+
+fn raw_join(left: Hash, right: Hash) -> Hash {
+    let mut bytes = [0; 65];
+    bytes[0] = 1;
+    bytes[1..33].copy_from_slice(&left);
+    bytes[33..].copy_from_slice(&right);
+    hash(&bytes)
+}
+
+fn fold(peaks: &[(u64, Hash)]) -> Hash {
+    peaks.iter().rev().map(|v| v.1).reduce(|suffix,left| raw_join(left,suffix)).unwrap_or_else(||hash(&[]))
+}
+
+fn binary_head(item: history::Item) -> Head {
+    let mut data = b"NPBHEAD1".to_vec();
+    item.encode(&mut data);
+    Head { last: item.history.last+1, count: item.history.count.try_into().unwrap(), posting: hash(&data) }
+}
+
+fn joint(input: &mut impl Read, root: Hash, rows: &[Row]) -> Hash {
+    if rows.is_empty() {
+        return root;
+    }
+    let empty = hash(b"BMEMPTY1");
+    let mut known = BTreeMap::new();
+    let cut = joint_binary::decode(input,None,&mut known);
+    assert_eq!(cut.as_ref().map_or(empty,|c| c.hash), root);
+    let mut leaves = Vec::with_capacity(rows.len());
+    for &(key, h) in rows {
+        let old = match read::<1>(input)[0] {
+            0 => None,
+            1 => Some(history::Item::read(input)),
+            _ => panic!("invalid old posting type"),
+        };
+        assert_eq!(known.get(&key).map(|head| head.encode()), old.map(|item| binary_head(item).encode()));
+        let next = binary_head(history::append(input, old, h));
+        leaves.push((key, merkle::leaf(key,next)));
+    }
+    leaves.sort_unstable_by_key(|v| v.0);
+    assert!(leaves.windows(2).all(|v| v[0].0 < v[1].0));
+    joint_binary::merge(cut.as_ref(),&leaves,empty)
+}
+
+pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124])) -> Vec<u8> {
+    assert_eq!(&read::<8>(&mut input), b"CPWIT001");
+    let mode = read::<1>(&mut input)[0];
+    assert!(mode == 1 || mode == 2);
+    let before = read::<72>(&mut input);
+    let base = u64::from_be_bytes(before[..8].try_into().unwrap());
+    let raw: Hash = before[8..40].try_into().unwrap();
+    let mut root: Hash = before[40..].try_into().unwrap();
+    if base == 0 {
+        assert_eq!(raw,hash(&[]));
+        assert_eq!(root, hash(if mode == 1 {b"NPROUTE0"} else {b"BMEMPTY1"}));
+    }
+    let source = read::<124>(&mut input);
+    assert_eq!(&source[..8],b"CPSRC001");
+    assert_eq!(source[8..40],MAPPER);
+    assert_eq!(source[40..48],before[..8]);
+    let n = u64::from_be_bytes(source[48..56].try_into().unwrap());
+    let keys = u32::from_be_bytes(source[56..60].try_into().unwrap()) as usize;
+    assert!((1..=1 << 20).contains(&n) && keys <= 1 << 24);
+    let end = base.checked_add(n).unwrap();
+    assert!(end < 1 << 31);
+    verify_source(&source);
+    let mut peaks = Vec::new();
+    for bit in (0..base.checked_ilog2().map_or(0,|n| n+1)).rev() {
+        let size = 1 << bit;
+        if base & size != 0 {
+            peaks.push((size,read(&mut input)));
+        }
+    }
+    assert_eq!(fold(&peaks),raw);
+    let mut forest = Vec::new();
+    for mut width in core::widths(base,n) {
+        let mut next: Hash = read(&mut input);
+        forest.push(next);
+        while peaks.last().is_some_and(|p| p.0 == width) {
+            next = raw_join(peaks.pop().unwrap().1,next);
+            width *= 2;
+        }
+        assert!(peaks.last().is_none_or(|p| p.0 > width));
+        peaks.push((width,next));
+    }
+    let mut rows = Vec::new();
+    for _ in 0..keys {
+        rows.push((read(&mut input),history::read_compact(&mut input)));
+    }
+    assert_eq!(core::statement(MAPPER,base,n,&forest,&rows), source);
+    if mode == 1 {
+        let c = routing::Constants::new();
+        for part in rows.chunks(4) {
+            root = routing::step(&mut input,0,[0;32],root,part,&c).seal(&c);
+        }
+    } else {
+        root = joint(&mut input,root,&rows);
+    }
+    assert_eq!(input.read(&mut [0]).unwrap(),0);
+    let mut journal = b"CPSTEP01".to_vec();
+    journal.extend_from_slice(&MAPPER);
+    journal.push(mode);
+    journal.extend_from_slice(&before);
+    journal.extend_from_slice(&end.to_be_bytes());
+    journal.extend_from_slice(&fold(&peaks));
+    journal.extend_from_slice(&root);
+    journal
+}

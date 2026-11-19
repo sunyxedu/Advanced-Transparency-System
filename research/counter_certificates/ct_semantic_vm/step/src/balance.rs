@@ -269,3 +269,5 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8; 144])) 
     journal.extend_from_slice(&root);
     journal
 }
+
+pub mod checkpoint;

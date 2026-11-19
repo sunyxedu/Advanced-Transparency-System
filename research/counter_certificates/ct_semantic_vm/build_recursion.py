@@ -30,17 +30,24 @@ if __name__=='__main__':
     for field in ('rustc','host','target','output'):
         p.add_argument(field,type=Path)
     p.add_argument('--source-id',required=True)
-    p.add_argument('--balance',action='store_true')
+    modes=p.add_mutually_exclusive_group()
+    modes.add_argument('--balance',action='store_true')
+    modes.add_argument('--checkpoint',action='store_true')
     p.add_argument('--policy-sha',default='e773dff5876963a255a19c4023e7fa396a24aaf5a237a6f014943f03ac877c36')
     a=p.parse_args()
     if any(len(h)!=64 or bytes.fromhex(h).hex()!=h for h in (a.source_id,a.policy_sha)):
         raise ValueError('invalid trusted mapper image')
     a.output.mkdir(exist_ok=True,parents=True)
     shared=((a.rustc.resolve(),a.host.resolve()),a.target.resolve(),a.output.resolve(),a.policy_sha)
-    if a.balance:
+    extra={}
+    if a.checkpoint:
+        step=compile_layer('step',a.source_id,'CT_SOURCE_IMAGE_ID',*shared,binary='checkpoint_step')
+        chain=compile_layer('chain',step,'CT_CHECKPOINT_STEP_IMAGE_ID',*shared,binary='checkpoint_chain')
+        extra['work']=compile_layer('step',a.source_id,'CT_SOURCE_IMAGE_ID',*shared,binary='checkpoint_work')
+    elif a.balance:
         step=compile_layer('step',a.source_id,'CT_SOURCE_IMAGE_ID',*shared,binary='balance_step')
         chain=compile_layer('chain',step,'CT_BALANCE_STEP_IMAGE_ID',*shared,binary='balance_chain')
     else:
         step=compile_layer('step',a.source_id,'CT_SOURCE_IMAGE_ID',*shared)
         chain=compile_layer('chain',step,'CT_STEP_IMAGE_ID',*shared)
-    print(json.dumps(dict(policy=a.policy_sha,source=a.source_id,step=step,chain=chain),sort_keys=True))
+    print(json.dumps(dict(policy=a.policy_sha,source=a.source_id,step=step,chain=chain,**extra),sort_keys=True))
