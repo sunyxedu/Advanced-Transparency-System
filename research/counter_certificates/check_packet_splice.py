@@ -6,6 +6,7 @@ from random import Random
 
 import compact_packet_directory as comp
 import packet_directory as pd
+from packet_cups import Direct
 import packet_runs as runs
 import packet_splice as splice
 from check_vindex_history import rejected
@@ -43,13 +44,19 @@ def check(shape):
 def directory():
     p = pd.Profile(64,2,runs.Geometry.make((2,2,4)),True,True,True)
     fast,reference = comp.Archive(p),comp.Archive(replace(p,splice=False))
-    index,old_words,new_words = 0,0,0
+    fused = comp.Archive(replace(p,fuse=True))
+    index,old_words,new_words,full_reads,direct_reads,direct_calls = 0,0,0,0,0,0
     rng = Random(4227)
     def disclosures(call):
         if type(call.body) is pd.Terminal:
             return 0
         here = sum(sum(len(rows) for rows in w.consumed) for w in call.body.carries if w is not None)
         return here+(disclosures(call.body.child) if call.body.child else 0)
+    def released(call):
+        if type(call.body) is pd.Terminal or call.body.child is None:
+            return 0,0
+        a,b=released(call.body.child)
+        return a+sum(map(len,call.body.merge.groups)),b+int(type(call.body.merge) is Direct)
     for n in (1,5,16,9,8,2,15)*10:
         data=[]
         for _ in range(n):
@@ -59,17 +66,24 @@ def directory():
         before = fast.state
         order,call = fast.add_block(data)
         assert comp.update_block(p,before,data,order,call)==fast.state
+        fused_order,fused_call=fused.add_block(data)
+        assert fused_order==order and comp.update_block(fused.profile,before,data,order,fused_call)==fast.state==fused.state
         other_order,other = reference.add_block(data)
         assert order==other_order and reference.state==fast.state
         new_words += disclosures(call)
         old_words += disclosures(other)
+        full_reads+=released(call)[0]
+        a,b=released(fused_call)
+        direct_reads+=a
+        direct_calls+=b
         for q in (0,1,2,5,data[0].key,12345):
             witness = fast.open(q,0,index,False)
             assert witness==reference.open(q,0,index,False)
             assert comp.read(p,fast.state,index,q,0,index,False,witness)==comp.read(
                 reference.profile,reference.state,index,q,0,index,False,witness)
-    assert new_words < old_words
-    return dict(rows=index,old_carry_row_disclosures=old_words,spliced_carry_row_disclosures=new_words)
+    assert new_words < old_words and direct_reads<full_reads and direct_calls
+    return dict(rows=index,old_carry_row_disclosures=old_words,spliced_carry_row_disclosures=new_words,
+                old_dispatch_reads=full_reads,fused_dispatch_reads=direct_reads,immediate_calls=direct_calls)
 
 
 if __name__=="__main__":

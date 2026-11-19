@@ -31,6 +31,60 @@ class Merge:
     order: tuple
 
 
+@dataclass(frozen=True, slots=True)
+class Direct:
+    groups: tuple
+    order: tuple
+
+
+def together(older,new):
+    if not older:
+        return new
+    if older[-1].order < new[0].order:
+        return tuple(older)+tuple(new)
+    if new[-1].order < older[0].order:
+        return tuple(new)+tuple(older)
+    merged = []
+    a = b = 0
+    while a<len(older) and b<len(new):
+        if older[a].order < new[b].order:
+            merged.append(older[a])
+            a+=1
+        else:
+            require(new[b].order < older[a].order,"duplicate in direct packet")
+            merged.append(new[b])
+            b+=1
+    return tuple(merged)+tuple(older[a:])+tuple(new[b:])
+
+
+def direct_input(shape,queue,portion,witness):
+    require(type(witness) is Direct and type(witness.groups) is tuple
+            and type(witness.order) is tuple and queue.size+len(portion)==shape.limit,
+            "invalid direct frozen input")
+    spans = shape.pieces(queue.size)
+    require(len(spans)==len(witness.groups),"missing direct predecessor runs")
+    stack,flat = runs.NIL,[]
+    for n,part in zip(spans,witness.groups,strict=True):
+        require(type(part) is tuple and len(part)==n,"wrong direct predecessor size")
+        stack = runs.push(stack,n,runs.index(part).root())
+        flat.extend(part)
+    require(stack==queue.stack,"wrong direct predecessor root")
+    if len(spans)<=1:
+        require(not witness.order,"unnecessary old permutation")
+        older = flat
+    else:
+        older = runs.sorted_rows(flat,witness.order)
+    return together(older,portion)
+
+
+def planned(entries,fragments,limit):
+    masses={s:c.queue.size+len(c.ready)*limit for s,c in entries.items()}
+    for s,rows in fragments:
+        masses[s]=masses.get(s,0)+len(rows)
+    choice=max(masses,key=lambda s:(masses[s],-s))
+    return choice if masses[choice]>=limit else None
+
+
 def release(shape, root, witness):
     spans = widths(shape)
     require(type(witness) is Merge and type(witness.groups) is tuple and
@@ -62,12 +116,25 @@ def process_page(profile,level,root,packet,proof,deliver):
     entries = dict(proof.old)
     check_load(entries,arity,shape.limit)
     carries = iter(proof.carries)
+    selected = planned(entries,fragments,shape.limit) if profile.fuse else None
+    direct = None
     for slot,fragment in fragments:
         cell = entries.get(slot,pd.EMPTY_CELL)
         q,ready = cell.queue,cell.ready
         if profile.splice:
             first = min(len(fragment),shape.limit-1-q.size)
             witness = next(carries)
+            if selected==slot and not ready:
+                require(witness is None,"unnecessary immediate carry")
+                take=shape.limit-q.size
+                require(0<take<=len(fragment),"invalid direct dispatch size")
+                portion=fragment if take==len(fragment) else fragment[:take]
+                direct=direct_input(shape,q,portion,proof.merge)
+                q=runs.EMPTY
+                if take<len(fragment):
+                    q=packet_splice.verify(shape,q,fragment[take:],None)
+                entries[slot]=pd.Cell(q,cell.target)
+                continue
             if first:
                 q = packet_splice.verify(shape,q,fragment[:first],witness)
             else:
@@ -89,8 +156,11 @@ def process_page(profile,level,root,packet,proof,deliver):
                 q,full = runs.append(shape,q,row,carry)
                 require(full is None,"unscheduled dispatch")
         entries[slot] = pd.Cell(q,cell.target,ready)
-    chosen = largest(entries,shape.limit)
-    if chosen is None:
+    chosen = selected if profile.fuse else largest(entries,shape.limit)
+    if direct is not None:
+        old=entries[chosen]
+        entries[chosen]=pd.Cell(old.queue,deliver(chosen,old.target,direct,proof.child))
+    elif chosen is None:
         require(proof.merge is None and proof.child is None,"unexpected scheduled child")
     else:
         old = entries[chosen]
@@ -142,11 +212,27 @@ class Page(pd.Page):
         shape = profile.geometry
         old = self.snapshot()
         carries = []
-        for slot,fragment in sorted(pd.partition(profile,level,packet).items()):
+        fragments=sorted(pd.partition(profile,level,packet).items())
+        selected=planned(dict(old),fragments,shape.limit) if profile.fuse else None
+        direct = merge = None
+        for slot,fragment in fragments:
             if slot not in self.queues:
                 self.queues[slot] = runs.Archive(shape)
             if profile.splice:
                 partial = self.queues[slot]
+                if selected==slot and not self.ready.get(slot):
+                    take=shape.limit-partial.state.size
+                    groups=tuple(node.rows for node in partial.runs)
+                    old_rows=[v for part in groups for v in part]
+                    order=tuple(sorted(range(len(old_rows)),key=lambda i:old_rows[i].order)) if len(groups)>1 else ()
+                    merge=Direct(groups,order)
+                    portion=fragment if take==len(fragment) else fragment[:take]
+                    direct=together(runs.sorted_rows(old_rows,order) if order else old_rows,portion)
+                    self.queues[slot]=runs.Archive(shape)
+                    if take<len(fragment):
+                        packet_splice.add(self.queues[slot],fragment[take:])
+                    carries.append(None)
+                    continue
                 first = min(len(fragment),shape.limit-1-partial.state.size)
                 carries.append(packet_splice.add(partial,fragment[:first]) if first else None)
                 if first<len(fragment):
@@ -165,9 +251,11 @@ class Page(pd.Page):
                     carry,full = partial.add(row)
                     require(full is None,"native early dispatch")
                     carries.append(carry)
-        chosen = largest(dict(self.snapshot()),shape.limit)
-        merge = child = None
-        if chosen is not None:
+        chosen = selected if profile.fuse else largest(dict(self.snapshot()),shape.limit)
+        child = None
+        if direct is not None:
+            self.targets[chosen],child=deliver(chosen,direct)
+        elif chosen is not None:
             frozen = self.ready[chosen].pop(0)
             merge,rows = frozen.merge()
             self.targets[chosen],child = deliver(chosen,rows)

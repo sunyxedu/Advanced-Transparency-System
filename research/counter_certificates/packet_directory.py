@@ -83,6 +83,7 @@ class Profile:
     greedy: bool = False
     block_root: bool = False
     splice: bool = False
+    fuse: bool = False
 
     def __post_init__(self):
         require(type(self.width) is int and 1 <= self.width <= 256 and type(self.bits) is int
@@ -90,7 +91,8 @@ class Profile:
                 and self.geometry == runs.Geometry.make(self.geometry.bases) and type(self.greedy) is bool
                 and type(self.block_root) is bool and (not self.block_root or self.greedy),
                 "invalid packet profile")
-        require(type(self.splice) is bool and (not self.splice or self.block_root),"spliced packet profile")
+        require(type(self.splice) is bool and (not self.splice or self.block_root)
+                and type(self.fuse) is bool and (not self.fuse or self.splice),"spliced packet profile")
 
     @property
     def depth(self):
@@ -151,6 +153,10 @@ GENESIS = State(runs.EMPTY,NO_TARGET)
 
 def partition(profile, level, packet):
     require(0 < len(packet) <= profile.geometry.limit,"invalid page call length")
+    if profile.fuse:
+        slot=profile.slot(packet[0].key,level)
+        if slot==profile.slot(packet[-1].key,level):
+            return {slot:packet}
     fragments = {}
     for v in packet:
         fragments.setdefault(profile.slot(v.key,level),[]).append(v)

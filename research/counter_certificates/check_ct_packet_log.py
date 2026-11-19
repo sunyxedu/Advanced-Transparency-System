@@ -10,7 +10,7 @@ import subprocess
 from check_ct_balance_log import raw_block, signed_pins
 from check_ct_certified_service import policy
 from check_vindex_history import rejected
-from ct_balance_log import Archive as BinaryArchive, GENESIS, verify_aggregate, verify_chain
+from ct_balance_log import Archive as BinaryArchive, GENESIS, verify_aggregate_profile, verify_chain_profile
 from ct_packet_log import Archive,NewerPin,evidence_during_proving,read,read_during_proving
 from ct_semantic_index import verified_journal
 
@@ -20,7 +20,8 @@ def check(a):
     mapper = bytes.fromhex(images["policy"])
     assert mapper == sha256(a.wasm.read_bytes()).digest()
     a.output.mkdir(parents=True,exist_ok=True)
-    archive = Archive(a.bits,tuple(a.bases),mapper,greedy=a.greedy,block_root=a.block_root)
+    settings=dict(greedy=a.greedy,block_root=a.block_root,splice=a.splice,fuse=a.fuse)
+    archive = Archive(a.bits,tuple(a.bases),mapper,**settings)
     binary = BinaryArchive(1,mapper,merkle=True) if a.control else None
     labels,cuts,journals,costs,receipts,sources = [],[],[],[],[],[]
     def run(*cmd,valid=True):
@@ -70,7 +71,7 @@ def check(a):
             costs.append(entry)
     state = archive.state
     if receipts:
-        state = verify_chain(a.host,images["step"],receipts,mapper,a.bits,packet=True,greedy=a.greedy,block_root=a.block_root)
+        state = verify_chain_profile(a.host,images["step"],receipts,mapper,archive.code)
         assert state == archive.state
     target = a.output/"chain.input"
     target.write_bytes(archive.code+len(journals).to_bytes(4,"little")+b"".join(journals))
@@ -79,7 +80,7 @@ def check(a):
         receipt = a.output/"chain.receipt"
         if a.prove:
             total_proof = run("prove",a.chain,target,receipt,"succinct",*receipts)
-        assert verify_aggregate(a.host,images["chain"],receipt,mapper,a.bits,packet=True,greedy=a.greedy,block_root=a.block_root)==state
+        assert verify_aggregate_profile(a.host,images["chain"],receipt,mapper,archive.code)==state
     pins,keys = signed_pins(a.fixture,a.wasm,archive.records,labels,cuts)
     reads = 0
     for n,root in enumerate(pins):
@@ -98,7 +99,7 @@ def check(a):
     rejected(read,archive.profile,state,n,bytes(32),present,0,n,False,e)
     rejected(read,archive.profile,state,n,pins[n],present,0,n,False,replace(e,payloads=()))
     lag_reads = suppressed = clear_rows = 0
-    settled = Archive(a.bits,tuple(a.bases),mapper,greedy=a.greedy,block_root=a.block_root)
+    settled = Archive(a.bits,tuple(a.bases),mapper,**settings)
     with policy(a.reader,a.wasm,mapper) as reader_project:
         for block,end in enumerate(cuts):
             begin = settled.state.size
@@ -125,7 +126,7 @@ def check(a):
     assert state != GENESIS
     return dict(records=n,pins=len(pins),historical_reads=reads,real_source_receipts=len(journals),
                 verified_step_receipts=len(receipts),verified_aggregate=bool(receipts),
-                aggregate_proof=total_proof,mapper=mapper.hex(),bits=a.bits,bases=a.bases,greedy=a.greedy,block_root=a.block_root,
+                aggregate_proof=total_proof,mapper=mapper.hex(),bits=a.bits,bases=a.bases,**settings,
                 pending=n and archive.index.state.incoming.size,actual_forks=len(archive.index.pages),
                 posted_keys=len(archive.index.postings),reads_during_lag=lag_reads,
                 earlier_latest_payloads_skipped=suppressed,tail_row_disclosures=clear_rows,blocks=costs)
@@ -141,6 +142,8 @@ if __name__ == "__main__":
     parser.add_argument("--control",action="store_true")
     parser.add_argument("--greedy",action="store_true")
     parser.add_argument("--block-root",action="store_true",help="send the final partial source block directly to the root")
+    parser.add_argument("--splice",action="store_true",help="coalesce private carries of each incoming sorted fragment")
+    parser.add_argument("--fuse",action="store_true",help="reuse rows already present in a directly forwarded packet")
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument("--prove",action="store_true")
     mode.add_argument("--existing",action="store_true")

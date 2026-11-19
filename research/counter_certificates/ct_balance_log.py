@@ -296,8 +296,12 @@ def posting_answer(state, head, low, high, latest, evidence):
 
 
 def verify_chain(host, image, receipts, policy=MAPPER, bits=8, compact=False, swept=False, replay=False,merkle=False,packet=False,greedy=False,block_root=False):
-    require(digest(policy), "invalid trusted policy")
-    marker = b"BRSTEP01" + policy + profile(bits, compact,swept,replay,merkle,packet,greedy,block_root)
+    return verify_chain_profile(host,image,receipts,policy,profile(bits,compact,swept,replay,merkle,packet,greedy,block_root))
+
+
+def verify_chain_profile(host,image,receipts,policy,code):
+    require(digest(policy) and type(code) is bytes and len(code)==1, "invalid trusted directory policy")
+    marker = b"BRSTEP01" + policy + code
     state = GENESIS
     for receipt in receipts:
         journal = verified_journal(host, image, receipt)
@@ -309,8 +313,12 @@ def verify_chain(host, image, receipts, policy=MAPPER, bits=8, compact=False, sw
 
 
 def verify_aggregate(host, image, receipt, policy=MAPPER, bits=8, compact=False, swept=False, replay=False,merkle=False,packet=False,greedy=False,block_root=False):
+    return verify_aggregate_profile(host,image,receipt,policy,profile(bits,compact,swept,replay,merkle,packet,greedy,block_root))
+
+
+def verify_aggregate_profile(host,image,receipt,policy,code):
     require(digest(policy), "invalid trusted policy")
     journal = verified_journal(host, image, receipt)
-    require(len(journal) == 209 and journal[:41] == b"BRROOT01" + policy + profile(bits, compact,swept,replay,merkle,packet,greedy,block_root),
+    require(type(code) is bytes and len(code)==1 and len(journal) == 209 and journal[:41] == b"BRROOT01" + policy + code,
             "wrong balance aggregate")
     return State.decode(journal[41:])

@@ -4,6 +4,7 @@ use std::io::Read;
 mod belt;
 mod compact;
 mod merkle;
+mod joint_binary;
 mod packet;
 mod replay;
 mod swept;
@@ -184,10 +185,12 @@ fn write_group(
 pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8; 144])) -> Vec<u8> {
     assert_eq!(&read::<8>(&mut input), b"BRWIT001");
     let profile = read::<1>(&mut input)[0];
-    let block_root = (0x51..=0x58).contains(&profile);
+    let fuse = (0x71..=0x78).contains(&profile);
+    let splice = fuse || (0x61..=0x68).contains(&profile);
+    let block_root = splice || (0x51..=0x58).contains(&profile);
     let greedy = block_root || (0x31..=0x38).contains(&profile);
     let packets = greedy || (0x11..=0x18).contains(&profile);
-    let bits = if profile == 0x21 { 1 } else if packets { profile & 15 } else { profile & 0x3f };
+    let bits = if profile == 0x21 || profile == 0x22 { 1 } else if packets { profile & 15 } else { profile & 0x3f };
     assert!((1..=8).contains(&bits));
     let before = read::<168>(&mut input);
     let base: u32 = u64::from_be_bytes(before[..8].try_into().unwrap())
@@ -220,7 +223,9 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8; 144])) 
     }
     let groups = local_groups(&mut input, raw.len(), source[80..112].try_into().unwrap());
     if packets {
-        root = packet::write_batch(&mut input,root,bits,greedy,block_root,base,&raw,&groups);
+        root = packet::write_batch(&mut input,root,bits,greedy,block_root,splice,fuse,base,&raw,&groups);
+    } else if profile == 0x22 {
+        root = joint_binary::write_batch(&mut input,root,base,&raw,&groups);
     } else if profile == 0x21 {
         root = merkle::write_batch(&mut input, root, base, &raw, &groups);
     } else if profile & 0xc0 == 0xc0 {

@@ -103,15 +103,26 @@ struct Profile {
     empty: Hash,
     greedy: bool,
     block_root: bool,
+    splice: bool,
+    fuse: bool,
 }
 
 impl Profile {
-    fn read(input: &mut impl Read, bits: u8, greedy: bool, block_root: bool) -> Self {
+    fn read(
+        input: &mut impl Read,
+        bits: u8,
+        greedy: bool,
+        block_root: bool,
+        splice: bool,
+        fuse: bool,
+    ) -> Self {
         let n = read::<1>(input)[0];
         assert!((1..=16).contains(&n));
         let mut limit = 1usize;
         let mut bases = Vec::with_capacity(usize::from(n));
-        let domain = if block_root {
+        let domain = if splice {
+            b"PDSPLCE1"
+        } else if block_root {
             b"PDROOTB1"
         } else if greedy {
             b"PDGREED1"
@@ -139,6 +150,8 @@ impl Profile {
             empty: index::hash(b"PDEMPTY0"),
             greedy,
             block_root,
+            splice,
+            fuse,
         }
     }
 
@@ -245,6 +258,84 @@ impl Profile {
         self.ordered(input, &flat, true).0
     }
 
+    fn pieces(&self, mut size: usize) -> Vec<usize> {
+        let mut pieces = Vec::new();
+        let mut width = 1;
+        for &base in &self.bases {
+            pieces.extend(std::iter::repeat_n(width, size % base));
+            size /= base;
+            if size == 0 {
+                break;
+            }
+            width *= base;
+        }
+        pieces.reverse();
+        pieces
+    }
+
+    fn splice_rows(&self, input: &mut impl Read, queue: &mut Queue, fragment: &[Row]) {
+        if fragment.is_empty() {
+            return;
+        }
+        let end = queue.size + fragment.len();
+        assert!(end < self.limit);
+        let (mut lo, mut hi) = (queue.size, end);
+        let (mut unit, mut largest) = (1, 1);
+        for &base in &self.bases {
+            if lo % base != hi % base {
+                largest = unit;
+            }
+            lo /= base;
+            hi /= base;
+            if hi == 0 {
+                break;
+            }
+            unit *= base;
+        }
+        let old = queue.size % largest;
+        let total = fragment.len() + old;
+        let mut output = vec![largest; total / largest];
+        output.extend(self.pieces(total % largest));
+        let mut used = 0;
+        let mut start = 0;
+        if old != 0 {
+            let rest = read(input);
+            let mut combined = self.open_runs(
+                input,
+                self.pieces(old).into_iter(),
+                rest,
+                queue.stack,
+                largest,
+            );
+            assert_eq!(combined.len(), old);
+            used = largest - old;
+            combined.extend_from_slice(&fragment[..used]);
+            let tree = self.ordered(input, &combined, false).1;
+            queue.stack = push(rest, largest, tree.root());
+            start = 1;
+        }
+        for &size in &output[start..] {
+            let mut tree = Frontier::default();
+            for row in &fragment[used..used + size] {
+                tree.append(row.leaf);
+            }
+            queue.stack = push(queue.stack, size, tree.root());
+            used += size;
+        }
+        assert_eq!(used, fragment.len());
+        queue.size = end;
+    }
+
+    fn add_fragment(&self, input: &mut impl Read, cell: &mut Cell, rows: &[Row]) {
+        let first = rows.len().min(self.limit - 1 - cell.queue.size);
+        self.splice_rows(input, &mut cell.queue, &rows[..first]);
+        if first < rows.len() {
+            cell.ready.push(push(cell.queue.stack, 1, rows[first].leaf));
+            cell.queue = self.empty_queue();
+            self.splice_rows(input, &mut cell.queue, &rows[first + 1..]);
+        }
+    }
+
     fn check_load(&self, cells: &[Option<Cell>]) {
         let mass: usize = cells
             .iter()
@@ -258,6 +349,36 @@ impl Profile {
             .iter()
             .flatten()
             .all(|cell| cell.ready.len() <= cells.len().ilog2() as usize + 1));
+    }
+
+    fn direct(&self, input: &mut impl Read, queue: Queue, new: &[Row]) -> Vec<Row> {
+        let spans = self.pieces(queue.size);
+        let several = spans.len() > 1;
+        let mut old = self.open_runs(input, spans.into_iter(), self.nil, queue.stack, queue.size);
+        assert_eq!(old.len() + new.len(), self.limit);
+        if several {
+            old = self.ordered(input, &old, true).0;
+        } else {
+            assert!(old.windows(2).all(|p| p[0].order() < p[1].order()));
+        }
+        let mut out = Vec::with_capacity(self.limit);
+        let (mut a, mut b) = (0, 0);
+        while a < old.len() && b < new.len() {
+            match old[a].order().cmp(&new[b].order()) {
+                std::cmp::Ordering::Less => {
+                    out.push(old[a]);
+                    a += 1;
+                }
+                std::cmp::Ordering::Greater => {
+                    out.push(new[b]);
+                    b += 1;
+                }
+                std::cmp::Ordering::Equal => panic!("duplicate direct packet row"),
+            }
+        }
+        out.extend_from_slice(&old[a..]);
+        out.extend_from_slice(&new[b..]);
+        out
     }
 
     fn descriptor(&self, child: Child<32>) -> Hash {
@@ -342,9 +463,11 @@ impl Profile {
                     && !packet.is_empty()
                     && packet.len() < self.limit)
         );
-        assert!(packet
-            .windows(2)
-            .all(|pair| pair[0].order() < pair[1].order()));
+        if !self.fuse {
+            assert!(packet
+                .windows(2)
+                .all(|pair| pair[0].order() < pair[1].order()));
+        }
         let old = Child::<32>::read(input);
         assert_eq!(self.descriptor(old), target);
         let mut lo = packet[0].key;
@@ -425,13 +548,64 @@ impl Profile {
         if self.greedy {
             self.check_load(&cells);
         }
-        for &row in packet {
+        let one_slot = digit(&packet[0].key, self.bits, level, self.depth)
+            == digit(&packet.last().unwrap().key, self.bits, level, self.depth);
+        let selected = if self.fuse {
+            let mut masses: Vec<_> = cells
+                .iter()
+                .map(|c| c.as_ref().map_or(0, |v| v.mass(self.limit)))
+                .collect();
+            if one_slot {
+                masses[digit(&packet[0].key, self.bits, level, self.depth) as usize] +=
+                    packet.len();
+            } else {
+                for row in packet {
+                    masses[digit(&row.key, self.bits, level, self.depth) as usize] += 1;
+                }
+            }
+            masses
+                .iter()
+                .enumerate()
+                .filter(|(_, mass)| **mass >= self.limit)
+                .max_by_key(|(slot, mass)| (**mass, std::cmp::Reverse(*slot)))
+                .map(|(slot, _)| slot)
+        } else {
+            None
+        };
+        let mut combined = None;
+        let mut i = 0;
+        while i < packet.len() {
+            let row = packet[i];
             let slot = digit(&row.key, self.bits, level, self.depth) as usize;
             let cell = cells[slot].get_or_insert_with(|| Cell {
                 queue: self.empty_queue(),
                 target: self.empty,
                 ready: Vec::new(),
             });
+            if self.splice {
+                let start = i;
+                i += 1;
+                if self.fuse && one_slot {
+                    i = packet.len();
+                } else {
+                    while i < packet.len()
+                        && digit(&packet[i].key, self.bits, level, self.depth) as usize == slot
+                    {
+                        i += 1;
+                    }
+                }
+                if Some(slot) == selected && cell.ready.is_empty() {
+                    let cut = start + self.limit - cell.queue.size;
+                    assert!(cut <= i);
+                    combined = Some((cell.queue, &packet[start..cut]));
+                    cell.queue = self.empty_queue();
+                    self.splice_rows(input, &mut cell.queue, &packet[cut..i]);
+                } else {
+                    self.add_fragment(input, cell, &packet[start..i]);
+                }
+                continue;
+            }
+            i += 1;
             if self.greedy && cell.queue.size + 1 == self.limit {
                 cell.ready.push(push(cell.queue.stack, 1, row.leaf));
                 cell.queue = self.empty_queue();
@@ -444,23 +618,41 @@ impl Profile {
             }
         }
         if self.greedy {
-            let chosen = cells
-                .iter()
-                .enumerate()
-                .filter_map(|(i, cell)| cell.as_ref().map(|c| (i, c)))
-                .filter(|(_, cell)| !cell.ready.is_empty())
-                .max_by_key(|(i, cell)| (cell.mass(self.limit), std::cmp::Reverse(*i)))
-                .map(|(i, _)| i);
+            let chosen = if self.fuse {
+                selected
+            } else {
+                cells
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, cell)| cell.as_ref().map(|c| (i, c)))
+                    .filter(|(_, cell)| !cell.ready.is_empty())
+                    .max_by_key(|(i, cell)| (cell.mass(self.limit), std::cmp::Reverse(*i)))
+                    .map(|(i, _)| i)
+            };
             if let Some(slot) = chosen {
                 let cell = cells[slot].as_mut().unwrap();
-                let packet = self.release(input, cell.ready.remove(0));
+                let owned;
+                let packet = match combined {
+                    Some((queue, part)) if queue.size == 0 => {
+                        assert_eq!(queue.stack, self.nil);
+                        part
+                    }
+                    Some((queue, part)) => {
+                        owned = self.direct(input, queue, part);
+                        owned.as_slice()
+                    }
+                    None => {
+                        owned = self.release(input, cell.ready.remove(0));
+                        owned.as_slice()
+                    }
+                };
                 assert_eq!(prefix(packet[0].key, self.bits, level, self.depth), start);
                 assert_eq!(
                     digit(&packet[0].key, self.bits, level, self.depth) as usize,
                     slot
                 );
                 let child_start = prefix(packet[0].key, self.bits, level + 1, self.depth);
-                cell.target = self.call(input, level + 1, child_start, cell.target, &packet);
+                cell.target = self.call(input, level + 1, child_start, cell.target, packet);
             }
             self.check_load(&cells);
         }
@@ -479,11 +671,13 @@ pub(super) fn write_batch(
     bits: u8,
     greedy: bool,
     block_root: bool,
+    splice: bool,
+    fuse: bool,
     base: u32,
     raw: &[Hash],
     groups: &[Group],
 ) -> Vector {
-    let p = Profile::read(input, bits, greedy, block_root);
+    let p = Profile::read(input, bits, greedy, block_root, splice, fuse);
     let (mut incoming, mut root) = if base == 0 {
         assert_eq!(state, [0; 128]);
         (p.empty_queue(), p.empty)

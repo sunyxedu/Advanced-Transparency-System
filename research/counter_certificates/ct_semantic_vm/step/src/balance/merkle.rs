@@ -1,11 +1,11 @@
 use super::{index, posting_update, read, route, wrapped_digest, Hash, Head, Vector};
 use std::io::Read;
 
-fn direction(key: &Hash, bit: u8) -> bool {
+pub(super) fn direction(key: &Hash, bit: u8) -> bool {
     key[usize::from(bit) / 8] & (128 >> (bit % 8)) != 0
 }
 
-fn leaf(key: Hash, head: Head) -> Hash {
+pub(super) fn leaf(key: Hash, head: Head) -> Hash {
     let mut data = b"BMLEAF01".to_vec();
     data.extend_from_slice(&key);
     data.extend_from_slice(&head.encode()[1..]);
@@ -13,14 +13,18 @@ fn leaf(key: Hash, head: Head) -> Hash {
 }
 
 fn lift(key: &Hash, bit: u8, value: Hash, sibling: Hash) -> Hash {
-    let mut data = [0; 73];
-    data[..8].copy_from_slice(b"BMFORK01");
-    data[8] = bit;
     let (left, right) = if direction(key, bit) {
         (sibling, value)
     } else {
         (value, sibling)
     };
+    fork(bit, left, right)
+}
+
+pub(super) fn fork(bit: u8, left: Hash, right: Hash) -> Hash {
+    let mut data = [0; 73];
+    data[..8].copy_from_slice(b"BMFORK01");
+    data[8] = bit;
     data[9..41].copy_from_slice(&left);
     data[41..].copy_from_slice(&right);
     index::hash(&data)

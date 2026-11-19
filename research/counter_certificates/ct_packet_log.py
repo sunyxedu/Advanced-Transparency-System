@@ -19,7 +19,7 @@ from vindex_history import window
 
 def mapping(profile,state):
     require(profile.width==256,"the source mapper uses 256-bit routed keys")
-    domain = b"PDROOTB1" if profile.block_root else b"PDGREED1" if profile.greedy else b"PDPARAM1"
+    domain = b"PDSPLCE1" if profile.splice else b"PDROOTB1" if profile.block_root else b"PDGREED1" if profile.greedy else b"PDPARAM1"
     tag = sha256(domain+profile.encode()).digest()
     return tag+state.encode()+bytes(24)
 
@@ -87,10 +87,12 @@ class Evidence:
 
 
 class Archive(SourceArchive):
-    def __init__(self,bits,bases,policy,*,greedy=False,block_root=False):
-        self.profile = pd.Profile(256,bits,runs.Geometry.make(bases),greedy,block_root)
+    def __init__(self,bits,bases,policy,*,greedy=False,block_root=False,splice=False,fuse=False):
+        self.profile = pd.Profile(256,bits,runs.Geometry.make(bases),greedy,block_root,splice,fuse)
         require(len(bases)<=16 and self.profile.geometry.limit <= 1 << 20,"packet guest capacity exceeded")
         self.code = directory_code(bits,False,packet=True,greedy=greedy,block_root=block_root)
+        if splice:
+            self.code = bytes([(0x70 if fuse else 0x60)|bits])
         self.index = compact.Archive(self.profile)
         super().__init__(policy)
 
