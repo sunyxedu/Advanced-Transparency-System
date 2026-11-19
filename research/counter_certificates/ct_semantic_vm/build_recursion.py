@@ -44,6 +44,7 @@ if __name__=='__main__':
         step=compile_layer('step',a.source_id,'CT_SOURCE_IMAGE_ID',*shared,binary='checkpoint_step')
         chain=compile_layer('chain',step,'CT_CHECKPOINT_STEP_IMAGE_ID',*shared,binary='checkpoint_chain')
         extra['interval']=compile_layer('chain',step,'CT_CHECKPOINT_STEP_IMAGE_ID',*shared,binary='checkpoint_interval')
+        extra['bulk']=compile_layer('step',a.source_id,'CT_SOURCE_IMAGE_ID',*shared,binary='checkpoint_bulk')
         extra['work']=compile_layer('step',a.source_id,'CT_SOURCE_IMAGE_ID',*shared,binary='checkpoint_work')
     elif a.balance:
         step=compile_layer('step',a.source_id,'CT_SOURCE_IMAGE_ID',*shared,binary='balance_step')
