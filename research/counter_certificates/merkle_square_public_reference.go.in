@@ -21,15 +21,20 @@ type batch struct {
 	Entries []entry
 }
 type query struct {
-	Low, High int
-	Key       []byte
-	Kind      string
+	Low, High         int
+	Key               []byte
+	Kind              string
+	NormLow, NormHigh *uint32
 }
 type input struct {
-	Start   int
-	Batches []batch
-	Probes  []query
-	Rounds  int
+	Start        int
+	Batches      []batch
+	Probes       []query
+	Rounds       int
+	Trusted      *core.Digest
+	Carries      []uint32
+	ExportRanges bool
+	Packets      []rangePacket
 }
 type result struct {
 	Low, High                                                                                   int
@@ -37,6 +42,64 @@ type result struct {
 	Positions                                                                                   []uint32
 	ProofFields, ProofJSON, ValueAndPositionBytes, DigestFields, ExtensionFields, ExtensionJSON int
 	GenerateNS, VerifyNS                                                                        int64
+	Packet                                                                                      *rangePacket `json:",omitempty"`
+}
+
+type opened struct {
+	Pos   uint32
+	Value []byte
+}
+
+type rangePacket struct {
+	Prior     *core.Digest               `json:",omitempty"`
+	Extension *core.MerkleExtensionProof `json:",omitempty"`
+	Proof     *core.BatchedLookupProof   `json:",omitempty"`
+	Hits      []opened                   `json:",omitempty"`
+}
+
+func detached(final *core.Digest, q query, packet rangePacket) bool {
+	if final == nil || q.NormLow == nil || q.NormHigh == nil || q.Kind != "complete" {
+		return false
+	}
+	lo, hi := *q.NormLow, *q.NormHigh
+	if lo > hi || hi > final.Size {
+		return false
+	}
+	if lo == hi {
+		return packet.Prior == nil && packet.Extension == nil && packet.Proof == nil && len(packet.Hits) == 0
+	}
+	digest := final
+	if hi < final.Size {
+		if packet.Prior == nil || packet.Prior.Size != hi || packet.Extension == nil || !core.VerifyExtensionProof(packet.Prior, final, packet.Extension) {
+			return false
+		}
+		digest = packet.Prior
+	} else if packet.Prior != nil || packet.Extension != nil {
+		return false
+	}
+	if packet.Proof == nil {
+		return false
+	}
+	hashes := make([]core.KeyHash, 0, len(packet.Hits))
+	for i, e := range packet.Hits {
+		if e.Pos < lo || hi <= e.Pos || (i > 0 && packet.Hits[i-1].Pos >= e.Pos) {
+			return false
+		}
+		hashes = append(hashes, core.KeyHash{Pos: e.Pos, Hash: core.ComputeContentHash(q.Key, e.Value, nil, e.Pos)})
+	}
+	for _, e := range packet.Proof.OtherHashes {
+		if lo <= e.Pos && e.Pos < hi {
+			return false
+		}
+	}
+	ok, err := core.VerifyBatchedLookupProof(lo, q.Key, hashes, digest, packet.Proof)
+	return ok && err == nil
+}
+
+type carryProof struct {
+	Size  uint32
+	Root  []byte
+	Proof *core.MerkleExistenceProof
 }
 
 func fields(v reflect.Value) int {
@@ -94,6 +157,20 @@ func main() {
 	if err := json.NewDecoder(os.Stdin).Decode(&in); err != nil {
 		panic(err)
 	}
+	if in.Packets != nil {
+		if len(in.Batches) != 0 || in.Trusted == nil || len(in.Packets) != len(in.Probes) {
+			panic("invalid detached input")
+		}
+		for i, p := range in.Packets {
+			if !detached(in.Trusted, in.Probes[i], p) {
+				panic("detached range rejected")
+			}
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(len(in.Packets)); err != nil {
+			panic(err)
+		}
+		return
+	}
 	if in.Rounds <= 0 || len(in.Batches) == 0 {
 		panic("invalid experiment")
 	}
@@ -129,12 +206,31 @@ func main() {
 	runtime.GC()
 	runtime.ReadMemStats(&after)
 	final := tree.GetDigest()
+	if in.Trusted != nil {
+		if !reflect.DeepEqual(final, in.Trusted) {
+			panic("upstream tree disagrees with the authenticated digest")
+		}
+		final = in.Trusted
+	}
 	out := make([]result, 0, len(in.Probes))
 	for _, q := range in.Probes {
 		lo, ok1 := sizesAt[q.Low]
 		hi, ok2 := sizesAt[q.High]
-		if !ok1 || !ok2 || lo > hi || hi == 0 {
+		if !ok1 || !ok2 || lo > hi {
 			panic("invalid aligned probe")
+		}
+		if q.NormLow != nil || q.NormHigh != nil {
+			if q.NormLow == nil || q.NormHigh == nil || *q.NormLow != lo || *q.NormHigh != hi {
+				panic("query bounds disagree with the certified source offsets")
+			}
+		}
+		if lo == hi {
+			ans := result{Low: q.Low, High: q.High, Kind: q.Kind}
+			if in.ExportRanges {
+				ans.Packet = &rangePacket{}
+			}
+			out = append(out, ans)
+			continue
 		}
 		p := positions[string(q.Key)]
 		left := sort.Search(len(p), func(i int) bool { return p[i] >= lo })
@@ -142,12 +238,24 @@ func main() {
 		hits := p[left:right]
 		digest := tree.GetOldDigest(hi)
 		ans := result{Low: q.Low, High: q.High, Kind: q.Kind, DigestFields: fields(reflect.ValueOf(digest))}
+		if in.ExportRanges {
+			if q.Kind != "complete" {
+				panic("only complete range proofs can be exported")
+			}
+			ans.Packet = &rangePacket{}
+		}
 		if hi != final.Size {
 			ext := tree.GenerateExtensionProof(hi, final.Size)
 			if !core.VerifyExtensionProof(digest, final, ext) {
 				panic("bad extension")
 			}
 			ans.ExtensionFields, ans.ExtensionJSON = sizes(ext)
+			if ans.Packet != nil {
+				ans.Packet.Prior = digest
+				ans.Packet.Extension = ext
+			}
+		} else if !reflect.DeepEqual(digest, final) {
+			panic("incorrect final query digest")
 		}
 		if q.Kind == "latest" && len(hits) > 0 {
 			pos := hits[len(hits)-1]
@@ -206,6 +314,12 @@ func main() {
 			ans.VerifyNS = nanos(check, in.Rounds)
 			ans.ProofFields, ans.ProofJSON = sizes(proof)
 			ans.Positions = append([]uint32(nil), hits...)
+			if ans.Packet != nil {
+				ans.Packet.Proof = proof
+				for _, pos := range hits {
+					ans.Packet.Hits = append(ans.Packet.Hits, opened{pos, all[pos].Value})
+				}
+			}
 		}
 		out = append(out, ans)
 	}
@@ -213,13 +327,25 @@ func main() {
 	runtime.KeepAlive(positions)
 	runtime.KeepAlive(sizesAt)
 	runtime.KeepAlive(all)
+	carries := make([]carryProof, 0, len(in.Carries))
+	for _, size := range in.Carries {
+		if size == 0 || size > tree.Size {
+			panic("invalid chronological carry")
+		}
+		digest := tree.GetOldDigest(size)
+		entry := all[size-1]
+		proof := tree.GenerateExistenceProof(entry.Key, size-1, 0, size)
+		carries = append(carries, carryProof{size, digest.Roots[len(digest.Roots)-1], proof})
+	}
 	report := struct {
 		Entries            uint32
 		AppendNS           int64
 		EstimatedTreeBytes int
 		LiveHeapDelta      int64
 		Queries            []result
-	}{tree.Size, appendNS, tree.GetMerkleSquareSize(), int64(after.HeapAlloc) - int64(before.HeapAlloc), out}
+		Digest             *core.Digest
+		Carries            []carryProof
+	}{tree.Size, appendNS, tree.GetMerkleSquareSize(), int64(after.HeapAlloc) - int64(before.HeapAlloc), out, final, carries}
 	if err := json.NewEncoder(os.Stdout).Encode(report); err != nil {
 		panic(err)
 	}

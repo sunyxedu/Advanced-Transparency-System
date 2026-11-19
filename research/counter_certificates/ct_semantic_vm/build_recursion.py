@@ -33,6 +33,7 @@ if __name__=='__main__':
     modes=p.add_mutually_exclusive_group()
     modes.add_argument('--balance',action='store_true')
     modes.add_argument('--checkpoint',action='store_true')
+    modes.add_argument('--checkpoint-reference',action='store_true')
     p.add_argument('--policy-sha',default='e773dff5876963a255a19c4023e7fa396a24aaf5a237a6f014943f03ac877c36')
     a=p.parse_args()
     if any(len(h)!=64 or bytes.fromhex(h).hex()!=h for h in (a.source_id,a.policy_sha)):
@@ -40,6 +41,10 @@ if __name__=='__main__':
     a.output.mkdir(exist_ok=True,parents=True)
     shared=((a.rustc.resolve(),a.host.resolve()),a.target.resolve(),a.output.resolve(),a.policy_sha)
     extra={}
+    if a.checkpoint_reference:
+        reference=compile_layer('step',a.source_id,'CT_SOURCE_IMAGE_ID',*shared,binary='checkpoint_reference')
+        print(json.dumps(dict(policy=a.policy_sha,source=a.source_id,reference=reference),sort_keys=True))
+        raise SystemExit
     if a.checkpoint:
         step=compile_layer('step',a.source_id,'CT_SOURCE_IMAGE_ID',*shared,binary='checkpoint_step')
         chain=compile_layer('chain',step,'CT_CHECKPOINT_STEP_IMAGE_ID',*shared,binary='checkpoint_chain')

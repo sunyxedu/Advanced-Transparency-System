@@ -3,7 +3,7 @@
 import argparse
 from base64 import b64decode,b64encode
 from bisect import bisect_left
-from hashlib import sha256
+from hashlib import sha256,shake_128
 from io import BytesIO
 import json
 import os
@@ -39,24 +39,78 @@ golang.org/x/crypto v0.58.0/go.mod h1:Xh+kl5A+M0gMiWDytH2Hhr5Z7WbNCpv/eB/EFgfSk+
 golang.org/x/sys v0.49.0 h1:XbzkgYJHdqh/8m2Uu0W/dQv8nktxx4BFHp1M0gROTXA=
 golang.org/x/sys v0.49.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
 """
+SHA_REFERENCE = """package crypto
+import "crypto/sha256"
+func Hash(parts ...[]byte) []byte {
+    h := sha256.New()
+    for _, p := range parts { h.Write(p) }
+    return h.Sum(nil)
+}
+"""
 
 
-def build(a):
+def build(a, *, sha256_reference=False):
     snapshot=subprocess.check_output(["git","-C",a.upstream,"archive",PIN,"core","lib/crypto"])
     a.output.mkdir(parents=True,exist_ok=True)
-    binary=(a.output/"reference").resolve()
+    binary=(a.output/("reference-sha256" if sha256_reference else "reference")).resolve()
     harness=Path(__file__).with_name("merkle_square_public_reference.go.in").read_bytes()
     env=dict(os.environ,GOTOOLCHAIN="go1.26.0",GOWORK="off")
     with TemporaryDirectory() as folder:
         tmp=Path(folder)
         with tarfile.open(fileobj=BytesIO(snapshot)) as contents:
             contents.extractall(tmp,filter="data")
+        if sha256_reference:
+            (tmp/"lib/crypto/crypto.go").write_text(SHA_REFERENCE)
         (tmp/"go.mod").write_text(MODULE)
         (tmp/"go.sum").write_text(SUMS)
         (tmp/"main.go").write_bytes(harness)
         subprocess.run([a.go,"build","-mod=readonly","-trimpath","-buildvcs=false","-o",binary,"."],cwd=tmp,env=env,check=True)
         version=subprocess.check_output([a.go,"version"],cwd=tmp,env=env,text=True).strip()
     return binary,sha256(harness).hexdigest(),version
+
+
+def carry_work(sample, entries, by_key):
+    """Rebuild the nested actual prefix and chronological digests using the author's path fields."""
+    digest=lambda *parts:shake_128(b"".join(parts)).digest(32)
+    decode=lambda value:b64decode(value or "",validate=True)
+    n=sample["Size"]
+    key=entries[n-1][0]
+    name=key.to_bytes(32,"big")
+    bits=bytes((byte >> j)&1 for byte in digest(name) for j in reversed(range(8)))
+    def content(i):
+        assert entries[i][0]==key
+        return digest(name,compact_ref(entries[i][1].ref),i.to_bytes(4,"little"))
+    chronological=digest(bits,content(n-1))
+    proof=sample["Proof"]
+    siblings=proof["Siblings"] or []
+    paths=proof["PrefixProofs"] or []
+    assert len(paths)==len(siblings)==(n & -n).bit_length()-1
+    leaves,branches,binary=set(),set(),set()
+    calls=0
+    for height,(sibling,path) in enumerate(zip(siblings,paths),1):
+        locations=by_key[key]
+        part=locations[bisect_left(locations,n-(1 << height)):bisect_left(locations,n)]
+        edge=decode(path["LeafPartialPrefix"])
+        value=edge+b"".join(content(i)+i.to_bytes(4,"little") for i in part)
+        leaves.add(value)
+        root=digest(value)
+        suffix=edge
+        for ancestor in path["CopathNodes"]:
+            other=decode(ancestor["OtherChildHash"])
+            prefix=decode(ancestor["PartialPrefix"])
+            message=prefix+(root+other if edge[0]==0 else other+root)
+            calls+=1
+            branches.add(message)
+            if other:
+                binary.add(message)
+            root=digest(message)
+            suffix=prefix+suffix
+            edge=prefix
+        assert suffix==bits
+        chronological=digest(decode(sibling["Hash"]),chronological,root)
+    assert chronological==decode(sample["Root"])
+    return dict(size=n,carry_height=len(paths),visited_prefix_branches=calls,distinct_prefix_branches=len(branches),
+                distinct_two_child_inputs=len(binary),distinct_value_list_inputs=len(leaves))
 
 
 def check(a):
@@ -112,7 +166,8 @@ def check(a):
                     poss=poss[-1:]
                 questions.append(dict(Low=lo,High=hi,Key=b64encode(k.to_bytes(32,"big")).decode(),Kind=kind))
                 expected.append((k,poss))
-    source=dict(Start=a.start,Batches=batches,Probes=questions,Rounds=a.rounds)
+    anchors=[1 << h for h in range(len(normalized).bit_length())] if a.carries else []
+    source=dict(Start=a.start,Batches=batches,Probes=questions,Rounds=a.rounds,Carries=anchors)
     encoded=json.dumps(source,separators=(",",":")).encode()
     env=dict(os.environ,GOMAXPROCS="1")
     proc=subprocess.run([binary],input=encoded,capture_output=True,env=env)
@@ -120,6 +175,9 @@ def check(a):
         raise RuntimeError(proc.stderr.decode()[-2200:])
     report=json.loads(proc.stdout)
     assert report["Entries"]==len(normalized)
+    entries={p:(k,normalized[p]) for k,positions in by_key.items() for p in positions} if anchors else {}
+    carries=[carry_work(sample,entries,by_key) for sample in report["Carries"]]
+    assert [c["size"] for c in carries]==anchors
     stats={}
     for q,(k,poss),result in zip(questions,expected,report["Queries"],strict=True):
         assert (result["Positions"] or [])==poss and result["Kind"]==q["Kind"]
@@ -148,7 +206,7 @@ def check(a):
                  native_heap_delta=report["LiveHeapDelta"],authors_estimated_tree_bytes=report["EstimatedTreeBytes"],
                  categories={k:{field:median(q[field] for q in v) for field in ("ProofFields","ProofJSON","DigestFields",
                              "ExtensionFields","GenerateNS","VerifyNS","CandidatePacket","OriginalPayloadBytes")} for k,v in stats.items()},
-                 queries=report["Queries"])
+                 queries=report["Queries"],carries=carries)
     (a.output/"reference.json").write_text(json.dumps(outcome,separators=(",",":"))+"\n")
     print(json.dumps({k:outcome[k] for k in ("records","normalized","append_ns","native_heap_delta","categories")}))
 
@@ -162,4 +220,5 @@ if __name__=="__main__":
     p.add_argument("--start",required=True,type=int)
     p.add_argument("--stop",type=int)
     p.add_argument("--rounds",default=5,type=int)
+    p.add_argument("--carries",action="store_true")
     check(p.parse_args())
