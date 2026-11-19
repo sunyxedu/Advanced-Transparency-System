@@ -5,7 +5,7 @@ from random import Random
 
 import balanced_history as balanced
 from check_vindex_history import rejected
-from stable_prefix_order import indices
+from stable_prefix_order import indices,lcp_order
 
 
 def orders():
@@ -47,5 +47,40 @@ def width_budget():
     return checked
 
 
+def equal_block_budget():
+    reads=[]
+    class Traced:
+        def __init__(self,value):
+            self.value=value
+
+        def __len__(self):
+            return len(self.value)
+
+        def __getitem__(self,slice_):
+            block=self.value[slice_]
+            reads.append(block)
+            return block
+
+    rng=Random(217)
+    cases=0
+    for size in range(1,58):
+        for block in (1,2,5,17):
+            values=[bytes(22)+rng.getrandbits(16).to_bytes(2,"big") for _ in range(size)]
+            values[1::3]=[values[0]]*len(values[1::3])
+            reads.clear()
+            order=lcp_order([Traced(s) for s in values],block)
+            assert order==sorted(range(size),key=values.__getitem__)
+            actual=sum(a==b for a,b in zip(reads[::2],reads[1::2],strict=True))
+            expected=0
+            for i,j in zip(order,order[1:]):
+                for start in range(0,24,block):
+                    if values[i][start:start+block]!=values[j][start:start+block]:
+                        break
+                    expected+=1
+            assert actual==expected and len(reads)//2-actual<=size*(size-1).bit_length()
+            cases+=1
+    return cases
+
+
 if __name__=="__main__":
-    print("stable exact orders",orders(),"wide bit budgets",width_budget())
+    print("stable exact orders",orders(),"wide bit budgets",width_budget(),"exact LCP sums",equal_block_budget())
