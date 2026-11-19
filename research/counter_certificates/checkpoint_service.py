@@ -112,7 +112,7 @@ def read_position(pin, original, index, record, path):
 
 
 class Archive:
-    def __init__(self, mode, policy, rng=None):
+    def __init__(self, mode, policy, rng=None, *, raw_view=None, start=0):
         self.p = buckets.Profile(direct=mode == 6,batch=True) if mode in (5,6) else profile()
         self.mode, self.policy = mode, policy
         self.state = genesis(mode)
@@ -124,7 +124,14 @@ class Archive:
             self.index = buckets.Archive(self.p)
         else:
             self.index = binary.Archive(joint_only=True)
-        self.tree, self.records = Directory(TreeHash,True), []
+        self.start, self.shared_raw = start, raw_view is not None
+        if raw_view is None:
+            require(start == 0,"a suffix needs its original raw frontier")
+            self.tree, self.records = Directory(TreeHash,True), []
+        else:
+            self.tree,self.records = raw_view
+            require(0 <= start <= self.tree.count == len(self.records),"invalid shared original archive")
+            self.state = State(start,self.tree.at(start).root,self.state.mapping)
 
     def prepare(self, raw, labels, source):
         before = self.state
@@ -133,6 +140,12 @@ class Archive:
         m, rows = manifest.from_leaves(self.policy,before.size,leaves,labels)
         require(m.statement() == source, "raw input does not match source statement")
         peaks = manifest.starting_peaks(self.tree,before.size)
+        end = before.size+len(raw)
+        new_raw = rfc_source_batch.append(before.size,before.raw,peaks,len(raw),
+                                           rfc_source_batch.phase(before.size,len(raw)),m.roots)
+        if self.shared_raw:
+            require(tuple(self.records[before.size:end]) == tuple(raw) and self.tree.at(end).root == new_raw,
+                    "source does not extend the shared original")
         tape = wire.prefix(self.mode,before,m,peaks)
         if self.mode == 1:
             for i in range(0,len(rows),self.p.layout.capacity):
@@ -149,18 +162,17 @@ class Archive:
             encoder = wire.shared_joint if self.mode == 4 else wire.joint
             encoder(tape,cut,updates)
             root = self.index.joint.root
-        for leaf in leaves:
-            self.tree.append_leaf(leaf)
-        new_raw = rfc_source_batch.append(before.size,before.raw,peaks,len(raw),
-                                           rfc_source_batch.phase(before.size,len(raw)),m.roots)
-        require(new_raw == self.tree.root(), "original RFC frontier mismatch")
-        self.records.extend(raw)
-        self.state = State(before.size+len(raw),new_raw,root)
+        if not self.shared_raw:
+            for leaf in leaves:
+                self.tree.append_leaf(leaf)
+            require(new_raw == self.tree.root(), "original RFC frontier mismatch")
+            self.records.extend(raw)
+        self.state = State(end,new_raw,root)
         return bytes(tape), statement(self.policy,self.mode,before,self.state)
 
     def evidence(self, pin, key, low, high, latest):
         window(0,pin,low,high,latest)
-        require(pin <= self.state.size, "future original pin")
+        require(self.start <= low and pin <= self.state.size, "query outside the certified directory interval")
         proof = self.index.open(route(key),low,high,latest)
         rows = indexed(self.p,self.mode,self.state,key,low,high,latest,proof)
         return Evidence(consistency_path(self.tree.at(self.state.size),pin),proof,tuple(self.records[i] for i,_ in rows))
