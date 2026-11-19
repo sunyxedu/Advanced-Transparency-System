@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import packet_directory as pd
 import packet_runs as runs
+import packet_splice
 from packed_digit_runs import require
 
 
@@ -53,16 +54,31 @@ class Batch:
 
 def process_page(profile,level,root,packet,proof,deliver):
     shape,arity = profile.geometry,profile.arity(level)
+    fragments = sorted(pd.partition(profile,level,packet).items())
     require(type(proof) is Batch and type(proof.old) is tuple and type(proof.carries) is tuple and
-            len(proof.carries)==len(packet),"invalid scheduled page call")
+            len(proof.carries)==(len(fragments) if profile.splice else len(packet)),"invalid scheduled page call")
     header,_ = pd.page(proof.old,arity,shape.limit)
     require(header.root()==root,"wrong scheduled start page")
     entries = dict(proof.old)
     check_load(entries,arity,shape.limit)
     carries = iter(proof.carries)
-    for slot,fragment in sorted(pd.partition(profile,level,packet).items()):
+    for slot,fragment in fragments:
         cell = entries.get(slot,pd.EMPTY_CELL)
         q,ready = cell.queue,cell.ready
+        if profile.splice:
+            first = min(len(fragment),shape.limit-1-q.size)
+            witness = next(carries)
+            if first:
+                q = packet_splice.verify(shape,q,fragment[:first],witness)
+            else:
+                require(witness is None,"extra data before freeze")
+            if first<len(fragment):
+                ready += (runs.push(q.stack,1,fragment[first].leaf()),)
+                q = runs.EMPTY
+                if first+1<len(fragment):
+                    q = packet_splice.verify(shape,q,fragment[first+1:],None)
+            entries[slot] = pd.Cell(q,cell.target,ready)
+            continue
         for row in fragment:
             carry = next(carries)
             if q.size+1 == shape.limit:
@@ -129,6 +145,16 @@ class Page(pd.Page):
         for slot,fragment in sorted(pd.partition(profile,level,packet).items()):
             if slot not in self.queues:
                 self.queues[slot] = runs.Archive(shape)
+            if profile.splice:
+                partial = self.queues[slot]
+                first = min(len(fragment),shape.limit-1-partial.state.size)
+                carries.append(packet_splice.add(partial,fragment[:first]) if first else None)
+                if first<len(fragment):
+                    self.ready.setdefault(slot,[]).append(Frozen(partial,fragment[first]))
+                    partial = self.queues[slot] = runs.Archive(shape)
+                    if first+1<len(fragment):
+                        packet_splice.add(partial,fragment[first+1:])
+                continue
             for row in fragment:
                 partial = self.queues[slot]
                 if partial.state.size+1 == shape.limit:

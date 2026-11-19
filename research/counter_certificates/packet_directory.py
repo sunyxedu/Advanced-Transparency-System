@@ -82,6 +82,7 @@ class Profile:
     geometry: runs.Geometry
     greedy: bool = False
     block_root: bool = False
+    splice: bool = False
 
     def __post_init__(self):
         require(type(self.width) is int and 1 <= self.width <= 256 and type(self.bits) is int
@@ -89,6 +90,7 @@ class Profile:
                 and self.geometry == runs.Geometry.make(self.geometry.bases) and type(self.greedy) is bool
                 and type(self.block_root) is bool and (not self.block_root or self.greedy),
                 "invalid packet profile")
+        require(type(self.splice) is bool and (not self.splice or self.block_root),"spliced packet profile")
 
     @property
     def depth(self):
