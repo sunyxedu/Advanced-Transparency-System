@@ -9,6 +9,7 @@ mod index { include!("../../../guest/src/index.rs"); }
 mod source { include!("../../../checkpoint_hash.rs"); }
 #[path="../merkle_square.rs"]
 mod merkle_square;
+mod carry {include!("../../../checkpoint_carry.rs");}
 
 use index::{hash,Hash};
 use merkle_square::{Algorithm,Entry};
@@ -63,7 +64,9 @@ fn fold(peaks:&[(u64,Hash)]) -> Hash {
 
 fn main() {
     let mut r=env::stdin();
-    assert_eq!(&read::<8>(&mut r),b"MSQIN001");
+    let magic=read::<8>(&mut r);
+    let cumulative=magic==*b"MSQIN002";
+    assert!(cumulative || magic==*b"MSQIN001");
     let kind=read::<1>(&mut r);
     let algorithm=match kind[0] { 1=>Algorithm::Shake,2=>Algorithm::Sha,_=>panic!("unknown reference hash") };
     let batches=u32::from_be_bytes(read(&mut r));
@@ -73,6 +76,7 @@ fn main() {
     let mut offsets=Vec::new();
     let mut entries=Vec::new();
     let mut size=0u64;
+    let mut chain=hash(b"CPCHAIN0");
     for _ in 0..batches {
         let journal=read::<124>(&mut r);
         assert_eq!(&journal[..8],b"CPSRC001");
@@ -83,7 +87,11 @@ fn main() {
         assert_eq!(start,size);
         assert!((1..=1 << 20).contains(&n) && k<=1 << 24);
         size=start.checked_add(n).unwrap();
-        env::verify(image,&journal[..]).unwrap();
+        if cumulative {
+            chain=carry::add(chain,&journal,hash);
+        } else {
+            env::verify(image,&journal[..]).unwrap();
+        }
         let mut forest=Vec::new();
         for w in source::widths(start,n) {
             let root=read(&mut r);
@@ -110,7 +118,8 @@ fn main() {
         append(&mut offsets,1,hash(&boundary));
     }
     assert_eq!(r.read(&mut [0]).unwrap(),0);
-    env::commit_slice(b"MSQROOT1");
+    if cumulative {env::verify(image,&carry::journal(POLICY,size,batches,chain)[..]).unwrap();}
+    env::commit_slice(if cumulative {b"MSQROOT2"} else {b"MSQROOT1"});
     env::commit_slice(&POLICY);
     env::commit_slice(&kind);
     env::commit_slice(&size.to_be_bytes());

@@ -17,6 +17,7 @@ from check_ct_certified_service import policy
 from check_merkle_square_public import build
 from checkpoint_buffer import compact_ref
 import checkpoint_manifest as cm
+import fork_checkpoint as fork
 from compact_history_read import exact_ref
 from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
@@ -53,16 +54,26 @@ def reference_input(a):
     receipts=[]
     common_seconds=0
     end=0
-    for folder in a.blocks:
+    chain=fork.EMPTY_CHAIN
+    for index,folder in enumerate(a.blocks,1):
         meta=json.loads((folder/"source.json").read_bytes())
-        source=folder/"source.receipt"
-        public=verified_journal(a.host,ids["source"],source)
-        assert meta["source_image"]==ids["source"] and meta["base"]==end and public==(folder/"source.expected").read_bytes()
+        public=(folder/"source.expected").read_bytes()
+        assert meta["base"]==end
         start,end=end,end+meta["count"]
         assert tree.at(end).root.hex()==meta["root_at_end"]
         blocks.append((start,end,public))
-        receipts.append(source)
-        common_seconds+=meta["seconds"]
+        if a.fork_sources:
+            chain=fork.append(chain,public)
+            part=a.fork_sources/str(index)
+            source=part/"source.receipt"
+            assert verified_journal(a.host,ids["source"],source)==fork.source_journal(mapper,end,index,chain)
+            common_seconds+=json.loads((part/"step.json").read_bytes())["prove_seconds"]
+            receipts=[source]
+        else:
+            source=folder/"source.receipt"
+            assert meta["source_image"]==ids["source"] and verified_journal(a.host,ids["source"],source)==public
+            receipts.append(source)
+            common_seconds+=meta["seconds"]
     with policy(a.reader,a.wasm,mapper) as project:
         labels=project(raw[:end])
     return data,raw,tree,ids,mapper,blocks,receipts,common_seconds,labels
@@ -124,10 +135,10 @@ def check(a):
         assert digest["Size"]==len(entries)
         roots=[b64decode(h,validate=True) for h in digest["Roots"] or ()]
         assert len(roots)==len(entries).bit_count() and all(len(v)==32 for v in roots)
-        expected=(b"MSQROOT1"+mapper+bytes([kind])+pack(">Q",end)+tree.at(end).root+pack(">I",len(blocks))+
+        expected=((b"MSQROOT2" if a.fork_sources else b"MSQROOT1")+mapper+bytes([kind])+pack(">Q",end)+tree.at(end).root+pack(">I",len(blocks))+
                   boundary_tree.root()+pack(">I",len(entries))+b"".join(roots))
         path=a.output/f"{alg}.input"
-        path.write_bytes(b"MSQIN001"+bytes([kind])+payload)
+        path.write_bytes((b"MSQIN002" if a.fork_sources else b"MSQIN001")+bytes([kind])+payload)
         journal=a.output/f"{alg}.journal"
         exe=subprocess.run([a.host,"execute",a.images/"checkpoint_reference.bin",path,journal,*receipts],
                            capture_output=True,text=True)
@@ -186,4 +197,5 @@ if __name__=="__main__":
     p.add_argument("--ct-log",choices=("argon","sabre"),default="argon")
     p.add_argument("--algorithms",nargs="+",choices=("shake","sha256"),default=("shake","sha256"))
     p.add_argument("--prove",action="store_true")
+    p.add_argument("--fork-sources",type=Path)
     check(p.parse_args())
