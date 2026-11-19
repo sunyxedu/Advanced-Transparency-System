@@ -21,7 +21,6 @@ pub fn run(interval:bool) {
     let mut state = [0;72];
     if interval {
         reader.read_exact(&mut state[..40]).unwrap();
-        assert!(u64::from_be_bytes(state[..8].try_into().unwrap()) < 1 << 31);
         if state[..8] == [0;8] {assert_eq!(&state[8..40],Impl::hash_bytes(&[]).as_bytes());}
     } else {state[8..40].copy_from_slice(Impl::hash_bytes(&[]).as_bytes());}
     let beginning: [u8;40] = state[..40].try_into().unwrap();

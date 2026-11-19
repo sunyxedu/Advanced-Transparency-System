@@ -7,7 +7,7 @@ from struct import pack
 from linear_belt import Manager
 import nested_postings as hist
 from packed_digit_runs import require
-from rfc_typed_belt import MAX_COUNT, MAX_STEP_PIECES, common, program
+from rfc_typed_belt import MAX_STEP_PIECES, common, program
 from vindex_history import digest
 
 
@@ -19,7 +19,7 @@ class Item:
     root: bytes
 
     def encode(self):
-        require(type(self.inputs) is int and 1 <= self.inputs <= MAX_COUNT and type(self.height) is int
+        require(type(self.inputs) is int and 1 <= self.inputs < 1 << 64 and type(self.height) is int
                 and 0 <= self.height <= 4*self.inputs.bit_length() and digest(self.root),
                 "invalid terminal height or count")
         return pack(">QI", self.inputs, self.height)+self.ref.encode()+self.root
@@ -92,7 +92,7 @@ class Archive:
 
     def __init__(self):
         self.nodes = [None]
-        self.manager = Manager(self, False, MAX_COUNT)
+        self.manager = Manager(self, False, (1 << 64)-1)
 
     def put(self, node):
         index = len(self.nodes)

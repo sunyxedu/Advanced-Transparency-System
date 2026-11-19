@@ -29,6 +29,22 @@ pub(super) fn decode_refs(
     input: &mut impl Read, parent: Option<u8>, known: &mut BTreeMap<Hash, Head>,
     references: &[(Hash,Option<Head>)],
 ) -> Option<Cut> {
+    decode_values(input,parent,known,references)
+}
+
+pub(super) trait BinaryValue: Copy {
+    fn read_value(input: &mut impl Read) -> Self;
+    fn leaf_hash(self,key:Hash) -> Hash;
+}
+
+impl BinaryValue for Head {
+    fn read_value(input:&mut impl Read) -> Self {Head::read_body(input)}
+    fn leaf_hash(self,key:Hash) -> Hash {leaf(key,self)}
+}
+
+pub(super) fn decode_values<H:BinaryValue>(
+    input:&mut impl Read, parent:Option<u8>, known:&mut BTreeMap<Hash,H>, references:&[(Hash,Option<H>)],
+) -> Option<Cut> {
     match read::<1>(input)[0] {
         0 => {
             assert!(parent.is_none());
@@ -41,7 +57,7 @@ pub(super) fn decode_refs(
         }),
         tag @ (2 | 4) => {
             let (key,head) = if tag == 2 {
-                (read(input),Head::read_body(input))
+                (read(input),H::read_value(input))
             } else {
                 let rank = u32::from_be_bytes(read(input)) as usize;
                 let (k,h) = references[rank];
@@ -49,7 +65,7 @@ pub(super) fn decode_refs(
             };
             assert!(known.insert(key, head).is_none());
             Some(Cut {
-                hash: leaf(key, head),
+                hash: head.leaf_hash(key),
                 sample: Some(key),
                 body: Body::Leaf,
             })
@@ -57,8 +73,8 @@ pub(super) fn decode_refs(
         3 => {
             let bit = read::<1>(input)[0];
             assert!(parent.is_none_or(|prior| prior < bit));
-            let left = Box::new(decode_refs(input, Some(bit), known,references).unwrap());
-            let right = Box::new(decode_refs(input, Some(bit), known,references).unwrap());
+            let left = Box::new(decode_values(input, Some(bit), known,references).unwrap());
+            let right = Box::new(decode_values(input, Some(bit), known,references).unwrap());
             assert!(
                 left.sample.is_none_or(|key| !direction(&key, bit))
                     && right.sample.is_none_or(|key| direction(&key, bit))

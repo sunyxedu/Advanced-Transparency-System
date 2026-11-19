@@ -29,7 +29,7 @@ class State:
     mapping: bytes
 
     def encode(self):
-        require(type(self.size) is int and 0 <= self.size < 1 << 31 and digest(self.raw) and digest(self.mapping),
+        require(type(self.size) is int and 0 <= self.size < 1 << 64 and digest(self.raw) and digest(self.mapping),
                 "invalid endpoint state")
         return pack(">Q",self.size)+self.raw+self.mapping
 
@@ -130,12 +130,13 @@ class Archive:
             self.tree, self.records = Directory(TreeHash,True), []
         else:
             self.tree,self.records = raw_view
-            require(0 <= start <= self.tree.count == len(self.records),"invalid shared original archive")
+            stop = self.records.stop if hasattr(self.records,"stop") else len(self.records)
+            require(0 <= start <= self.tree.count == stop,"invalid shared original archive")
             self.state = State(start,self.tree.at(start).root,self.state.mapping)
 
     def prepare(self, raw, labels, source):
         before = self.state
-        require(all(type(r) is bytes for r in raw) and before.size+len(raw) < 1 << 31, "invalid raw append")
+        require(all(type(r) is bytes for r in raw) and before.size+len(raw) < 1 << 64, "invalid raw append")
         leaves = [TreeHash.leaf(r) for r in raw]
         m, rows = manifest.from_leaves(self.policy,before.size,leaves,labels)
         if self.shared_raw:
@@ -151,7 +152,7 @@ class Archive:
     def _advance(self, m, rows, source, raw, leaves):
         before = self.state
         require(type(m) is manifest.Manifest and m.policy == self.policy and m.base == before.size
-                and before.size+m.count < 1 << 31 and m.statement() == source
+                and before.size+m.count < 1 << 64 and m.statement() == source
                 and tuple((k,n.ref) for k,n in rows) == m.rows, "invalid manifest or history handles")
         peaks = manifest.starting_peaks(self.tree,before.size)
         end = before.size+m.count

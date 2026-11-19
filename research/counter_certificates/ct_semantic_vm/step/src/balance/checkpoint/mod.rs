@@ -1,5 +1,5 @@
 use crate::{index::{hash, Hash}, read, MAPPER};
-use super::{joint_binary, merkle, Head};
+use super::joint_binary::{self,BinaryValue};
 use std::{collections::BTreeMap, io::Read};
 
 #[allow(dead_code)]
@@ -24,10 +24,30 @@ fn fold(peaks: &[(u64, Hash)]) -> Hash {
     peaks.iter().rev().map(|v| v.1).reduce(|suffix,left| raw_join(left,suffix)).unwrap_or_else(||hash(&[]))
 }
 
-fn binary_head(item: history::Item) -> Head {
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+struct WideHead { last:u64, count:u64, posting:Hash }
+
+impl BinaryValue for WideHead {
+    fn read_value(input:&mut impl Read) -> Self {
+        let h=Self {last:u64::from_be_bytes(read(input)),count:u64::from_be_bytes(read(input)),posting:read(input)};
+        assert!(h.count>0 && h.count<=h.last);
+        h
+    }
+    fn leaf_hash(self,key:Hash) -> Hash {
+        let mut bytes=[0u8;88];
+        bytes[..8].copy_from_slice(b"BMLEAF01");
+        bytes[8..40].copy_from_slice(&key);
+        bytes[40..48].copy_from_slice(&self.last.to_be_bytes());
+        bytes[48..56].copy_from_slice(&self.count.to_be_bytes());
+        bytes[56..].copy_from_slice(&self.posting);
+        hash(&bytes)
+    }
+}
+
+fn binary_head(item: history::Item) -> WideHead {
     let mut data = b"NPBHEAD1".to_vec();
     item.encode(&mut data);
-    Head { last: item.history.last+1, count: item.history.count.try_into().unwrap(), posting: hash(&data) }
+    WideHead { last:item.history.last.checked_add(1).unwrap(), count:item.history.count, posting:hash(&data) }
 }
 
 fn joint(input: &mut impl Read, root: Hash, rows: &[Row]) -> Hash {
@@ -36,7 +56,7 @@ fn joint(input: &mut impl Read, root: Hash, rows: &[Row]) -> Hash {
     }
     let empty = hash(b"BMEMPTY1");
     let mut known = BTreeMap::new();
-    let cut = joint_binary::decode(input,None,&mut known);
+    let cut = joint_binary::decode_values(input,None,&mut known,&[]);
     assert_eq!(cut.as_ref().map_or(empty,|c| c.hash), root);
     let mut leaves = Vec::with_capacity(rows.len());
     for &(key, h) in rows {
@@ -45,9 +65,9 @@ fn joint(input: &mut impl Read, root: Hash, rows: &[Row]) -> Hash {
             1 => Some(history::Item::read(input)),
             _ => panic!("invalid old posting type"),
         };
-        assert_eq!(known.get(&key).map(|head| head.encode()), old.map(|item| binary_head(item).encode()));
+        assert_eq!(known.get(&key).copied(),old.map(binary_head));
         let next = binary_head(history::append(input, old, h));
-        leaves.push((key, merkle::leaf(key,next)));
+        leaves.push((key,next.leaf_hash(key)));
     }
     leaves.sort_unstable_by_key(|v| v.0);
     assert!(leaves.windows(2).all(|v| v[0].0 < v[1].0));
@@ -62,13 +82,13 @@ fn compact_joint(input: &mut impl Read, root: Hash, rows: &[Row]) -> Hash {
     for &(key,h) in rows {
         let (old,new) = history::compact_update(input,None,h);
         previous.push((key,old.map(binary_head)));
-        changes.push((key,merkle::leaf(key,binary_head(new))));
+        changes.push((key,binary_head(new).leaf_hash(key)));
     }
     let mut known = BTreeMap::new();
-    let cut = joint_binary::decode_refs(input,None,&mut known,&previous);
+    let cut = joint_binary::decode_values(input,None,&mut known,&previous);
     assert_eq!(cut.as_ref().map_or(empty,|c| c.hash),root);
     for (key,old) in previous {
-        assert_eq!(known.get(&key).map(|h|h.encode()),old.map(|h|h.encode()));
+        assert_eq!(known.get(&key).copied(),old);
     }
     changes.sort_unstable_by_key(|v|v.0);
     assert!(changes.windows(2).all(|w|w[0].0 < w[1].0));
@@ -95,7 +115,6 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124])) -
     let keys = u32::from_be_bytes(source[56..60].try_into().unwrap()) as usize;
     assert!((1..=1 << 20).contains(&n) && keys <= 1 << 24);
     let end = base.checked_add(n).unwrap();
-    assert!(end < 1 << 31);
     verify_source(&source);
     let mut peaks = Vec::new();
     for bit in (0..base.checked_ilog2().map_or(0,|n| n+1)).rev() {

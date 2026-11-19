@@ -79,7 +79,9 @@ def compact_item(out, item):
         require(item.height == 0, "malformed singleton terminal")
         out.extend(cb.compact_ref(item.ref))
     else:
-        out.append(item.height)
+        out.append(min(item.height,255))
+        if item.height>=255:
+            out.extend(pack(">H",item.height))
         out.extend(cb.compact_ref(item.ref)+item.root)
 
 

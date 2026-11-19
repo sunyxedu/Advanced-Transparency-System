@@ -38,7 +38,7 @@ pub(super) struct Item {
 
 impl Item {
     fn check(self) {
-        assert!((1..1 << 31).contains(&self.inputs));
+        assert!(self.inputs > 0);
         assert!(self.height <= 4*(self.inputs.ilog2()+1));
         self.history.check();
     }
@@ -72,7 +72,7 @@ impl Item {
         left.encode(&mut data);
         right.encode(&mut data);
         let item = Self {
-            inputs: left.inputs+right.inputs, height: left.height.max(right.height)+1,
+            inputs:left.inputs.checked_add(right.inputs).unwrap(), height:left.height.max(right.height)+1,
             history: History::join(left.history,right.history), root: hash(&data),
         };
         item.check();
@@ -109,16 +109,20 @@ pub(super) fn append(input: &mut impl Read, old: Option<Item>, h: History) -> It
     assert_eq!(close(input,&parts), old);
     parts.push(Item::one(h));
     let new = close(input,&parts).unwrap();
-    assert_eq!(new.inputs, old.map_or(0, |item| item.inputs)+1);
+    assert_eq!(new.inputs, old.map_or(0, |item| item.inputs).checked_add(1).unwrap());
     new
 }
 
 pub(super) fn compact_item(input: &mut impl Read) -> Item {
     let inputs = u64::from_be_bytes(read(input));
     if inputs == 1 { return Item::one(read_compact(input)); }
-    let item = Item {
-        inputs, height: u32::from(read::<1>(input)[0]), history: read_compact(input), root: read(input),
-    };
+    let short=read::<1>(input)[0];
+    let height=if short==255 {
+        let h=u32::from(u16::from_be_bytes(read(input)));
+        assert!(h>=255);
+        h
+    } else {u32::from(short)};
+    let item = Item {inputs,height,history:read_compact(input),root:read(input)};
     item.check();
     item
 }
@@ -141,6 +145,6 @@ pub(super) fn compact_update(input: &mut impl Read, supplied: Option<Option<Item
     if let Some(expected) = supplied { assert_eq!(expected,Some(old)); }
     parts.push(Item::one(h));
     let next = close(input,&parts).unwrap();
-    assert_eq!(next.inputs,old.inputs+1);
+    assert_eq!(next.inputs,old.inputs.checked_add(1).unwrap());
     (Some(old),next)
 }

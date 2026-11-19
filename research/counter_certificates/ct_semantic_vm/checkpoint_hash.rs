@@ -10,7 +10,7 @@ pub struct History {
 
 impl History {
     pub fn check(self) {
-        assert!(self.first <= self.last && self.last < 1 << 63);
+        assert!(self.first <= self.last && self.last < u64::MAX);
         assert!((1..=self.last-self.first+1).contains(&self.count));
         assert_eq!(self.count == 1, self.first == self.last);
     }
@@ -77,7 +77,7 @@ impl Group {
 }
 
 pub fn widths(mut start: u64, mut count: u64) -> Vec<u64> {
-    assert!(count > 0 && start.checked_add(count).is_some_and(|n| n < 1 << 63));
+    assert!(count > 0 && start.checked_add(count).is_some());
     let mut sizes = Vec::new();
     while count != 0 {
         let align = start.trailing_zeros().min(count.ilog2());

@@ -33,7 +33,7 @@ class Manifest:
 
     def statement(self):
         require(digest(self.policy) and type(self.base) is int and self.base >= 0 and
-                0 < self.count <= 1 << 20 and self.base+self.count < 1 << 63 and
+                0 < self.count <= 1 << 20 and self.base+self.count < 1 << 64 and
                 len(self.roots) == len(raw_batch.widths(self.count, raw_batch.phase(self.base, self.count)))
                 and all(map(digest, self.roots)) and len(self.rows) < 1 << 32, "invalid source manifest")
         forest = sha256(b"CPRAWS01"+pack(">I", len(self.roots))+b"".join(self.roots)).digest()
