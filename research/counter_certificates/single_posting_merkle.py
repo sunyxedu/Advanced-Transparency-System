@@ -35,6 +35,8 @@ class Branch:
     left: object
     right: object
     digest: bytes
+    anchor: object = None
+    anchor_depth: int = 0
 
 
 def leaf(key,head):
