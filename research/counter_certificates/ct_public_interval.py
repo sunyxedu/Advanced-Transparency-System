@@ -43,10 +43,11 @@ def frontier(size, position, leaf, path):
     return tuple(h for _,h in peaks)
 
 
-def verify(data):
-    log=ct.ARGON
+def verify(data,log=ct.ARGON):
     require(data["Origin"]==log.url and data["LogID"]==log.log_id,"wrong pinned CT log")
     size,signed=ct.signed(data["SignedHead"],log)
+    if size!=log.size:
+        verify_consistency(log.size,size,ct.decode(log.root),signed,tuple(map(ct.decode,data["AfterPinned"])))
     first=data["Base"]
     before=ct.decode(data["PreviousLeaf"])
     path=tuple(map(ct.decode,data["PreviousInclusion"]))
@@ -56,7 +57,7 @@ def verify(data):
     peaks=frontier(size,first-1,h,path)
     old=batches.fold(peaks)
     raw=tuple(map(ct.decode,data["Texts"]))
-    require(0<len(raw)<=size-first and all(len(v)>=12 and v[:2]==bytes(2) for v in raw),"invalid CT range")
+    require(0<len(raw)<=log.size-first and all(len(v)>=12 and v[:2]==bytes(2) for v in raw),"invalid CT range")
     shape=batches.phase(first,len(raw))
     pieces=batches.build_roots([TreeHash.leaf(r) for r in raw],shape)
     new=batches.append(first,old,peaks,len(raw),shape,pieces)
@@ -65,13 +66,13 @@ def verify(data):
     return old,new,peaks,raw
 
 
-def fetch(target,first,count):
-    require(0<first<first+count<=ct.ARGON.size,"range outside pinned CT tree")
+def fetch(target,first,count,log=ct.ARGON):
+    require(0<first<first+count<=log.size,"range outside pinned CT tree")
     with requests.Session() as session:
         def get(method,**params):
             for attempt in range(5):
                 try:
-                    r=session.get(ct.ARGON.url+"ct/v1/"+method,params=params,timeout=(8,30))
+                    r=session.get(log.url+"ct/v1/"+method,params=params,timeout=(8,30))
                     if r.status_code in (429,502,503,504) and attempt<4:
                         sleep(min(60,int(r.headers["Retry-After"])) if r.headers.get("Retry-After","").isdigit() else 2**attempt)
                         continue
@@ -82,7 +83,7 @@ def fetch(target,first,count):
                         raise
                     sleep(2**attempt)
         sth=get("get-sth")
-        size,_=ct.signed(sth)
+        size,_=ct.signed(sth,log)
         point=get("get-entry-and-proof",leaf_index=first-1,tree_size=size)
         entries=[]
         while len(entries)<count:
@@ -92,9 +93,12 @@ def fetch(target,first,count):
             entries.extend(v["leaf_input"] for v in rows)
         old=get("get-sth-consistency",first=first,second=size)["consistency"]
         new=get("get-sth-consistency",first=first+count,second=size)["consistency"] if first+count<size else []
-    doc=dict(Origin=ct.ARGON.url,LogID=ct.ARGON.log_id,Base=first,SignedHead=sth,
+        after=get("get-sth-consistency",first=log.size,second=size)["consistency"] if size!=log.size else []
+    doc=dict(Origin=log.url,LogID=log.log_id,Base=first,SignedHead=sth,
              PreviousLeaf=point["leaf_input"],PreviousInclusion=point["audit_path"],Texts=entries,OldToHead=old,NewToHead=new)
-    verify(doc)
+    if size!=log.size:
+        doc["AfterPinned"]=after
+    verify(doc,log)
     target.parent.mkdir(parents=True,exist_ok=True)
     temp=target.with_suffix(".partial")
     temp.write_text(json.dumps(doc,separators=(",",":"))+"\n")
@@ -107,10 +111,12 @@ if __name__=="__main__":
     p.add_argument("--fetch",action="store_true")
     p.add_argument("--base",type=int,default=2**31+19)
     p.add_argument("--count",type=int,default=2)
+    p.add_argument("--log",choices=tuple(ct.LOGS),default="argon")
     a=p.parse_args()
+    log=ct.LOGS[a.log]
     if a.fetch:
-        fetch(a.file,a.base,a.count)
+        fetch(a.file,a.base,a.count,log)
     data=json.loads(a.file.read_bytes())
-    x,y,peaks,rows=verify(data)
+    x,y,peaks,rows=verify(data,log)
     print(json.dumps(dict(base=data["Base"],rows=len(rows),old=x.hex(),new=y.hex(),old_peaks=len(peaks),
-                          signed_size=ct.ARGON.size,corpus=sha256(a.file.read_bytes()).hexdigest())))
+                          signed_size=data["SignedHead"]["tree_size"],corpus=sha256(a.file.read_bytes()).hexdigest())))

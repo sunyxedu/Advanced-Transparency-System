@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/bits"
 	"net/http"
 	"os"
 	"strconv"
@@ -32,6 +33,19 @@ type prefixSample struct {
 	Texts      [][]byte
 	SignedHead []byte
 	ToHead     tlog.TreeProof
+}
+
+type intervalSample struct {
+	Base                 int64
+	Texts                [][]byte
+	SignedHead           []byte
+	Peaks                []tlog.Hash
+	OldToHead, NewToHead tlog.TreeProof
+}
+
+type intervalRoots struct {
+	Peaks    []string
+	Old, New string
 }
 
 type tiles struct {
@@ -128,10 +142,7 @@ func checkPrefix(p prefixSample) error {
 		}
 		peaks = append(peaks, h)
 	}
-	root := peaks[len(peaks)-1]
-	for i := len(peaks) - 2; i >= 0; i-- {
-		root = tlog.NodeHash(peaks[i], root)
-	}
+	root := foldPeaks(peaks)
 	return tlog.CheckTree(p.ToHead, head.N, head.Hash, size, root)
 }
 
@@ -149,12 +160,25 @@ func publicPrefix(s tiles, requested int64) (prefixSample, error) {
 		return result, fmt.Errorf("requested prefix outside signed tree")
 	}
 	result.SignedHead = signed
-	for start := int64(0); start < requested; start += 256 {
+	result.Texts, err = readRange(s, head, 0, requested)
+	if err != nil {
+		return result, err
+	}
+	result.ToHead, err = tlog.ProveTree(head.N, requested, tlog.TileHashReader(head, s))
+	if err != nil {
+		return result, err
+	}
+	return result, checkPrefix(result)
+}
+
+func readRange(s tiles, head tlog.Tree, first, stop int64) ([][]byte, error) {
+	var rows [][]byte
+	for start := first / 256 * 256; start < stop; start += 256 {
 		width := min(256, int(head.N-start))
 		tile := tlog.Tile{H: 8, L: -1, N: start / 256, W: width}
 		data, err := s.get(tile.Path(), 16<<20)
 		if err != nil {
-			return result, err
+			return nil, err
 		}
 		for i := 0; i < width; i++ {
 			end := bytes.Index(data, []byte("\n\n"))
@@ -166,28 +190,136 @@ func publicPrefix(s tiles, requested int64) (prefixSample, error) {
 				// in place and can omit the additional record separator.
 				text, data = data, nil
 			} else {
-				return result, fmt.Errorf("incomplete data tile %s", tile.Path())
+				return nil, fmt.Errorf("incomplete data tile %s", tile.Path())
 			}
 			if _, err := tlog.FormatRecord(start+int64(i), text); err != nil {
-				return result, err
+				return nil, err
 			}
-			if start+int64(i) < requested {
-				result.Texts = append(result.Texts, bytes.Clone(text))
+			if pos := start + int64(i); first <= pos && pos < stop {
+				rows = append(rows, bytes.Clone(text))
 			}
 		}
 		if len(data) != 0 {
-			return result, fmt.Errorf("trailing data in tile %s", tile.Path())
+			return nil, fmt.Errorf("trailing data in tile %s", tile.Path())
 		}
 	}
-	result.ToHead, err = tlog.ProveTree(head.N, requested, tlog.TileHashReader(head, s))
+	return rows, nil
+}
+
+func foldPeaks(peaks []tlog.Hash) tlog.Hash {
+	root := peaks[len(peaks)-1]
+	for j := len(peaks) - 2; j >= 0; j-- {
+		root = tlog.NodeHash(peaks[j], root)
+	}
+	return root
+}
+
+func checkInterval(p intervalSample) (intervalRoots, error) {
+	var out intervalRoots
+	head, err := tree(p.SignedHead)
+	if err != nil {
+		return out, err
+	}
+	if p.Base <= 0 || p.Base >= head.N || len(p.Texts) == 0 || int64(len(p.Texts)) > head.N-p.Base ||
+		len(p.Peaks) != bits.OnesCount64(uint64(p.Base)) {
+		return out, fmt.Errorf("invalid raw interval or preceding frontier")
+	}
+	old := foldPeaks(p.Peaks)
+	if err = tlog.CheckTree(p.OldToHead, head.N, head.Hash, p.Base, old); err != nil {
+		return out, err
+	}
+	peaks := append([]tlog.Hash(nil), p.Peaks...)
+	for _, h := range p.Peaks {
+		out.Peaks = append(out.Peaks, fmt.Sprintf("%x", h[:]))
+	}
+	for j, r := range p.Texts {
+		pos := p.Base + int64(j)
+		if _, err := tlog.FormatRecord(pos, r); err != nil {
+			return out, err
+		}
+		h := tlog.RecordHash(r)
+		for i := pos; i&1 != 0; i >>= 1 {
+			last := len(peaks) - 1
+			h = tlog.NodeHash(peaks[last], h)
+			peaks = peaks[:last]
+		}
+		peaks = append(peaks, h)
+	}
+	newRoot := foldPeaks(peaks)
+	if err = tlog.CheckTree(p.NewToHead, head.N, head.Hash, p.Base+int64(len(p.Texts)), newRoot); err != nil {
+		return out, err
+	}
+	out.Old, out.New = fmt.Sprintf("%x", old[:]), fmt.Sprintf("%x", newRoot[:])
+	return out, nil
+}
+
+func publicInterval(s tiles, signed []byte, base, count int64) (intervalSample, error) {
+	result := intervalSample{Base: base, SignedHead: signed}
+	head, err := tree(signed)
 	if err != nil {
 		return result, err
 	}
-	return result, checkPrefix(result)
+	if base <= 0 || base >= head.N || count <= 0 || count > head.N-base {
+		return result, fmt.Errorf("requested interval outside signed tree")
+	}
+	reader := tlog.TileHashReader(head, s)
+	var indexes []int64
+	var offset int64
+	for bit := bits.Len64(uint64(base)) - 1; bit >= 0; bit-- {
+		size := int64(1) << bit
+		if base&size != 0 {
+			indexes = append(indexes, tlog.StoredHashIndex(bit, offset>>bit))
+			offset += size
+		}
+	}
+	if result.Peaks, err = reader.ReadHashes(indexes); err != nil {
+		return result, err
+	}
+	if result.Texts, err = readRange(s, head, base, base+count); err != nil {
+		return result, err
+	}
+	if result.OldToHead, err = tlog.ProveTree(head.N, base, reader); err != nil {
+		return result, err
+	}
+	if result.NewToHead, err = tlog.ProveTree(head.N, base+count, reader); err != nil {
+		return result, err
+	}
+	_, err = checkInterval(result)
+	return result, err
 }
 
 func run() error {
 	s := tiles{&http.Client{Timeout: 20 * time.Second}, make(map[tlog.Tile][]byte)}
+	if len(os.Args) == 4 && os.Args[1] == "fetch-interval" {
+		base, err := strconv.ParseInt(os.Args[2], 10, 64)
+		if err != nil {
+			return err
+		}
+		count, err := strconv.ParseInt(os.Args[3], 10, 64)
+		if err != nil {
+			return err
+		}
+		signed, err := io.ReadAll(io.LimitReader(os.Stdin, 65536))
+		if err != nil {
+			return err
+		}
+		result, err := publicInterval(s, signed, base, count)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(result)
+	}
+	if len(os.Args) == 2 && os.Args[1] == "verify-interval" {
+		var p intervalSample
+		if err := json.NewDecoder(os.Stdin).Decode(&p); err != nil {
+			return err
+		}
+		out, err := checkInterval(p)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(out)
+	}
 	if len(os.Args) == 3 && os.Args[1] == "fetch-prefix" {
 		n, err := strconv.ParseInt(os.Args[2], 10, 64)
 		if err != nil {
