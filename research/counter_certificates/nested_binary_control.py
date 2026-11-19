@@ -118,7 +118,7 @@ class Archive:
         self.joint = joint.JointDirectory()
         self.ends = {}
 
-    def add(self, rows):
+    def add(self, rows, *, referenced_cut=False):
         paths, updates, changes = [], [], {}
         for key, node in rows:
             require(key not in changes, "duplicate in original grouped batch")
@@ -132,7 +132,8 @@ class Archive:
                 paths.append(self.single.put(key, changes[key]))
         cut = bytearray()
         if changes:
-            joint.encode_cut(self.joint.put_batch(changes), cut)
+            ranks = {key:i for i,(key,_) in enumerate(rows)} if referenced_cut else None
+            joint.encode_cut(self.joint.put_batch(changes), cut, ranks)
         require(self.single is None or self.single.root == self.joint.root, "binary controls disagree on new state")
         return tuple(paths), bytes(cut), tuple(updates)
 

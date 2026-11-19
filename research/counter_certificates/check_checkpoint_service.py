@@ -57,8 +57,8 @@ def check(a):
     mapper = sha256(a.wasm.read_bytes()).digest()
     assert ids["policy"] == mapper.hex()
     a.output.mkdir(parents=True,exist_ok=True)
-    archives = {mode: service.Archive(mode,mapper,Random(0x4e504c47)) for mode in (1,2)}
-    receipts, statements, results = {1:[],2:[]}, {1:[],2:[]}, {1:{},2:{}}
+    archives = {m: service.Archive(m,mapper,Random(0x4e504c47)) for m in a.modes}
+    receipts, statements, results = ({m:[] for m in archives},{m:[] for m in archives},{m:{} for m in archives})
     start, blocks = 0, []
     with policy(a.reader,a.wasm,mapper) as project:
         for block in a.blocks:
@@ -76,13 +76,13 @@ def check(a):
     missing = b"checkpoint-verified.absent."
     assert missing not in keys
     keys.append(missing)
-    checks = {1:0,2:0}
+    checks = {m:0 for m in archives}
     with policy(a.reader,a.wasm,mapper) as cold_project:
         @lru_cache(maxsize=128)
         def projected(rows):
             return cold_project(rows)
         for number,(begin,end,source,receipt) in enumerate(blocks):
-            for mode in ((1,2) if number%2 == 0 else (2,1)):
+            for mode in (list(archives) if number%2 == 0 else reversed(archives)):
                 archive = archives[mode]
                 for pin in range(begin+1,end+1):
                     for k in keys:
@@ -152,4 +152,5 @@ if __name__ == "__main__":
     p.add_argument("blocks",nargs="+",type=Path)
     p.add_argument("--ct",action="store_true")
     p.add_argument("--ct-log",choices=("argon","sabre"),default="argon")
+    p.add_argument("--modes",nargs="+",type=int,choices=(1,2,3,4),default=(1,2))
     check(p.parse_args())

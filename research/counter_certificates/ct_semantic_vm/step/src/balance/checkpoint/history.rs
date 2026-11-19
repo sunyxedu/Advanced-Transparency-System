@@ -60,13 +60,13 @@ impl Item {
         item
     }
 
-    fn one(h: History) -> Self {
+    pub(super) fn one(h: History) -> Self {
         let mut data = b"NPEND001".to_vec();
         h.full(&mut data);
         Self { inputs: 1, height: 0, history: h, root: hash(&data) }
     }
 
-    fn join(left: Self, right: Self) -> Self {
+    pub(super) fn join(left: Self, right: Self) -> Self {
         let mut data = Vec::with_capacity(208);
         data.extend_from_slice(b"NPEND002");
         left.encode(&mut data);
@@ -111,4 +111,36 @@ pub(super) fn append(input: &mut impl Read, old: Option<Item>, h: History) -> It
     let new = close(input,&parts).unwrap();
     assert_eq!(new.inputs, old.map_or(0, |item| item.inputs)+1);
     new
+}
+
+pub(super) fn compact_item(input: &mut impl Read) -> Item {
+    let inputs = u64::from_be_bytes(read(input));
+    if inputs == 1 { return Item::one(read_compact(input)); }
+    let item = Item {
+        inputs, height: u32::from(read::<1>(input)[0]), history: read_compact(input), root: read(input),
+    };
+    item.check();
+    item
+}
+
+/// One direct authenticated old item suffices when the prior common cut has length one.
+pub(super) fn compact_update(input: &mut impl Read, supplied: Option<Option<Item>>, h: History) -> (Option<Item>,Item) {
+    if supplied == Some(None) { return (None,Item::one(h)); }
+    let n = usize::from(read::<1>(input)[0]);
+    assert!(n < 32);
+    if n == 0 {
+        assert!(supplied.is_none());
+        return (None,Item::one(h));
+    }
+    if n == 1 {
+        let old = supplied.flatten().unwrap_or_else(||compact_item(input));
+        return (Some(old),Item::join(old,Item::one(h)));
+    }
+    let mut parts: Vec<_> = (0..n).map(|_|compact_item(input)).collect();
+    let old = close(input,&parts).unwrap();
+    if let Some(expected) = supplied { assert_eq!(expected,Some(old)); }
+    parts.push(Item::one(h));
+    let next = close(input,&parts).unwrap();
+    assert_eq!(next.inputs,old.inputs+1);
+    (Some(old),next)
 }

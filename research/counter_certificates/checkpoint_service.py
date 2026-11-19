@@ -5,6 +5,7 @@ from struct import pack
 
 import checkpoint_manifest as manifest
 import checkpoint_routing as routed
+import checkpoint_shared_cut as shared
 import checkpoint_wire as wire
 from ct_balance_log import route
 from ct_certified_service import OriginalRange, replay
@@ -40,8 +41,8 @@ class State:
 
 
 def genesis(mode):
-    require(mode in (1, 2), "unknown endpoint service")
-    return State(0, TreeHash.empty, NIL if mode == 1 else BINARY_EMPTY)
+    require(mode in (1, 2, 3, 4), "unknown endpoint service")
+    return State(0, TreeHash.empty, NIL if mode % 2 else BINARY_EMPTY)
 
 
 def profile():
@@ -80,9 +81,9 @@ class Evidence:
 
 def indexed(p, mode, state, key, low, high, latest, proof):
     k = route(key)
-    if mode == 1:
+    if mode in (1, 3):
         return routed.read(p,state.mapping,k,low,high,latest,proof)
-    require(mode == 2, "unknown directory")
+    require(mode in (2, 4), "unknown directory")
     return binary.read(state.mapping,k,low,high,latest,proof)
 
 
@@ -104,7 +105,12 @@ class Archive:
     def __init__(self, mode, policy, rng=None):
         self.p, self.mode, self.policy = profile(), mode, policy
         self.state = genesis(mode)
-        self.index = routed.Archive(self.p,rng) if mode == 1 else binary.Archive(joint_only=True)
+        if mode == 1:
+            self.index = routed.Archive(self.p,rng)
+        elif mode == 3:
+            self.index = shared.Archive(self.p)
+        else:
+            self.index = binary.Archive(joint_only=True)
         self.tree, self.records = Directory(TreeHash,True), []
 
     def prepare(self, raw, labels, source):
@@ -119,9 +125,13 @@ class Archive:
             for i in range(0,len(rows),self.p.layout.capacity):
                 wire.endpoint(tape,self.index.add(rows[i:i+self.p.layout.capacity]))
             root = self.index.root
+        elif self.mode == 3:
+            wire.shared_endpoint(tape,rows,self.index.add(rows))
+            root = self.index.root
         else:
-            _, cut, updates = self.index.add(rows)
-            wire.joint(tape,cut,updates)
+            _, cut, updates = self.index.add(rows,referenced_cut=self.mode == 4)
+            encoder = wire.shared_joint if self.mode == 4 else wire.joint
+            encoder(tape,cut,updates)
             root = self.index.joint.root
         for leaf in leaves:
             self.tree.append_leaf(leaf)

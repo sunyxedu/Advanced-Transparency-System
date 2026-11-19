@@ -4,6 +4,7 @@ from struct import pack
 
 import checkpoint_buffer as cb
 import checkpoint_routing as directory
+import checkpoint_shared_cut as shared
 import nested_routing as nested
 from packed_digit_runs import require
 
@@ -69,6 +70,81 @@ def joint(out, cut, changes):
         if old is not None:
             out.extend(old.encode())
         posting(out,change)
+
+
+def compact_item(out, item):
+    out.extend(pack(">Q",item.inputs))
+    if item.inputs == 1:
+        require(item.height == 0, "malformed singleton terminal")
+        out.extend(cb.compact_ref(item.ref))
+    else:
+        out.append(item.height)
+        out.extend(cb.compact_ref(item.ref)+item.root)
+
+
+def compact_update(out, change, *, known):
+    n = len(change.prior)
+    if n == 0:
+        require(change.old == b"" and change.new == bytes([0]), "invalid genesis terminal update")
+        if not known:
+            out.append(0)
+        return
+    out.append(n)
+    if n == 1:
+        require(change.old == bytes([0]) and change.new == bytes([0,0,1]), "wrong single-piece topology")
+        if not known:
+            compact_item(out,change.prior[0])
+        return
+    for part in change.prior:
+        compact_item(out,part)
+    out.extend(change.old+change.new)
+
+
+def old_cut(out, old):
+    if old is None:
+        out.append(0)
+    elif type(old) is nested.Tip:
+        out.append(1)
+        out.extend(old.key.to_bytes(32,"big"))
+        compact_item(out,old.head)
+    else:
+        require(type(old) is shared.OldPage,"invalid old shared page")
+        out.extend((2,old.level))
+        bits = old.level*2
+        out.extend(directory.packed(old.start >> (256-bits),bits))
+        out.append(old.bitmap)
+        if type(old.buffer) is cb.Literal:
+            out.append(128 | old.buffer.size)
+            out.extend(directory.packed(old.buffer.tags,8*old.buffer.size)+old.buffer.body)
+        else:
+            out.append(len(old.buffer))
+            for k,h in old.buffer:
+                row(out,k,h)
+        if type(old.edges) is shared.EdgeCut:
+            out.append(old.edges.touched)
+            for child in old.edges.children:
+                old_cut(out,child)
+            out.append(len(old.edges.siblings))
+            out.extend(b"".join(old.edges.siblings))
+        else:
+            out.append(0)
+            if old.bitmap:
+                out.extend(old.edges)
+
+
+def shared_endpoint(out, rows, op):
+    if rows:
+        old_cut(out,op.old)
+        for change in op.postings:
+            compact_update(out,change,known=True)
+    else:
+        require(op == shared.Proof(None,()),"unneeded shared bytes")
+
+
+def shared_joint(out, cut, changes):
+    for _, op in changes:
+        compact_update(out,op,known=False)
+    out.extend(cut)
 
 
 def prefix(mode, before, manifest, peaks):

@@ -6,6 +6,7 @@ use std::{collections::BTreeMap, io::Read};
 mod core { include!("../../../../checkpoint_hash.rs"); }
 mod history;
 mod routing;
+mod shared;
 use core::History;
 
 type Row = (Hash, History);
@@ -52,17 +53,38 @@ fn joint(input: &mut impl Read, root: Hash, rows: &[Row]) -> Hash {
     joint_binary::merge(cut.as_ref(),&leaves,empty)
 }
 
+fn compact_joint(input: &mut impl Read, root: Hash, rows: &[Row]) -> Hash {
+    if rows.is_empty() {return root;}
+    let empty = hash(b"BMEMPTY1");
+    let mut previous = Vec::with_capacity(rows.len());
+    let mut changes = Vec::with_capacity(rows.len());
+    for &(key,h) in rows {
+        let (old,new) = history::compact_update(input,None,h);
+        previous.push((key,old.map(binary_head)));
+        changes.push((key,merkle::leaf(key,binary_head(new))));
+    }
+    let mut known = BTreeMap::new();
+    let cut = joint_binary::decode_refs(input,None,&mut known,&previous);
+    assert_eq!(cut.as_ref().map_or(empty,|c| c.hash),root);
+    for (key,old) in previous {
+        assert_eq!(known.get(&key).map(|h|h.encode()),old.map(|h|h.encode()));
+    }
+    changes.sort_unstable_by_key(|v|v.0);
+    assert!(changes.windows(2).all(|w|w[0].0 < w[1].0));
+    joint_binary::merge(cut.as_ref(),&changes,empty)
+}
+
 pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124])) -> Vec<u8> {
     assert_eq!(&read::<8>(&mut input), b"CPWIT001");
     let mode = read::<1>(&mut input)[0];
-    assert!(mode == 1 || mode == 2);
+    assert!((1..=4).contains(&mode));
     let before = read::<72>(&mut input);
     let base = u64::from_be_bytes(before[..8].try_into().unwrap());
     let raw: Hash = before[8..40].try_into().unwrap();
     let mut root: Hash = before[40..].try_into().unwrap();
     if base == 0 {
         assert_eq!(raw,hash(&[]));
-        assert_eq!(root, hash(if mode == 1 {b"NPROUTE0"} else {b"BMEMPTY1"}));
+        assert_eq!(root, hash(if mode % 2 == 1 {b"NPROUTE0"} else {b"BMEMPTY1"}));
     }
     let source = read::<124>(&mut input);
     assert_eq!(&source[..8],b"CPSRC001");
@@ -103,6 +125,10 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124])) -
         for part in rows.chunks(4) {
             root = routing::step(&mut input,0,[0;32],root,part,&c).seal(&c);
         }
+    } else if mode == 3 {
+        root = shared::apply(&mut input,root,&rows,&routing::Constants::new());
+    } else if mode == 4 {
+        root = compact_joint(&mut input,root,&rows);
     } else {
         root = joint(&mut input,root,&rows);
     }

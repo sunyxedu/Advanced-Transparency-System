@@ -3,7 +3,7 @@
 import argparse
 from base64 import b64decode
 from bisect import bisect_left
-from collections import Counter, deque
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
@@ -41,8 +41,8 @@ def checked(a):
     mapper = sha256(a.wasm.read_bytes()).digest()
     assert mapper.hex() == ids["policy"]
     a.output.mkdir(parents=True,exist_ok=True)
-    models = {m:service.Archive(m,mapper,Random(0x4e504c47)) for m in (1,2)}
-    names = {1:"endpoint",2:"joint"}
+    models = {m:service.Archive(m,mapper,Random(0x4e504c47)) for m in a.modes}
+    names = {1:"endpoint",2:"joint",3:"batch-cut",4:"compact-joint"}
     tree, pos = Directory(TreeHash,True), {}
     for record in raw:
         tree.append_leaf(TreeHash.leaf(record))
@@ -89,6 +89,9 @@ def checked(a):
                     result = todo.popleft().result()
                     if result["start"] >= a.start:
                         measured.append(result)
+            for left, right in ((1,3),(2,4)):
+                if left in models and right in models:
+                    assert models[left].state == models[right].state
         for job in todo:
             result = job.result()
             if result["start"] >= a.start:
@@ -115,7 +118,8 @@ def checked(a):
                         reads.append(dict(mode=names[mode],pin=n,low=lo,returned=len(target),latest=latest,
                                           bytes=len(cbor2.dumps(wire(e),canonical=True))))
     total = {}
-    for name in names.values():
+    for mode in models:
+        name = names[mode]
         cases = [r for r in measured if r["mode"] == name]
         empties = [r["bytes"] for r in reads if r["mode"] == name and r["low"] < r["pin"] and not r["returned"]]
         total[name] = dict(cycles=sum(r["cycles"] for r in cases),witness_bytes=sum(r["witness_bytes"] for r in cases),
@@ -139,4 +143,5 @@ if __name__ == "__main__":
     p.add_argument("--stop",type=int)
     p.add_argument("--workers",type=int,default=3)
     p.add_argument("--verify-warmup",action="store_true")
+    p.add_argument("--modes",nargs="+",type=int,choices=(1,2,3,4),default=(1,2))
     checked(p.parse_args())

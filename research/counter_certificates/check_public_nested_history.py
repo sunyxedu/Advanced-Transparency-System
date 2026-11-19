@@ -16,6 +16,7 @@ import cbor2
 import bitmap_merkle
 import checkpoint_buffer
 import checkpoint_routing as checkpoint
+import checkpoint_shared_cut as shared
 from check_ct_certified_service import policy
 from check_public_directory_work import wire
 from ct_balance_log import route
@@ -105,11 +106,14 @@ def check(a):
     if a.checkpoint_buffer:
         cp = checkpoint.Profile(256, a.bits, a.group, a.tag_bits)
         batch_variants["checkpoint"] = (checkpoint.Archive(cp, Random(0x4e504c47)), checkpoint.verify, checkpoint.read)
+    whole = shared.Archive(checkpoint.Profile(256, a.bits, a.group, a.tag_bits)) if a.shared_endpoint else None
     paced_index = paced.Archive(paced.Profile(256, a.bits, a.group, a.tag_bits), Random(0x4e504c47)) if a.paced else None
     control = binary.Archive()
     totals = {k: Counter() for k in (*batch_variants, "single", "joint")}
     if a.paced:
         totals["paced"] = Counter()
+    if whole is not None:
+        totals["shared-endpoint"] = Counter()
     histories = {k: Prefixes() for k in totals} if a.compression_cache else {}
     batches = []
     for start in range(0, len(raw), 16):
@@ -132,6 +136,15 @@ def check(a):
                     assert model.p.seal(verify(model.p, 0, 0, old, portion, proof)) == new
             return check_blocks, tuple(b[2] for b in blocks)
         variants = [(name, *batch_program(model, verify)) for name, (model, verify, _) in batch_variants.items()]
+        if whole is not None:
+            previous = whole.root
+            complete = whole.add(rows)
+            new = whole.root
+            if "checkpoint" in batch_variants:
+                assert new == batch_variants["checkpoint"][0].root
+            def verify_whole():
+                assert shared.verify(whole.p,previous,refs,complete) == new
+            variants.append(("shared-endpoint",verify_whole,complete))
         paced_steps = []
         if paced_index is not None:
             for key, node in rows:
@@ -185,6 +198,8 @@ def check(a):
                     readers.append(("single", control, binary.read))
                     if paced_index is not None:
                         readers.append(("paced", paced_index, paced.read))
+                    if whole is not None:
+                        readers.append(("shared-endpoint",whole,checkpoint.read))
                     for mode, model, reader in readers:
                         proof = model.open(key, low, n, latest)
                         root = control.single.root if mode == "single" else model.root
@@ -217,6 +232,7 @@ if __name__ == "__main__":
     p.add_argument("--prior", type=Path)
     p.add_argument("--paced", action="store_true")
     p.add_argument("--checkpoint-buffer", action="store_true")
+    p.add_argument("--shared-endpoint", action="store_true")
     p.add_argument("--compression-cache", action="store_true")
     p.add_argument("--bits", type=int, default=3)
     p.add_argument("--group", type=int, default=8)

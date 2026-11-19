@@ -8,18 +8,18 @@ const DOMAIN: &[u8] = b"CPROUT01\x01\x00\x00\x02\x00\x04\x00\x28";
 
 pub(super) struct Constants {
     pub nil: Hash,
-    empty: Hash,
+    pub empty: Hash,
 }
 
 impl Constants {
     pub fn new() -> Self { Self {nil: hash(b"NPROUTE0"), empty: hash(b"LMEMPTY1")} }
 }
 
-fn slot(key: &Hash, level: usize) -> usize {
+pub(super) fn slot(key: &Hash, level: usize) -> usize {
     digit(key, 2, level, DEPTH) as usize
 }
 
-fn read_row(input: &mut impl Read) -> Row {
+pub(super) fn read_row(input: &mut impl Read) -> Row {
     (read(input), history::read_compact(input))
 }
 
@@ -49,7 +49,7 @@ impl Small {
         }
     }
 
-    fn make(rows: &[Row]) -> Self {
+    pub(super) fn make(rows: &[Row]) -> Self {
         match rows {
             [] => Self::Empty,
             &[v] => Self::Single(v),
@@ -110,17 +110,7 @@ impl Descriptor {
             2 => {
                 let level = usize::from(read::<1>(input)[0]);
                 assert!(level < DEPTH);
-                let bits = 2*level;
-                let n = bits.div_ceil(8);
-                let offset = n*8-bits;
-                let mut wire = [0u8;32];
-                input.read_exact(&mut wire[..n]).unwrap();
-                let mut start = [0;32];
-                if offset > 0 {assert_eq!(wire[0] >> (8-offset), 0);}
-                for i in 0..n {
-                    start[i] = wire[i] << offset;
-                    if offset > 0 && i+1 < n {start[i] |= wire[i+1] >> (8-offset);}
-                }
+                let start = read_prefix(input,level);
                 let mask = read::<1>(input)[0];
                 assert!(mask < 16 && prefix(start,2,level,DEPTH) == start);
                 let children = if mask == 0 {c.empty} else {read(input)};
@@ -165,7 +155,23 @@ impl Descriptor {
     }
 }
 
-fn combine(a: Option<Hash>, b: Option<Hash>) -> Option<Hash> {
+pub(super) fn read_prefix(input: &mut impl Read, level: usize) -> Hash {
+    assert!(level < DEPTH);
+    let bits = 2*level;
+    let n = bits.div_ceil(8);
+    let offset = n*8-bits;
+    let mut wire = [0u8;32];
+    input.read_exact(&mut wire[..n]).unwrap();
+    let mut start = [0;32];
+    if offset > 0 {assert_eq!(wire[0] >> (8-offset),0);}
+    for i in 0..n {
+        start[i] = wire[i] << offset;
+        if offset > 0 && i+1 < n {start[i] |= wire[i+1] >> (8-offset);}
+    }
+    start
+}
+
+pub(super) fn combine(a: Option<Hash>, b: Option<Hash>) -> Option<Hash> {
     match (a,b) {
         (Some(left), Some(right)) => {
             let mut data = [0; 72];
@@ -179,6 +185,27 @@ fn combine(a: Option<Hash>, b: Option<Hash>) -> Option<Hash> {
 }
 
 type Edges = [Option<Hash>; 4];
+
+pub(super) fn buckets(level: usize, rows: &[Row]) -> Vec<(usize,Vec<Row>)> {
+    let mut packed: Vec<(Hash,Group)> = Vec::new();
+    for &(key,h) in rows {
+        let i = packed.iter().position(|v| v.0 == key).unwrap_or_else(|| {
+            packed.push((key,Group::default()));
+            packed.len()-1
+        });
+        packed[i].1.push(h);
+    }
+    let mut result: Vec<(usize,Vec<Row>)> = Vec::new();
+    for (key,group) in packed {
+        let s = slot(&key,level);
+        let i = result.iter().position(|v| v.0 == s).unwrap_or_else(|| {
+            result.push((s,Vec::new()));
+            result.len()-1
+        });
+        result[i].1.push((key,group.root()));
+    }
+    result
+}
 
 fn cut(part: u8, touched: u8, old: &Edges, new: &Edges, rest: &mut impl Iterator<Item=Hash>)
     -> (Option<Hash>, Option<Hash>) {
@@ -240,23 +267,8 @@ pub(super) fn step(input: &mut impl Read, first: usize, start: Hash, prior: Hash
         }
         return Descriptor::Page {level,start:base,buffer:Small::make(&contents),mask,children};
     }
-    let mut packed: Vec<(Hash,Group)> = Vec::new();
-    for &(key,h) in &contents[..4] {
-        let i = packed.iter().position(|v| v.0 == key).unwrap_or_else(|| {
-            packed.push((key,Group::default()));
-            packed.len()-1
-        });
-        packed[i].1.push(h);
-    }
-    let mut order = Vec::new();
-    let mut groups: [Vec<Row>;4] = Default::default();
-    let mut touched = 0;
-    for (key,group) in packed {
-        let s = slot(&key,level);
-        if groups[s].is_empty() {order.push(s);}
-        groups[s].push((key,group.root()));
-        touched |= 1 << s;
-    }
+    let groups = buckets(level,&contents[..4]);
+    let touched = groups.iter().fold(0u8,|m,(s,_)| m | (1 << s));
     let mut before: Edges = [None;4];
     for (s, value) in before.iter_mut().enumerate() {
         if (mask & touched) & (1 << s) != 0 { *value = Some(read(input)); }
@@ -266,8 +278,8 @@ pub(super) fn step(input: &mut impl Read, first: usize, start: Hash, prior: Hash
     let siblings: Vec<Hash> = (0..n).map(|_|read(input)).collect();
     let mut after: Edges = [None;4];
     let mut last = Descriptor::Empty;
-    for s in order {
-        last = step(input,level+1,prefix(groups[s][0].0,2,level+1,DEPTH),before[s].unwrap_or(c.nil),&groups[s],c);
+    for (s,part) in groups {
+        last = step(input,level+1,prefix(part[0].0,2,level+1,DEPTH),before[s].unwrap_or(c.nil),&part,c);
         after[s] = Some(last.seal(c));
     }
     let mut rest = siblings.into_iter();

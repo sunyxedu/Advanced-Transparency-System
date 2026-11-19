@@ -15,14 +15,14 @@ fn main() {
     let mut reader = env::stdin();
     let mut mode = [0];
     reader.read_exact(&mut mode).unwrap();
-    assert!(mode == [1] || mode == [2]);
+    assert!((1..=4).contains(&mode[0]));
     let mut count = [0;4];
     reader.read_exact(&mut count).unwrap();
     let count = u32::from_le_bytes(count);
     assert!(count <= 1 << 20);
     let mut state = [0;72];
     state[8..40].copy_from_slice(Impl::hash_bytes(&[]).as_bytes());
-    state[40..].copy_from_slice(Impl::hash_bytes(if mode == [1] {b"NPROUTE0"} else {b"BMEMPTY1"}).as_bytes());
+    state[40..].copy_from_slice(Impl::hash_bytes(if mode[0] % 2 == 1 {b"NPROUTE0"} else {b"BMEMPTY1"}).as_bytes());
     for _ in 0..count {
         let mut child = [0;185];
         reader.read_exact(&mut child).unwrap();

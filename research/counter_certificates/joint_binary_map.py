@@ -89,18 +89,21 @@ def merge(node,keys,values,first,last):
     return fork(split,merge(a,keys,values,first,mid),merge(b,keys,values,mid,last))
 
 
-def encode_cut(cut,tape):
+def encode_cut(cut,tape,references=None):
     if cut is None:
         tape.append(0)
     elif type(cut) is Hidden:
         require(digest(cut.digest),"invalid hidden binary subtree")
         tape.extend(b"\1"+cut.digest)
     elif type(cut) is Leaf:
-        tape.extend(b"\2"+cut.key.to_bytes(32,"big")+cut.head.encode()[1:])
+        if references is not None and cut.key in references:
+            tape.extend(b"\4"+references[cut.key].to_bytes(4,"big"))
+        else:
+            tape.extend(b"\2"+cut.key.to_bytes(32,"big")+cut.head.encode()[1:])
     else:
         tape.extend(bytes((3,cut.bit)))
-        encode_cut(cut.left,tape)
-        encode_cut(cut.right,tape)
+        encode_cut(cut.left,tape,references)
+        encode_cut(cut.right,tape,references)
 
 
 class JointDirectory(Directory):
