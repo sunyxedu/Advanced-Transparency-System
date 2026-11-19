@@ -6,6 +6,8 @@ publish = false
 
 [features]
 checkpoint-source = []
+resumable-source = ["risc0-zkvm/heap-embedded-alloc"]
+forked-source = ["risc0-zkvm/heap-embedded-alloc"]
 
 [dependencies]
 risc0-zkvm = { version = "=3.1.0", default-features = false, features = ["std"] }

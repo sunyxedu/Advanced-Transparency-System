@@ -62,7 +62,7 @@ def compact_image(source, output):
             file.write(part)
 
 
-def build(snapshot, target, rustc, gcc, host, executable, *, checkpoint=False):
+def build(snapshot, target, rustc, gcc, host, executable, *, checkpoint=False, resume=False, fork=False):
     target_name='riscv32im-risc0-zkvm-elf'
     libgcc=subprocess.check_output([gcc,'-march=rv32im','-mabi=ilp32','-print-libgcc-file-name'],text=True).strip()
     environment=dict(os.environ,RUSTC=str(rustc),CARGO_TARGET_DIR=str(target),
@@ -75,10 +75,11 @@ def build(snapshot, target, rustc, gcc, host, executable, *, checkpoint=False):
     environment['VINDEX_POLICY_SHA256']=policy
     environment['CARGO_TARGET_RISCV32IM_RISC0_ZKVM_ELF_RUSTFLAGS']=(
         '-C passes=lower-atomic -C link-arg=-Ttext=0x00200800 -C panic=abort --cfg getrandom_backend="custom"')
-    features=['--features','checkpoint-source'] if checkpoint else []
+    feature='forked-source' if fork else 'resumable-source' if resume else 'checkpoint-source' if checkpoint else None
+    features=['--features',feature] if feature else []
     subprocess.run(['cargo','build','--locked','--release','--target',target_name,'--manifest-path',HERE/'Cargo.toml',
                     '-p','ct-semantic-guest','--bin',executable,*features],env=environment,check=True)
-    artifact='checkpoint-source' if checkpoint else executable
+    artifact='checkpoint-fork' if fork else 'checkpoint-resume' if resume else 'checkpoint-source' if checkpoint else executable
     elf=snapshot/(artifact+'.elf')
     shutil.copyfile(target/target_name/'release'/executable,elf)
     compact=snapshot/(artifact+'.compact.elf')
@@ -96,8 +97,14 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     for field in ('snapshot','target','rustc','gcc','host'):
         parser.add_argument(field,type=Path)
-    parser.add_argument('--bin',default='ct-semantic-guest')
-    parser.add_argument('--checkpoint-source',action='store_true')
+    parser.add_argument('--bin')
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--checkpoint-source',action='store_true')
+    mode.add_argument('--resume-source',action='store_true')
+    mode.add_argument('--fork-source',action='store_true')
     args=parser.parse_args()
-    build(*(getattr(args,name).resolve() for name in ('snapshot','target','rustc','gcc','host')),args.bin,
-          checkpoint=args.checkpoint_source)
+    executable=args.bin or ('checkpoint_classes' if args.resume_source or args.fork_source else 'ct-semantic-guest')
+    if (args.resume_source or args.fork_source) and executable!='checkpoint_classes':
+        parser.error('the streaming source uses the checkpoint_classes guest')
+    build(*(getattr(args,name).resolve() for name in ('snapshot','target','rustc','gcc','host')),executable,
+          checkpoint=args.checkpoint_source,resume=args.resume_source,fork=args.fork_source)

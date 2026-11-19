@@ -148,7 +148,7 @@ fn block(input:&mut impl Read,base:u64,n:usize)->Vec<u8> {
     source::statement(POLICY,base,n as u64,&roots,&entries)
 }
 
-fn main() {
+#[cfg(not(any(feature="resumable-source",feature="forked-source")))] fn main() {
     let mut input=env::stdin();
     assert_eq!(&read::<8>(&mut input),b"CPCLASS1");
     let base=u64::from_be_bytes(read(&mut input));
@@ -157,4 +157,74 @@ fn main() {
     let output=block(&mut input,base,count);
     assert_eq!(input.read(&mut [0]).unwrap(),0);
     env::commit_slice(&output);
+}
+
+#[cfg(feature="resumable-source")]
+fn main() {
+    let mut next=0u64;
+    unsafe {ct_mapper_start();}
+    loop {
+        let mut input=env::stdin();
+        assert_eq!(&read::<8>(&mut input),b"CPCLASS1");
+        let base=u64::from_be_bytes(read(&mut input));
+        assert_eq!(base,next);
+        let count=word(&mut input);
+        next=base.checked_add(count as u64).unwrap();
+        let output=block(&mut input,base,count);
+        assert_eq!(input.read(&mut [0]).unwrap(),0);
+        env::commit_slice(&output);
+        drop(output);
+        env::pause(0);
+    }
+}
+
+#[cfg(feature="forked-source")]
+#[no_mangle]
+pub static mut LOG_FRAME_ACTIVE:u32=0;
+
+#[cfg(feature="forked-source")]
+fn main() {
+    let mut input=env::stdin();
+    let mut next=0u64;
+    let mut epoch=0u32;
+    let mut chain=hash(b"CPCHAIN0");
+    let mut frame=Vec::new();
+    unsafe {ct_mapper_start();}
+    loop {
+        let length=u32::from_be_bytes(read(&mut input)) as usize;
+        let padding=u32::from_be_bytes(read(&mut input));
+        frame.resize(length,0);
+        input.read_exact(&mut frame).unwrap();
+        let mut private=frame.as_slice();
+        assert_eq!(&read::<8>(&mut private),b"CPCLASS1");
+        let base=u64::from_be_bytes(read(&mut private));
+        let count=word(&mut private);
+        assert_eq!(base,next);
+        next=base.checked_add(count as u64).unwrap();
+        epoch=epoch.checked_add(1).unwrap();
+        // All remaining source bytes are in guest RAM. A normal interior VM split while this
+        // marker is set can be replayed with the next private byte at the decision boundary.
+        unsafe {std::ptr::write_volatile(&raw mut LOG_FRAME_ACTIVE,epoch);}
+        let journal=block(&mut private,base,count);
+        assert!(private.is_empty());
+        let mut message=[0u8;164];
+        message[..8].copy_from_slice(b"CPCHAIN1");
+        message[8..40].copy_from_slice(&chain);
+        message[40..].copy_from_slice(&journal);
+        chain=hash(&message);
+        for i in 0..padding { std::hint::black_box(i); }
+        unsafe {std::ptr::write_volatile(&raw mut LOG_FRAME_ACTIVE,0);}
+        match read::<1>(&mut input)[0] {
+            0=>{
+                env::commit_slice(b"CPCARRY1");
+                env::commit_slice(&POLICY);
+                env::commit_slice(&next.to_be_bytes());
+                env::commit_slice(&epoch.to_be_bytes());
+                env::commit_slice(&chain);
+                return;
+            }
+            1=>(),
+            _=>panic!("unknown checkpoint decision"),
+        }
+    }
 }
