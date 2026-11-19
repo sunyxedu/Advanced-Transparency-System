@@ -30,18 +30,25 @@ from rank_page_cover import Directory
 import rfc_typed_belt
 from rfc_catalog_query import consistency_path, verify_consistency
 import single_posting_merkle
+from sha256_prefix_work import Prefixes, padded
 
 
 class Meter:
     modules = (bitmap_merkle, binary, ct_cold_disclosure, hist, nested, nested_buffer, nested_frozen, paced,
                nested_terminal, rfc_typed_belt, single_posting_merkle)
 
-    def __init__(self):
+    def __init__(self, history=None):
         self.calls = self.blocks = 0
+        self.history = history
+        self.local = Prefixes() if history is not None else None
 
     def hash(self, data):
         self.calls += 1
         self.blocks += (len(data)+9+63)//64
+        if self.history is not None:
+            complete = padded(data)
+            self.local.add(complete)
+            self.history.add(complete)
         return sha256(data)
 
     def __enter__(self):
@@ -95,6 +102,7 @@ def check(a):
     paced_index = paced.Archive(paced.Profile(256, a.bits, a.group, a.tag_bits), Random(0x4e504c47)) if a.paced else None
     control = binary.Archive()
     totals = {k: Counter() for k in (("nested", "single", "joint", "paced") if a.paced else ("nested", "single", "joint"))}
+    histories = {k: Prefixes() for k in totals} if a.compression_cache else {}
     batches = []
     for start in range(0, len(raw), 16):
         grouped = {}
@@ -136,12 +144,19 @@ def check(a):
         if paced_index is not None:
             variants += (("paced", checked_paced, tuple(v[3] for v in paced_steps)),)
         for kind, check_step, evidence in variants:
-            if start < a.start:
+            if start < a.start and not histories:
                 check_step()
                 continue
-            with Meter() as m:
+            history = histories.get(kind)
+            before_cache = len(history.edges) if history is not None else 0
+            with Meter(history) as m:
                 check_step()
+            if start < a.start:
+                continue
             stats = dict(hashes=m.calls, sha_blocks=m.blocks, witness_bytes=size(evidence))
+            if history is not None:
+                stats.update(batch_distinct_blocks=len(m.local.edges),
+                             new_blocks_since_genesis=len(history.edges)-before_cache)
             totals[kind].update(stats)
             batches.append(dict(start=start, kind=kind, **stats))
     old_keys = sorted(k for k, pos in by_key.items() if pos[0] < a.start)
@@ -177,6 +192,7 @@ def check(a):
     result = dict(dataset="ct" if a.ct else "sumdb", from_raw=a.start, to_raw=len(raw), source_coverage="native replay",
                   mapper=mapper.hex(), corpus=sha256(corpus).hexdigest(), prior_corpus=prior_hash, root=tree.root().hex(),
                   raw_batch=16, packet=a.group, fanout=1 << a.bits, tag_bits=a.tag_bits, seed=0x4e504c47, keys=len(keys),
+                  retained_compression_edges={k: len(tree.edges) for k, tree in histories.items()},
                   summary=totals, cold_empty_nontrivial_median=medians, batches=batches, queries=queries)
     a.output.parent.mkdir(parents=True, exist_ok=True)
     a.output.write_text(json.dumps(result, separators=(",", ":"))+"\n")
@@ -191,6 +207,7 @@ if __name__ == "__main__":
     p.add_argument("--ct", action="store_true")
     p.add_argument("--prior", type=Path)
     p.add_argument("--paced", action="store_true")
+    p.add_argument("--compression-cache", action="store_true")
     p.add_argument("--bits", type=int, default=3)
     p.add_argument("--group", type=int, default=8)
     p.add_argument("--tag-bits", type=int, default=10)
