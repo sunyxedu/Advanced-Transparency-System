@@ -26,11 +26,16 @@ class Profile:
     empty_buffer=buf.EMPTY
     buffer_count=staticmethod(buf.count)
     advance_buffer=buf.advance
-    close_buffer=buf.close
     lookup_buffer=buf.lookup
 
-    def new_buffer(self,rng):
+    def new_buffer(self,rng,degree=None):
         return buf.Archive(self,rng)
+
+    def generation_size(self,degree):
+        return self.layout.capacity
+
+    def close_buffer(self,state,rows,proof,degree):
+        return buf.close(self,state,rows,proof)
 
     def __init__(self,width=256,bits=2,capacity=4,tags=40,terminal_capacity=16):
         require(type(bits) is int and 2<=bits<16 and (1<<bits)<=capacity<1<<16
@@ -129,7 +134,7 @@ class Leaf:
 class Page:
     def __init__(self,p,rng,rank,lo,hi,children):
         self.rank=rank
-        self.local=p.new_buffer(rng)
+        self.local=p.new_buffer(rng,len(children))
         self.children=children
         self.lows=[k for k,_ in children]
         self.edges=tuple((k,n.hash) for k,n in children)
@@ -175,7 +180,7 @@ class Archive:
             return result,LeafStep(previous,change)
         previous=node.local.state
         n=len(node.children)
-        take=p.layout.capacity-p.buffer_count(previous)
+        take=p.generation_size(n)-p.buffer_count(previous)
         if len(rows)<take:
             old=node.edge_root
             change=node.local.advance(rows)
@@ -263,14 +268,14 @@ def verify(p,old,rows,proof):
                 result.append((g[0][0] if result else lo,bucket.State(base,bucket.EMPTY_TAIL).seal(p.bucket)))
             return result
         require(type(w) is PageStep and (rank is None or w.rank==rank) and type(w.calls) is tuple,"wrong internal depth")
-        take=p.layout.capacity-p.buffer_count(w.local)
+        take=p.generation_size(w.n)-p.buffer_count(w.local)
         if len(incoming)<take:
             require(not w.calls and digest(w.edges) and p.page(w.rank,w.n,w.local,w.edges)==root,"unbound idle child table")
             local=p.advance_buffer(w.local,incoming,w.change)
             return [(lo,p.page(w.rank,w.n,local,w.edges))]
         require(type(w.edges) is tuple and len(w.edges)==w.n,"incomplete old child table")
         require(p.page(w.rank,w.n,w.local,edge_tree(p,lo,hi,w.edges).root())==root,"unbound whole child table")
-        forwarded=remaining(p.close_buffer(w.local,incoming[:take],w.change),incoming[take:],hist.join)
+        forwarded=remaining(p.close_buffer(w.local,incoming[:take],w.change,w.n),incoming[take:],hist.join)
         calls=iter(w.calls)
         kids=[]
         for i,left,right,part in ranges(forwarded,w.edges,hi):

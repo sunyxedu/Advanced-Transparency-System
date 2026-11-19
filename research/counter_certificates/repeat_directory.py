@@ -78,14 +78,26 @@ def first_rank(p, state, slot):
     return (state.first >> (slot * p.layout.rank_bits)) & p.layout.rank_mask
 
 
+def degree_profile(width, bits, tags, terminal_capacity=16):
+    """Each smaller directory has at most two internal ranks before the fixed-size base case."""
+    require(2 <= bits < 16 and terminal_capacity >= 16, "unsupported degree-sized profile")
+    if bits <= 5:
+        child = balanced.Profile(width, 2, 4, tags, terminal_capacity)
+    else:
+        child = degree_profile(width, (bits + 1) // 2 + 1, tags, terminal_capacity)
+    return Profile(width, bits, 1 << bits, tags, terminal_capacity, child, degree_sized=True)
+
+
 class Profile(balanced.Profile):
     empty_buffer = EMPTY
 
-    def __init__(self, width, bits, capacity, tags, terminal_capacity, child):
+    def __init__(self, width, bits, capacity, tags, terminal_capacity, child, *, degree_sized=False):
         super().__init__(width, bits, capacity, tags, terminal_capacity)
         require(child.width == width, "different full-key widths in nested directory")
         self.child = child
-        self.domain = b"RPTPAGE1" + sha256(self.domain + child.domain).digest()
+        self.degree_sized = degree_sized
+        domain = b"RPTPAGE2" if degree_sized else b"RPTPAGE1"
+        self.domain = domain + sha256(self.domain + child.domain).digest()
 
     @staticmethod
     def buffer_count(state):
@@ -102,8 +114,13 @@ class Profile(balanced.Profile):
                   packed(state.first, state.lanes * self.layout.rank_bits), packed(state.repeated, state.lanes))
         return pack(">HH", n, state.lanes) + b"".join(fields) + state.tape + state.directory
 
-    def new_buffer(self, rng):
-        return Archive(self, rng)
+    def generation_size(self, degree):
+        require(type(degree) is int and 2 <= degree <= self.arity, "invalid generation fanout")
+        return degree if self.degree_sized else self.layout.capacity
+
+    def new_buffer(self, rng, degree=None):
+        size = self.layout.capacity if degree is None else self.generation_size(degree)
+        return Archive(self, rng, size)
 
     def advance_buffer(self, state, rows, proof):
         require(type(proof) is tuple and len(rows) == len(proof) and
@@ -121,9 +138,10 @@ class Profile(balanced.Profile):
             state = admit(self, state, key, tape, slot, directory)
         return state
 
-    def close_buffer(self, state, rows, proof):
+    def close_buffer(self, state, rows, proof, degree=None):
+        size = self.layout.capacity if degree is None else self.generation_size(degree)
         require(type(proof) is Closing and type(proof.rows) is tuple and len(proof.rows) == state.size and
-                state.size + len(rows) == self.layout.capacity, "wrong generation closure")
+                state.size + len(rows) == size, "wrong generation closure")
         if state.size:
             tree = Directory(TreeHash, False)
             for key, ref in proof.rows:
@@ -153,14 +171,14 @@ class Profile(balanced.Profile):
 
 
 class Archive:
-    def __init__(self, profile, rng):
-        self.p, self.rng = profile, rng
+    def __init__(self, profile, rng, size):
+        self.p, self.rng, self.size = profile, rng, size
         self.state, self.rows = EMPTY, []
         self.belt = TypedBelt(Stream.PAYLOAD)
         self.repeat = None
 
     def advance(self, rows):
-        require(self.state.size + len(rows) < self.p.layout.capacity, "generation already full")
+        require(self.state.size + len(rows) < self.size, "generation already full")
         steps = []
         for key, node in rows:
             slot = lane(self.p, self.state, key)
@@ -178,7 +196,7 @@ class Archive:
         return tuple(steps)
 
     def discharge(self, rows):
-        require(self.state.size + len(rows) == self.p.layout.capacity, "incomplete generation")
+        require(self.state.size + len(rows) == self.size, "incomplete generation")
         proof = Closing(tuple((key, node.ref) for key, node in self.rows), self.belt.bridge() if self.rows else None)
         return buckets.grouped([*self.rows, *rows], history.Node.branch), proof
 
