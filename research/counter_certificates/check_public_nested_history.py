@@ -14,6 +14,8 @@ import sys
 
 import cbor2
 import bitmap_merkle
+import checkpoint_buffer
+import checkpoint_routing as checkpoint
 from check_ct_certified_service import policy
 from check_public_directory_work import wire
 from ct_balance_log import route
@@ -34,7 +36,7 @@ from sha256_prefix_work import Prefixes, padded
 
 
 class Meter:
-    modules = (bitmap_merkle, binary, ct_cold_disclosure, hist, nested, nested_buffer, nested_frozen, paced,
+    modules = (bitmap_merkle, binary, checkpoint_buffer, checkpoint, ct_cold_disclosure, hist, nested, nested_buffer, nested_frozen, paced,
                nested_terminal, rfc_typed_belt, single_posting_merkle)
 
     def __init__(self, history=None):
@@ -99,9 +101,15 @@ def check(a):
             by_key.setdefault(keys[name], []).append(i)
     p = nested.Profile(256, a.bits, a.group, a.tag_bits)
     index = nested.Archive(p, Random(0x4e504c47))
+    batch_variants = {"nested": (index, nested.verify_call, nested.read)}
+    if a.checkpoint_buffer:
+        cp = checkpoint.Profile(256, a.bits, a.group, a.tag_bits)
+        batch_variants["checkpoint"] = (checkpoint.Archive(cp, Random(0x4e504c47)), checkpoint.verify, checkpoint.read)
     paced_index = paced.Archive(paced.Profile(256, a.bits, a.group, a.tag_bits), Random(0x4e504c47)) if a.paced else None
     control = binary.Archive()
-    totals = {k: Counter() for k in (("nested", "single", "joint", "paced") if a.paced else ("nested", "single", "joint"))}
+    totals = {k: Counter() for k in (*batch_variants, "single", "joint")}
+    if a.paced:
+        totals["paced"] = Counter()
     histories = {k: Prefixes() for k in totals} if a.compression_cache else {}
     batches = []
     for start in range(0, len(raw), 16):
@@ -113,21 +121,23 @@ def check(a):
         refs = [(k, n.ref) for k, n in rows]
         old_binary = control.single.root
         paths, cut, ops = control.add(rows)
-        blocks = []
-        for j in range(0, len(rows), p.layout.capacity):
-            old = index.root
-            proof = index.add(rows[j:j+p.layout.capacity])
-            blocks.append((old, refs[j:j+p.layout.capacity], proof, index.root))
+        def batch_program(model, verify):
+            blocks = []
+            for j in range(0, len(rows), p.layout.capacity):
+                old = model.root
+                proof = model.add(rows[j:j+p.layout.capacity])
+                blocks.append((old, refs[j:j+p.layout.capacity], proof, model.root))
+            def check_blocks():
+                for old, portion, proof, new in blocks:
+                    assert model.p.seal(verify(model.p, 0, 0, old, portion, proof)) == new
+            return check_blocks, tuple(b[2] for b in blocks)
+        variants = [(name, *batch_program(model, verify)) for name, (model, verify, _) in batch_variants.items()]
         paced_steps = []
         if paced_index is not None:
             for key, node in rows:
                 old = paced_index.root
                 step = paced_index.add(key, node)
                 paced_steps.append((old, key, node.ref, step, paced_index.root))
-
-        def checked_nested():
-            for old, portion, proof, new in blocks:
-                assert p.seal(nested.verify_call(p, 0, 0, old, portion, proof)) == new
 
         def checked_single():
             assert binary.verify_single(old_binary, refs, paths, ops) == control.single.root
@@ -139,8 +149,7 @@ def check(a):
             for old, key, child, step, new in paced_steps:
                 assert paced_index.p.seal(paced.verify(paced_index.p, 0, 0, old, key, child, step)) == new
 
-        variants = (("nested", checked_nested, tuple(b[2] for b in blocks)),
-                    ("single", checked_single, (paths, ops)), ("joint", checked_joint, (cut, ops)))
+        variants.extend((("single", checked_single, (paths, ops)), ("joint", checked_joint, (cut, ops))))
         if paced_index is not None:
             variants += (("paced", checked_paced, tuple(v[3] for v in paced_steps)),)
         for kind, check_step, evidence in variants:
@@ -172,17 +181,17 @@ def check(a):
                 for latest in (False, True):
                     truth = pos[bisect_left(pos, low):bisect_left(pos, n)]
                     target = tuple((i, leaves[i]) for i in (truth[-1:] if latest else truth))
-                    readers = (("nested", index), ("single", control))
+                    readers = [(name, model, reader) for name, (model, _, reader) in batch_variants.items()]
+                    readers.append(("single", control, binary.read))
                     if paced_index is not None:
-                        readers += (("paced", paced_index),)
-                    for mode, model in readers:
+                        readers.append(("paced", paced_index, paced.read))
+                    for mode, model, reader in readers:
                         proof = model.open(key, low, n, latest)
                         root = control.single.root if mode == "single" else model.root
                         with Meter() as m:
                             if mode == "single":
                                 answer = binary.read(root, key, low, n, latest, proof)
                             else:
-                                reader = paced.read if mode == "paced" else nested.read
                                 answer = reader(model.p, root, key, low, n, latest, proof)
                         assert answer == target and all(TreeHash.leaf(raw[i]) == h for i, h in answer)
                         queries.append(dict(mode=mode, pin=n, low=low, latest=latest, returned=len(target),
@@ -207,6 +216,7 @@ if __name__ == "__main__":
     p.add_argument("--ct", action="store_true")
     p.add_argument("--prior", type=Path)
     p.add_argument("--paced", action="store_true")
+    p.add_argument("--checkpoint-buffer", action="store_true")
     p.add_argument("--compression-cache", action="store_true")
     p.add_argument("--bits", type=int, default=3)
     p.add_argument("--group", type=int, default=8)
