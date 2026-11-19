@@ -24,9 +24,9 @@ def inclusion_path(cut, position):
     return tuple(reversed(siblings))
 
 
-def verify_inclusion(size, position, leaf, root, path):
+def inclusion_root(size, position, leaf, path):
     require(type(size) is int and type(position) is int and 0 <= position < size < 1 << 64
-            and digest32(leaf) and digest32(root) and type(path) is tuple and all(map(digest32,path)),
+            and digest32(leaf) and type(path) is tuple and all(map(digest32,path)),
             "invalid original inclusion")
     sides = []
     while size > 1:
@@ -40,7 +40,11 @@ def verify_inclusion(size, position, leaf, root, path):
     require(len(sides) == len(path), "wrong original inclusion length")
     for right,sibling in zip(reversed(sides),path,strict=True):
         leaf = TreeHash.join(sibling,leaf) if right else TreeHash.join(leaf,sibling)
-    require(leaf == root, "wrong original inclusion root")
+    return leaf
+
+
+def verify_inclusion(size, position, leaf, root, path):
+    require(digest32(root) and inclusion_root(size,position,leaf,path)==root, "wrong original inclusion root")
 
 
 def consistency_path(cut, first):

@@ -23,7 +23,7 @@ def head_hash(item):
 
 class Layout:
     def __init__(self, width, capacity, chunk=4):
-        require(4 <= capacity <= width <= 256 and 1 <= chunk <= capacity,
+        require(4 <= capacity <= width < 1 << 16 and 1 <= chunk <= capacity,
                 "invalid terminal bucket profile")
         self.width, self.capacity, self.chunk = width, capacity, chunk
         self.tag_bits = min(8, width//capacity)

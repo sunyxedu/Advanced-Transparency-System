@@ -26,7 +26,7 @@ def local_shapes(capacity):
 
 class Layout:
     def __init__(self, width, capacity, tag_bits, multiplier):
-        require(2 <= width <= 256 and 2 <= capacity and tag_bits > 0
+        require(2 <= width < 1 << 16 and 2 <= capacity and tag_bits > 0
                 and capacity*(tag_bits+1) <= width and capacity*(capacity-1).bit_length() <= width
                 and 0 < multiplier < 1 << width and multiplier % 2 == 1, "bad packed buffer dimensions")
         self.width, self.capacity, self.bits, self.a = width, capacity, tag_bits, multiplier
@@ -87,9 +87,14 @@ class Entry:
     ref: Ref
 
     def leaf(self):
-        require(type(self.key) is int and 0 <= self.key < 1 << 256 and type(self.inputs) is int
+        require(type(self.key) is int and self.key >= 0 and self.key.bit_length() < 1 << 16 and type(self.inputs) is int
                 and 1 <= self.inputs <= self.ref.count and self.inputs < 1 << 64, "bad buffered head")
-        return sha256(b"NPHEAD01"+self.key.to_bytes(32, "big")+pack(">Q", self.inputs)+self.ref.encode()).digest()
+        if self.key.bit_length()<=256:
+            key=b"NPHEAD01"+self.key.to_bytes(32,"big")
+        else:
+            size=(self.key.bit_length()+7)//8
+            key=b"NPHEAD02"+pack(">H",size)+self.key.to_bytes(size,"big")
+        return sha256(key+pack(">Q",self.inputs)+self.ref.encode()).digest()
 
 
 @dataclass(frozen=True, slots=True)
