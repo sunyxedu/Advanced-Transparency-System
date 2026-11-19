@@ -1,6 +1,7 @@
 """Round-trip complete, latest and empty byte responses across two terminal layouts and a shared Patricia tree."""
 
 from hashlib import sha256
+from io import BytesIO
 from itertools import combinations
 from random import Random
 
@@ -9,6 +10,8 @@ from check_vindex_history import rejected
 import checkpoint_manifest as cm
 import checkpoint_service as svc
 import compact_checkpoint_query as query
+import history_positions
+from nested_postings import Ref
 import ordered_positions
 
 
@@ -73,5 +76,41 @@ def ordinals():
     return cases
 
 
+def bounded_ordinals():
+    checks = dense = 0
+    observed = {}
+    for mask in range(1 << 8):
+        all_positions = [j for j in range(8) if mask & (1 << j)]
+        for cuts in ((8,), (2,6,8), (1,3,4,7,8)):
+            blocks = []
+            start = 0
+            for end in cuts:
+                points = [j for j in all_positions if start<=j<end]
+                if points:
+                    blocks.append(Ref(points[0],points[-1],len(points),bytes(32)))
+                start = end
+            for lo in range(9):
+                for hi in range(lo,9):
+                    positions = tuple(i for i in all_positions if lo<=i<hi)
+                    data = history_positions.encode(blocks,lo,hi,positions)
+                    stream = BytesIO(data+b"tail")
+                    assert history_positions.decode(blocks,lo,hi,len(positions),stream)==positions and stream.read()==b"tail"
+                    key=(tuple(blocks),lo,hi,len(positions),data)
+                    assert observed.setdefault(key,positions)==positions
+                    if len(positions)==hi-lo:
+                        assert not data
+                        dense+=1
+                    if data:
+                        rejected(history_positions.decode,blocks,lo,hi,len(positions),BytesIO(data[:-1]))
+                    checks+=1
+    top=1 << 64
+    roots=[Ref(0,top-1,3,bytes(32))]
+    for middle in (1,top//2,top-2):
+        initial=(0,middle,top-1)
+        data=history_positions.encode(roots,0,top,initial)
+        assert history_positions.decode(roots,0,top,3,BytesIO(data))==initial
+    return dict(windows=checks,dense_zero_bytes=dense)
+
+
 if __name__ == "__main__":
-    print(ordinals(),run())
+    print(ordinals(),bounded_ordinals(),run())

@@ -4,6 +4,7 @@ from io import BytesIO
 from struct import unpack
 
 import checkpoint_buffer as cb
+import history_positions
 from ct_cold_disclosure import TreeHash
 import nested_postings as hist
 import nested_terminal as terminal
@@ -58,7 +59,7 @@ def item_from(wire):
     return v
 
 
-def write(roots,low,high,tape,payloads):
+def packet(roots,low,high,tape,payloads,version=None):
     hidden, ops, positions = bytearray(),bytearray(),[]
     old, raw = iter(tape), iter(payloads)
     def node(r, root=False):
@@ -83,7 +84,14 @@ def write(roots,low,high,tape,payloads):
         node(roots[i],True)
     stop = object()
     require(next(raw,stop) is stop and next(old,stop) is stop,"unused original history inputs")
-    out = bytearray(ordered_positions.encode(low,high,positions))
+    require(version in (None,1,2),"unknown history packet version")
+    if version != 2:
+        basic = ordered_positions.encode(low,high,positions)
+    if version != 1:
+        local = history_positions.encode(roots,low,high,positions)
+    if version is None:
+        version = 2 if len(local)<len(basic) else 1
+    out = bytearray(local if version==2 else basic)
     if ops:
         length=len(ops)
         while length >= 128:
@@ -95,16 +103,25 @@ def write(roots,low,high,tape,payloads):
             packed[i//4] |= op << (2*(i%4))
         out.extend(packed)
         out.extend(hidden)
-    return bytes(out)
+    return version,bytes(out)
 
 
-def read(roots,low,high,encoded,payloads,depth_limit):
+def write(roots,low,high,tape,payloads):
+    return packet(roots,low,high,tape,payloads,1)[1]
+
+
+def read(roots,low,high,encoded,payloads,depth_limit,version=1):
     require(type(encoded) is bytes and type(payloads) is list and len(payloads) <= high-low,"invalid compact range")
-    _,lo_bytes,upper_bits = ordered_positions.geometry(low,high,len(payloads))
-    pos_end = lo_bytes+(upper_bits+7)//8
-    ordinals = iter(ordered_positions.decode(low,high,len(payloads),encoded[:pos_end]))
-    stream,raw,results = BytesIO(encoded[pos_end:]),iter(payloads),[]
     chosen = hist.selected(roots,low,high,False)
+    stream,raw,results = BytesIO(encoded),iter(payloads),[]
+    if version==1:
+        _,lo_bytes,upper_bits = ordered_positions.geometry(low,high,len(payloads))
+        ordinal_bits = take(stream,lo_bytes+(upper_bits+7)//8)
+        positions = ordered_positions.decode(low,high,len(payloads),ordinal_bits)
+    else:
+        require(version==2,"unknown history packet version")
+        positions = history_positions.decode(roots,low,high,len(payloads),stream)
+    ordinals = iter(positions)
     size = 0
     if any(roots[i].count>1 for i in chosen):
         for shift in range(0,63,7):

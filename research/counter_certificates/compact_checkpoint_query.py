@@ -283,7 +283,7 @@ def directory_roots(p,mode,q,expected,wire):
     return tuple(h for part in reversed(heads) for h in part)
 
 
-def encode(archive,pin,key,low,high,latest):
+def encode(archive,pin,key,low,high,latest,*,version=None):
     evidence = archive.evidence(pin,key,low,high,latest)
     claimed = None
     left = low
@@ -295,8 +295,9 @@ def encode(archive,pin,key,low,high,latest):
     q = route(key)
     path = directory_wire(archive.p,archive.mode,q,evidence.index)
     roots = directory_roots(archive.p,archive.mode,q,archive.state.mapping,path)
-    proof = history.write(roots,left,high,evidence.index.history,evidence.payloads)
-    return cbor2.dumps([b"CPQUERY1",b"".join(evidence.consistency),claimed,path,proof,evidence.payloads],canonical=True)
+    version,proof = history.packet(roots,left,high,evidence.index.history,evidence.payloads,version)
+    magic = b"CPQUERY1" if version==1 else b"CPQUERY2"
+    return cbor2.dumps([magic,b"".join(evidence.consistency),claimed,path,proof,evidence.payloads],canonical=True)
 
 
 def read(p,mode,state,pin,original,key,low,high,latest,packet):
@@ -304,7 +305,7 @@ def read(p,mode,state,pin,original,key,low,high,latest,packet):
     require(type(packet) is bytes and pin<=state.size,"invalid compact query bounds")
     stream=BytesIO(packet)
     data=cbor2.load(stream)
-    require(not stream.read(1) and type(data) is list and len(data)==6 and data[0]==b"CPQUERY1",
+    require(not stream.read(1) and type(data) is list and len(data)==6 and data[0] in (b"CPQUERY1",b"CPQUERY2"),
             "unknown compact response")
     _,bridge,claimed,path,proof,raw=data
     verify_consistency(pin,state.size,original,state.raw,digests(bridge))
@@ -312,7 +313,7 @@ def read(p,mode,state,pin,original,key,low,high,latest,packet):
     roots=directory_roots(p,mode,route(key),state.mapping,path)
     route_depth = 0 if mode==4 or p.direct else 4*(p.depth+1)
     results=history.read(roots,low if claimed is None else claimed,high,proof,raw,
-                         4*(1+state.size.bit_length())+route_depth+32)
+                         4*(1+state.size.bit_length())+route_depth+32,1 if data[0]==b"CPQUERY1" else 2)
     if latest:
         require((not results if claimed is None else len(results)==1 and results[0][0]==claimed),
                 "incomplete latest opening")

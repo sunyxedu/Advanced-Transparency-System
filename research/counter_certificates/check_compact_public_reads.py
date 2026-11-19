@@ -73,9 +73,14 @@ def check(a):
                     for m,model in models.items():
                         original=model.evidence(n,key,lo,n,latest)
                         packet=compact.encode(model,n,key,lo,n,latest)
+                        previous_packet=compact.encode(model,n,key,lo,n,latest,version=1)
                         assert compact.read(model.p,m,model.state,n,origin,key,lo,n,latest,packet)==truth
+                        assert len(packet)<=len(previous_packet)
+                        if packet!=previous_packet:
+                            assert compact.read(model.p,m,model.state,n,origin,key,lo,n,latest,previous_packet)==truth
                         packets[m]=packet
                         for metric,value in (("wire",len(packet)),("overhead",len(packet)-payload),
+                                             ("unconditioned",len(previous_packet)),("saved",len(previous_packet)-len(packet)),
                                              ("previous",len(cbor2.dumps(wire(original),canonical=True)))):
                             metrics[m,kind,metric].append(value)
                     cases.append((kind,n,origin,key,lo,latest,truth,packets))
@@ -99,8 +104,10 @@ def check(a):
         for kind in ("empty-window","empty-answer","latest-hit","complete-hit"):
             if not metrics[m,kind,"wire"]:
                 continue
-            result[name][kind]={k:median(metrics[m,kind,k]) for k in ("wire","overhead","previous","verification_ns")}
+            result[name][kind]={k:median(metrics[m,kind,k]) for k in ("wire","overhead","previous","unconditioned","verification_ns")}
             result[name][kind]["cases"]=len(metrics[m,kind,"wire"])
+            saved=metrics[m,kind,"saved"]
+            result[name][kind].update(improved=sum(v>0 for v in saved),total_saved=sum(saved),largest_saving=max(saved))
     a.output.parent.mkdir(parents=True,exist_ok=True)
     a.output.write_text(json.dumps(dict(corpus=meter["corpus"],block_window=(start,end),cases=len(cases),
                                         rounds=a.rounds,verified_directory_image=meter["work_image"],
