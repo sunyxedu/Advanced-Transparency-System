@@ -21,8 +21,9 @@ from rfc_catalog_query import consistency_path,verify_consistency
 
 def check(a):
     corpus = a.corpus.read_bytes()
-    verifier = [sys.executable,a.verifier] if a.ct else [a.verifier]
-    subprocess.run([*verifier,"verify-prefix"],input=corpus,check=True,capture_output=True)
+    verifier = ([sys.executable,a.verifier,"verify-prefix","--log",a.ct_log] if a.ct else
+                [a.verifier,"verify-prefix"])
+    subprocess.run(verifier,input=corpus,check=True,capture_output=True)
     fingerprint = sha256(corpus).hexdigest()
     raw = [b64decode(v,validate=True) for v in json.loads(corpus)["Texts"]]
     meta = json.loads((a.source/"source.json").read_bytes())
@@ -85,5 +86,6 @@ if __name__ == "__main__":
     for name in ("verifier","corpus","reader","wasm","host","images","source","output"):
         p.add_argument(name,type=Path)
     p.add_argument("--ct",action="store_true")
+    p.add_argument("--ct-log",choices=("argon","sabre"),default="argon")
     p.add_argument("--modes",nargs="+",type=int,choices=range(1,7),default=(3,4,1,2))
     check(p.parse_args())
