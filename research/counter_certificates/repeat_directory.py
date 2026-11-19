@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, replace
 from hashlib import sha256
+from secrets import SystemRandom
 from struct import pack
 
 import balanced_history as balanced
@@ -78,18 +79,35 @@ def first_rank(p, state, slot):
     return (state.first >> (slot * p.layout.rank_bits)) & p.layout.rank_mask
 
 
-def degree_profile(width, bits, tags, terminal_capacity=16, *, batch_repeats=False, reduction=2):
+def _widths(bits, reduction):
+    require(type(bits) is int and 2 <= bits < 16 and type(reduction) is int and reduction >= 2,
+            "invalid recursive fanout")
+    yield bits
+    while bits > 5:
+        bits = (bits + reduction - 1) // reduction + 1
+        yield bits
+
+
+def degree_salts(width, bits, reduction=2, rng=None):
+    """Draw public independent multipliers for a stream fixed before setup."""
+    require(type(width) is int and 2 <= width < 1 << 16, "invalid route width")
+    rng = SystemRandom() if rng is None else rng
+    return tuple(rng.getrandbits(width) | 1 for _ in _widths(bits, reduction))
+
+
+def degree_profile(width, bits, tags, terminal_capacity=16, *, batch_repeats=False, reduction=2, salts=None):
     """Allocate at most reduction physical ranks per smaller directory before the bounded base case."""
-    require(2 <= bits < 16 and terminal_capacity >= 16 and type(reduction) is int and reduction >= 2,
-            "unsupported degree-sized profile")
-    if bits <= 5:
-        child = balanced.Profile(width, 2, 4, tags, terminal_capacity)
-    else:
-        next_bits = (bits + reduction - 1) // reduction + 1
-        child = degree_profile(width, next_bits, tags, terminal_capacity,
-                               batch_repeats=batch_repeats, reduction=reduction)
+    widths = tuple(_widths(bits, reduction))
+    require(terminal_capacity >= 16 and (salts is None or type(salts) is tuple and len(salts) == len(widths)),
+            "invalid degree-sized directory configuration")
+    child = balanced.Profile(width, 2, 4, tags, terminal_capacity)
     implementation = BatchProfile if batch_repeats else Profile
-    return implementation(width, bits, 1 << bits, tags, terminal_capacity, child, degree_sized=True)
+    for j in reversed(range(len(widths))):
+        child = implementation(width, widths[j], 1 << widths[j], tags, terminal_capacity, child, degree_sized=True)
+        if salts is not None:
+            child.layout = child.layout.salted(salts[j])
+            child.domain = b"RPTSALT1" + sha256(child.domain + child.word(salts[j])).digest()
+    return child
 
 
 class Profile(balanced.Profile):
