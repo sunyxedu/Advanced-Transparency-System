@@ -125,8 +125,12 @@ class Compact:
 
 
 def grouped(rows, combine):
+    return grouped_in_order(sorted(rows,key=lambda pair:pair[0]),combine)
+
+
+def grouped_in_order(rows, combine):
     result = []
-    for k, v in sorted(rows,key=lambda pair: pair[0]):
+    for k, v in rows:
         if not result or result[-1][0] != k:
             result.append([k,0,[]])
         seq = result[-1]

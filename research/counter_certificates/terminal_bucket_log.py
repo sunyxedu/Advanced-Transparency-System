@@ -17,12 +17,12 @@ from vindex_history import digest
 
 
 class Profile(routed.Profile):
-    def __init__(self, width=256, bits=2, group=4, tags=40, *, direct=False, terminal_capacity=None):
+    def __init__(self, width=256, bits=2, group=4, tags=40, *, direct=False, terminal_capacity=None, batch=False):
         super().__init__(width,1 if direct else bits,group,tags)
-        self.direct = direct
+        self.direct, self.batch = direct,batch
         self.bucket = bucket.Layout(width, isqrt(width) if terminal_capacity is None else terminal_capacity)
         require(group <= self.bucket.capacity and (direct or self.cutoff == group),"unsupported outer terminal profile")
-        self.domain = b"TBUPPR01"+pack(">HHHHB",width,self.bits,group,self.bucket.capacity,int(direct))
+        self.domain = (b"TBUPPR02" if batch else b"TBUPPR01")+pack(">HHHHB",width,self.bits,group,self.bucket.capacity,int(direct))
 
     def seal(self,d):
         if not self.direct:
@@ -37,6 +37,9 @@ class Profile(routed.Profile):
 class Table(cut.Table):
     def root(self,p):
         if not p.direct:
+            if self.cached is None and self.allowed is None:
+                self.tree = bm.from_slots(p.arity,{s:n.seal(p) for s,n in self.edges.items()})
+                self.cached = bm.root(self.tree)
             return super().root(p)
         if self.cached is None:
             require(self.mask == 3,"incomplete direct child pair")
@@ -71,23 +74,77 @@ class Proof:
     compactions: tuple
 
 
+@dataclass(slots=True)
+class Span:
+    first: int
+    stop: int
+    level: int | None
+    children: tuple
+
+
+def partition(p,entries):
+    """Construct all compressed digit ranges by closing longest-common-prefix frames once."""
+    require(entries,"empty split input")
+    stack = []
+    span = Span(0,1,None,())
+    def finish(frame, last):
+        level,parts = frame
+        parts.append(last)
+        return Span(parts[0].first,last.stop,level,tuple(parts))
+    for i in range(1,len(entries)):
+        a,b = entries[i-1][0],entries[i][0]
+        require(a < b,"unordered split entries")
+        level = p.depth-1-((a^b).bit_length()-1)//p.bits
+        while stack and stack[-1][0] > level:
+            span = finish(stack.pop(),span)
+        if stack and stack[-1][0] == level:
+            stack[-1][1].append(span)
+        else:
+            stack.append((level,[span]))
+        span = Span(i,i+1,None,())
+    while stack:
+        span = finish(stack.pop(),span)
+    return span
+
+
+def sorted_merge(a,b):
+    i = j = 0
+    out = []
+    while i < len(a) and j < len(b):
+        if a[i][0] <= b[j][0]:
+            out.append(a[i])
+            i += 1
+        else:
+            out.append(b[j])
+            j += 1
+    out.extend(a[i:])
+    out.extend(b[j:])
+    return out
+
+
 class Transaction(cut.Transaction):
     table_type = Table
 
-    def build(self,entries):
+    def small_bucket(self,entries):
         p, native = self.p,self.tips is not None
+        if native:
+            archive = bucket.Archive(p.bucket,entries)
+            return Bucket(self.epoch,archive.state,archive)
+        s,_ = bucket.static(p.bucket,entries)
+        return Bucket(self.epoch,bucket.State(s,bucket.EMPTY_TAIL))
+
+    def build(self,entries):
+        p = self.p
         if len(entries) <= p.bucket.capacity:
-            if native:
-                archive = bucket.Archive(p.bucket,entries)
-                return Bucket(self.epoch,archive.state,archive)
-            s,_ = bucket.static(p.bucket,entries)
-            return Bucket(self.epoch,bucket.State(s,bucket.EMPTY_TAIL))
-        lo,hi = entries[0][0],entries[-1][0]
-        level = p.depth-1-((lo ^ hi).bit_length()-1)//p.bits
-        groups = eager.groups(p,level,entries)
-        edges = {s:self.build(sub) for s,sub in groups.items()}
-        require(len(edges) >= 2,"unnecessary static branch")
-        return cut.Page(self.epoch,level,p.prefix(lo,level),(),Table(self.epoch,edges))
+            return self.small_bucket(entries)
+        def materialize(node):
+            if node.stop-node.first <= p.bucket.capacity:
+                return self.small_bucket(entries[node.first:node.stop])
+            level = node.level
+            edges = {p.slot(entries[ch.first][0],level):materialize(ch) for ch in node.children}
+            require(len(edges) == len(node.children) >= 2,"invalid static compressed split")
+            return cut.Page(self.epoch,level,p.prefix(entries[node.first][0],level),(),Table(self.epoch,edges))
+        return materialize(partition(p,entries))
 
     def bucket(self, old, rows, first, start):
         p,native = self.p,self.tips is not None
@@ -116,18 +173,32 @@ class Transaction(cut.Transaction):
             if old is not None and old.epoch < self.epoch:
                 self.seen.add(old)
             return self.bucket(old,incoming,first,start)
-        if not p.direct:
+        if not p.direct and not p.batch:
             return super().rewrite(first,start,old,incoming)
         if old.epoch < self.epoch:
             self.seen.add(old)
         shape = eager.Page(old.level,old.start,p.empty,0,bm.EMPTY)
-        level,base = p.place(first,start,shape,incoming)
+        endpoints = (incoming[0],incoming[-1]) if p.batch else incoming
+        level,base = p.place(first,start,shape,endpoints)
         if old.level == level:
             if old.epoch < self.epoch:
                 self.active.add(old)
             table = old.table
+            require(old.rows is not None,"opaque old batch residual")
+            prior = old.rows
         else:
             table = Table(self.epoch,{p.slot(old.start,level):old})
+            prior = ()
+        if not p.direct:
+            combined = sorted_merge(prior,incoming)
+            if len(combined) < p.layout.capacity:
+                for i in range(1,len(combined)):
+                    k,a = combined[i-1]
+                    j,b = combined[i]
+                    require(k != j or cut.ref(a).last < cut.ref(b).first,"unordered partial batch")
+                return cut.Page(self.epoch,level,base,tuple(combined),table)
+            combine = hist.join if self.tips is None else hist.Node.branch
+            incoming = bucket.grouped_in_order(combined,combine) if prior else incoming
         groups = eager.groups(p,level,incoming)
         chosen = sum(1 << s for s in groups)
         origin = table if table.epoch < self.epoch else self.origin.get(table)
@@ -140,9 +211,14 @@ class Transaction(cut.Transaction):
         new = Table(self.epoch,edges,initial_mask=table.initial_mask,allowed=table.allowed,siblings=table.siblings)
         if origin is not None:
             self.origin[new] = origin
+        if not p.direct and new.mask.bit_count() == 1:
+            return edges[new.mask.bit_length()-1]
         return cut.Page(self.epoch,level,base,(),new)
 
     def apply(self,top,rows):
+        if self.p.batch:
+            combine = hist.join if self.tips is None else hist.Node.branch
+            return self.rewrite(0,0,top,bucket.grouped(rows,combine))
         g = self.p.layout.capacity
         for i in range(0,len(rows),g):
             top = self.rewrite(0,0,top,rows[i:i+g])
@@ -169,8 +245,9 @@ def load(p,old,first,start,declared):
     if old is None:
         return None
     if type(old) is bucket.State:
-        old.seal(p.bucket)
-        return Bucket(0,old)
+        node = Bucket(0,old)
+        node.seal(p)
+        return node
     require(type(old) is cut.OldPage and first <= old.level < p.depth and p.prefix(old.start,first) == start
             and p.prefix(old.start,old.level) == old.start and 0 <= old.bitmap < 1 << p.arity,
             "invalid bucket ancestor")

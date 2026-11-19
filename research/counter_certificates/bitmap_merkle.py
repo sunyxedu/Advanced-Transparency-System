@@ -65,6 +65,20 @@ def mask_of(node):
     return 0 if node is None else node.mask
 
 
+def from_slots(arity, values):
+    """Build the same contracted slot tree with one node per occupied leaf and actual split."""
+    mask = 0
+    for slot, value in values.items():
+        require(type(slot) is int and 0 <= slot < arity and digest(value),"invalid sparse slot")
+        mask |= 1 << slot
+    def build(part):
+        if part.bit_count() == 1:
+            return Node(part,values[part.bit_length()-1])
+        lower = (1 << divider(part))-1
+        return fork(build(part & lower),build(part & ~lower))
+    return build(mask) if mask else None
+
+
 def iter_slots(mask):
     while mask:
         bit = mask & -mask

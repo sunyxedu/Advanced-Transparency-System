@@ -3,6 +3,7 @@
 from collections import Counter
 from dataclasses import replace
 from hashlib import sha256
+from itertools import combinations
 from random import Random
 
 from check_vindex_history import rejected
@@ -12,9 +13,9 @@ import nested_postings as hist
 import terminal_bucket_log as log
 
 
-def run(seed, capacity):
+def run(seed, capacity, batch=False):
     rng = Random(seed)
-    models = [log.Archive(log.Profile(128,2,4,10,direct=direct,terminal_capacity=capacity)) for direct in (False,True)]
+    models = [log.Archive(log.Profile(128,2,4,10,direct=direct,terminal_capacity=capacity,batch=batch)) for direct in (False,True)]
     keys = [0,256,512,768,*(rng.getrandbits(128) for _ in range(52))]
     by_key, pos, stats = {},0,Counter()
     for n in range(180):
@@ -80,6 +81,35 @@ def run(seed, capacity):
     return dict(raw_occurrences=pos,**stats)
 
 
+def ranges():
+    cases = 0
+    for direct in (False,True):
+        p = log.Profile(64,2,4,10,direct=direct,batch=True)
+        for size in range(1,11):
+            for keys in combinations((0,1,2,3,4,8,14,66,255,1 << 60),size):
+                rows = [(k,None) for k in keys]
+                stack = [log.partition(p,rows)]
+                while stack:
+                    s = stack.pop()
+                    if s.level is None:
+                        assert s.stop == s.first+1
+                        continue
+                    low,high = keys[s.first],keys[s.stop-1]
+                    assert s.level == p.depth-1-((low ^ high).bit_length()-1)//p.bits
+                    assert s.children[0].first == s.first and s.children[-1].stop == s.stop
+                    slots = []
+                    for sub in s.children:
+                        j = p.slot(keys[sub.first],s.level)
+                        assert all(p.slot(k,s.level)==j for k in keys[sub.first:sub.stop])
+                        slots.append(j)
+                    assert slots == sorted(set(slots)) and all(a.stop == b.first for a,b in zip(s.children,s.children[1:]))
+                    stack.extend(s.children)
+                cases += 1
+    return cases
+
+
 if __name__ == "__main__":
+    print("ordered sparse split fixtures",ranges())
     for q in (4,16):
-        print(q,run(4638,q))
+        for batch in (False,True):
+            print(q,batch,run(4638,q,batch))

@@ -116,6 +116,10 @@ def check(a):
         for name, direct in (("bucket-buffered",False),("bucket-binary",True)):
             bp = buckets.Profile(256,a.bits,a.group,a.tag_bits,direct=direct,terminal_capacity=a.bucket_capacity)
             full_batch[name] = (buckets.Archive(bp),buckets.verify,buckets.read)
+    if a.bucket_batch:
+        for name, direct in (("batched-buffered",False),("batched-binary",True)):
+            bp = buckets.Profile(256,a.bits,a.group,a.tag_bits,direct=direct,terminal_capacity=a.bucket_capacity,batch=True)
+            full_batch[name] = (buckets.Archive(bp),buckets.verify,buckets.read)
     paced_index = paced.Archive(paced.Profile(256, a.bits, a.group, a.tag_bits), Random(0x4e504c47)) if a.paced else None
     control = binary.Archive()
     totals = {k: Counter() for k in (*batch_variants, "single", "joint")}
@@ -243,6 +247,7 @@ if __name__ == "__main__":
     p.add_argument("--checkpoint-buffer", action="store_true")
     p.add_argument("--shared-endpoint", action="store_true")
     p.add_argument("--terminal-buckets", action="store_true")
+    p.add_argument("--bucket-batch", action="store_true")
     p.add_argument("--bucket-capacity",type=int)
     p.add_argument("--compression-cache", action="store_true")
     p.add_argument("--bits", type=int, default=3)
