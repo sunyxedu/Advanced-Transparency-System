@@ -21,6 +21,8 @@ import ct_cold_disclosure
 from ct_cold_disclosure import TreeHash
 import nested_binary_control as binary
 import nested_buffer
+import nested_frozen
+import nested_paced as paced
 import nested_postings as hist
 import nested_routing as nested
 import nested_terminal
@@ -31,7 +33,7 @@ import single_posting_merkle
 
 
 class Meter:
-    modules = (bitmap_merkle, binary, ct_cold_disclosure, hist, nested, nested_buffer,
+    modules = (bitmap_merkle, binary, ct_cold_disclosure, hist, nested, nested_buffer, nested_frozen, paced,
                nested_terminal, rfc_typed_belt, single_posting_merkle)
 
     def __init__(self):
@@ -64,6 +66,12 @@ def check(a):
     data = json.loads(corpus)
     raw = [b64decode(v, validate=True) for v in data["Texts"]]
     assert 0 < a.start < len(raw) and a.start % 16 == len(raw) % 16 == 0
+    prior_hash = None
+    if a.prior is not None:
+        prior = a.prior.read_bytes()
+        subprocess.run([*verifier, "verify-prefix"], input=prior, capture_output=True, check=True)
+        assert json.loads(prior)["Texts"] == data["Texts"][:a.start]
+        prior_hash = sha256(prior).hexdigest()
     mapper = sha256(a.wasm.read_bytes()).digest()
     expected_policy = ("e773dff5876963a255a19c4023e7fa396a24aaf5a237a6f014943f03ac877c36" if a.ct else
                        "2c76dc5b91c0abd769bca876d224aaf7eb8d675873246787819bdba47bae2423")
@@ -82,10 +90,11 @@ def check(a):
             if name not in keys:
                 keys[name] = route(name)
             by_key.setdefault(keys[name], []).append(i)
-    p = nested.Profile(256, 3, 8, 10)
+    p = nested.Profile(256, a.bits, a.group, a.tag_bits)
     index = nested.Archive(p, Random(0x4e504c47))
+    paced_index = paced.Archive(paced.Profile(256, a.bits, a.group, a.tag_bits), Random(0x4e504c47)) if a.paced else None
     control = binary.Archive()
-    totals = {k: Counter() for k in ("nested", "single", "joint")}
+    totals = {k: Counter() for k in (("nested", "single", "joint", "paced") if a.paced else ("nested", "single", "joint"))}
     batches = []
     for start in range(0, len(raw), 16):
         grouped = {}
@@ -101,6 +110,12 @@ def check(a):
             old = index.root
             proof = index.add(rows[j:j+p.layout.capacity])
             blocks.append((old, refs[j:j+p.layout.capacity], proof, index.root))
+        paced_steps = []
+        if paced_index is not None:
+            for key, node in rows:
+                old = paced_index.root
+                step = paced_index.add(key, node)
+                paced_steps.append((old, key, node.ref, step, paced_index.root))
 
         def checked_nested():
             for old, portion, proof, new in blocks:
@@ -112,8 +127,14 @@ def check(a):
         def checked_joint():
             assert binary.verify_joint(old_binary, refs, cut, ops) == control.single.root
 
+        def checked_paced():
+            for old, key, child, step, new in paced_steps:
+                assert paced_index.p.seal(paced.verify(paced_index.p, 0, 0, old, key, child, step)) == new
+
         variants = (("nested", checked_nested, tuple(b[2] for b in blocks)),
                     ("single", checked_single, (paths, ops)), ("joint", checked_joint, (cut, ops)))
+        if paced_index is not None:
+            variants += (("paced", checked_paced, tuple(v[3] for v in paced_steps)),)
         for kind, check_step, evidence in variants:
             if start < a.start:
                 check_step()
@@ -136,20 +157,26 @@ def check(a):
                 for latest in (False, True):
                     truth = pos[bisect_left(pos, low):bisect_left(pos, n)]
                     target = tuple((i, leaves[i]) for i in (truth[-1:] if latest else truth))
-                    for mode, model in (("nested", index), ("single", control)):
+                    readers = (("nested", index), ("single", control))
+                    if paced_index is not None:
+                        readers += (("paced", paced_index),)
+                    for mode, model in readers:
                         proof = model.open(key, low, n, latest)
-                        root = index.root if mode == "nested" else control.single.root
+                        root = control.single.root if mode == "single" else model.root
                         with Meter() as m:
-                            answer = (nested.read(p, root, key, low, n, latest, proof) if mode == "nested" else
-                                      binary.read(root, key, low, n, latest, proof))
+                            if mode == "single":
+                                answer = binary.read(root, key, low, n, latest, proof)
+                            else:
+                                reader = paced.read if mode == "paced" else nested.read
+                                answer = reader(model.p, root, key, low, n, latest, proof)
                         assert answer == target and all(TreeHash.leaf(raw[i]) == h for i, h in answer)
                         queries.append(dict(mode=mode, pin=n, low=low, latest=latest, returned=len(target),
                                             proof_bytes=size(proof), hashes=m.calls, sha_blocks=m.blocks))
     medians = {name: median(q["proof_bytes"] for q in queries if q["mode"] == name and q["pin"] > q["low"]
-                            and not q["returned"]) for name in ("nested", "single")}
+                            and not q["returned"]) for name in totals if name != "joint"}
     result = dict(dataset="ct" if a.ct else "sumdb", from_raw=a.start, to_raw=len(raw), source_coverage="native replay",
-                  mapper=mapper.hex(), corpus=sha256(corpus).hexdigest(), root=tree.root().hex(),
-                  raw_batch=16, packet=8, fanout=8, tag_bits=10, seed=0x4e504c47, keys=len(keys),
+                  mapper=mapper.hex(), corpus=sha256(corpus).hexdigest(), prior_corpus=prior_hash, root=tree.root().hex(),
+                  raw_batch=16, packet=a.group, fanout=1 << a.bits, tag_bits=a.tag_bits, seed=0x4e504c47, keys=len(keys),
                   summary=totals, cold_empty_nontrivial_median=medians, batches=batches, queries=queries)
     a.output.parent.mkdir(parents=True, exist_ok=True)
     a.output.write_text(json.dumps(result, separators=(",", ":"))+"\n")
@@ -162,4 +189,9 @@ if __name__ == "__main__":
         p.add_argument(name, type=Path)
     p.add_argument("--start", type=int, required=True)
     p.add_argument("--ct", action="store_true")
+    p.add_argument("--prior", type=Path)
+    p.add_argument("--paced", action="store_true")
+    p.add_argument("--bits", type=int, default=3)
+    p.add_argument("--group", type=int, default=8)
+    p.add_argument("--tag-bits", type=int, default=10)
     check(p.parse_args())
