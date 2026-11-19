@@ -67,7 +67,7 @@ impl Small {
         }
     }
 
-    fn encode(self, data: &mut Vec<u8>) {
+    pub(super) fn encode(self, data: &mut Vec<u8>) {
         match self {
             Self::Empty => data.extend_from_slice(&0u16.to_be_bytes()),
             Self::Single(v) => {

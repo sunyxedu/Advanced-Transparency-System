@@ -8,6 +8,7 @@ mod history;
 mod routing;
 mod shared;
 mod bucket;
+mod balanced;
 use core::History;
 
 type Row = (Hash, History);
@@ -98,14 +99,14 @@ fn compact_joint(input: &mut impl Read, root: Hash, rows: &[Row]) -> Hash {
 pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124])) -> Vec<u8> {
     assert_eq!(&read::<8>(&mut input), b"CPWIT001");
     let mode = read::<1>(&mut input)[0];
-    assert!((1..=6).contains(&mode));
+    assert!((1..=7).contains(&mode));
     let before = read::<72>(&mut input);
     let base = u64::from_be_bytes(before[..8].try_into().unwrap());
     let raw: Hash = before[8..40].try_into().unwrap();
     let mut root: Hash = before[40..].try_into().unwrap();
     if base == 0 {
         assert_eq!(raw,hash(&[]));
-        assert_eq!(root,hash(if mode == 2 || mode == 4 {b"BMEMPTY1"} else {b"NPROUTE0"}));
+        assert_eq!(root,hash(match mode {2|4=>b"BMEMPTY1",7=>b"BALNONE1",_=>b"NPROUTE0"}));
     }
     let source = read::<124>(&mut input);
     assert_eq!(&source[..8],b"CPSRC001");
@@ -149,6 +150,8 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124])) -
         root = shared::apply(&mut input,root,&rows,&routing::Constants::new());
     } else if mode == 4 {
         root = compact_joint(&mut input,root,&rows);
+    } else if mode == 7 {
+        root=balanced::apply(&mut input,root,&rows);
     } else if mode >= 5 {
         root = bucket::apply(&mut input,root,&rows,mode == 6);
     } else {

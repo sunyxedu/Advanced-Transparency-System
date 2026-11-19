@@ -7,6 +7,8 @@ import checkpoint_manifest as manifest
 import checkpoint_routing as routed
 import checkpoint_shared_cut as shared
 import checkpoint_wire as wire
+import balanced_history as balanced
+import balanced_history_wire
 from ct_balance_log import route
 from ct_certified_service import OriginalRange, replay
 from ct_cold_disclosure import TreeHash, visit
@@ -42,8 +44,8 @@ class State:
 
 
 def genesis(mode):
-    require(mode in (1, 2, 3, 4, 5, 6), "unknown endpoint service")
-    return State(0, TreeHash.empty, BINARY_EMPTY if mode in (2,4) else NIL)
+    require(mode in (1, 2, 3, 4, 5, 6, 7), "unknown endpoint service")
+    return State(0, TreeHash.empty, balanced.EMPTY if mode==7 else BINARY_EMPTY if mode in (2,4) else NIL)
 
 
 def profile():
@@ -82,6 +84,8 @@ class Evidence:
 
 def indexed(p, mode, state, key, low, high, latest, proof):
     k = route(key)
+    if mode==7:
+        return balanced.read(p,state.mapping,k,low,high,latest,proof)
     if mode in (1, 3):
         return routed.read(p,state.mapping,k,low,high,latest,proof)
     if mode in (5,6):
@@ -113,10 +117,12 @@ def read_position(pin, original, index, record, path):
 
 class Archive:
     def __init__(self, mode, policy, rng=None, *, raw_view=None, start=0):
-        self.p = buckets.Profile(direct=mode == 6,batch=True) if mode in (5,6) else profile()
+        self.p = balanced.Profile() if mode==7 else buckets.Profile(direct=mode == 6,batch=True) if mode in (5,6) else profile()
         self.mode, self.policy = mode, policy
         self.state = genesis(mode)
-        if mode == 1:
+        if mode==7:
+            self.index=balanced.Archive(self.p,rng)
+        elif mode == 1:
             self.index = routed.Archive(self.p,rng)
         elif mode == 3:
             self.index = shared.Archive(self.p)
@@ -161,7 +167,10 @@ class Archive:
         if self.shared_raw:
             require(end <= self.tree.count and self.tree.at(end).root == new_raw,"source does not extend the shared original")
         tape = wire.prefix(self.mode,before,m,peaks,source)
-        if self.mode == 1:
+        if self.mode==7:
+            balanced_history_wire.step(tape,self.p,self.index.add(rows))
+            root=self.index.root
+        elif self.mode == 1:
             for i in range(0,len(rows),self.p.layout.capacity):
                 wire.endpoint(tape,self.index.add(rows[i:i+self.p.layout.capacity]))
             root = self.index.root

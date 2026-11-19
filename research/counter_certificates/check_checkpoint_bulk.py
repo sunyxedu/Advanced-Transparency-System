@@ -65,8 +65,8 @@ def check(a):
                 tape,_=arch.ingest(m,rows,public)
                 out.write(pack("<I",len(tape)))
                 out.write(tape)
-        split=mode in (5,6) and type(arch.index.top) is spatial.Page
-        if a.require_split and mode in (5,6):
+        split=bool(arch.index.top.rank) if mode==7 else mode in (5,6) and type(arch.index.top) is spatial.Page
+        if a.require_split and mode in (5,6,7):
             assert split
         expected=b"CPROOT01"+mapper+bytes([mode])+arch.state.encode()
         journal=a.output/f"{mode}.executed"
@@ -116,6 +116,6 @@ if __name__ == "__main__":
     p.add_argument("blocks",nargs="+",type=Path)
     p.add_argument("--ct",action="store_true")
     p.add_argument("--ct-log",choices=("argon","sabre"),default="argon")
-    p.add_argument("--modes",nargs="+",choices=(4,5,6),type=int,default=(5,4,6))
+    p.add_argument("--modes",nargs="+",choices=(4,5,6,7),type=int,default=(5,4,6))
     p.add_argument("--require-split",action="store_true")
     check(p.parse_args())

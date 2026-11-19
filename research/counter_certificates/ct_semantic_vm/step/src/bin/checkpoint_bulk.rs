@@ -15,12 +15,12 @@ fn main() {
     let mut reader=env::stdin();
     let mut mode=[0];
     reader.read_exact(&mut mode).unwrap();
-    assert!((1..=6).contains(&mode[0]));
+    assert!((1..=7).contains(&mode[0]));
     let count=size(&mut reader);
     assert!(count <= 1 << 20);
     let mut state=[0;72];
     state[8..40].copy_from_slice(Impl::hash_bytes(&[]).as_bytes());
-    let empty=if mode[0]==2 || mode[0]==4 {b"BMEMPTY1"} else {b"NPROUTE0"};
+    let empty=match mode[0] {2|4=>b"BMEMPTY1",7=>b"BALNONE1",_=>b"NPROUTE0"};
     state[40..].copy_from_slice(Impl::hash_bytes(empty).as_bytes());
     let source_image=ct_semantic_step::source_id();
     for _ in 0..count {

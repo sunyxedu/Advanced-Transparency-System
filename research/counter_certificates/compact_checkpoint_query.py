@@ -2,9 +2,11 @@
 
 from io import BytesIO
 from struct import unpack
+from types import SimpleNamespace
 
 import cbor2
 import bitmap_merkle as bm
+import balanced_history as balanced
 import checkpoint_buffer as cb
 import checkpoint_routing as routed
 import checkpoint_shared_cut as cut
@@ -16,7 +18,7 @@ import deferred_terminal as bucket
 import nested_binary_control as binary
 import nested_routing as eager
 from packed_digit_runs import require
-from rfc_catalog_query import verify_consistency
+from rfc_catalog_query import inclusion_root,verify_consistency
 import single_posting_merkle as merkle
 import terminal_bucket_log as trees
 from vindex_history import digest,window
@@ -169,6 +171,16 @@ def bucket_from(p,entry,q,prefix_bits):
 
 
 def directory_wire(p,mode,q,proof):
+    if mode==7:
+        frames=[]
+        for f in proof.pages:
+            desc=SimpleNamespace(level=0,start=0,local=f.state)
+            frames.append([f.n,f.index,None if f.index==0 else p.word(f.low),
+                           None if f.index+1==f.n else p.word(f.high),local_wire(p,desc,q,f.local),b"".join(f.path)])
+        if proof.terminal is not None:
+            state,opening=proof.terminal
+            frames.append(bucket_wire(p.bucket,SimpleNamespace(state=state,proof=opening),q,0))
+        return frames
     if mode == 4:
         path = proof.path
         if path.occupant is None:
@@ -208,6 +220,35 @@ def directory_wire(p,mode,q,proof):
 
 def directory_roots(p,mode,q,expected,wire):
     require(type(wire) is list,"bad compact directory")
+    if mode==7:
+        if not wire:
+            require(expected==balanced.EMPTY,"missing balanced root")
+            return ()
+        require(len(wire)<=257,"balanced path too deep")
+        heads,stack=[],[]
+        lo,hi=0,p.limit
+        for frame in wire[:-1]:
+            require(type(frame) is list and len(frame)==6,"invalid balanced child frame")
+            n,i,l,h,raw_local,path=frame
+            require(type(n) is int and type(i) is int and 2<=n<=p.arity and 0<=i<n
+                    and (l is None)==(i==0) and (h is None)==(i+1==n),"wrong balanced edge index")
+            require((l is None or type(l) is bytes and len(l)==p.word_bytes)
+                    and (h is None or type(h) is bytes and len(h)==p.word_bytes),"bad full-key separator width")
+            left=lo if l is None else int.from_bytes(l,"big")
+            right=hi if h is None else int.from_bytes(h,"big")
+            require(lo<=left<=q<right<=hi,"lookup outside its verified separators")
+            local,items=local_from(p,raw_local,q,0,0,True)
+            heads.append(items)
+            stack.append((n,i,left,right,local,digests(path)))
+            lo,hi=left,right
+        require(type(wire[-1]) is list and wire[-1] and wire[-1][0]==0,"missing balanced terminal opening")
+        child,items=bucket_from(p.bucket,wire[-1],q,0)
+        heads.append(items)
+        for rank,(n,i,left,right,local,path) in enumerate(reversed(stack),1):
+            edges=inclusion_root(n,i,p.edge(i,left,right,child),path)
+            child=p.page(rank,n,local,edges)
+        require(child==expected,"unbound balanced directory")
+        return tuple(h for part in reversed(heads) for h in part)
     if mode == 4:
         if not wire:
             require(expected == merkle.EMPTY,"missing binary path")
@@ -311,7 +352,8 @@ def read(p,mode,state,pin,original,key,low,high,latest,packet):
     verify_consistency(pin,state.size,original,state.raw,digests(bridge))
     require(claimed is None or latest and type(claimed) is int and low<=claimed<high,"bad latest ordinal")
     roots=directory_roots(p,mode,route(key),state.mapping,path)
-    route_depth = 0 if mode==4 or p.direct else 4*(p.depth+1)
+    route_depth = (4*(1+len(path)) if mode==7
+                   else 0 if mode==4 or p.direct else 4*(p.depth+1))
     results=history.read(roots,low if claimed is None else claimed,high,proof,raw,
                          4*(1+state.size.bit_length())+route_depth+32,1 if data[0]==b"CPQUERY1" else 2)
     if latest:

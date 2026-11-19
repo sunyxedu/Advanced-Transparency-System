@@ -1,4 +1,4 @@
-use super::{core::{Group,History}, history, routing::{self,Constants,Descriptor,Small}, shared, Row};
+use super::{core::Group, history, routing::{self,Constants,Descriptor,Small}, shared, Row};
 use crate::{balance::{compact::{divergence,prefix},digit}, index::{hash,Frontier,Hash}, read};
 use std::io::Read;
 
@@ -50,10 +50,11 @@ struct Table {
     siblings: Vec<Hash>,
 }
 
-struct Params { direct: bool, bits:u8, depth:usize, hashes:Constants, empty:Bucket }
+pub(super) struct Params { direct: bool, bits:u8, depth:usize, hashes:Constants, empty:Bucket }
+enum LeafChange { Sealed(Hash), Entries(Vec<Entry>) }
 
 impl Params {
-    fn new(direct: bool) -> Self {
+    pub(super) fn new(direct: bool) -> Self {
         Self { direct, bits: if direct {1} else {2}, depth:if direct {256} else {128},
             hashes:Constants::new(),empty:Bucket {
                 base:Base {count:0,tags:[0;Q],root:hash(b"TBEMPTY1")},
@@ -234,7 +235,7 @@ fn extend(old:Tail,rows:&[Row]) -> Tail {
     Tail {count:old.count+rows.len(),mask,root:hash(&data)}
 }
 
-fn collapse(rows:&[Row]) -> Vec<Row> {
+pub(super) fn collapse(rows:&[Row]) -> Vec<Row> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < rows.len() {
@@ -304,11 +305,11 @@ impl Params {
         self.branch(n.level,self.prefix(entries[n.first].0,n.level),Small::Empty,mask,v)
     }
 
-    fn lower(&self,input:&mut impl Read,old:Option<Lower>,rows:&[Row]) -> Hash {
+    fn changed_leaf(&self,input:&mut impl Read,old:Option<Lower>,rows:&[Row]) -> LeafChange {
         let lower = old.unwrap_or(Lower {state:self.empty,full:None});
         if lower.state.tail.count+rows.len() < Q {
             assert!(lower.full.is_none());
-            return Bucket {base:lower.state.base,tail:extend(lower.state.tail,rows)}.seal();
+            return LeafChange::Sealed(Bucket {base:lower.state.base,tail:extend(lower.state.tail,rows)}.seal());
         }
         let empty = lower.state.base.count+lower.state.tail.count == 0;
         let mut data = lower.full.unwrap_or_else(|| {
@@ -332,7 +333,36 @@ impl Params {
             merged.push((key,binding(next)));
         }
         merged.extend_from_slice(&data.base[i..]);
-        self.build(&merged)
+        LeafChange::Entries(merged)
+    }
+
+    fn lower(&self,input:&mut impl Read,old:Option<Lower>,rows:&[Row]) -> Hash {
+        match self.changed_leaf(input,old,rows) {
+            LeafChange::Sealed(root)=>root,
+            LeafChange::Entries(entries)=>self.build(&entries),
+        }
+    }
+
+    pub(super) fn balanced_leaf(&self,input:&mut impl Read,root:Hash,lo:Hash,hi:Option<Hash>,rows:&[Row])->Vec<(Hash,Hash)> {
+        let old=match self.parse(input,0,[0;32]) {
+            None=>{assert_eq!(root,hash(b"BALNONE1"));None},
+            Some(node)=>{
+                assert_eq!(node.root,root);
+                let Body::Lower(data)=node.body else {panic!("expected balanced terminal")};
+                Some(data)
+            }
+        };
+        match self.changed_leaf(input,old,rows) {
+            LeafChange::Sealed(h)=>vec![(lo,h)],
+            LeafChange::Entries(entries)=>{
+                assert!(entries.iter().all(|e|lo<=e.0 && hi.is_none_or(|stop|e.0<stop)));
+                super::balanced::parts(entries.len(),Q).map(|range|{
+                    let k=if range.start==0 {lo} else {entries[range.start].0};
+                    let state=Bucket { base:self.base(&entries[range]),tail:self.empty.tail };
+                    (k,state.seal())
+                }).collect()
+            }
+        }
     }
 
     fn update(&self,input:&mut impl Read,old:Option<Box<Node>>,first:usize,start:Hash,rows:&[Row]) -> Hash {

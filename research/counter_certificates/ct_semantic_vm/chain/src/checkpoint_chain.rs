@@ -17,14 +17,14 @@ pub fn run(interval:bool) {
     let mut reader = env::stdin();
     let mut mode = [0];
     reader.read_exact(&mut mode).unwrap();
-    assert!((1..=6).contains(&mode[0]));
+    assert!((1..=7).contains(&mode[0]));
     let mut state = [0;72];
     if interval {
         reader.read_exact(&mut state[..40]).unwrap();
         if state[..8] == [0;8] {assert_eq!(&state[8..40],Impl::hash_bytes(&[]).as_bytes());}
     } else {state[8..40].copy_from_slice(Impl::hash_bytes(&[]).as_bytes());}
     let beginning: [u8;40] = state[..40].try_into().unwrap();
-    let empty = if mode[0] == 2 || mode[0] == 4 {b"BMEMPTY1"} else {b"NPROUTE0"};
+    let empty=match mode[0] {2|4=>b"BMEMPTY1",7=>b"BALNONE1",_=>b"NPROUTE0"};
     state[40..].copy_from_slice(Impl::hash_bytes(empty).as_bytes());
     let mut count = [0;4];
     reader.read_exact(&mut count).unwrap();
