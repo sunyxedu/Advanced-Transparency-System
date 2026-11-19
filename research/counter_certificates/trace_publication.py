@@ -70,20 +70,31 @@ def perfect(n):
     return n-n.bit_count()
 
 
-def solve(events, weights, gap, *, start=0, per_cut=0, raw=0):
+def solve(events, weights, gap, *, start=0, per_cut=0, raw=0, floors=None):
     require(type(gap) is int and gap>0 and type(start) is int and start>=0 and
             all(type(v) is int and v>=0 for v in (per_cut,raw)) and
             all(type(v) is int and v>=0 for v in weights), "invalid calendar costs")
+    bounds=iter(floors) if floors is not None else None
+    end=object()
     if not events:
+        require(bounds is None or next(bounds,end) is end,"extra calendar lower bounds")
         return Plan(0,())
     gap=min(len(events),gap)
     tree=WindowMin(gap)
     last=[-1]*len(weights)
     prior=[None]
     best=cuts=0
+    previous_floor=0
     for i, objects in enumerate(events):
-        tree.put(i%gap,(best,cuts,i))
         floor=max(0,i-gap+1)
+        if bounds is not None:
+            limit=next(bounds,None)
+            require(type(limit) is int and previous_floor<=limit<=i and floor<=limit,
+                    "invalid advancing calendar lower bound")
+            for expired in range(max(previous_floor,floor),limit):
+                tree.put(expired%gap,None)
+            previous_floor=floor=limit
+        tree.put(i%gap,(best,cuts,i))
         for v in objects:
             require(type(v) is int and 0 <= v < len(weights),"unknown calendar object")
             if last[v] == i:
@@ -100,6 +111,8 @@ def solve(events, weights, gap, *, start=0, per_cut=0, raw=0):
         prior.append(parent)
         best=score+per_cut+raw*((start+i+1).bit_count()-1)
         cuts=old_cuts+1
+    if bounds is not None:
+        require(next(bounds,end) is end,"extra calendar lower bounds")
     result=[]
     j=len(events)
     while j:
