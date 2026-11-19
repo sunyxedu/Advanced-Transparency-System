@@ -577,6 +577,7 @@ name = "ct-semantic-guest"
 version = "0.1.0"
 dependencies = [
  "risc0-zkvm",
+ "risc0-zkvm-platform",
 ]
 
 [[package]]
