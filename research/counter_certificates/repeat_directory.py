@@ -1,6 +1,6 @@
 """Keep the first row for each tag in place; send subsequent full keys to a smaller history directory."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from struct import pack
 
@@ -78,25 +78,28 @@ def first_rank(p, state, slot):
     return (state.first >> (slot * p.layout.rank_bits)) & p.layout.rank_mask
 
 
-def degree_profile(width, bits, tags, terminal_capacity=16):
+def degree_profile(width, bits, tags, terminal_capacity=16, *, batch_repeats=False):
     """Each smaller directory has at most two internal ranks before the fixed-size base case."""
     require(2 <= bits < 16 and terminal_capacity >= 16, "unsupported degree-sized profile")
     if bits <= 5:
         child = balanced.Profile(width, 2, 4, tags, terminal_capacity)
     else:
-        child = degree_profile(width, (bits + 1) // 2 + 1, tags, terminal_capacity)
-    return Profile(width, bits, 1 << bits, tags, terminal_capacity, child, degree_sized=True)
+        child = degree_profile(width, (bits + 1) // 2 + 1, tags, terminal_capacity, batch_repeats=batch_repeats)
+    implementation = BatchProfile if batch_repeats else Profile
+    return implementation(width, bits, 1 << bits, tags, terminal_capacity, child, degree_sized=True)
 
 
 class Profile(balanced.Profile):
     empty_buffer = EMPTY
+    degree_domain = b"RPTPAGE2"
+    fixed_domain = b"RPTPAGE1"
 
     def __init__(self, width, bits, capacity, tags, terminal_capacity, child, *, degree_sized=False):
         super().__init__(width, bits, capacity, tags, terminal_capacity)
         require(child.width == width, "different full-key widths in nested directory")
         self.child = child
         self.degree_sized = degree_sized
-        domain = b"RPTPAGE2" if degree_sized else b"RPTPAGE1"
+        domain = self.degree_domain if degree_sized else self.fixed_domain
         self.domain = domain + sha256(self.domain + child.domain).digest()
 
     @staticmethod
@@ -122,13 +125,17 @@ class Profile(balanced.Profile):
         size = self.layout.capacity if degree is None else self.generation_size(degree)
         return Archive(self, rng, size)
 
+    def check_increment(self, state, key, ref, increment):
+        tape = verify_increment(Stream.PAYLOAD, state.size, state.tape, row_leaf(self, key, ref), increment)
+        require(step_shape(increment) == self.layout.shapes[state.size], "wrong local belt topology")
+        return tape
+
     def advance_buffer(self, state, rows, proof):
         require(type(proof) is tuple and len(rows) == len(proof) and
                 state.size + len(rows) < self.layout.capacity, "invalid generation extension")
         for (key, ref), step in zip(rows, proof, strict=True):
             require(type(step) is Admission, "missing chronological admission")
-            tape = verify_increment(Stream.PAYLOAD, state.size, state.tape, row_leaf(self, key, ref), step.increment)
-            require(step_shape(step.increment) == self.layout.shapes[state.size], "wrong local belt topology")
+            tape = self.check_increment(state, key, ref, step.increment)
             slot = lane(self, state, key)
             directory = state.directory
             if slot is None:
@@ -177,6 +184,17 @@ class Archive:
         self.belt = TypedBelt(Stream.PAYLOAD)
         self.repeat = None
 
+    def record(self, key, node, slot, directory):
+        increment = self.belt.append_leaf(row_leaf(self.p, key, node.ref))
+        self.rows.append((key, node))
+        self.state = admit(self.p, self.state, key, self.belt.root, slot, directory)
+        return increment
+
+    def forward(self, rows):
+        if self.repeat is None:
+            self.repeat = balanced.Archive(self.p.child, self.rng)
+        return self.repeat.add(rows)
+
     def advance(self, rows):
         require(self.state.size + len(rows) < self.size, "generation already full")
         steps = []
@@ -185,13 +203,9 @@ class Archive:
             step = None
             directory = self.state.directory
             if slot is not None:
-                if self.repeat is None:
-                    self.repeat = balanced.Archive(self.p.child, self.rng)
-                step = self.repeat.add([(key, node)])
+                step = self.forward([(key, node)])
                 directory = self.repeat.root
-            inc = self.belt.append_leaf(row_leaf(self.p, key, node.ref))
-            self.rows.append((key, node))
-            self.state = admit(self.p, self.state, key, self.belt.root, slot, directory)
+            inc = self.record(key, node, slot, directory)
             steps.append(Admission(inc, step))
         return tuple(steps)
 
@@ -214,3 +228,48 @@ class Archive:
             inner = (pages, terminal)
             live += rest
         return Opening(first_key, node.ref, self.belt.bridge(), path, inner), live
+
+
+@dataclass(frozen=True, slots=True)
+class Batch:
+    increments: tuple
+    directory: object
+
+
+class BatchArchive(Archive):
+    def advance(self, rows):
+        require(self.state.size + len(rows) < self.size and all(a[0] < b[0] for a,b in zip(rows,rows[1:])),
+                "invalid ordered generation packet")
+        increments, routed = [], []
+        for key, node in rows:
+            slot = lane(self.p, self.state, key)
+            if slot is not None:
+                routed.append((key, node))
+            increments.append(self.record(key, node, slot, self.state.directory))
+        transition = self.forward(routed) if routed else None
+        if routed:
+            self.state = replace(self.state, directory=self.repeat.root)
+        return Batch(tuple(increments), transition)
+
+
+class BatchProfile(Profile):
+    degree_domain = b"RPTBTCH1"
+    fixed_domain = b"RPTBTFX1"
+
+    def new_buffer(self, rng, degree=None):
+        size = self.layout.capacity if degree is None else self.generation_size(degree)
+        return BatchArchive(self, rng, size)
+
+    def advance_buffer(self, state, rows, proof):
+        require(type(proof) is Batch and type(proof.increments) is tuple and len(rows) == len(proof.increments)
+                and state.size + len(rows) < self.layout.capacity and all(a[0] < b[0] for a,b in zip(rows,rows[1:])),
+                "invalid batch generation extension")
+        routed = []
+        for (key, ref), increment in zip(rows, proof.increments, strict=True):
+            slot = lane(self, state, key)
+            if slot is not None:
+                routed.append((key, ref))
+            tape = self.check_increment(state, key, ref, increment)
+            state = admit(self, state, key, tape, slot, state.directory)
+        directory = balanced.verify(self.child, state.directory, routed, proof.directory)
+        return replace(state, directory=directory)
