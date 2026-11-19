@@ -48,7 +48,7 @@ pub fn valid_key(key: &[u8]) -> bool {
     (1..=1024).contains(&key.len()) && key.iter().all(|b| (0x21..=0x7e).contains(b))
 }
 
-fn ordered(events: &[Occurrence]) -> Vec<usize> {
+pub(crate) fn ordered(events: &[Occurrence]) -> Vec<usize> {
     let max_len = events.iter().map(|e| e.key.len()).max().unwrap_or(0);
     let mut lengths = vec![Vec::new();max_len+1];
     for (i,e) in events.iter().enumerate() {

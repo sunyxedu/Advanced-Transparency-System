@@ -62,7 +62,7 @@ def compact_image(source, output):
             file.write(part)
 
 
-def build(snapshot, target, rustc, gcc, host, executable):
+def build(snapshot, target, rustc, gcc, host, executable, *, checkpoint=False):
     target_name='riscv32im-risc0-zkvm-elf'
     libgcc=subprocess.check_output([gcc,'-march=rv32im','-mabi=ilp32','-print-libgcc-file-name'],text=True).strip()
     environment=dict(os.environ,RUSTC=str(rustc),CARGO_TARGET_DIR=str(target),
@@ -75,11 +75,13 @@ def build(snapshot, target, rustc, gcc, host, executable):
     environment['VINDEX_POLICY_SHA256']=policy
     environment['CARGO_TARGET_RISCV32IM_RISC0_ZKVM_ELF_RUSTFLAGS']=(
         '-C passes=lower-atomic -C link-arg=-Ttext=0x00200800 -C panic=abort --cfg getrandom_backend="custom"')
+    features=['--features','checkpoint-source'] if checkpoint else []
     subprocess.run(['cargo','build','--locked','--release','--target',target_name,'--manifest-path',HERE/'Cargo.toml',
-                    '-p','ct-semantic-guest','--bin',executable],env=environment,check=True)
-    elf=snapshot/(executable+'.elf')
+                    '-p','ct-semantic-guest','--bin',executable,*features],env=environment,check=True)
+    artifact='checkpoint-source' if checkpoint else executable
+    elf=snapshot/(artifact+'.elf')
     shutil.copyfile(target/target_name/'release'/executable,elf)
-    compact=snapshot/(executable+'.compact.elf')
+    compact=snapshot/(artifact+'.compact.elf')
     compact_image(elf,compact)
     ids=[]
     for path in (elf,compact):
@@ -95,5 +97,7 @@ if __name__=='__main__':
     for field in ('snapshot','target','rustc','gcc','host'):
         parser.add_argument(field,type=Path)
     parser.add_argument('--bin',default='ct-semantic-guest')
+    parser.add_argument('--checkpoint-source',action='store_true')
     args=parser.parse_args()
-    build(*(getattr(args,name).resolve() for name in ('snapshot','target','rustc','gcc','host')),args.bin)
+    build(*(getattr(args,name).resolve() for name in ('snapshot','target','rustc','gcc','host')),args.bin,
+          checkpoint=args.checkpoint_source)

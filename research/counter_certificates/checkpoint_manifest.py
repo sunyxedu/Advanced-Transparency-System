@@ -1,0 +1,72 @@
+"""The source statement for a raw append, shared by conventional and buffered directory proofs."""
+
+from dataclasses import dataclass
+from hashlib import sha256
+from struct import pack
+
+from checkpoint_buffer import compact_ref
+from ct_balance_log import route
+from ct_cold_disclosure import TreeHash
+from ct_semantic_index import key_bytes
+import nested_postings as hist
+from packed_digit_runs import require
+import rfc_source_batch as raw_batch
+from vindex_history import digest
+
+
+@dataclass(frozen=True, slots=True)
+class Manifest:
+    policy: bytes
+    base: int
+    count: int
+    roots: tuple
+    rows: tuple
+
+    def entries(self):
+        result = bytearray()
+        for key, ref in self.rows:
+            require(type(key) is int and 0 <= key < 1 << 256 and self.base <= ref.first <= ref.last < self.base+self.count,
+                    "source entry outside its raw span")
+            result.extend(key.to_bytes(32, "big"))
+            result.extend(compact_ref(ref))
+        return bytes(result)
+
+    def statement(self):
+        require(digest(self.policy) and type(self.base) is int and self.base >= 0 and
+                0 < self.count <= 1 << 20 and self.base+self.count < 1 << 63 and
+                len(self.roots) == len(raw_batch.widths(self.count, raw_batch.phase(self.base, self.count)))
+                and all(map(digest, self.roots)) and len(self.rows) < 1 << 32, "invalid source manifest")
+        forest = sha256(b"CPRAWS01"+pack(">I", len(self.roots))+b"".join(self.roots)).digest()
+        distinct = pack(">I", len(self.rows))
+        names = sha256(b"CPGRPS01"+distinct+self.entries()).digest()
+        return b"CPSRC001"+self.policy+pack(">QQ",self.base,self.count)+distinct+forest+names
+
+
+def make(policy, base, raw, labels):
+    require(len(raw) == len(labels) and 0 < len(raw) <= 1 << 20, "incomplete source block")
+    leaves, groups = [], {}
+    for j, (row, names) in enumerate(zip(raw, labels, strict=True)):
+        require(type(row) is bytes and all(key_bytes(k) for k in names), "invalid raw source or key")
+        leaf = TreeHash.leaf(row)
+        leaves.append(leaf)
+        value = hist.Node.single(base+j, leaf)
+        for name in set(names):
+            groups.setdefault(name, hist.Group()).append(value)
+    payloads = tuple((route(name), groups[name].root()) for name in sorted(groups))
+    roots = raw_batch.build_roots(leaves, raw_batch.phase(base, len(raw)))
+    if len({k for k,_ in payloads}) != len(payloads):
+        raise ValueError("routed full-key collision")
+    return Manifest(policy, base, len(raw), roots, tuple((k,n.ref) for k,n in payloads)), payloads
+
+
+def starting_peaks(tree, base):
+    cut, start, out = tree.at(base), 0, []
+    for bit in reversed(range(base.bit_length())):
+        if base & (1 << bit):
+            out.append(cut.subroot(start, 1 << bit))
+            start += 1 << bit
+    return tuple(out)
+
+
+def raw_input(base, rows):
+    return pack(">Q",base)+pack("<I",len(rows))+b"".join(pack("<I",len(r))+r for r in rows)

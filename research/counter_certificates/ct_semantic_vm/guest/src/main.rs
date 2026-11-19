@@ -54,7 +54,7 @@ fn mapped(raw: &[u8], position: u64, raw_leaf: Hash, events: &mut Vec<Occurrence
     assert!(out.is_empty());
 }
 
-fn main() {
+#[cfg(not(feature = "checkpoint-source"))] fn main() {
     let mut input=env::stdin();
     let count=word(&mut input);
     assert!(count<=1<<20);
@@ -79,4 +79,12 @@ fn main() {
     env::commit_slice(&raw.root());
     env::commit_slice(&roots.native);
     env::commit_slice(&roots.payload);
+}
+
+#[cfg(feature = "checkpoint-source")]
+mod checkpoint;
+
+#[cfg(feature = "checkpoint-source")]
+fn main() {
+    checkpoint::run();
 }
