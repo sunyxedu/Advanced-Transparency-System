@@ -78,13 +78,16 @@ def first_rank(p, state, slot):
     return (state.first >> (slot * p.layout.rank_bits)) & p.layout.rank_mask
 
 
-def degree_profile(width, bits, tags, terminal_capacity=16, *, batch_repeats=False):
-    """Each smaller directory has at most two internal ranks before the fixed-size base case."""
-    require(2 <= bits < 16 and terminal_capacity >= 16, "unsupported degree-sized profile")
+def degree_profile(width, bits, tags, terminal_capacity=16, *, batch_repeats=False, reduction=2):
+    """Allocate at most reduction physical ranks per smaller directory before the bounded base case."""
+    require(2 <= bits < 16 and terminal_capacity >= 16 and type(reduction) is int and reduction >= 2,
+            "unsupported degree-sized profile")
     if bits <= 5:
         child = balanced.Profile(width, 2, 4, tags, terminal_capacity)
     else:
-        child = degree_profile(width, (bits + 1) // 2 + 1, tags, terminal_capacity, batch_repeats=batch_repeats)
+        next_bits = (bits + reduction - 1) // reduction + 1
+        child = degree_profile(width, next_bits, tags, terminal_capacity,
+                               batch_repeats=batch_repeats, reduction=reduction)
     implementation = BatchProfile if batch_repeats else Profile
     return implementation(width, bits, 1 << bits, tags, terminal_capacity, child, degree_sized=True)
 
