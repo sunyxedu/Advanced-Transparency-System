@@ -162,23 +162,32 @@ class PatriciaEvents:
                 "invalid calendar key width")
         p=SimpleNamespace(depth=width,bits=1)
         root=partition(p,[(k,None) for k in keys])
-        def build(node,parent):
+        stack=[(root,None)]
+        earliest=[]
+        while stack:
+            node,parent=stack.pop()
             index=len(self.parent)
             self.parent.append(parent)
             self.birth.append(None)
+            earliest.append(None)
             self.is_leaf.append(node.level is None)
             self.level.append(width if node.level is None else node.level)
             if node.level is None:
                 key=keys[node.first]
                 self.leaves[key]=index
-                self.birth[index]=first[key]
-                return first[key]
-            left,right=node.children
-            self.gaps[right.first-1]=index
-            a,b=build(left,index),build(right,index)
-            self.birth[index]=max(a,b)
-            return min(a,b)
-        build(root,None)
+                self.birth[index]=earliest[index]=first[key]
+            else:
+                left,right=node.children
+                self.gaps[right.first-1]=index
+                stack.extend(((right,index),(left,index)))
+        for i in reversed(range(1,len(self.parent))):
+            parent=self.parent[i]
+            t=earliest[i]
+            if earliest[parent] is None:
+                earliest[parent]=self.birth[parent]=t
+            else:
+                earliest[parent]=min(earliest[parent],t)
+                self.birth[parent]=max(self.birth[parent],t)
 
     def at(self,position,keys):
         seen, changed = set(),[]

@@ -3,6 +3,7 @@
 import argparse
 from base64 import b64decode
 from collections import Counter
+import gc
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -10,17 +11,18 @@ from random import Random
 import subprocess
 import sys
 from time import perf_counter
+import tracemalloc
 
 from check_ct_certified_service import policy
 from ct_balance_log import route
 from deadline_publication import predecessor_floors
-from patricia_calendar import Calendar, GapMinimum
+from patricia_calendar import BirthDepth, Calendar, GapMinimum, PackedDepth
 from trace_publication import PatriciaEvents, solve
 
 
 def small():
     rng=Random(3771)
-    minima=marginals=plans=0
+    minima=marginals=plans=depths=0
     for n in (1,2,3,12,33,86,257):
         values=[(rng.randrange(12),i) for i in range(n)]
         rmq=GapMinimum(values)
@@ -34,6 +36,16 @@ def small():
             index=PatriciaEvents(records,6)
             weights=[rng.randrange(12) for _ in index.parent]
             cal=Calendar(index,weights)
+            packed,ordered=PackedDepth(index,weights),BirthDepth(index,weights)
+            for v in range(len(weights)):
+                path=[]
+                ancestor=v
+                while ancestor is not None:
+                    path.append(ancestor)
+                    ancestor=index.parent[ancestor]
+                for t in range(n+1):
+                    assert packed.query(v,t)==ordered.query(v,t)==sum(weights[j] for j in path if index.birth[j]<t)
+                    depths+=1
             start=rng.randrange(n)
             expanded=[set(index.at(i,records[i])) for i in range(start,n)]
             for gap in (1,3,7,n):
@@ -68,7 +80,14 @@ def small():
         slow=[chain.at(i,repeated[i]) for i in range(len(warm),len(repeated))]
         assert plan==solve(slow,[1]*len(chain.parent),16,start=len(warm),raw=1)
         families.append((size,h+1,sum(map(len,slow)),stats["suffix_adds"]))
-    print(dict(range_minima=minima,marginal_cutoffs=marginals,identical_optima=plans,structured=families))
+    large=2048
+    records=[(1 << j,) for j in range(large)]+[(0,)]
+    index=PatriciaEvents(records,large)
+    p=PackedDepth(index,[1]*len(index.parent))
+    assert p.query(index.leaves[0],large+1)==large+1
+    assert max(m.bit_length() for m in p.masks)<=large
+    print(dict(range_minima=minima,marginal_cutoffs=marginals,identical_optima=plans,
+               historical_depths=depths,skew_depth=large,structured=families))
 
 
 def public(a):
@@ -85,6 +104,21 @@ def public(a):
     assert 0<=a.start<n
     index=PatriciaEvents(records)
     weights=[1]*len(index.parent)
+    memory={}
+    if a.measure_memory:
+        samples=[(j,index.birth[j]+1) for j in range(0,len(weights),max(1,len(weights)//179))]
+        summary=None
+        for backend in (PackedDepth,BirthDepth):
+            gc.collect()
+            tracemalloc.start()
+            state=backend(index,weights)
+            live,peak=tracemalloc.get_traced_memory()
+            tracemalloc.stop()
+            values=[state.query(v,t) for v,t in samples]
+            assert summary is None or values==summary
+            summary=values
+            memory[backend.__name__]=dict(live=live,peak=peak,checked=len(samples))
+            del state
     at=perf_counter()
     expanded=[index.at(i,records[i]) for i in range(a.start,n)]
     expanded_s=perf_counter()-at
@@ -116,7 +150,7 @@ def public(a):
                         compact_solve_s=compact_s,**stats))
     info=dict(corpus=sha256(data).hexdigest(),start=a.start,end=n,keys=len(index.leaves),
               normalized=sum(len(r) for r in records[a.start:]),expanded_events=sum(map(len,expanded)),
-              expanded_setup_s=expanded_s,compact_setup_s=partition_s,cases=out)
+              expanded_setup_s=expanded_s,compact_setup_s=partition_s,depth_index_bytes=memory,cases=out)
     a.output.parent.mkdir(parents=True,exist_ok=True)
     a.output.write_text(json.dumps(info,separators=(",",":"))+"\n")
     print([(v["profile"],v["minimum"],v["suffix_adds"],len(v["cuts"])) for v in out])
@@ -129,6 +163,7 @@ if __name__=="__main__":
     p.add_argument("--ct",action="store_true")
     p.add_argument("--ct-log",choices=("argon","sabre"),default="argon")
     p.add_argument("--start",type=int,default=0)
+    p.add_argument("--measure-memory",action="store_true")
     args=p.parse_args()
     if args.corpus:
         public(args)

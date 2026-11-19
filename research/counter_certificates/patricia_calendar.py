@@ -71,6 +71,79 @@ def before(v,time):
     return weight
 
 
+class BirthDepth:
+    def __init__(self,index,weights):
+        self.paths=[]
+        for i,(t,w) in enumerate(zip(index.birth,weights)):
+            parent=index.parent[i]
+            prior=None if parent is None else self.paths[parent]
+            self.paths.append(insert(prior,t,w) if w else prior)
+
+    def query(self,v,time):
+        return before(self.paths[v],time)
+
+
+class PackedDepth:
+    """Partition the binary tree into word-sized pieces; retain one local ancestor mask per vertex."""
+
+    def __init__(self,index,weights):
+        n=len(weights)
+        cutoff=max(1,max(index.level,default=0)//2)
+        remaining=[1]*n
+        anchor=[False]*n
+        for v in reversed(range(n)):
+            p=index.parent[v]
+            if p is None or remaining[v]>=cutoff:
+                anchor[v]=True
+            else:
+                remaining[p]+=remaining[v]
+        groups=[]
+        self.owners=[]
+        for v,p in enumerate(index.parent):
+            if anchor[v]:
+                owner=len(groups)
+                groups.append([])
+            else:
+                owner=self.owners[p]
+            self.owners.append(owner)
+            groups[owner].append(v)
+        self.headers=[]
+        self.masks=[0]*n
+        for group in groups:
+            root=group[0]
+            above=[]
+            p=index.parent[root]
+            while p is not None:
+                above.append((index.birth[p],weights[p]))
+                p=index.parent[p]
+            above.sort()
+            times=[]
+            sums=[0]
+            for t,w in above:
+                times.append(t)
+                sums.append(sums[-1]+w)
+            local_times=[]
+            planes={}
+            for rank,v in enumerate(sorted(group,key=index.birth.__getitem__)):
+                bit=1 << rank
+                local_times.append(index.birth[v])
+                self.masks[v]=bit
+                w=weights[v]
+                if w:
+                    planes[w]=planes.get(w,0)|bit
+            for v in group[1:]:
+                self.masks[v]|=self.masks[index.parent[v]]
+            self.headers.append((times,sums,local_times,tuple(planes.items())))
+
+    def query(self,v,time):
+        above,sums,times,planes=self.headers[self.owners[v]]
+        weight=sums[bisect_left(above,time)]
+        eligible=self.masks[v] & ((1 << bisect_left(times,time))-1)
+        for w,mask in planes:
+            weight+=w*(mask & eligible).bit_count()
+        return weight
+
+
 class GapMinimum:
     """Static range minima in linear space and constant word operations."""
 
@@ -153,27 +226,28 @@ class Recent:
 
 
 class Calendar:
-    def __init__(self,index,weights):
+    def __init__(self,index,weights,*,depth_backend="auto"):
         require(len(weights)==len(index.parent) and all(type(w) is int and w>=0 for w in weights),
                 "invalid Patricia object prices")
         self.index=index
-        self.paths=[]
+        require(depth_backend in ("auto","packed","ordered"),"unknown birth depth index")
+        if depth_backend=="auto":
+            width=max(index.level,default=1)
+            depth_backend="packed" if len(set(weights))<=width.bit_length() else "ordered"
+        self.depths=(PackedDepth if depth_backend=="packed" else BirthDepth)(index,weights)
         self.born=Counter()
-        for i,(t,w) in enumerate(zip(index.birth,weights)):
-            parent=index.parent[i]
-            prior=None if parent is None else self.paths[parent]
-            self.paths.append(insert(prior,t,w) if w else prior)
+        for t,w in zip(index.birth,weights):
             self.born[t]+=w
         self.ranks={k:i for i,k in enumerate(sorted(index.leaves))}
         self.gaps=GapMinimum([(index.level[v],v) for v in index.gaps])
 
     def depth(self,key,time):
-        return before(self.paths[self.index.leaves[key]],time)
+        return self.depths.query(self.index.leaves[key],time)
 
     def shared_depth(self,x,y,time):
         a,b=self.ranks[x],self.ranks[y]
         _,v=self.gaps.between(min(a,b),max(a,b))
-        return before(self.paths[v],time)
+        return self.depths.query(v,time)
 
     def changes(self,records,start,stop,gap,*,floors=None,stats=None):
         require(0<=start<=stop<=len(records) and gap>=1,"invalid original calendar window")
