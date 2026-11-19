@@ -1,6 +1,7 @@
 """Exhaustively charge false first admissions on fixed streams and verify independent public tag parameters."""
 
 from fractions import Fraction
+from hashlib import sha256
 from itertools import product
 from random import Random
 
@@ -59,9 +60,13 @@ def genuine():
     stream=[seq_rng.sample(ks,seq_rng.choice((1,1,3,12,23))) for _ in range(85)]
     roots=[]
     checks=0
-    for seed in range(6):
+    for seed in range(8):
         salts=degree_salts(w,6,rng=Random(seed))
-        p=degree_profile(w,6,30,batch_repeats=True,salts=salts)
+        config=dict(salts=salts) if seed<6 else dict(hash_seed=sha256(bytes([seed])).digest())
+        p=degree_profile(w,6,30,batch_repeats=True,**config)
+        if seed>=6:
+            assert p.tag_domain!=p.child.tag_domain
+            assert any(p.micro_tag(ks[i])!=p.child.micro_tag(ks[i]) for i in range(12))
         arc=balanced.Archive(p,Random(267))
         oracle={}
         for i,keys in enumerate(stream):
@@ -76,10 +81,11 @@ def genuine():
                 answer=balanced.read(p,arc.root,k,0,i+1,False,proof)
                 assert tuple(j for j,_ in answer)==tuple(oracle.get(k,()))
                 checks+=1
-        other=degree_profile(w,6,30,batch_repeats=True,salts=(salts[0]^2,salts[1]))
+        other_config=dict(salts=(salts[0]^2,salts[1])) if seed<6 else dict(hash_seed=bytes(32))
+        other=degree_profile(w,6,30,batch_repeats=True,**other_config)
         rejected(balanced.read,other,arc.root,0,0,len(stream),False,arc.open(0,0,len(stream),False))
         roots.append(arc.root)
-    assert len(set(roots))==6
+    assert len(set(roots))==8
     return checks
 
 

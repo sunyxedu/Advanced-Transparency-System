@@ -1,7 +1,7 @@
 """Keep the first row for each tag in place; send subsequent full keys to a smaller history directory."""
 
 from dataclasses import dataclass, replace
-from hashlib import sha256
+from hashlib import sha256, shake_256
 from secrets import SystemRandom
 from struct import pack
 
@@ -60,7 +60,7 @@ def row_leaf(p, key, ref):
 
 def lane(p, state, key):
     layout = p.layout
-    mask = layout.equal_bits(state.tags, state.lanes, layout.tag(key))
+    mask = layout.equal_bits(state.tags, state.lanes, p.micro_tag(key))
     if mask:
         return (mask.bit_length() - 1) // (layout.bits + 1)
     return None
@@ -69,7 +69,7 @@ def lane(p, state, key):
 def admit(p, state, key, tape, slot, directory):
     if slot is None:
         layout = p.layout
-        tags = state.tags | layout.tag(key) << (state.lanes * (layout.bits + 1))
+        tags = state.tags | p.micro_tag(key) << (state.lanes * (layout.bits + 1))
         first = state.first | state.size << (state.lanes * layout.rank_bits)
         return State(state.size + 1, state.lanes + 1, tags, first, state.repeated, tape, directory)
     return State(state.size + 1, state.lanes, state.tags, state.first, state.repeated | 1 << slot, tape, directory)
@@ -95,11 +95,12 @@ def degree_salts(width, bits, reduction=2, rng=None):
     return tuple(rng.getrandbits(width) | 1 for _ in _widths(bits, reduction))
 
 
-def degree_profile(width, bits, tags, terminal_capacity=16, *, batch_repeats=False, reduction=2, salts=None):
+def degree_profile(width, bits, tags, terminal_capacity=16, *, batch_repeats=False, reduction=2, salts=None, hash_seed=None):
     """Allocate at most reduction physical ranks per smaller directory before the bounded base case."""
     widths = tuple(_widths(bits, reduction))
     require(terminal_capacity >= 16 and (salts is None or type(salts) is tuple and len(salts) == len(widths)),
             "invalid degree-sized directory configuration")
+    require(hash_seed is None or salts is None and digest(hash_seed), "invalid tag oracle domains")
     child = balanced.Profile(width, 2, 4, tags, terminal_capacity)
     implementation = BatchProfile if batch_repeats else Profile
     for j in reversed(range(len(widths))):
@@ -107,6 +108,9 @@ def degree_profile(width, bits, tags, terminal_capacity=16, *, batch_repeats=Fal
         if salts is not None:
             child.layout = child.layout.salted(salts[j])
             child.domain = b"RPTSALT1" + sha256(child.domain + child.word(salts[j])).digest()
+        elif hash_seed is not None:
+            child.tag_domain = b"RPTTAG01" + hash_seed + pack(">HHHH",j,width,widths[j],tags)
+            child.domain = b"RPTHASH1" + sha256(child.domain + child.tag_domain).digest()
     return child
 
 
@@ -119,9 +123,17 @@ class Profile(balanced.Profile):
         super().__init__(width, bits, capacity, tags, terminal_capacity)
         require(child.width == width, "different full-key widths in nested directory")
         self.child = child
+        self.tag_domain = None
         self.degree_sized = degree_sized
         domain = self.degree_domain if degree_sized else self.fixed_domain
         self.domain = domain + sha256(self.domain + child.domain).digest()
+
+    def micro_tag(self, key):
+        if self.tag_domain is None:
+            return self.layout.tag(key)
+        bits = self.layout.bits
+        out = shake_256(self.tag_domain + self.word(key)).digest((bits+7)//8)
+        return int.from_bytes(out,"big") >> ((-bits) % 8)
 
     @staticmethod
     def buffer_count(state):
@@ -189,7 +201,7 @@ class Profile(balanced.Profile):
         rank = first_rank(self, state, slot)
         root = inclusion_root(state.size, rank, row_leaf(self, proof.key, proof.head), proof.siblings)
         require(root == original_root(Stream.PAYLOAD, state.size, state.tape, proof.bridge)
-                and self.layout.tag(proof.key) == self.layout.tag(key), "wrong first row")
+                and self.micro_tag(proof.key) == self.micro_tag(key), "wrong first row")
         heads = (proof.head,) if proof.key == key else ()
         if state.repeated & (1 << slot):
             require(type(proof.directory) is tuple and len(proof.directory) == 2, "missing repeat directory path")
