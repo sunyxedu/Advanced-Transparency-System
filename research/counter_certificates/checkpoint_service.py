@@ -12,6 +12,7 @@ from ct_certified_service import OriginalRange, replay
 from ct_cold_disclosure import TreeHash, visit
 from ct_semantic_index import key_bytes, verified_journal
 import nested_binary_control as binary
+import terminal_bucket_log as buckets
 from nested_routing import NIL
 from packed_digit_runs import require
 from rank_page_cover import Directory
@@ -41,8 +42,8 @@ class State:
 
 
 def genesis(mode):
-    require(mode in (1, 2, 3, 4), "unknown endpoint service")
-    return State(0, TreeHash.empty, NIL if mode % 2 else BINARY_EMPTY)
+    require(mode in (1, 2, 3, 4, 5, 6), "unknown endpoint service")
+    return State(0, TreeHash.empty, BINARY_EMPTY if mode in (2,4) else NIL)
 
 
 def profile():
@@ -83,6 +84,8 @@ def indexed(p, mode, state, key, low, high, latest, proof):
     k = route(key)
     if mode in (1, 3):
         return routed.read(p,state.mapping,k,low,high,latest,proof)
+    if mode in (5,6):
+        return buckets.read(p,state.mapping,k,low,high,latest,proof)
     require(mode in (2, 4), "unknown directory")
     return binary.read(state.mapping,k,low,high,latest,proof)
 
@@ -110,12 +113,15 @@ def read_position(pin, original, index, record, path):
 
 class Archive:
     def __init__(self, mode, policy, rng=None):
-        self.p, self.mode, self.policy = profile(), mode, policy
+        self.p = buckets.Profile(direct=mode == 6,batch=True) if mode in (5,6) else profile()
+        self.mode, self.policy = mode, policy
         self.state = genesis(mode)
         if mode == 1:
             self.index = routed.Archive(self.p,rng)
         elif mode == 3:
             self.index = shared.Archive(self.p)
+        elif mode in (5,6):
+            self.index = buckets.Archive(self.p)
         else:
             self.index = binary.Archive(joint_only=True)
         self.tree, self.records = Directory(TreeHash,True), []
@@ -134,6 +140,9 @@ class Archive:
             root = self.index.root
         elif self.mode == 3:
             wire.shared_endpoint(tape,rows,self.index.add(rows))
+            root = self.index.root
+        elif self.mode in (5,6):
+            wire.terminal_buckets(tape,self.p,rows,self.index.add(rows))
             root = self.index.root
         else:
             _, cut, updates = self.index.add(rows,referenced_cut=self.mode == 4)

@@ -5,6 +5,7 @@ from struct import pack
 import checkpoint_buffer as cb
 import checkpoint_routing as directory
 import checkpoint_shared_cut as shared
+import deferred_terminal as bucket
 import nested_routing as nested
 from packed_digit_runs import require
 
@@ -145,6 +146,81 @@ def shared_joint(out, cut, changes):
     for _, op in changes:
         compact_update(out,op,known=False)
     out.extend(cut)
+
+
+def bucket_header(out, state):
+    b,t = state.base,state.tail
+    out.append(b.size)
+    if b.size:
+        out.extend(b.tags.to_bytes(b.size,"big")+b.root)
+    out.append(t.size)
+    if t.size:
+        out.extend(pack(">Q",t.mask)+t.root)
+
+
+def bucket_cut(out, p, node, catalogues):
+    if node is None:
+        out.append(0)
+        return
+    if type(node) is bucket.State:
+        full = catalogues.pop(node,None)
+        if full is None:
+            out.append(1)
+            bucket_header(out,node)
+        else:
+            out.extend((2,len(full.base)))
+            for k,h in full.base:
+                out.extend(k.to_bytes(32,"big")+h)
+            out.append(len(full.fragments))
+            for part in full.fragments:
+                out.append(len(part))
+                for k,h in part:
+                    row(out,k,h)
+        return
+    require(type(node) is shared.OldPage,"incorrect old terminal directory")
+    bits = p.bits*node.level
+    out.extend((3,node.level))
+    out.extend(directory.packed(node.start >> (256-bits),bits))
+    if not p.direct:
+        out.append(node.bitmap)
+        if type(node.buffer) is cb.Literal:
+            out.append(128|node.buffer.size)
+            out.extend(node.buffer.tags.to_bytes(node.buffer.size,"big")+node.buffer.body)
+        else:
+            out.append(len(node.buffer))
+            for key,h in node.buffer:
+                row(out,key,h)
+    if type(node.edges) is shared.EdgeCut:
+        out.append(node.edges.touched)
+        for entry in node.edges.children:
+            bucket_cut(out,p,entry,catalogues)
+        out.append(len(node.edges.siblings))
+        out.extend(b"".join(node.edges.siblings))
+    else:
+        out.append(0)
+        if node.bitmap:
+            out.extend(node.edges)
+
+
+def terminal_buckets(out,p,rows,proof):
+    if not rows:
+        require(proof.old is None and not proof.compactions,"nonempty old bucket view")
+        return
+    catalogues = {}
+    for compact in proof.compactions:
+        b,_ = bucket.static(p.bucket,compact.base)
+        tail = bucket.EMPTY_TAIL
+        for part in compact.fragments:
+            tail = bucket.extend(p.bucket,tail,part)
+        if b.size+tail.size:
+            state = bucket.State(b,tail)
+            require(state not in catalogues,"shared original bucket consumed twice")
+            catalogues[state] = compact
+    bucket_cut(out,p,proof.old,catalogues)
+    require(not catalogues,"missing original bucket compaction")
+    for compact in proof.compactions:
+        for op in compact.appends:
+            compact_update(out,op,known=False)
 
 
 def prefix(mode, before, manifest, peaks):

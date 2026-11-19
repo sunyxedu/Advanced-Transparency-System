@@ -159,5 +159,5 @@ if __name__ == "__main__":
     p.add_argument("blocks",nargs="+",type=Path)
     p.add_argument("--ct",action="store_true")
     p.add_argument("--ct-log",choices=("argon","sabre"),default="argon")
-    p.add_argument("--modes",nargs="+",type=int,choices=(1,2,3,4),default=(1,2))
+    p.add_argument("--modes",nargs="+",type=int,choices=range(1,7),default=(1,2))
     check(p.parse_args())

@@ -120,8 +120,10 @@ impl Descriptor {
         }
     }
 
-    pub fn seal(self, c: &Constants) -> Hash {
-        let mut data = DOMAIN.to_vec();
+    pub fn seal(self, c: &Constants) -> Hash { self.seal_in(c,DOMAIN) }
+
+    pub(super) fn seal_in(self, c: &Constants, domain: &[u8]) -> Hash {
+        let mut data = domain.to_vec();
         match self {
             Self::Empty => return c.nil,
             Self::Tip(key,item) => {
@@ -157,7 +159,11 @@ impl Descriptor {
 
 pub(super) fn read_prefix(input: &mut impl Read, level: usize) -> Hash {
     assert!(level < DEPTH);
-    let bits = 2*level;
+    read_prefix_bits(input,2*level)
+}
+
+pub(super) fn read_prefix_bits(input: &mut impl Read, bits: usize) -> Hash {
+    assert!(bits < 256);
     let n = bits.div_ceil(8);
     let offset = n*8-bits;
     let mut wire = [0u8;32];

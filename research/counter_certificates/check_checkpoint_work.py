@@ -42,7 +42,7 @@ def checked(a):
     assert mapper.hex() == ids["policy"]
     a.output.mkdir(parents=True,exist_ok=True)
     models = {m:service.Archive(m,mapper,Random(0x4e504c47)) for m in a.modes}
-    names = {1:"endpoint",2:"joint",3:"batch-cut",4:"compact-joint"}
+    names = {1:"endpoint",2:"joint",3:"batch-cut",4:"compact-joint",5:"bucket-buffered",6:"bucket-binary"}
     tree, pos = Directory(TreeHash,True), {}
     for record in raw:
         tree.append_leaf(TreeHash.leaf(record))
@@ -143,5 +143,5 @@ if __name__ == "__main__":
     p.add_argument("--stop",type=int)
     p.add_argument("--workers",type=int,default=3)
     p.add_argument("--verify-warmup",action="store_true")
-    p.add_argument("--modes",nargs="+",type=int,choices=(1,2,3,4),default=(1,2))
+    p.add_argument("--modes",nargs="+",type=int,choices=range(1,7),default=(1,2))
     checked(p.parse_args())

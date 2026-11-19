@@ -28,7 +28,7 @@ enum Body { Tip(Hash,Item), Page(Page) }
 struct Node { body: Body, cached: Option<Hash>, seen: bool }
 struct Arena<'a> { nodes: Vec<Node>, c: &'a Constants }
 
-fn project(part: u8, touched: u8, values: &[Option<Hash>;4], siblings: &mut impl Iterator<Item=Hash>) -> Option<Hash> {
+pub(super) fn project(part: u8, touched: u8, values: &[Option<Hash>;4], siblings: &mut impl Iterator<Item=Hash>) -> Option<Hash> {
     if part & touched == 0 {return Some(siblings.next().unwrap());}
     if part.count_ones() == 1 {return values[part.trailing_zeros() as usize];}
     let low = part.trailing_zeros();
