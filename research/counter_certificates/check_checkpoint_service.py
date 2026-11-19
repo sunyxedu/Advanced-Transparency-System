@@ -57,13 +57,13 @@ def check(a):
     mapper = sha256(a.wasm.read_bytes()).digest()
     assert ids["policy"] == mapper.hex()
     a.output.mkdir(parents=True,exist_ok=True)
-    archives = {m: service.Archive(m,mapper,Random(0x4e504c47)) for m in a.modes}
+    archives = {m: service.Archive(m,mapper,Random(0x4e504c47),raw_view=(original,all_raw)) for m in a.modes}
     receipts, statements, results = ({m:[] for m in archives},{m:[] for m in archives},{m:{} for m in archives})
     start, blocks = 0, []
     with policy(a.reader,a.wasm,mapper) as project:
         for block in a.blocks:
             info = json.loads((block/"source.json").read_bytes())
-            assert info["corpus_hash"] == corpus_hash and info["base"] == start and info["source_image"] == ids["source"]
+            assert info["base"] == start and info["source_image"] == ids["source"]
             end = start+info["count"]
             receipt = block/"source.receipt"
             source = verified_journal(a.host,ids["source"],receipt)

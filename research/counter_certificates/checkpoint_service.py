@@ -138,15 +138,28 @@ class Archive:
         require(all(type(r) is bytes for r in raw) and before.size+len(raw) < 1 << 31, "invalid raw append")
         leaves = [TreeHash.leaf(r) for r in raw]
         m, rows = manifest.from_leaves(self.policy,before.size,leaves,labels)
-        require(m.statement() == source, "raw input does not match source statement")
-        peaks = manifest.starting_peaks(self.tree,before.size)
-        end = before.size+len(raw)
-        new_raw = rfc_source_batch.append(before.size,before.raw,peaks,len(raw),
-                                           rfc_source_batch.phase(before.size,len(raw)),m.roots)
         if self.shared_raw:
-            require(tuple(self.records[before.size:end]) == tuple(raw) and self.tree.at(end).root == new_raw,
-                    "source does not extend the shared original")
-        tape = wire.prefix(self.mode,before,m,peaks)
+            require(tuple(self.records[before.size:before.size+len(raw)]) == tuple(raw),"different shared raw bytes")
+            return self.ingest(m,rows,source)
+        return self._advance(m,rows,source,raw,leaves)
+
+    def ingest(self, m, rows, source):
+        """Reuse authenticated subtree and history openings with an existing original-record store."""
+        require(self.shared_raw, "manifest-only ingestion needs the original archive for detached reads")
+        return self._advance(m,rows,source,None,None)
+
+    def _advance(self, m, rows, source, raw, leaves):
+        before = self.state
+        require(type(m) is manifest.Manifest and m.policy == self.policy and m.base == before.size
+                and before.size+m.count < 1 << 31 and m.statement() == source
+                and tuple((k,n.ref) for k,n in rows) == m.rows, "invalid manifest or history handles")
+        peaks = manifest.starting_peaks(self.tree,before.size)
+        end = before.size+m.count
+        new_raw = rfc_source_batch.append(before.size,before.raw,peaks,m.count,
+                                           rfc_source_batch.phase(before.size,m.count),m.roots)
+        if self.shared_raw:
+            require(end <= self.tree.count and self.tree.at(end).root == new_raw,"source does not extend the shared original")
+        tape = wire.prefix(self.mode,before,m,peaks,source)
         if self.mode == 1:
             for i in range(0,len(rows),self.p.layout.capacity):
                 wire.endpoint(tape,self.index.add(rows[i:i+self.p.layout.capacity]))

@@ -223,6 +223,6 @@ def terminal_buckets(out,p,rows,proof):
             compact_update(out,op,known=False)
 
 
-def prefix(mode, before, manifest, peaks):
-    return bytearray(b"CPWIT001"+bytes([mode])+before.encode()+manifest.statement()
+def prefix(mode, before, manifest, peaks, statement):
+    return bytearray(b"CPWIT001"+bytes([mode])+before.encode()+statement
                      +b"".join(peaks)+b"".join(manifest.roots)+manifest.entries())

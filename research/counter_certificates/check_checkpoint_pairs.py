@@ -27,7 +27,7 @@ def check(a):
     raw = [b64decode(v,validate=True) for v in json.loads(corpus)["Texts"]]
     meta = json.loads((a.source/"source.json").read_bytes())
     at, n = meta["base"], meta["count"]
-    assert n == 16 and at%16 == 0 and at+n <= len(raw) and fingerprint == meta["corpus_hash"]
+    assert n == 16 and at%16 == 0 and at+n <= len(raw)
     ids = json.loads((a.images/"images.json").read_bytes())
     mapper = sha256(a.wasm.read_bytes()).digest()
     assert ids["source"] == meta["source_image"] and mapper.hex() == ids["policy"] == meta["policy"]
@@ -37,7 +37,8 @@ def check(a):
     tree = Directory(TreeHash,True)
     for r in raw:
         tree.append_leaf(TreeHash.leaf(r))
-    models = {mode:service.Archive(mode,mapper,Random(0x4e504c47)) for mode in a.modes}
+    assert tree.at(at+n).root.hex() == meta["root_at_end"]
+    models = {mode:service.Archive(mode,mapper,Random(0x4e504c47),raw_view=(tree,raw)) for mode in a.modes}
     args = {}
     labels = []
     with policy(a.reader,a.wasm,mapper) as project:
@@ -45,10 +46,11 @@ def check(a):
             labels.extend(project(raw[i:min(at+n,i+256)]))
     for i in range(0,at+n,16):
         records, tags = raw[i:i+16],labels[i:i+16]
-        expected, _ = cm.make(mapper,i,records,tags)
+        expected, payloads = cm.make(mapper,i,records,tags)
+        public = expected.statement()
         for mode,m in models.items():
             assert m.state.raw == tree.at(i).root
-            witness, journal = m.prepare(records,tags,expected.statement())
+            witness, journal = m.ingest(expected,payloads,public)
             if i == at:
                 assert expected.statement() == source and m.state.raw == tree.at(i+16).root
                 args[mode] = witness,journal

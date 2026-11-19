@@ -27,12 +27,12 @@ from rfc_catalog_query import consistency_path, verify_consistency
 
 def checked(a):
     corpus = a.corpus.read_bytes()
-    verifier = [sys.executable,a.verifier] if a.ct else [a.verifier]
-    subprocess.run([*verifier,"verify-prefix"],input=corpus,check=True,capture_output=True)
+    verifier = ([sys.executable,a.verifier,"verify-prefix","--log",a.ct_log] if a.ct else [a.verifier,"verify-prefix"])
+    subprocess.run(verifier,input=corpus,check=True,capture_output=True)
     data = json.loads(corpus)
     if a.prior:
         previous = a.prior.read_bytes()
-        subprocess.run([*verifier,"verify-prefix"],input=previous,check=True,capture_output=True)
+        subprocess.run(verifier,input=previous,check=True,capture_output=True)
         assert json.loads(previous)["Texts"] == data["Texts"][:a.start]
     raw = [b64decode(s,validate=True) for s in data["Texts"]]
     end = a.stop or len(raw)
@@ -41,11 +41,11 @@ def checked(a):
     mapper = sha256(a.wasm.read_bytes()).digest()
     assert mapper.hex() == ids["policy"]
     a.output.mkdir(parents=True,exist_ok=True)
-    models = {m:service.Archive(m,mapper,Random(0x4e504c47)) for m in a.modes}
     names = {1:"endpoint",2:"joint",3:"batch-cut",4:"compact-joint",5:"bucket-buffered",6:"bucket-binary"}
     tree, pos = Directory(TreeHash,True), {}
     for record in raw:
         tree.append_leaf(TreeHash.leaf(record))
+    models = {m:service.Archive(m,mapper,Random(0x4e504c47),raw_view=(tree,raw)) for m in a.modes}
     labels = []
     with policy(a.reader,a.wasm,mapper) as project:
         for at in range(0,end,256):
@@ -70,7 +70,7 @@ def checked(a):
     with ThreadPoolExecutor(max_workers=a.workers) as pool:
         for at in range(0,end,16):
             block, tags = raw[at:at+16], labels[at:at+16]
-            m, _ = cm.make(mapper,at,block,tags)
+            m, payloads = cm.make(mapper,at,block,tags)
             source = m.statement()
             if at in fixtures:
                 target = a.output/f"block-{at}"
@@ -78,7 +78,7 @@ def checked(a):
                 (target/"source.input").write_bytes(cm.raw_input(at,block))
                 (target/"source.expected").write_bytes(source)
             for mode, model in models.items():
-                tape, expected = model.prepare(block,tags,source)
+                tape, expected = model.ingest(m,payloads,source)
                 assert model.state.raw == tree.at(at+16).root
                 if at in fixtures:
                     (target/f"{names[mode]}.input").write_bytes(tape)
@@ -138,6 +138,7 @@ if __name__ == "__main__":
     for key in ("verifier","corpus","reader","wasm","host","images","output"):
         p.add_argument(key,type=Path)
     p.add_argument("--ct",action="store_true")
+    p.add_argument("--ct-log",choices=("argon","sabre"),default="argon")
     p.add_argument("--prior",type=Path)
     p.add_argument("--start",required=True,type=int)
     p.add_argument("--stop",type=int)
