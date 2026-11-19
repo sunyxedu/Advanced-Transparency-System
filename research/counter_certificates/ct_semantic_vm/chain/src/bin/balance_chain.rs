@@ -6,6 +6,8 @@ use risc0_zkvm::{
 use std::io::Read;
 risc0_zkvm::guest::entry!(main);
 
+mod profiles { include!("../../../directory_profile.rs"); }
+
 const POLICY: [u8; 32] = include!("../../../policy_id.rs");
 
 fn main() {
@@ -19,10 +21,7 @@ fn main() {
     let mut input = env::stdin();
     let mut bits = [0; 1];
     input.read_exact(&mut bits).unwrap();
-    assert!(bits[0] == 0x21 || bits[0] == 0x22 || (0x11..=0x18).contains(&bits[0]) || (0x31..=0x38).contains(&bits[0]) || (0x51..=0x58).contains(&bits[0])
-            || (0x61..=0x68).contains(&bits[0]) || (0x71..=0x78).contains(&bits[0])
-            || (0x91..=0x98).contains(&bits[0]) || (0xb1..=0xb8).contains(&bits[0]) || (0xd1..=0xd8).contains(&bits[0])
-            || (1..=8).contains(&(bits[0] & 0x3f)));
+    assert!(profiles::supported(bits[0]));
     let mut count = [0; 4];
     input.read_exact(&mut count).unwrap();
     let count = u32::from_le_bytes(count);

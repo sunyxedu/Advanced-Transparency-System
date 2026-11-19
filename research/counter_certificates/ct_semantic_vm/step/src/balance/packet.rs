@@ -126,26 +126,29 @@ struct Profile {
     filter: Option<[u16; 33]>,
     priority: bool,
     chain: bool,
+    segments: bool,
 }
 
 impl Profile {
-    fn read(
-        input: &mut impl Read,
-        bits: u8,
-        greedy: bool,
-        block_root: bool,
-        splice: bool,
-        fuse: bool,
-        filtered: bool,
-        priority: bool,
-        chain: bool,
-    ) -> Self {
+    fn read(input: &mut impl Read, code: u8) -> Self {
+        let bits = code & 15;
+        let kind = code >> 4;
+        let greedy = kind >= 3;
+        let block_root = kind >= 5;
+        let splice = kind >= 6;
+        let fuse = kind >= 7;
+        let filtered = kind == 9;
+        let priority = kind >= 11;
+        let chain = kind >= 13;
+        let segments = kind == 14;
         let n = read::<1>(input)[0];
         assert!((1..=16).contains(&n));
         assert!(!chain || n == 1);
         let mut limit = 1usize;
         let mut bases = Vec::with_capacity(usize::from(n));
-        let domain = if chain {
+        let domain = if segments {
+            b"PDSEGQ01"
+        } else if chain {
             b"PDCHNQ01"
         } else if priority {
             b"PDRCNT01"
@@ -206,6 +209,7 @@ impl Profile {
             filter,
             priority,
             chain,
+            segments,
         }
     }
 
@@ -600,7 +604,11 @@ impl Profile {
             Child::Fork { .. } => panic!("fork in a terminal packet"),
         };
         for row in packet {
-            assert!(row.key == key && row.position >= head.last && row.position < u64::from(LIMIT));
+            assert!(
+                row.key == key
+                    && row.position >= head.last
+                    && (row.position >> u32::from(self.segments)) < u64::from(LIMIT)
+            );
             head.posting = PAYLOAD.append(
                 input,
                 head.count,
@@ -890,21 +898,12 @@ impl Profile {
 pub(super) fn write_batch(
     input: &mut impl Read,
     state: Vector,
-    bits: u8,
-    greedy: bool,
-    block_root: bool,
-    splice: bool,
-    fuse: bool,
-    filtered: bool,
-    priority: bool,
-    chain: bool,
+    code: u8,
     base: u32,
     raw: &[Hash],
     groups: &[Group],
 ) -> Vector {
-    let p = Profile::read(
-        input, bits, greedy, block_root, splice, fuse, filtered, priority, chain,
-    );
+    let p = Profile::read(input, code);
     let (mut incoming, mut root) = if base == 0 {
         assert_eq!(state, [0; 128]);
         (p.empty_queue(), p.empty)
@@ -914,39 +913,56 @@ pub(super) fn write_batch(
         let queue = Queue::read(&mut &state[32..72], p.limit, p.nil);
         (queue, state[72..104].try_into().unwrap())
     };
-    let mut items = vec![Vec::new(); raw.len()];
-    for group in groups {
-        let k = route(&group.key);
-        for &i in &group.positions {
-            items[i].push(k);
-        }
-    }
-    if block_root {
+    if p.block_root {
         assert!(incoming.size == 0 && incoming.stack == p.nil);
     }
     let mut staged = Vec::new();
-    for (i, keys) in items.into_iter().enumerate() {
-        for k in keys {
-            let pos = u64::from(base) + i as u64;
-            let row = if chain {
-                Row {
-                    key: k,
-                    position: pos,
-                    value: raw[i],
-                    leaf: [0; 32],
-                }
-            } else {
-                Row::new(k, pos, raw[i])
-            };
-            if block_root {
-                staged.push(row);
-                if staged.len() == p.limit {
-                    let packet = p.ordered(input, &staged, true).0;
-                    root = p.call(input, 0, [0; 32], root, &packet);
-                    staged.clear();
-                }
-            } else if let Some(packet) = p.append(input, &mut incoming, row) {
+    if p.segments {
+        for group in groups {
+            let (position, value) = super::segment_marker(base, raw, &group.positions);
+            staged.push(Row {
+                key: route(&group.key),
+                position,
+                value,
+                leaf: [0; 32],
+            });
+            if staged.len() == p.limit {
+                let packet = p.ordered(input, &staged, true).0;
                 root = p.call(input, 0, [0; 32], root, &packet);
+                staged.clear();
+            }
+        }
+    } else {
+        let mut items = vec![Vec::new(); raw.len()];
+        for group in groups {
+            let k = route(&group.key);
+            for &i in &group.positions {
+                items[i].push(k);
+            }
+        }
+        for (i, keys) in items.into_iter().enumerate() {
+            for k in keys {
+                let pos = u64::from(base) + i as u64;
+                let row = if p.chain {
+                    Row {
+                        key: k,
+                        position: pos,
+                        value: raw[i],
+                        leaf: [0; 32],
+                    }
+                } else {
+                    Row::new(k, pos, raw[i])
+                };
+                if p.block_root {
+                    staged.push(row);
+                    if staged.len() == p.limit {
+                        let packet = p.ordered(input, &staged, true).0;
+                        root = p.call(input, 0, [0; 32], root, &packet);
+                        staged.clear();
+                    }
+                } else if let Some(packet) = p.append(input, &mut incoming, row) {
+                    root = p.call(input, 0, [0; 32], root, &packet);
+                }
             }
         }
     }

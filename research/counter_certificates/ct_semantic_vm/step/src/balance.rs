@@ -10,6 +10,8 @@ mod replay;
 mod swept;
 use belt::{LIMIT, PAYLOAD, RAW};
 
+mod profiles { include!("../../directory_profile.rs"); }
+
 type Vector = [u8; 128];
 
 fn wrapped_digest(hash: Hash) -> Vector {
@@ -133,6 +135,26 @@ fn posting_update(
     head
 }
 
+fn segment_marker(base:u32,raw:&[Hash],positions:&[usize]) -> (u64,Hash) {
+    let last=u64::from(base)+*positions.last().unwrap() as u64;
+    if positions.len()==1 {return (2*last,raw[positions[0]]);}
+    let mut tree=Frontier::default();
+    for &i in positions {tree.append(bind(u64::from(base)+i as u64,raw[i]));}
+    let mut data=[0u8;48];
+    data[..8].copy_from_slice(b"PDSEG001");
+    data[8..16].copy_from_slice(&(positions.len() as u64).to_be_bytes());
+    data[16..].copy_from_slice(&tree.root());
+    (2*last+1,index::hash(&data))
+}
+
+fn posting_group(input:&mut impl Read,old:Option<Head>,base:u32,raw:&[Hash],positions:&[usize],segmented:bool) -> Head {
+    if !segmented {return posting_update(input,old,base,raw,positions);}
+    let (pos,value)=segment_marker(base,raw,positions);
+    let prior=old.unwrap_or_else(||Head{last:0,count:0,posting:PAYLOAD.empty()});
+    assert!(prior.last<=pos);
+    Head{last:pos+1,count:prior.count+1,posting:PAYLOAD.append(input,prior.count,prior.posting,bind(pos,value))}
+}
+
 fn write_group(
     input: &mut impl Read,
     root: Vector,
@@ -185,16 +207,9 @@ fn write_group(
 pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8; 144])) -> Vec<u8> {
     assert_eq!(&read::<8>(&mut input), b"BRWIT001");
     let profile = read::<1>(&mut input)[0];
-    let fragment_chain=(0xd1..=0xd8).contains(&profile);
-    let priority=fragment_chain || (0xb1..=0xb8).contains(&profile);
-    let filtered=(0x91..=0x98).contains(&profile);
-    let fuse = priority || filtered || (0x71..=0x78).contains(&profile);
-    let splice = fuse || (0x61..=0x68).contains(&profile);
-    let block_root = splice || (0x51..=0x58).contains(&profile);
-    let greedy = block_root || (0x31..=0x38).contains(&profile);
-    let packets = greedy || (0x11..=0x18).contains(&profile);
-    let bits = if profile == 0x21 || profile == 0x22 { 1 } else if packets { profile & 15 } else { profile & 0x3f };
-    assert!((1..=8).contains(&bits));
+    assert!(profiles::supported(profile));
+    let packets=profiles::is_packet(profile);
+    let bits=if packets {profile & 15} else if (0x21..=0x24).contains(&profile) {1} else {profile & 0x3f};
     let before = read::<168>(&mut input);
     let base: u32 = u64::from_be_bytes(before[..8].try_into().unwrap())
         .try_into()
@@ -226,11 +241,11 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8; 144])) 
     }
     let groups = local_groups(&mut input, raw.len(), source[80..112].try_into().unwrap());
     if packets {
-        root = packet::write_batch(&mut input,root,bits,greedy,block_root,splice,fuse,filtered,priority,fragment_chain,base,&raw,&groups);
-    } else if profile == 0x22 {
-        root = joint_binary::write_batch(&mut input,root,base,&raw,&groups);
-    } else if profile == 0x21 {
-        root = merkle::write_batch(&mut input, root, base, &raw, &groups);
+        root = packet::write_batch(&mut input,root,profile,base,&raw,&groups);
+    } else if profile == 0x22 || profile == 0x24 {
+        root = joint_binary::write_batch(&mut input,root,base,&raw,&groups,profile==0x24);
+    } else if profile == 0x21 || profile==0x23 {
+        root = merkle::write_batch(&mut input, root, base, &raw, &groups,profile==0x23);
     } else if profile & 0xc0 == 0xc0 {
         root = replay::write_batch(&mut input, root, bits, base, &raw, &groups);
     } else if profile & 0x40 != 0 {

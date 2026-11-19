@@ -1,4 +1,4 @@
-use super::{index, posting_update, read, route, wrapped_digest, Hash, Head, Vector};
+use super::{index, posting_group, read, route, wrapped_digest, Hash, Head, Vector};
 use std::io::Read;
 
 pub(super) fn direction(key: &Hash, bit: u8) -> bool {
@@ -37,6 +37,7 @@ fn write(
     base: u32,
     raw: &[Hash],
     group: &super::super::Group,
+    segmented: bool,
 ) -> Hash {
     let key = route(&group.key);
     match read::<1>(input)[0] {
@@ -44,7 +45,7 @@ fn write(
             assert_eq!(root, empty);
             return leaf(
                 key,
-                posting_update(input, None, base, raw, &group.positions),
+                posting_group(input, None, base, raw, &group.positions, segmented),
             );
         }
         1 => {}
@@ -65,7 +66,14 @@ fn write(
     let same = key == occupant;
     let new_leaf = leaf(
         key,
-        posting_update(input, same.then_some(head), base, raw, &group.positions),
+        posting_group(
+            input,
+            same.then_some(head),
+            base,
+            raw,
+            &group.positions,
+            segmented,
+        ),
     );
     let split = if same {
         0
@@ -91,6 +99,7 @@ pub(super) fn write_batch(
     base: u32,
     raw: &[Hash],
     groups: &[super::super::Group],
+    segmented: bool,
 ) -> Vector {
     let empty = index::hash(b"BMEMPTY1");
     let mut root = if encoded == [0; 128] {
@@ -101,7 +110,7 @@ pub(super) fn write_batch(
         h
     };
     for group in groups {
-        root = write(input, root, empty, base, raw, group);
+        root = write(input, root, empty, base, raw, group, segmented);
     }
     if root == empty {
         [0; 128]

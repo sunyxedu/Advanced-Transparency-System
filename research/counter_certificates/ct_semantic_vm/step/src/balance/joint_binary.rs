@@ -1,6 +1,6 @@
 use super::compact::divergence;
 use super::merkle::{direction, fork, leaf};
-use super::{index, posting_update, read, route, wrapped_digest, Hash, Head, Vector};
+use super::{index, posting_group, read, route, wrapped_digest, Hash, Head, Vector};
 use crate::Group;
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -112,6 +112,7 @@ pub(super) fn write_batch(
     base: u32,
     raw: &[Hash],
     groups: &[Group],
+    segmented: bool,
 ) -> Vector {
     let empty = index::hash(b"BMEMPTY1");
     let root = if state == [0; 128] {
@@ -130,7 +131,14 @@ pub(super) fn write_batch(
     let mut fresh = Vec::with_capacity(groups.len());
     for group in groups {
         let key = route(&group.key);
-        let head = posting_update(input, known.get(&key).copied(), base, raw, &group.positions);
+        let head = posting_group(
+            input,
+            known.get(&key).copied(),
+            base,
+            raw,
+            &group.positions,
+            segmented,
+        );
         fresh.push((key, leaf(key, head)));
     }
     fresh.sort_unstable_by_key(|v| v.0);

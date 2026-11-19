@@ -13,6 +13,7 @@ from check_vindex_history import rejected
 from ct_balance_log import Archive as BinaryArchive, GENESIS, verify_aggregate_profile, verify_chain_profile
 from ct_packet_log import Archive,NewerPin,evidence_during_proving,read,read_during_proving
 from ct_semantic_index import verified_journal
+import ct_segment_log
 import packet_filters
 
 
@@ -23,8 +24,15 @@ def check(a):
     a.output.mkdir(parents=True,exist_ok=True)
     settings=dict(greedy=a.greedy,block_root=a.block_root,splice=a.splice,fuse=a.fuse,priority=a.priority,chain=a.fragment_chain)
     filters=packet_filters.reference() if a.filtered else None
-    archive = Archive(a.bits,tuple(a.bases),mapper,**settings,filters=filters)
-    binary = BinaryArchive(1,mapper,merkle=True) if a.control else None
+    def make_store():
+        if a.segments:
+            return ct_segment_log.Archive(a.bits,tuple(a.bases),mapper,filters=filters)
+        return Archive(a.bits,tuple(a.bases),mapper,**settings,filters=filters)
+    archive = make_store()
+    lookup = ct_segment_log.read if a.segments else read
+    binary = None
+    if a.control:
+        binary=ct_segment_log.Archive(1,(2,),mapper,kind="single") if a.segments else BinaryArchive(1,mapper,merkle=True)
     labels,cuts,journals,costs,receipts,sources = [],[],[],[],[],[]
     def run(*cmd,valid=True):
         proc = subprocess.run([a.host,*cmd],text=True,capture_output=True)
@@ -91,17 +99,17 @@ def check(a):
             for lo in {0,n//2,n}:
                 for latest in (False,True):
                     e = archive.evidence(n,key,lo,n,latest)
-                    got = read(archive.profile,state,n,root,key,lo,n,latest,e)
+                    got = lookup(archive.profile,state,n,root,key,lo,n,latest,e)
                     good = tuple((i,archive.records[i]) for i in range(lo,n) if key in labels[i])
                     assert got==(good[-1:] if latest else good)
                     reads += 1
     present = next(k for row in labels for k in row)
     n = state.size
     e = archive.evidence(n,present,0,n,False)
-    rejected(read,archive.profile,state,n,bytes(32),present,0,n,False,e)
-    rejected(read,archive.profile,state,n,pins[n],present,0,n,False,replace(e,payloads=()))
+    rejected(lookup,archive.profile,state,n,bytes(32),present,0,n,False,e)
+    rejected(lookup,archive.profile,state,n,pins[n],present,0,n,False,replace(e,payloads=()))
     lag_reads = suppressed = clear_rows = 0
-    settled = Archive(a.bits,tuple(a.bases),mapper,**settings,filters=filters)
+    settled = make_store()
     with policy(a.reader,a.wasm,mapper) as reader_project:
         for block,end in enumerate(cuts):
             begin = settled.state.size
@@ -113,24 +121,28 @@ def check(a):
                             witness = evidence_during_proving(settled,archive.raw,archive.records,labels,
                                                               pin,key,lo,pin,latest)
                             got = read_during_proving(archive.profile,settled.state,pin,pins[pin],key,lo,
-                                                      pin,latest,witness,reader_project)
+                                                      pin,latest,witness,reader_project,read_settled=lookup)
                             good = tuple((i,archive.records[i]) for i in range(lo,pin) if key in labels[i])
                             assert got==(good[-1:] if latest else good)
                             if type(witness) is NewerPin and witness.tail is not None:
                                 clear_rows += len(witness.tail.records)
                                 suppressed += int(latest and lo<begin and witness.covered is None)
                                 if key==present and not lo and not latest and pin==end:
-                                    rejected(read_during_proving,archive.profile,settled.state,pin,pins[pin],
-                                             key,lo,pin,latest,replace(witness,tail=None),reader_project)
+                                    def corrupt():
+                                        return read_during_proving(archive.profile,settled.state,pin,pins[pin],
+                                            key,lo,pin,latest,replace(witness,tail=None),reader_project,read_settled=lookup)
+                                    rejected(corrupt)
                             lag_reads += 1
             _,_,replayed = settled.prepare(archive.records[begin:end],labels[begin:end],sources[block])
             assert replayed.encode()==journals[block][209:]
     assert state != GENESIS
+    index=archive.directory if a.segments else archive.index
     return dict(records=n,pins=len(pins),historical_reads=reads,real_source_receipts=len(journals),
                 verified_step_receipts=len(receipts),verified_aggregate=bool(receipts),
                 aggregate_proof=total_proof,mapper=mapper.hex(),bits=a.bits,bases=a.bases,filtered=a.filtered,**settings,
-                pending=n and archive.index.state.incoming.size,actual_forks=len(archive.index.pages),
-                posted_keys=len(archive.index.postings),reads_during_lag=lag_reads,
+                segments=a.segments,markers=sum(len(book.ends) for book in archive.books.values()) if a.segments else None,
+                pending=n and index.state.incoming.size,actual_forks=len(index.pages),
+                posted_keys=len(index.postings),reads_during_lag=lag_reads,
                 earlier_latest_payloads_skipped=suppressed,tail_row_disclosures=clear_rows,blocks=costs)
 
 
@@ -149,6 +161,7 @@ if __name__ == "__main__":
     parser.add_argument("--filtered",action="store_true",help="certify negative summaries of pending packets")
     parser.add_argument("--priority",action="store_true",help="verify the largest complete-count schedule on a shared sparse cut")
     parser.add_argument("--fragment-chain",action="store_true",help="commit once per arriving sorted fragment")
+    parser.add_argument("--segments",action="store_true",help="route a single counted posting segment per key in this block")
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument("--prove",action="store_true")
     mode.add_argument("--existing",action="store_true")
