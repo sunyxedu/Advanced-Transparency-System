@@ -117,10 +117,17 @@ def check(a):
         results[mode]["chain"] = prove(a.host,a.images/"checkpoint_chain.bin",ids["chain"],path,proof,agg,receipts[mode])
         trusted = service.verified_aggregate(a.host,ids["chain"],proof,mapper,mode)
         assert trusted == state
-        reads = hits = 0
+        reads = hits = positions = extensions = 0
         for pin in range(len(raw)+1):
             r = original.at(pin).root
             verify_consistency(pin,len(all_raw),r,original.root(),consistency_path(original.at(len(all_raw)),pin))
+            for i in range(pin):
+                record, path = archive.position(pin,i)
+                assert service.read_position(pin,r,i,record,path) == raw[i]
+                positions += 1
+            for earlier in range(pin+1):
+                verify_consistency(earlier,pin,original.at(earlier).root,r,archive.extension(earlier,pin))
+                extensions += 1
             for key in keys:
                 for lo in range(pin+1):
                     for hi in range(lo,pin+1):
@@ -137,7 +144,7 @@ def check(a):
         rejected(service.read,archive.p,mode,trusted,n,bytes(32),key,0,n,False,e)
         rejected(service.read,archive.p,mode,trusted,n,state.raw,key,0,n,False,replace(e,payloads=()))
         results[mode].update(reads=reads, positive_reads=hits, reads_while_proving=checks[mode],
-                             directory=trusted.mapping.hex())
+                             original_position_reads=positions, original_extensions=extensions, directory=trusted.mapping.hex())
     report = dict(corpus=corpus_hash, total_public_records=len(all_raw), public_root=original.root().hex(),
                   records=len(raw), pins=len(raw)+1, keys=len(keys)-1, images=ids,source_blocks=len(blocks),
                   results=results)

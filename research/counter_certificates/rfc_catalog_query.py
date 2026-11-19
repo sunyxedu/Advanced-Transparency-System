@@ -9,6 +9,40 @@ from rank_page_cover import split_size
 from rfc_catalog_argument import CatalogHash, MAX_BYTES, Row, Statement, digest32
 
 
+def inclusion_path(cut, position):
+    """RFC 9162 section 2.1.3, bottom-up path at the requested original tree size."""
+    require(type(position) is int and 0 <= position < cut.n, "invalid original position")
+    first, size, siblings = 0, cut.n, []
+    while size > 1:
+        left = split_size(size)
+        if position < first+left:
+            siblings.append(cut.subroot(first+left,size-left))
+            size = left
+        else:
+            siblings.append(cut.subroot(first,left))
+            first, size = first+left, size-left
+    return tuple(reversed(siblings))
+
+
+def verify_inclusion(size, position, leaf, root, path):
+    require(type(size) is int and type(position) is int and 0 <= position < size < 1 << 64
+            and digest32(leaf) and digest32(root) and type(path) is tuple and all(map(digest32,path)),
+            "invalid original inclusion")
+    sides = []
+    while size > 1:
+        left = split_size(size)
+        right = position >= left
+        sides.append(right)
+        if right:
+            size, position = size-left, position-left
+        else:
+            size = left
+    require(len(sides) == len(path), "wrong original inclusion length")
+    for right,sibling in zip(reversed(sides),path,strict=True):
+        leaf = TreeHash.join(sibling,leaf) if right else TreeHash.join(leaf,sibling)
+    require(leaf == root, "wrong original inclusion root")
+
+
 def consistency_path(cut, first):
     """RFC 9162 section 2.1.4.1, using the retained subtree archive."""
     require(type(first) is int and 0 <= first <= cut.n, 'prefix size')

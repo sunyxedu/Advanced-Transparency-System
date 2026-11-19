@@ -15,7 +15,7 @@ import nested_binary_control as binary
 from nested_routing import NIL
 from packed_digit_runs import require
 from rank_page_cover import Directory
-from rfc_catalog_query import consistency_path, verify_consistency
+from rfc_catalog_query import consistency_path, inclusion_path, verify_consistency, verify_inclusion
 import rfc_source_batch
 from single_posting_merkle import EMPTY as BINARY_EMPTY
 from vindex_history import digest, window
@@ -101,6 +101,13 @@ def read(p, mode, state, pin, original, key, low, high, latest, evidence):
     return tuple(result)
 
 
+def read_position(pin, original, index, record, path):
+    require(type(pin) is int and type(index) is int and 0 <= index < pin and digest(original)
+            and type(record) is bytes and type(path) is tuple and all(map(digest,path)), "invalid original inclusion")
+    verify_inclusion(pin,index,TreeHash.leaf(record),original,path)
+    return record
+
+
 class Archive:
     def __init__(self, mode, policy, rng=None):
         self.p, self.mode, self.policy = profile(), mode, policy
@@ -148,6 +155,14 @@ class Archive:
         proof = self.index.open(route(key),low,high,latest)
         rows = indexed(self.p,self.mode,self.state,key,low,high,latest,proof)
         return Evidence(consistency_path(self.tree.at(self.state.size),pin),proof,tuple(self.records[i] for i,_ in rows))
+
+    def position(self, pin, index):
+        cut = self.tree.at(pin)
+        path = inclusion_path(cut,index)
+        return self.records[index], path
+
+    def extension(self, old, new):
+        return consistency_path(self.tree.at(new),old)
 
 
 @dataclass(frozen=True, slots=True)
