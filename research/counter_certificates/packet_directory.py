@@ -28,10 +28,17 @@ class Cell:
     queue: runs.Queue
     target: bytes
     ready: tuple = ()
+    filters: tuple = ()
 
     def seal(self):
         require(type(self.queue) is runs.Queue and digest(self.target),"invalid packet cell")
         require(type(self.ready) is tuple and all(map(digest,self.ready)),"invalid frozen packet roots")
+        if self.filters:
+            from packet_filters import check
+            check(self)
+            return sha256(b"PDFCELL1"+self.queue.encode()+self.target+pack(">H",len(self.ready))+
+                          b"".join(h+pack(">Q",m) for h,m in zip(self.ready,self.filters[:-1],strict=True))+
+                          pack(">Q",self.filters[-1])).digest()
         if self.ready:
             return sha256(b"PDWAIT01"+self.queue.encode()+self.target+pack(">H",len(self.ready))+
                           b"".join(self.ready)).digest()
@@ -60,7 +67,7 @@ def page(entries, arity, limit):
     values = []
     for slot,cell in entries:
         require(type(slot) is int and previous < slot < arity and
-                type(cell) is Cell and cell != EMPTY_CELL,"invalid active child")
+                type(cell) is Cell and (cell.queue.size or cell.ready or cell.target!=NO_TARGET),"invalid active child")
         cell.queue.check(limit)
         mask |= 1 << slot
         values.append(cell.seal())
@@ -84,6 +91,7 @@ class Profile:
     block_root: bool = False
     splice: bool = False
     fuse: bool = False
+    filters: object = None
 
     def __post_init__(self):
         require(type(self.width) is int and 1 <= self.width <= 256 and type(self.bits) is int
@@ -93,6 +101,10 @@ class Profile:
                 "invalid packet profile")
         require(type(self.splice) is bool and (not self.splice or self.block_root)
                 and type(self.fuse) is bool and (not self.fuse or self.splice),"spliced packet profile")
+        if self.filters is not None:
+            from packet_filters import Filter
+            require(self.fuse and type(self.filters) is Filter,"invalid filtered packet profile")
+            self.filters.encode()
 
     @property
     def depth(self):
@@ -264,7 +276,7 @@ def finalized(size, key, low, high, latest, target, proof):
     return tuple(found)
 
 
-def lookup_page(profile,level,target,step,key,low,high,latest):
+def lookup_page(profile,level,target,step,key,low,high,latest,filter_bit=None):
     require(target != NO_TARGET and type(step) is Level and type(step.header) is Header and
             type(step.header.bitmap) is int and 0 < step.header.bitmap < 1 << profile.arity(level)
             and step.header.root()==target,"unbound queried page")
@@ -273,9 +285,12 @@ def lookup_page(profile,level,target,step,key,low,high,latest):
     bm.verify_point(step.header.bitmap,step.header.table,slot,
                     None if step.cell is None else step.cell.seal(),step.siblings)
     cell = EMPTY_CELL if step.cell is None else step.cell
+    if step.cell is None and profile.filters is not None:
+        require(step.pending==(),"unexpected empty branch contents")
+        return NO_TARGET,()
     if profile.greedy:
         from packet_cups import verify_pending
-        return cell.target,verify_pending(profile,level,cell,key,low,high,latest,step.pending)
+        return cell.target,verify_pending(profile,level,cell,key,low,high,latest,step.pending,filter_bit)
     require(not cell.ready,"frozen FIFO in immediate dispatch mode")
     return cell.target,runs.verify_query(profile.geometry,cell.queue,key,low,high,latest,step.pending)
 
@@ -292,8 +307,9 @@ def read(profile,state,size,key,low,high,latest,evidence):
             len(evidence.levels)<=profile.depth and 0 <= key < 1 << profile.width,"invalid packet query")
     chunks = [runs.verify_query(profile.geometry,state.incoming,key,low,high,latest,evidence.incoming)]
     target = state.root
+    bit = profile.filters.bit(key) if profile.filters else None
     for l,step in enumerate(evidence.levels):
-        target,rows = lookup_page(profile,l,target,step,key,low,high,latest)
+        target,rows = lookup_page(profile,l,target,step,key,low,high,latest,bit)
         chunks.append(rows)
     if target == NO_TARGET:
         require(evidence.finalized is None,"unexpected posting")
@@ -329,7 +345,7 @@ class Page:
         self.header,self.tree = page(self.snapshot(),profile.arity(level),shape.limit)
         return self.header.root(),Batch(old,tuple(carries),tuple(dispatches))
 
-    def opening(self,slot,key,lo,hi,latest):
+    def opening(self,slot,key,lo,hi,latest,filter_bit=None):
         target = self.targets.get(slot,NO_TARGET)
         if slot not in self.queues:
             return Level(self.header,None,(),()),target
@@ -363,7 +379,7 @@ class Archive:
         if at not in self.pages:
             if self.profile.greedy:
                 from packet_cups import Page as ScheduledPage
-                self.pages[at] = ScheduledPage()
+                self.pages[at] = ScheduledPage(self.profile.filters)
             else:
                 self.pages[at] = Page()
         def deliver(slot,child):
@@ -388,12 +404,13 @@ class Archive:
     def open(self,key,lo,hi,latest):
         inc = self.incoming.open(key,lo,hi,latest)
         levels, prefix, target = [],0,self.state.root
+        bit = self.profile.filters.bit(key) if self.profile.filters else None
         for l in range(self.profile.depth):
             if target == NO_TARGET:
                 break
             node = self.pages[l,prefix]
             slot = self.profile.slot(key,l)
-            opening,target = node.opening(slot,key,lo,hi,latest)
+            opening,target = node.opening(slot,key,lo,hi,latest,bit)
             levels.append(opening)
             prefix = (prefix << self.profile.bits) | slot
         done = None

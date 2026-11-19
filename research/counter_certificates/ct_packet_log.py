@@ -19,8 +19,8 @@ from vindex_history import window
 
 def mapping(profile,state):
     require(profile.width==256,"the source mapper uses 256-bit routed keys")
-    domain = b"PDSPLCE1" if profile.splice else b"PDROOTB1" if profile.block_root else b"PDGREED1" if profile.greedy else b"PDPARAM1"
-    tag = sha256(domain+profile.encode()).digest()
+    domain = b"PDFILT01" if profile.filters else b"PDSPLCE1" if profile.splice else b"PDROOTB1" if profile.block_root else b"PDGREED1" if profile.greedy else b"PDPARAM1"
+    tag = sha256(domain+profile.encode()+(profile.filters.encode() if profile.filters else b"")).digest()
     return tag+state.encode()+bytes(24)
 
 
@@ -57,6 +57,8 @@ def call_bytes(tape,call):
         tape.extend(pack(">H",slot)+cell.queue.encode()+cell.target)
         if type(body) is packet_cups.Batch:
             tape.extend(pack(">H",len(cell.ready))+b"".join(cell.ready))
+            for bitmap in cell.filters:
+                tape.extend(pack(">Q",bitmap))
     if type(body) is packet_cups.Batch:
         for carry in body.carries:
             carry_bytes(tape,carry)
@@ -87,12 +89,12 @@ class Evidence:
 
 
 class Archive(SourceArchive):
-    def __init__(self,bits,bases,policy,*,greedy=False,block_root=False,splice=False,fuse=False):
-        self.profile = pd.Profile(256,bits,runs.Geometry.make(bases),greedy,block_root,splice,fuse)
+    def __init__(self,bits,bases,policy,*,greedy=False,block_root=False,splice=False,fuse=False,filters=None):
+        self.profile = pd.Profile(256,bits,runs.Geometry.make(bases),greedy,block_root,splice,fuse,filters)
         require(len(bases)<=16 and self.profile.geometry.limit <= 1 << 20,"packet guest capacity exceeded")
         self.code = directory_code(bits,False,packet=True,greedy=greedy,block_root=block_root)
         if splice:
-            self.code = bytes([(0x70 if fuse else 0x60)|bits])
+            self.code = bytes([(0x90 if filters else 0x70 if fuse else 0x60)|bits])
         self.index = compact.Archive(self.profile)
         super().__init__(policy)
 
@@ -102,6 +104,8 @@ class Archive(SourceArchive):
         tape.append(len(g.bases))
         for a in g.bases:
             tape.extend(pack(">I",a))
+        if self.profile.filters:
+            tape.extend(self.profile.filters.encode())
         arrivals = [[] for _ in local.hashes]
         for key in keys:
             k = route(key)

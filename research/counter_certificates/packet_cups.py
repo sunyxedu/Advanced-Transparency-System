@@ -1,10 +1,11 @@
 """One fullest-child dispatch per full page receive; unserved packets remain independently searchable."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import packet_directory as pd
 import packet_runs as runs
 import packet_splice
+import packet_filters
 from packed_digit_runs import require
 
 
@@ -117,6 +118,11 @@ def process_page(profile,level,root,packet,proof,deliver):
     check_load(entries,arity,shape.limit)
     carries = iter(proof.carries)
     selected = planned(entries,fragments,shape.limit) if profile.fuse else None
+    masks = None
+    if profile.filters is not None:
+        for c in entries.values():
+            packet_filters.check(c)
+        masks = packet_filters.updated(profile.filters,shape.limit,entries,fragments,selected)
     direct = None
     for slot,fragment in fragments:
         cell = entries.get(slot,pd.EMPTY_CELL)
@@ -168,17 +174,29 @@ def process_page(profile,level,root,packet,proof,deliver):
         target = deliver(chosen,old.target,full,proof.child)
         entries[chosen] = pd.Cell(old.queue,target,old.ready[1:])
     check_load(entries,arity,shape.limit)
+    if masks is not None:
+        entries={s:replace(c,filters=masks[s]) for s,c in entries.items()}
     return pd.page(sorted(entries.items()),arity,shape.limit)[0].root()
 
 
-def verify_pending(profile,level,cell,key,lo,hi,latest,parts):
+def verify_pending(profile,level,cell,key,lo,hi,latest,parts,filter_bit=None):
     require(type(parts) is tuple and len(parts)==len(cell.ready)+1 and
             len(cell.ready)<=profile.arity(level).bit_length(),"incorrect number of pending packets")
     shape = profile.geometry
     found = []
-    for root,windows in zip(cell.ready,parts[:-1],strict=True):
+    bit = None
+    if profile.filters is not None:
+        packet_filters.check(cell)
+        bit = filter_bit if filter_bit is not None else profile.filters.bit(key)
+    for i,(root,windows) in enumerate(zip(cell.ready,parts[:-1],strict=True)):
+        if bit is not None and not (bit & cell.filters[i]):
+            require(windows is None,"unnecessary certified-negative frozen packet")
+            continue
         found.extend(runs.verify_parts(widths(shape),root,key,lo,hi,latest,windows))
-    found.extend(runs.verify_query(shape,cell.queue,key,lo,hi,latest,parts[-1]))
+    if bit is not None and not (bit & cell.filters[-1]):
+        require(parts[-1] is None,"unnecessary certified-negative queue")
+    else:
+        found.extend(runs.verify_query(shape,cell.queue,key,lo,hi,latest,parts[-1]))
     require(all(x.position<y.position for x,y in zip(found,found[1:])),"misordered frozen queues")
     return tuple(found[-1:] if latest else found)
 
@@ -200,13 +218,16 @@ class Frozen:
 
 
 class Page(pd.Page):
-    def __init__(self):
+    def __init__(self,filter_spec=None):
         super().__init__()
         self.ready = {}
+        self.filter_spec = filter_spec
+        self.masks = {}
 
     def snapshot(self):
         return tuple((s,pd.Cell(self.queues[s].state,self.targets.get(s,pd.NO_TARGET),
-                                tuple(f.root for f in self.ready.get(s,())))) for s in sorted(self.queues))
+                                tuple(f.root for f in self.ready.get(s,())),
+                                self.masks.get(s,(0,)) if self.filter_spec else ())) for s in sorted(self.queues))
 
     def receive(self,profile,level,packet,deliver):
         shape = profile.geometry
@@ -214,6 +235,7 @@ class Page(pd.Page):
         carries = []
         fragments=sorted(pd.partition(profile,level,packet).items())
         selected=planned(dict(old),fragments,shape.limit) if profile.fuse else None
+        masks=packet_filters.updated(self.filter_spec,shape.limit,dict(old),fragments,selected) if self.filter_spec else None
         direct = merge = None
         for slot,fragment in fragments:
             if slot not in self.queues:
@@ -259,18 +281,24 @@ class Page(pd.Page):
             frozen = self.ready[chosen].pop(0)
             merge,rows = frozen.merge()
             self.targets[chosen],child = deliver(chosen,rows)
+        if masks is not None:
+            self.masks=masks
         entries = self.snapshot()
         check_load(dict(entries),profile.arity(level),shape.limit)
         self.header,self.tree = pd.page(entries,profile.arity(level),shape.limit)
         return self.header.root(),Batch(old,tuple(carries),merge,child)
 
-    def opening(self,slot,key,lo,hi,latest):
+    def opening(self,slot,key,lo,hi,latest,filter_bit=None):
         from bitmap_merkle import prove
         target = self.targets.get(slot,pd.NO_TARGET)
         if slot not in self.queues:
-            return pd.Level(self.header,None,(),((),)),target
+            return pd.Level(self.header,None,(),() if self.filter_spec else ((),)),target
         partial = self.queues[slot]
         frozen = self.ready.get(slot,())
-        cell = pd.Cell(partial.state,target,tuple(p.root for p in frozen))
-        windows = tuple(p.open(key,lo,hi,latest) for p in frozen)+(partial.open(key,lo,hi,latest),)
+        filters=self.masks[slot] if self.filter_spec else ()
+        cell = pd.Cell(partial.state,target,tuple(p.root for p in frozen),filters)
+        components=(*frozen,partial)
+        bit=(filter_bit if filter_bit is not None else self.filter_spec.bit(key)) if self.filter_spec else None
+        windows=tuple(v.open(key,lo,hi,latest) if bit is None or (bit & filters[i]) else None
+                      for i,v in enumerate(components))
         return pd.Level(self.header,cell,prove(self.tree,1<<slot).siblings,windows),target

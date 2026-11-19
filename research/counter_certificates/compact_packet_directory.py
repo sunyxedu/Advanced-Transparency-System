@@ -100,7 +100,7 @@ def check_call(profile,first,start,target,packet,proof):
         entries = ()
         if old is not None:
             point = old.key if type(old) is Leaf else old.start
-            entries = ((profile.slot(point,level),pd.Cell(runs.EMPTY,target)),)
+            entries = ((profile.slot(point,level),pd.Cell(runs.EMPTY,target,(),(0,) if profile.filters else ())),)
         previous = pd.page(entries,profile.arity(level),profile.geometry.limit)[0].root()
     def deliver(slot,prior,child,call):
         child_start = base | (slot << ((profile.depth-level-1)*profile.bits))
@@ -142,6 +142,7 @@ def read(profile,state,size,key,low,high,latest,evidence):
             0 <= key < 1 << profile.width,"invalid compressed historical query")
     first,start,target = 0,0,state.root
     chunks = [runs.verify_query(profile.geometry,state.incoming,key,low,high,latest,evidence.incoming)]
+    filter_bit = profile.filters.bit(key) if profile.filters else None
     used_posting = False
     for visit in evidence.levels:
         require(type(visit) is Visit and visit.desc is not None and target != pd.NO_TARGET,
@@ -150,7 +151,7 @@ def read(profile,state,size,key,low,high,latest,evidence):
         validate(profile,first,start,desc)
         require(seal(desc)==target,"wrong routed descriptor")
         if type(desc) is Fork and prefix(profile,key,desc.level)==desc.start:
-            target,rows = pd.lookup_page(profile,desc.level,desc.table,visit.page,key,low,high,latest)
+            target,rows = pd.lookup_page(profile,desc.level,desc.table,visit.page,key,low,high,latest,filter_bit)
             chunks.append(rows)
             first,start = desc.level+1,prefix(profile,key,desc.level+1)
         else:
@@ -198,7 +199,7 @@ class Archive(pd.Archive):
         at = (level,base)
         if type(old) is not Fork or old.level != level:
             require(at not in self.pages,"duplicate compressed fork")
-            node = packet_cups.Page() if p.greedy else pd.Page()
+            node = packet_cups.Page(p.filters) if p.greedy else pd.Page()
             children = {}
             self.pages[at],self.children[at] = node,children
             if old is not None:
@@ -220,11 +221,12 @@ class Archive(pd.Archive):
         p = self.profile
         top = self.incoming.open(key,lo,hi,latest)
         visits,desc,posting = [],self.top,None
+        filter_bit = p.filters.bit(key) if p.filters else None
         while desc is not None:
             if type(desc) is Fork and prefix(p,key,desc.level)==desc.start:
                 at = (desc.level,desc.start)
                 slot = p.slot(key,desc.level)
-                view,_ = self.pages[at].opening(slot,key,lo,hi,latest)
+                view,_ = self.pages[at].opening(slot,key,lo,hi,latest,filter_bit)
                 visits.append(Visit(desc,view))
                 desc = self.children[at].get(slot)
             else:

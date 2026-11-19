@@ -21,7 +21,7 @@ fn main() {
     input.read_exact(&mut bits).unwrap();
     assert!(bits[0] == 0x21 || bits[0] == 0x22 || (0x11..=0x18).contains(&bits[0]) || (0x31..=0x38).contains(&bits[0]) || (0x51..=0x58).contains(&bits[0])
             || (0x61..=0x68).contains(&bits[0]) || (0x71..=0x78).contains(&bits[0])
-            || (1..=8).contains(&(bits[0] & 0x3f)));
+            || (0x91..=0x98).contains(&bits[0]) || (1..=8).contains(&(bits[0] & 0x3f)));
     let mut count = [0; 4];
     input.read_exact(&mut count).unwrap();
     let count = u32::from_le_bytes(count);

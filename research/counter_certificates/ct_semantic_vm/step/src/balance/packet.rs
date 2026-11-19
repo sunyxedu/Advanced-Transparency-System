@@ -71,10 +71,27 @@ struct Cell {
     queue: Queue,
     target: Hash,
     ready: Vec<Hash>,
+    masks: Vec<u64>,
 }
 
 impl Cell {
     fn seal(&self) -> Hash {
+        if !self.masks.is_empty() {
+            assert_eq!(self.masks.len(), self.ready.len() + 1);
+            let active = *self.masks.last().unwrap();
+            assert_eq!(active == 0, self.queue.size == 0);
+            let mut data = b"PDFCELL1".to_vec();
+            data.extend_from_slice(&self.queue.encode());
+            data.extend_from_slice(&self.target);
+            data.extend_from_slice(&(self.ready.len() as u16).to_be_bytes());
+            for (root, &mask) in self.ready.iter().zip(&self.masks) {
+                assert_ne!(mask, 0);
+                data.extend_from_slice(root);
+                data.extend_from_slice(&mask.to_be_bytes());
+            }
+            data.extend_from_slice(&active.to_be_bytes());
+            return index::hash(&data);
+        }
         if self.ready.is_empty() {
             return hash_parts(&[b"PDCELL01", &self.queue.encode(), &self.target]);
         }
@@ -105,6 +122,7 @@ struct Profile {
     block_root: bool,
     splice: bool,
     fuse: bool,
+    filter: Option<[u16; 33]>,
 }
 
 impl Profile {
@@ -115,12 +133,15 @@ impl Profile {
         block_root: bool,
         splice: bool,
         fuse: bool,
+        filtered: bool,
     ) -> Self {
         let n = read::<1>(input)[0];
         assert!((1..=16).contains(&n));
         let mut limit = 1usize;
         let mut bases = Vec::with_capacity(usize::from(n));
-        let domain = if splice {
+        let domain = if filtered {
+            b"PDFILT01"
+        } else if splice {
             b"PDSPLCE1"
         } else if block_root {
             b"PDROOTB1"
@@ -140,6 +161,18 @@ impl Profile {
             bases.push(base as usize);
             params.extend_from_slice(&u64::from(base).to_be_bytes());
         }
+        let filter = if filtered {
+            let mut a = [0u16; 33];
+            for v in &mut a {
+                let bytes = read(input);
+                *v = u16::from_be_bytes(bytes);
+                assert!(*v <= 256);
+                params.extend_from_slice(&bytes);
+            }
+            Some(a)
+        } else {
+            None
+        };
         Self {
             bits,
             depth: 256usize.div_ceil(usize::from(bits)),
@@ -152,6 +185,7 @@ impl Profile {
             block_root,
             splice,
             fuse,
+            filter,
         }
     }
 
@@ -159,6 +193,39 @@ impl Profile {
         Queue {
             size: 0,
             stack: self.nil,
+        }
+    }
+
+    fn mask(&self, rows: &[Row]) -> u64 {
+        let a = self.filter.as_ref().unwrap();
+        let mut bits = 0;
+        let mut previous = None;
+        for row in rows {
+            if previous == Some(&row.key) {
+                continue;
+            }
+            let sum: u32 = row
+                .key
+                .iter()
+                .zip(a)
+                .map(|(&x, &y)| u32::from(x) * u32::from(y))
+                .sum();
+            bits |= 1u64 << ((sum + u32::from(a[32])) % 257 % 64);
+            previous = Some(&row.key);
+        }
+        bits
+    }
+
+    fn classify(&self, cell: &mut Cell, rows: &[Row], immediate: bool) {
+        let take = self.limit - cell.queue.size;
+        if rows.len() < take {
+            *cell.masks.last_mut().unwrap() |= self.mask(rows);
+        } else if immediate {
+            assert!(cell.ready.is_empty());
+            cell.masks[0] = self.mask(&rows[take..]);
+        } else {
+            *cell.masks.last_mut().unwrap() |= self.mask(&rows[..take]);
+            cell.masks.push(self.mask(&rows[take..]));
         }
     }
 
@@ -522,10 +589,18 @@ impl Profile {
                 Vec::new()
             };
             assert!(queue.size > 0 || !ready.is_empty() || target != self.empty);
+            let masks = if self.filter.is_some() {
+                (0..=ready.len())
+                    .map(|_| u64::from_be_bytes(read(input)))
+                    .collect()
+            } else {
+                Vec::new()
+            };
             cells[slot] = Some(Cell {
                 queue,
                 target,
                 ready,
+                masks,
             });
             prev = Some(slot);
         }
@@ -541,6 +616,7 @@ impl Profile {
                 assert!(
                     retained.queue.size == 0
                         && retained.ready.is_empty()
+                        && (self.filter.is_none() || retained.masks == [0])
                         && retained.target == target
                 );
             }
@@ -581,6 +657,11 @@ impl Profile {
                 queue: self.empty_queue(),
                 target: self.empty,
                 ready: Vec::new(),
+                masks: if self.filter.is_some() {
+                    vec![0]
+                } else {
+                    Vec::new()
+                },
             });
             if self.splice {
                 let start = i;
@@ -594,7 +675,11 @@ impl Profile {
                         i += 1;
                     }
                 }
-                if Some(slot) == selected && cell.ready.is_empty() {
+                let immediate = Some(slot) == selected && cell.ready.is_empty();
+                if self.filter.is_some() {
+                    self.classify(cell, &packet[start..i], immediate);
+                }
+                if immediate {
                     let cut = start + self.limit - cell.queue.size;
                     assert!(cut <= i);
                     combined = Some((cell.queue, &packet[start..cut]));
@@ -642,6 +727,9 @@ impl Profile {
                         owned.as_slice()
                     }
                     None => {
+                        if self.filter.is_some() {
+                            cell.masks.remove(0);
+                        }
                         owned = self.release(input, cell.ready.remove(0));
                         owned.as_slice()
                     }
@@ -673,11 +761,12 @@ pub(super) fn write_batch(
     block_root: bool,
     splice: bool,
     fuse: bool,
+    filtered: bool,
     base: u32,
     raw: &[Hash],
     groups: &[Group],
 ) -> Vector {
-    let p = Profile::read(input, bits, greedy, block_root, splice, fuse);
+    let p = Profile::read(input, bits, greedy, block_root, splice, fuse, filtered);
     let (mut incoming, mut root) = if base == 0 {
         assert_eq!(state, [0; 128]);
         (p.empty_queue(), p.empty)
