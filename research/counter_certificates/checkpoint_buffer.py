@@ -247,7 +247,7 @@ class Archive:
             plan = None
             unique, ids = slots(p, keys, plan)
         elif getattr(p,"ordered_closures",False):
-            plan=SortOrder(tuple(sorted(range(len(keys)),key=keys.__getitem__)))
+            plan=SortOrder(tuple(p.key_order(keys)))
             unique,ids=slots(p,keys,plan)
         else:
             plan = self.rng.getrandbits(p.width) | 1

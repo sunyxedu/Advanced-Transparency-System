@@ -15,6 +15,7 @@ import nested_postings as hist
 from packed_digit_runs import require
 from rank_page_cover import Directory
 from rfc_catalog_query import inclusion_path,inclusion_root
+import stable_prefix_order
 from terminal_bucket_log import sorted_merge
 from vindex_history import digest
 
@@ -33,6 +34,14 @@ class Profile:
 
     def generation_size(self,degree):
         return self.layout.capacity
+
+    def key_order(self,keys):
+        return stable_prefix_order.indices(keys,self.width,self.layout.bits)
+
+    def order_rows(self,rows):
+        rows=list(rows)
+        keys=[key for key,_ in rows]
+        return [rows[i] for i in self.key_order(keys)]
 
     def close_buffer(self,state,rows,proof,degree):
         return buf.close(self,state,rows,proof)
@@ -102,8 +111,8 @@ def ranges(rows,edges,hi):
     require(offset==len(rows),"entry above last child")
 
 
-def remaining(closed,rest,join):
-    ordered=sorted_merge(sorted(closed,key=lambda row:row[0]),rest)
+def remaining(p,closed,rest,join):
+    ordered=sorted_merge(p.order_rows(closed),rest)
     return bucket.grouped_in_order(ordered,join)
 
 
@@ -187,7 +196,7 @@ class Archive:
             node.hash=p.page(node.rank,n,node.local.state,old)
             return [(lo,node)],PageStep(node.rank,n,previous,old,change,())
         closed,change=node.local.discharge(rows[:take])
-        forwarded=remaining(closed,rows[take:],hist.Node.branch)
+        forwarded=remaining(p,closed,rows[take:],hist.Node.branch)
         kids,calls=[],[]
         for i,left,right,part in ranges(forwarded,node.children,hi):
             if part:
@@ -200,9 +209,9 @@ class Archive:
         return pages(p,lo,hi,kids,node.rank,self.make),proof
 
     def add(self,rows):
+        rows=self.p.order_rows(rows)
         if not rows:
             return None
-        rows=sorted(rows,key=lambda pair:pair[0])
         require(all(0<=k<self.p.limit for k,_ in rows) and all(a[0]<b[0] for a,b in zip(rows,rows[1:])),
                 "source packet must have distinct full keys")
         result,proof=self.insert(self.top,0,self.p.limit,rows)
@@ -243,7 +252,7 @@ class Archive:
 
 
 def verify(p,old,rows,proof):
-    rows=sorted(rows,key=lambda pair:pair[0])
+    rows=p.order_rows(rows)
     require(all(0<=k<p.limit for k,_ in rows) and all(a[0]<b[0] for a,b in zip(rows,rows[1:])),
             "invalid source packet keys")
     if not rows:
@@ -275,7 +284,7 @@ def verify(p,old,rows,proof):
             return [(lo,p.page(w.rank,w.n,local,w.edges))]
         require(type(w.edges) is tuple and len(w.edges)==w.n,"incomplete old child table")
         require(p.page(w.rank,w.n,w.local,edge_tree(p,lo,hi,w.edges).root())==root,"unbound whole child table")
-        forwarded=remaining(p.close_buffer(w.local,incoming[:take],w.change,w.n),incoming[take:],hist.join)
+        forwarded=remaining(p,p.close_buffer(w.local,incoming[:take],w.change,w.n),incoming[take:],hist.join)
         calls=iter(w.calls)
         kids=[]
         for i,left,right,part in ranges(forwarded,w.edges,hi):

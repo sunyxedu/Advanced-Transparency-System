@@ -157,7 +157,7 @@ class Profile(balanced.Profile):
                     "old generation rows do not match the previous tape")
         else:
             require(state == EMPTY and proof.bridge is None, "invalid zero-length closure")
-        return buckets.grouped([*proof.rows, *rows], history.join)
+        return buckets.grouped_in_order(self.order_rows([*proof.rows, *rows]), history.join)
 
     def lookup_buffer(self, state, key, proof):
         slot = lane(self, state, key)
@@ -212,7 +212,7 @@ class Archive:
     def discharge(self, rows):
         require(self.state.size + len(rows) == self.size, "incomplete generation")
         proof = Closing(tuple((key, node.ref) for key, node in self.rows), self.belt.bridge() if self.rows else None)
-        return buckets.grouped([*self.rows, *rows], history.Node.branch), proof
+        return buckets.grouped_in_order(self.p.order_rows([*self.rows, *rows]), history.Node.branch), proof
 
     def lookup(self, key):
         slot = lane(self.p, self.state, key)
