@@ -101,11 +101,14 @@ def check_call(profile,first,start,target,packet,proof):
         if old is not None:
             point = old.key if type(old) is Leaf else old.start
             entries = ((profile.slot(point,level),pd.Cell(runs.EMPTY,target,(),(0,) if profile.filters else ())),)
-        previous = pd.page(entries,profile.arity(level),profile.geometry.limit)[0].root()
+        previous = pd.page(entries,profile.arity(level),profile.geometry.limit,priority=profile.priority)[0].root()
     def deliver(slot,prior,child,call):
         child_start = base | (slot << ((profile.depth-level-1)*profile.bits))
         return check_call(profile,level+1,child_start,prior,child,call)
-    processor = packet_cups.process_page if profile.greedy else pd.process_page
+    if profile.priority:
+        from packet_priority import process_page as processor
+    else:
+        processor = packet_cups.process_page if profile.greedy else pd.process_page
     after = processor(profile,level,previous,packet,body,deliver)
     return seal(Fork(level,base,after))
 
@@ -206,8 +209,16 @@ class Archive(pd.Archive):
                 sample = old.key if type(old) is Leaf else old.start
                 slot = p.slot(sample,level)
                 node.targets[slot] = seal(old)
-                node.queues[slot] = runs.Archive(p.geometry)
+                if p.chain:
+                    from packet_fragments import Archive as FragmentArchive
+                    node.queues[slot]=FragmentArchive()
+                else:
+                    node.queues[slot] = runs.Archive(p.geometry)
+                if p.filters is not None:
+                    node.masks[slot]=(0,)
                 children[slot] = old
+            if p.priority:
+                node.header,node.tree=pd.page(node.snapshot(),p.arity(level),p.geometry.limit,priority=True)
         else:
             node,children = self.pages[at],self.children[at]
         def deliver(slot,child):

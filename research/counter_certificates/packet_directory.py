@@ -52,24 +52,30 @@ EMPTY_CELL = Cell(runs.EMPTY,NO_TARGET)
 class Header:
     bitmap: int
     table: bytes
+    counts: int | None = None
 
     def root(self):
         if not self.bitmap:
-            require(self.table == bm.EMPTY,"incorrect empty page")
+            require(self.table == bm.EMPTY and self.counts in (None,0),"incorrect empty page")
             return NO_TARGET
         require(digest(self.table),"invalid sparse packet root")
+        if self.counts is not None:
+            return sha256(b"PDSLOTS1"+mask_bytes(self.bitmap)+mask_bytes(self.counts)+self.table).digest()
         return sha256(b"PDPAGE01"+mask_bytes(self.bitmap)+self.table).digest()
 
 
-def page(entries, arity, limit):
+def page(entries, arity, limit, *, priority=False):
     """Build the contracted binary lookup tree with exactly s-1 joins for s occupied digits."""
-    mask, previous = 0,-1
+    mask, previous, counts = 0,-1,0
     values = []
     for slot,cell in entries:
         require(type(slot) is int and previous < slot < arity and
                 type(cell) is Cell and (cell.queue.size or cell.ready or cell.target!=NO_TARGET),"invalid active child")
         cell.queue.check(limit)
         mask |= 1 << slot
+        if priority:
+            from packet_priority import stride
+            counts |= len(cell.ready) << (slot*stride(arity))
         values.append(cell.seal())
         previous = slot
     cursor = iter(values)
@@ -79,7 +85,7 @@ def page(entries, arity, limit):
         below = (1 << bm.divider(part))-1
         return bm.fork(build(part&below),build(part&~below))
     tree = build(mask) if mask else None
-    return Header(mask,bm.root(tree)),tree
+    return Header(mask,bm.root(tree),counts if priority else None),tree
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +98,8 @@ class Profile:
     splice: bool = False
     fuse: bool = False
     filters: object = None
+    priority: bool = False
+    chain: bool = False
 
     def __post_init__(self):
         require(type(self.width) is int and 1 <= self.width <= 256 and type(self.bits) is int
@@ -105,6 +113,9 @@ class Profile:
             from packet_filters import Filter
             require(self.fuse and type(self.filters) is Filter,"invalid filtered packet profile")
             self.filters.encode()
+        require(type(self.priority) is bool and (not self.priority or self.fuse),"packed scheduler profile")
+        require(type(self.chain) is bool and (not self.chain or
+                self.priority and len(self.geometry.bases)==1),"fragment-chain profile")
 
     @property
     def depth(self):
@@ -209,6 +220,9 @@ def process(profile, level, root, packet, proof):
         if level+1 == profile.depth:
             return head_root(updated_head(target,child,call))
         return process(profile,level+1,target,child,call)
+    if profile.priority:
+        from packet_priority import process_page as scheduled
+        return scheduled(profile,level,root,packet,proof,deliver)
     if profile.greedy:
         from packet_cups import process_page as scheduled
         return scheduled(profile,level,root,packet,proof,deliver)
@@ -285,6 +299,11 @@ def lookup_page(profile,level,target,step,key,low,high,latest,filter_bit=None):
     bm.verify_point(step.header.bitmap,step.header.table,slot,
                     None if step.cell is None else step.cell.seal(),step.siblings)
     cell = EMPTY_CELL if step.cell is None else step.cell
+    if profile.priority:
+        from packet_priority import count_at
+        require(type(step.header.counts) is int and
+                count_at(step.header.counts,slot,profile.arity(level))==len(cell.ready),
+                "read inconsistent with packed packet count")
     if step.cell is None and profile.filters is not None:
         require(step.pending==(),"unexpected empty branch contents")
         return NO_TARGET,()
@@ -380,6 +399,8 @@ class Archive:
             if self.profile.greedy:
                 from packet_cups import Page as ScheduledPage
                 self.pages[at] = ScheduledPage(self.profile.filters)
+                if self.profile.priority:
+                    self.pages[at].header=Header(0,bm.EMPTY,0)
             else:
                 self.pages[at] = Page()
         def deliver(slot,child):

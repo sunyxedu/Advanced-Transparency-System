@@ -6,6 +6,7 @@ import packet_directory as pd
 import packet_runs as runs
 import packet_splice
 import packet_filters
+import packet_fragments as chains
 from packed_digit_runs import require
 
 
@@ -116,8 +117,15 @@ def process_page(profile,level,root,packet,proof,deliver):
     require(header.root()==root,"wrong scheduled start page")
     entries = dict(proof.old)
     check_load(entries,arity,shape.limit)
-    carries = iter(proof.carries)
     selected = planned(entries,fragments,shape.limit) if profile.fuse else None
+    entries = apply_cells(profile,entries,fragments,proof,selected,deliver)
+    check_load(entries,arity,shape.limit)
+    return pd.page(sorted(entries.items()),arity,shape.limit)[0].root()
+
+
+def apply_cells(profile,entries,fragments,proof,selected,deliver):
+    shape=profile.geometry
+    carries = iter(proof.carries)
     masks = None
     if profile.filters is not None:
         for c in entries.values():
@@ -127,6 +135,21 @@ def process_page(profile,level,root,packet,proof,deliver):
     for slot,fragment in fragments:
         cell = entries.get(slot,pd.EMPTY_CELL)
         q,ready = cell.queue,cell.ready
+        if profile.chain:
+            require(next(carries) is None,"unexpected fragment carry")
+            take=shape.limit-q.size
+            if len(fragment)<take:
+                q=chains.extend(q,fragment)
+            else:
+                part=fragment if len(fragment)==take else fragment[:take]
+                if selected==slot and not ready:
+                    direct=together(chains.release(q.size,q.stack,proof.merge),part)
+                else:
+                    full=chains.extend(q,part)
+                    ready=(*ready,full.stack)
+                q=chains.extend(runs.EMPTY,fragment[take:])
+            entries[slot]=pd.Cell(q,cell.target,ready)
+            continue
         if profile.splice:
             first = min(len(fragment),shape.limit-1-q.size)
             witness = next(carries)
@@ -170,18 +193,18 @@ def process_page(profile,level,root,packet,proof,deliver):
         require(proof.merge is None and proof.child is None,"unexpected scheduled child")
     else:
         old = entries[chosen]
-        full = release(shape,old.ready[0],proof.merge)
+        full = chains.release(shape.limit,old.ready[0],proof.merge) if profile.chain else release(shape,old.ready[0],proof.merge)
         target = deliver(chosen,old.target,full,proof.child)
         entries[chosen] = pd.Cell(old.queue,target,old.ready[1:])
-    check_load(entries,arity,shape.limit)
     if masks is not None:
         entries={s:replace(c,filters=masks[s]) for s,c in entries.items()}
-    return pd.page(sorted(entries.items()),arity,shape.limit)[0].root()
+    return entries
 
 
 def verify_pending(profile,level,cell,key,lo,hi,latest,parts,filter_bit=None):
+    bound=(2*profile.arity(level).bit_length()+1) if profile.priority else profile.arity(level).bit_length()
     require(type(parts) is tuple and len(parts)==len(cell.ready)+1 and
-            len(cell.ready)<=profile.arity(level).bit_length(),"incorrect number of pending packets")
+            len(cell.ready)<=bound,"incorrect number of pending packets")
     shape = profile.geometry
     found = []
     bit = None
@@ -192,11 +215,17 @@ def verify_pending(profile,level,cell,key,lo,hi,latest,parts,filter_bit=None):
         if bit is not None and not (bit & cell.filters[i]):
             require(windows is None,"unnecessary certified-negative frozen packet")
             continue
-        found.extend(runs.verify_parts(widths(shape),root,key,lo,hi,latest,windows))
+        if profile.chain:
+            found.extend(chains.lookup(shape.limit,root,key,lo,hi,latest,windows))
+        else:
+            found.extend(runs.verify_parts(widths(shape),root,key,lo,hi,latest,windows))
     if bit is not None and not (bit & cell.filters[-1]):
         require(parts[-1] is None,"unnecessary certified-negative queue")
     else:
-        found.extend(runs.verify_query(shape,cell.queue,key,lo,hi,latest,parts[-1]))
+        if profile.chain:
+            found.extend(chains.lookup(cell.queue.size,cell.queue.stack,key,lo,hi,latest,parts[-1]))
+        else:
+            found.extend(runs.verify_query(shape,cell.queue,key,lo,hi,latest,parts[-1]))
     require(all(x.position<y.position for x,y in zip(found,found[1:])),"misordered frozen queues")
     return tuple(found[-1:] if latest else found)
 
@@ -225,21 +254,47 @@ class Page(pd.Page):
         self.masks = {}
 
     def snapshot(self):
-        return tuple((s,pd.Cell(self.queues[s].state,self.targets.get(s,pd.NO_TARGET),
-                                tuple(f.root for f in self.ready.get(s,())),
-                                self.masks.get(s,(0,)) if self.filter_spec else ())) for s in sorted(self.queues))
+        return tuple((s,self.cell(s)) for s in sorted(self.queues))
+
+    def cell(self,s):
+        return pd.Cell(self.queues[s].state,self.targets.get(s,pd.NO_TARGET),
+                       tuple(f.root for f in self.ready.get(s,())),
+                       self.masks.get(s,(0,)) if self.filter_spec else ())
 
     def receive(self,profile,level,packet,deliver):
         shape = profile.geometry
-        old = self.snapshot()
         carries = []
         fragments=sorted(pd.partition(profile,level,packet).items())
-        selected=planned(dict(old),fragments,shape.limit) if profile.fuse else None
+        if profile.priority:
+            import packet_priority
+            arity=profile.arity(level)
+            cut=packet_priority.native_cut(self,fragments,arity,shape.limit)
+            old,selected=cut.entries,cut.chosen
+        else:
+            old = self.snapshot()
+            selected=planned(dict(old),fragments,shape.limit) if profile.fuse else None
         masks=packet_filters.updated(self.filter_spec,shape.limit,dict(old),fragments,selected) if self.filter_spec else None
         direct = merge = None
         for slot,fragment in fragments:
             if slot not in self.queues:
-                self.queues[slot] = runs.Archive(shape)
+                self.queues[slot] = chains.Archive() if profile.chain else runs.Archive(shape)
+            if profile.chain:
+                q=self.queues[slot]
+                take=shape.limit-q.state.size
+                if len(fragment)<take:
+                    q.append(fragment)
+                else:
+                    part=fragment if len(fragment)==take else fragment[:take]
+                    if selected==slot and not self.ready.get(slot):
+                        merge,prior=q.merge()
+                        direct=together(prior,part)
+                    else:
+                        q.append(part)
+                        self.ready.setdefault(slot,[]).append(q)
+                    q=self.queues[slot]=chains.Archive()
+                    q.append(fragment[take:])
+                carries.append(None)
+                continue
             if profile.splice:
                 partial = self.queues[slot]
                 if selected==slot and not self.ready.get(slot):
@@ -282,7 +337,9 @@ class Page(pd.Page):
             merge,rows = frozen.merge()
             self.targets[chosen],child = deliver(chosen,rows)
         if masks is not None:
-            self.masks=masks
+            self.masks.update(masks)
+        if profile.priority:
+            return packet_priority.install(self,cut,fragments,tuple(carries),merge,child)
         entries = self.snapshot()
         check_load(dict(entries),profile.arity(level),shape.limit)
         self.header,self.tree = pd.page(entries,profile.arity(level),shape.limit)
