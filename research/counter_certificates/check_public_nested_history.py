@@ -1,0 +1,165 @@
+"""Count actual reference-verifier SHA operations on held-out operator-authenticated raw logs."""
+
+import argparse
+from base64 import b64decode
+from bisect import bisect_left
+from collections import Counter
+from hashlib import sha256
+import json
+from pathlib import Path
+from random import Random
+from statistics import median
+import subprocess
+import sys
+
+import cbor2
+import bitmap_merkle
+from check_ct_certified_service import policy
+from check_public_directory_work import wire
+from ct_balance_log import route
+import ct_cold_disclosure
+from ct_cold_disclosure import TreeHash
+import nested_binary_control as binary
+import nested_buffer
+import nested_postings as hist
+import nested_routing as nested
+import nested_terminal
+from rank_page_cover import Directory
+import rfc_typed_belt
+from rfc_catalog_query import consistency_path, verify_consistency
+import single_posting_merkle
+
+
+class Meter:
+    modules = (bitmap_merkle, binary, ct_cold_disclosure, hist, nested, nested_buffer,
+               nested_terminal, rfc_typed_belt, single_posting_merkle)
+
+    def __init__(self):
+        self.calls = self.blocks = 0
+
+    def hash(self, data):
+        self.calls += 1
+        self.blocks += (len(data)+9+63)//64
+        return sha256(data)
+
+    def __enter__(self):
+        for module in self.modules:
+            assert module.sha256 is sha256
+            module.sha256 = self.hash
+        return self
+
+    def __exit__(self, *_):
+        for module in self.modules:
+            module.sha256 = sha256
+
+
+def size(proof):
+    return len(cbor2.dumps(wire(proof), canonical=True))
+
+
+def check(a):
+    corpus = a.corpus.read_bytes()
+    verifier = [sys.executable, a.verifier] if a.ct else [a.verifier]
+    subprocess.run([*verifier, "verify-prefix"], input=corpus, capture_output=True, check=True)
+    data = json.loads(corpus)
+    raw = [b64decode(v, validate=True) for v in data["Texts"]]
+    assert 0 < a.start < len(raw) and a.start % 16 == len(raw) % 16 == 0
+    mapper = sha256(a.wasm.read_bytes()).digest()
+    expected_policy = ("e773dff5876963a255a19c4023e7fa396a24aaf5a237a6f014943f03ac877c36" if a.ct else
+                       "2c76dc5b91c0abd769bca876d224aaf7eb8d675873246787819bdba47bae2423")
+    assert mapper.hex() == expected_policy
+    labels = []
+    with policy(a.reader, a.wasm, mapper) as project:
+        for start in range(0, len(raw), 256):
+            labels.extend(project(raw[start:start+256]))
+    tree = Directory(TreeHash, True)
+    keys, by_key, leaves = {}, {}, []
+    for i, (record, names) in enumerate(zip(raw, labels, strict=True)):
+        leaf = TreeHash.leaf(record)
+        leaves.append(leaf)
+        tree.append_leaf(leaf)
+        for name in set(names):
+            if name not in keys:
+                keys[name] = route(name)
+            by_key.setdefault(keys[name], []).append(i)
+    p = nested.Profile(256, 3, 8, 10)
+    index = nested.Archive(p, Random(0x4e504c47))
+    control = binary.Archive()
+    totals = {k: Counter() for k in ("nested", "single", "joint")}
+    batches = []
+    for start in range(0, len(raw), 16):
+        grouped = {}
+        for i in range(start, start+16):
+            for name in set(labels[i]):
+                grouped.setdefault(name, hist.Group()).append(hist.Node.single(i, leaves[i]))
+        rows = [(keys[name], grouped[name].root()) for name in sorted(grouped)]
+        refs = [(k, n.ref) for k, n in rows]
+        old_binary = control.single.root
+        paths, cut, ops = control.add(rows)
+        blocks = []
+        for j in range(0, len(rows), p.layout.capacity):
+            old = index.root
+            proof = index.add(rows[j:j+p.layout.capacity])
+            blocks.append((old, refs[j:j+p.layout.capacity], proof, index.root))
+
+        def checked_nested():
+            for old, portion, proof, new in blocks:
+                assert p.seal(nested.verify_call(p, 0, 0, old, portion, proof)) == new
+
+        def checked_single():
+            assert binary.verify_single(old_binary, refs, paths, ops) == control.single.root
+
+        def checked_joint():
+            assert binary.verify_joint(old_binary, refs, cut, ops) == control.single.root
+
+        variants = (("nested", checked_nested, tuple(b[2] for b in blocks)),
+                    ("single", checked_single, (paths, ops)), ("joint", checked_joint, (cut, ops)))
+        for kind, check_step, evidence in variants:
+            if start < a.start:
+                check_step()
+                continue
+            with Meter() as m:
+                check_step()
+            stats = dict(hashes=m.calls, sha_blocks=m.blocks, witness_bytes=size(evidence))
+            totals[kind].update(stats)
+            batches.append(dict(start=start, kind=kind, **stats))
+    old_keys = sorted(k for k, pos in by_key.items() if pos[0] < a.start)
+    missing = route(b"nested-holdout.absent.")
+    assert missing not in by_key
+    chosen = {missing, max(old_keys, key=lambda k: bisect_left(by_key[k], a.start)), *old_keys[::max(1,len(old_keys)//9)]}
+    queries = []
+    for n in sorted({0, 1, a.start-1, a.start, a.start+1, a.start+(len(raw)-a.start)//2, len(raw)-1, len(raw)}):
+        verify_consistency(n, len(raw), tree.at(n).root, tree.root(), consistency_path(tree.at(len(raw)), n))
+        for key in sorted(chosen):
+            pos = by_key.get(key, ())
+            for low in {0, n//2, n}:
+                for latest in (False, True):
+                    truth = pos[bisect_left(pos, low):bisect_left(pos, n)]
+                    target = tuple((i, leaves[i]) for i in (truth[-1:] if latest else truth))
+                    for mode, model in (("nested", index), ("single", control)):
+                        proof = model.open(key, low, n, latest)
+                        root = index.root if mode == "nested" else control.single.root
+                        with Meter() as m:
+                            answer = (nested.read(p, root, key, low, n, latest, proof) if mode == "nested" else
+                                      binary.read(root, key, low, n, latest, proof))
+                        assert answer == target and all(TreeHash.leaf(raw[i]) == h for i, h in answer)
+                        queries.append(dict(mode=mode, pin=n, low=low, latest=latest, returned=len(target),
+                                            proof_bytes=size(proof), hashes=m.calls, sha_blocks=m.blocks))
+    medians = {name: median(q["proof_bytes"] for q in queries if q["mode"] == name and q["pin"] > q["low"]
+                            and not q["returned"]) for name in ("nested", "single")}
+    result = dict(dataset="ct" if a.ct else "sumdb", from_raw=a.start, to_raw=len(raw), source_coverage="native replay",
+                  mapper=mapper.hex(), corpus=sha256(corpus).hexdigest(), root=tree.root().hex(),
+                  raw_batch=16, packet=8, fanout=8, tag_bits=10, seed=0x4e504c47, keys=len(keys),
+                  summary=totals, cold_empty_nontrivial_median=medians, batches=batches, queries=queries)
+    a.output.parent.mkdir(parents=True, exist_ok=True)
+    a.output.write_text(json.dumps(result, separators=(",", ":"))+"\n")
+    print(json.dumps(dict(summary=totals, cold_empty=medians, queries=len(queries))), flush=True)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    for name in ("verifier", "corpus", "reader", "wasm", "output"):
+        p.add_argument(name, type=Path)
+    p.add_argument("--start", type=int, required=True)
+    p.add_argument("--ct", action="store_true")
+    check(p.parse_args())
