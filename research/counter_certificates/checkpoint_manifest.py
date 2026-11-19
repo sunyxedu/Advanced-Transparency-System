@@ -43,20 +43,24 @@ class Manifest:
 
 
 def make(policy, base, raw, labels):
-    require(len(raw) == len(labels) and 0 < len(raw) <= 1 << 20, "incomplete source block")
-    leaves, groups = [], {}
-    for j, (row, names) in enumerate(zip(raw, labels, strict=True)):
-        require(type(row) is bytes and all(key_bytes(k) for k in names), "invalid raw source or key")
-        leaf = TreeHash.leaf(row)
-        leaves.append(leaf)
+    require(all(type(row) is bytes for row in raw), "invalid raw source")
+    return from_leaves(policy, base, [TreeHash.leaf(row) for row in raw], labels)
+
+
+def from_leaves(policy, base, leaves, labels):
+    require(len(leaves) == len(labels) and 0 < len(leaves) <= 1 << 20 and all(map(digest,leaves)),
+            "incomplete source block")
+    groups = {}
+    for j, (leaf, names) in enumerate(zip(leaves, labels, strict=True)):
+        require(all(key_bytes(k) for k in names), "invalid source key")
         value = hist.Node.single(base+j, leaf)
         for name in set(names):
             groups.setdefault(name, hist.Group()).append(value)
     payloads = tuple((route(name), groups[name].root()) for name in sorted(groups))
-    roots = raw_batch.build_roots(leaves, raw_batch.phase(base, len(raw)))
+    roots = raw_batch.build_roots(leaves, raw_batch.phase(base, len(leaves)))
     if len({k for k,_ in payloads}) != len(payloads):
         raise ValueError("routed full-key collision")
-    return Manifest(policy, base, len(raw), roots, tuple((k,n.ref) for k,n in payloads)), payloads
+    return Manifest(policy, base, len(leaves), roots, tuple((k,n.ref) for k,n in payloads)), payloads
 
 
 def starting_peaks(tree, base):

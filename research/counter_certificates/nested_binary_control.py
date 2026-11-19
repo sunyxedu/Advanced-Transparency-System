@@ -113,8 +113,8 @@ def read(root, key, lo, hi, latest, proof):
 
 
 class Archive:
-    def __init__(self):
-        self.single = merkle.Directory()
+    def __init__(self, *, joint_only=False):
+        self.single = None if joint_only else merkle.Directory()
         self.joint = joint.JointDirectory()
         self.ends = {}
 
@@ -128,14 +128,16 @@ class Archive:
             before = end.top.item if end.top else None
             updates.append((before, end.add(node)))
             changes[key] = head(end.top.item)
-            paths.append(self.single.put(key, changes[key]))
+            if self.single is not None:
+                paths.append(self.single.put(key, changes[key]))
         cut = bytearray()
         if changes:
             joint.encode_cut(self.joint.put_batch(changes), cut)
-        require(self.single.root == self.joint.root, "binary controls disagree on new state")
+        require(self.single is None or self.single.root == self.joint.root, "binary controls disagree on new state")
         return tuple(paths), bytes(cut), tuple(updates)
 
     def open(self, key, lo, hi, latest):
         top = self.ends[key].top if key in self.ends else None
-        return Evidence(self.single.open(key), top.item if top else None,
+        directory = self.joint if self.single is None else self.single
+        return Evidence(directory.open(key), top.item if top else None,
                         hist.prove([top.history] if top else [], lo, hi, latest))

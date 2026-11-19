@@ -1,0 +1,185 @@
+"""Verify original checkpoints, exact byte results and source-certified directory states."""
+
+from dataclasses import dataclass
+from struct import pack
+
+import checkpoint_manifest as manifest
+import checkpoint_routing as routed
+import checkpoint_wire as wire
+from ct_balance_log import route
+from ct_certified_service import OriginalRange, replay
+from ct_cold_disclosure import TreeHash, visit
+from ct_semantic_index import key_bytes, verified_journal
+import nested_binary_control as binary
+from nested_routing import NIL
+from packed_digit_runs import require
+from rank_page_cover import Directory
+from rfc_catalog_query import consistency_path, verify_consistency
+import rfc_source_batch
+from single_posting_merkle import EMPTY as BINARY_EMPTY
+from vindex_history import digest, window
+
+
+@dataclass(frozen=True, slots=True)
+class State:
+    size: int
+    raw: bytes
+    mapping: bytes
+
+    def encode(self):
+        require(type(self.size) is int and 0 <= self.size < 1 << 31 and digest(self.raw) and digest(self.mapping),
+                "invalid endpoint state")
+        return pack(">Q",self.size)+self.raw+self.mapping
+
+    @classmethod
+    def decode(cls, data):
+        require(type(data) is bytes and len(data) == 72, "invalid endpoint state length")
+        v = cls(int.from_bytes(data[:8],"big"), data[8:40], data[40:])
+        v.encode()
+        return v
+
+
+def genesis(mode):
+    require(mode in (1, 2), "unknown endpoint service")
+    return State(0, TreeHash.empty, NIL if mode == 1 else BINARY_EMPTY)
+
+
+def profile():
+    return routed.Profile(256, 2, 4, 40)
+
+
+def statement(policy, mode, before, after):
+    return b"CPSTEP01"+policy+bytes([mode])+before.encode()+after.encode()
+
+
+def verified_steps(host, image, receipts, policy, mode):
+    state = genesis(mode)
+    for receipt in receipts:
+        data = verified_journal(host,image,receipt)
+        require(len(data) == 185 and data[:41] == b"CPSTEP01"+policy+bytes([mode])
+                and data[41:113] == state.encode(), "unlinked source-certified step")
+        new = State.decode(data[113:])
+        require(new.size > state.size, "empty source step")
+        state = new
+    return state
+
+
+def verified_aggregate(host, image, receipt, policy, mode):
+    genesis(mode)
+    data = verified_journal(host,image,receipt)
+    require(len(data) == 113 and data[:41] == b"CPROOT01"+policy+bytes([mode]), "wrong endpoint aggregate")
+    return State.decode(data[41:])
+
+
+@dataclass(frozen=True, slots=True)
+class Evidence:
+    consistency: tuple
+    index: object
+    payloads: tuple
+
+
+def indexed(p, mode, state, key, low, high, latest, proof):
+    k = route(key)
+    if mode == 1:
+        return routed.read(p,state.mapping,k,low,high,latest,proof)
+    require(mode == 2, "unknown directory")
+    return binary.read(state.mapping,k,low,high,latest,proof)
+
+
+def read(p, mode, state, pin, original, key, low, high, latest, evidence):
+    window(0,pin,low,high,latest)
+    require(type(state) is State and key_bytes(key) and pin <= state.size and type(evidence) is Evidence
+            and type(evidence.payloads) is tuple, "invalid exact-history query")
+    verify_consistency(pin,state.size,original,state.raw,evidence.consistency)
+    rows = indexed(p,mode,state,key,low,high,latest,evidence.index)
+    require(len(rows) == len(evidence.payloads), "wrong number of original rows")
+    result = []
+    for (i,h),raw in zip(rows,evidence.payloads,strict=True):
+        require(type(raw) is bytes and TreeHash.leaf(raw) == h, "unbound original record")
+        result.append((i,raw))
+    return tuple(result)
+
+
+class Archive:
+    def __init__(self, mode, policy, rng=None):
+        self.p, self.mode, self.policy = profile(), mode, policy
+        self.state = genesis(mode)
+        self.index = routed.Archive(self.p,rng) if mode == 1 else binary.Archive(joint_only=True)
+        self.tree, self.records = Directory(TreeHash,True), []
+
+    def prepare(self, raw, labels, source):
+        before = self.state
+        require(all(type(r) is bytes for r in raw) and before.size+len(raw) < 1 << 31, "invalid raw append")
+        leaves = [TreeHash.leaf(r) for r in raw]
+        m, rows = manifest.from_leaves(self.policy,before.size,leaves,labels)
+        require(m.statement() == source, "raw input does not match source statement")
+        peaks = manifest.starting_peaks(self.tree,before.size)
+        tape = wire.prefix(self.mode,before,m,peaks)
+        if self.mode == 1:
+            for i in range(0,len(rows),self.p.layout.capacity):
+                wire.endpoint(tape,self.index.add(rows[i:i+self.p.layout.capacity]))
+            root = self.index.root
+        else:
+            _, cut, updates = self.index.add(rows)
+            wire.joint(tape,cut,updates)
+            root = self.index.joint.root
+        for leaf in leaves:
+            self.tree.append_leaf(leaf)
+        new_raw = rfc_source_batch.append(before.size,before.raw,peaks,len(raw),
+                                           rfc_source_batch.phase(before.size,len(raw)),m.roots)
+        require(new_raw == self.tree.root(), "original RFC frontier mismatch")
+        self.records.extend(raw)
+        self.state = State(before.size+len(raw),new_raw,root)
+        return bytes(tape), statement(self.policy,self.mode,before,self.state)
+
+    def evidence(self, pin, key, low, high, latest):
+        window(0,pin,low,high,latest)
+        require(pin <= self.state.size, "future original pin")
+        proof = self.index.open(route(key),low,high,latest)
+        rows = indexed(self.p,self.mode,self.state,key,low,high,latest,proof)
+        return Evidence(consistency_path(self.tree.at(self.state.size),pin),proof,tuple(self.records[i] for i,_ in rows))
+
+
+@dataclass(frozen=True, slots=True)
+class Later:
+    consistency: tuple
+    covered: Evidence | None
+    tail: OriginalRange | None
+
+
+def while_proving(archive, tree, records, labels, pin, key, low, high, latest):
+    window(0,pin,low,high,latest)
+    m = archive.state.size
+    if pin <= m:
+        return archive.evidence(pin,key,low,high,latest)
+    cut, first = tree.at(pin), max(m,low)
+    tail, covered, later_hit = None, None, False
+    if first < high:
+        hidden = []
+        visit(pin,[(first,high)],lambda i,n:hidden.append(cut.subroot(i,n)),lambda _:None,lambda *_:None)
+        tail = OriginalRange(first,tuple(records[first:high]),tuple(hidden))
+        later_hit = any(key in labels[i] for i in range(first,high))
+    if low < min(high,m) and not (latest and later_hit):
+        covered = archive.evidence(m,key,low,min(high,m),latest)
+    return Later(consistency_path(cut,m),covered,tail)
+
+
+def read_available(p, mode, state, pin, original, key, low, high, latest, proof, project):
+    if pin <= state.size:
+        return read(p,mode,state,pin,original,key,low,high,latest,proof)
+    window(0,pin,low,high,latest)
+    require(key_bytes(key) and type(proof) is Later, "invalid not-yet-certified query")
+    verify_consistency(state.size,pin,state.raw,original,proof.consistency)
+    first, end = max(low,state.size), min(high,state.size)
+    tail = ()
+    if first < high:
+        tail = replay(pin,original,key,first,high,proof.tail,project)
+    else:
+        require(proof.tail is None, "unused original tail")
+    covered = ()
+    if low < end and not (latest and tail):
+        covered = read(p,mode,state,state.size,state.raw,key,low,end,latest,proof.covered)
+    else:
+        require(proof.covered is None, "unused already-covered range")
+    found = covered+tail
+    return found[-1:] if latest else found

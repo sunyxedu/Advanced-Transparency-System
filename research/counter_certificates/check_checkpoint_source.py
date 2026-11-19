@@ -21,7 +21,8 @@ import rfc_source_batch as batches
 def check(a):
     corpus = a.corpus.read_bytes()
     verifier = [sys.executable, a.verifier] if a.ct else [a.verifier]
-    subprocess.run([*verifier, "verify-prefix"], input=corpus, check=True, capture_output=True)
+    subprocess.run([*verifier, "verify-prefix", *(["--log",a.ct_log] if a.ct else [])],
+                   input=corpus, check=True, capture_output=True)
     rows = [b64decode(v, validate=True) for v in json.loads(corpus)["Texts"]]
     mapper = sha256(a.wasm.read_bytes()).digest()
     image = a.image_id.read_text().strip()
@@ -78,5 +79,6 @@ if __name__ == "__main__":
     p.add_argument("--start",default=0,type=int)
     p.add_argument("--count",required=True,type=int)
     p.add_argument("--ct",action="store_true")
+    p.add_argument("--ct-log",choices=("argon","sabre"),default="argon")
     p.add_argument("--prove",action="store_true")
     check(p.parse_args())

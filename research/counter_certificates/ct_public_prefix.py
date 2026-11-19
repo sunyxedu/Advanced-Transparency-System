@@ -1,7 +1,8 @@
-"""Fetch or independently verify RFC 6962 leaf_input records from the pinned Google Argon2026h2 log."""
+"""Fetch or verify RFC 6962 leaf_input records against an explicitly selected Chrome-pinned final head."""
 
 import argparse
 from base64 import b64decode
+from dataclasses import dataclass
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -26,18 +27,37 @@ LOG_ID="1219ENGn9XfCx+lf1wC/+YLJM1pl4dCzAXMXwMjFaXc="
 FINAL_SIZE=3501950757
 FINAL_ROOT="y/1N4/rB/Ziykeo4ouNW+YI1fByDVKL8XmJXZNTerzU="
 
+@dataclass(frozen=True,slots=True)
+class Log:
+    url: str
+    key: str
+    log_id: str
+    size: int
+    root: str
+    allow_signed_extension: bool = False
+
+
+ARGON=Log(URL,KEY,LOG_ID,FINAL_SIZE,FINAL_ROOT)
+# Chrome log list v3, independently checked November 19, 2026.
+SABRE=Log("https://sabre2026h2.ct.sectigo.com/",
+          "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEzjXK7DkHgtp3J4bk8n7F3Djym6mrjKfA7YMePmobwPCVVroyM0x1fAkH6eE+ZTVj8Em+ctGqna99CMS0jVk9cw==",
+          "H1bRq5RwSkHdP+r99GmTVTAsFDG/5hNGCJ//rnldzC8=",68732791,
+          "HWG3vP/FX6JRs5yyXDfrNoUA7D6TZAib9ZE2Llno0II=",True)
+LOGS={"argon":ARGON,"sabre":SABRE}
+
 
 def decode(value):
     return b64decode(value,validate=True)
 
 
-def signed(sth):
-    spki=decode(KEY)
-    require(sha256(spki).digest()==decode(LOG_ID),"invalid pinned log key")
+def signed(sth,log=ARGON):
+    spki=decode(log.key)
+    require(sha256(spki).digest()==decode(log.log_id),"invalid pinned log key")
     n,t=sth["tree_size"],sth["timestamp"]
     root=decode(sth["sha256_root_hash"])
-    require(type(n) is int and n==FINAL_SIZE and type(t) is int and 0<=t<1<<64
-            and root==decode(FINAL_ROOT),"checkpoint differs from the pinned final tree")
+    require(type(n) is int and type(t) is int and 0<=t<1<<64 and len(root)==32
+            and ((n==log.size and root==decode(log.root)) or log.allow_signed_extension and log.size<n<1<<64),
+            "checkpoint differs from the configured log pin")
     sig=decode(sth["tree_head_signature"])
     require(len(sig)>=4 and sig[:2]==bytes([4,3]) and int.from_bytes(sig[2:4],"big")==len(sig)-4,
             "invalid SHA-256/ECDSA signed head")
@@ -47,10 +67,10 @@ def signed(sth):
     return n,root
 
 
-def verify(data):
-    require(data["LogID"]==LOG_ID and data["Origin"]==URL and type(data["Texts"]) is list,
+def verify(data,log=ARGON):
+    require(data["LogID"]==log.log_id and data["Origin"]==log.url and type(data["Texts"]) is list,
             "wrong CT log or leaf encoding")
-    size,root=signed(data["SignedHead"])
+    size,root=signed(data["SignedHead"],log)
     tree=Directory(TreeHash,False)
     total=0
     for text in data["Texts"]:
@@ -61,12 +81,16 @@ def verify(data):
     require(0<tree.count<=size,"invalid CT prefix length")
     path=tuple(decode(x) for x in data["ToHead"])
     verify_consistency(tree.count,size,tree.root(),root,path)
+    if size != log.size:
+        require(tree.count<=log.size,"requested prefix exceeds independent log pin")
+        verify_consistency(tree.count,log.size,tree.root(),decode(log.root),tuple(map(decode,data["ToPinned"])))
+        verify_consistency(log.size,size,decode(log.root),root,tuple(map(decode,data["AfterPinned"])))
     return dict(entries=tree.count,raw_bytes=total,root=tree.root().hex(),signed_size=size,
                 signed_root=root.hex(),consistency_hashes=len(path))
 
 
-def fetch(out,count):
-    require(0<count<=FINAL_SIZE,"invalid download size")
+def fetch(out,count,log=ARGON):
+    require(0<count<=log.size,"invalid download size")
     out.parent.mkdir(parents=True,exist_ok=True)
     cache=out.with_suffix(".pages")
     cache.mkdir(exist_ok=True)
@@ -74,7 +98,7 @@ def fetch(out,count):
         def get(method,**params):
             for attempt in range(5):
                 try:
-                    response=session.get(URL+"ct/v1/"+method,params=params,timeout=(8,30))
+                    response=session.get(log.url+"ct/v1/"+method,params=params,timeout=(8,30))
                     if response.status_code in (429,502,503,504) and attempt<4:
                         delay=response.headers.get("Retry-After","")
                         sleep(min(60,int(delay)) if delay.isdigit() else 2**attempt)
@@ -86,7 +110,7 @@ def fetch(out,count):
                         raise
                     sleep(2**attempt)
         sth=get("get-sth")
-        size,_=signed(sth)
+        size,_=signed(sth,log)
         raw=[]
         while len(raw)<count:
             i=len(raw)
@@ -106,8 +130,12 @@ def fetch(out,count):
             require(type(chunk) is list and 0<len(chunk)<=stop-i,"invalid cached CT page")
             raw.extend(chunk)
         path=get("get-sth-consistency",first=count,second=size)["consistency"] if count<size else []
-    data=dict(Origin=URL,LogID=LOG_ID,SignedHead=sth,ToHead=path,Texts=raw)
-    report=verify(data)
+        extra={}
+        if size != log.size:
+            extra["ToPinned"]=get("get-sth-consistency",first=count,second=log.size)["consistency"] if count<log.size else []
+            extra["AfterPinned"]=get("get-sth-consistency",first=log.size,second=size)["consistency"]
+    data=dict(Origin=log.url,LogID=log.log_id,SignedHead=sth,ToHead=path,Texts=raw,**extra)
+    report=verify(data,log)
     temp=out.with_suffix(".tmp")
     temp.write_text(json.dumps(data,separators=(",",":"))+"\n")
     temp.replace(out)
@@ -120,9 +148,11 @@ if __name__=="__main__":
     obtain=modes.add_parser("fetch")
     obtain.add_argument("output",type=Path)
     obtain.add_argument("--count",type=int,required=True)
-    modes.add_parser("verify-prefix")
+    inspect=modes.add_parser("verify-prefix")
+    for command in (obtain,inspect):
+        command.add_argument("--log",choices=tuple(LOGS),default="argon")
     a=parser.parse_args()
     if a.mode=="fetch":
-        print(json.dumps(fetch(a.output,a.count)))
+        print(json.dumps(fetch(a.output,a.count,LOGS[a.log])))
     else:
-        print(json.dumps(verify(json.load(sys.stdin))))
+        print(json.dumps(verify(json.load(sys.stdin),LOGS[a.log])))
