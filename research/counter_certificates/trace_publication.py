@@ -71,21 +71,33 @@ def perfect(n):
 
 
 def solve(events, weights, gap, *, start=0, per_cut=0, raw=0, floors=None):
+    require(all(type(v) is int and v>=0 for v in weights),"invalid object weights")
+    def changes():
+        last=[-1]*len(weights)
+        for i,objects in enumerate(events):
+            row=[]
+            for v in objects:
+                require(type(v) is int and 0 <= v < len(weights),"unknown calendar object")
+                if last[v]!=i:
+                    row.append((last[v]+1,weights[v]))
+                    last[v]=i
+            yield row
+    return solve_changes(changes(),len(events),gap,start=start,per_cut=per_cut,raw=raw,floors=floors)
+
+
+def solve_changes(changes, count, gap, *, start=0, per_cut=0, raw=0, floors=None):
+    """Each pair (lo, weight) adds weight to the current candidate suffix starting at lo."""
     require(type(gap) is int and gap>0 and type(start) is int and start>=0 and
-            all(type(v) is int and v>=0 for v in (per_cut,raw)) and
-            all(type(v) is int and v>=0 for v in weights), "invalid calendar costs")
+            all(type(v) is int and v>=0 for v in (count,per_cut,raw)), "invalid calendar costs")
     bounds=iter(floors) if floors is not None else None
     end=object()
-    if not events:
-        require(bounds is None or next(bounds,end) is end,"extra calendar lower bounds")
-        return Plan(0,())
-    gap=min(len(events),gap)
+    gap=max(1,min(count,gap))
     tree=WindowMin(gap)
-    last=[-1]*len(weights)
     prior=[None]
     best=cuts=0
     previous_floor=0
-    for i, objects in enumerate(events):
+    for i, row in enumerate(changes):
+        require(i<count,"extra calendar updates")
         floor=max(0,i-gap+1)
         if bounds is not None:
             limit=next(bounds,None)
@@ -95,13 +107,9 @@ def solve(events, weights, gap, *, start=0, per_cut=0, raw=0, floors=None):
                 tree.put(expired%gap,None)
             previous_floor=floor=limit
         tree.put(i%gap,(best,cuts,i))
-        for v in objects:
-            require(type(v) is int and 0 <= v < len(weights),"unknown calendar object")
-            if last[v] == i:
-                continue
-            lo=max(floor,last[v]+1)
-            last[v]=i
-            price=weights[v]
+        for lo,price in row:
+            require(type(lo) is int and 0<=lo<=i and type(price) is int and price>=0,"invalid calendar increment")
+            lo=max(floor,lo)
             if lo//gap == i//gap:
                 tree.add(lo%gap,i%gap+1,price)
             else:
@@ -113,12 +121,13 @@ def solve(events, weights, gap, *, start=0, per_cut=0, raw=0, floors=None):
         cuts=old_cuts+1
     if bounds is not None:
         require(next(bounds,end) is end,"extra calendar lower bounds")
+    require(len(prior)==count+1,"missing calendar updates")
     result=[]
-    j=len(events)
+    j=count
     while j:
         result.append(j)
         j=prior[j]
-    return Plan(best+raw*(perfect(start+len(events))-perfect(start)),tuple(reversed(result)))
+    return Plan(best+raw*(perfect(start+count)-perfect(start)),tuple(reversed(result)))
 
 
 def price(events,weights,cuts,*,start=0,per_cut=0,raw=0):
@@ -144,6 +153,8 @@ class PatriciaEvents:
         self.parent=[]
         self.birth=[]
         self.is_leaf=[]
+        self.level=[]
+        self.gaps=[None]*max(0,len(first)-1)
         if not first:
             return
         keys=sorted(first)
@@ -156,12 +167,14 @@ class PatriciaEvents:
             self.parent.append(parent)
             self.birth.append(None)
             self.is_leaf.append(node.level is None)
+            self.level.append(width if node.level is None else node.level)
             if node.level is None:
                 key=keys[node.first]
                 self.leaves[key]=index
                 self.birth[index]=first[key]
                 return first[key]
             left,right=node.children
+            self.gaps[right.first-1]=index
             a,b=build(left,index),build(right,index)
             self.birth[index]=max(a,b)
             return min(a,b)
