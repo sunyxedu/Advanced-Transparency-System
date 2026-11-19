@@ -1,6 +1,8 @@
 """Authenticate one small whole-node buffer and coalesce exact-key histories inside it."""
 
 from dataclasses import dataclass
+from copy import copy
+from functools import lru_cache
 from hashlib import sha256
 from struct import pack
 
@@ -9,6 +11,17 @@ from nested_postings import Group, Ref, append_ref
 from packed_digit_runs import require
 from rfc_belt_view import BeltDirectory
 from rfc_typed_belt import Stream, TypedBelt, commitment, original_root, verify_increment
+
+
+def step_shape(increment):
+    return (tuple((p.count, p.perfect) for p in increment.prior),
+            increment.old_program, increment.new_program)
+
+
+@lru_cache
+def local_shapes(capacity):
+    belt = TypedBelt(Stream.PAYLOAD)
+    return tuple(step_shape(belt.append_leaf(sha256(pack(">Q", i)).digest())) for i in range(capacity))
 
 
 class Layout:
@@ -24,17 +37,28 @@ class Layout:
         for _ in range(capacity):
             ones.append((ones[-1] << (tag_bits+1)) | 1)
         self.ones = tuple(ones)
+        self.shapes = local_shapes(capacity)
 
     def tag(self, key):
         require(type(key) is int and 0 <= key <= self.word, "key exceeds route width")
         return ((key*self.a) & self.word) >> (self.width-self.bits)
 
+    def salted(self, multiplier):
+        require(type(multiplier) is int and 0 < multiplier <= self.word and multiplier & 1,
+                "invalid word multiplier")
+        result = copy(self)
+        result.a = multiplier
+        return result
+
+    def equal_bits(self, tags, lanes, tag):
+        ones = self.ones[lanes]
+        guards = ones << self.bits
+        difference = tags ^ (ones*tag)
+        return guards & ~((difference | guards)-ones)
+
     def slots(self, header, key):
         stride = self.bits+1
-        ones = self.ones[header.lanes]
-        guards = ones << self.bits
-        difference = header.tags ^ (ones*self.tag(key))
-        equal = guards & ~(((difference | guards)-ones) & guards)
+        equal = self.equal_bits(header.tags, header.lanes, self.tag(key))
         while equal:
             bit = equal & -equal
             yield (bit.bit_length()-1)//stride
@@ -127,6 +151,7 @@ def append(layout, header, key, child, proof):
     inputs, old = (0, None) if prior is None else (prior.inputs, prior.ref)
     new = Entry(key, inputs+1, append_ref(inputs, old, proof.peaks, child))
     tape = verify_increment(Stream.PAYLOAD, header.count, header.tape, new.leaf(), proof.increment)
+    require(step_shape(proof.increment) == layout.shapes[header.count], "incorrect local tape topology")
     tags = header.tags
     if prior is None:
         tags |= layout.tag(key) << (slot*(layout.bits+1))
