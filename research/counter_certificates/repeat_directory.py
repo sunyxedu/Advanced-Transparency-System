@@ -1,0 +1,198 @@
+"""Keep the first row for each tag in place; send subsequent full keys to a smaller history directory."""
+
+from dataclasses import dataclass
+from hashlib import sha256
+from struct import pack
+
+import balanced_history as balanced
+import deferred_terminal as buckets
+import nested_postings as history
+from checkpoint_routing import packed
+from ct_cold_disclosure import TreeHash
+from nested_buffer import step_shape
+from packed_digit_runs import require
+from rank_page_cover import Directory
+from rfc_belt_view import BeltDirectory
+from rfc_catalog_query import inclusion_path, inclusion_root
+from rfc_typed_belt import Stream, TypedBelt, commitment, original_root, verify_increment
+from vindex_history import digest
+
+
+@dataclass(frozen=True, slots=True)
+class State:
+    size: int
+    lanes: int
+    tags: int
+    first: int
+    repeated: int
+    tape: bytes
+    directory: bytes
+
+
+EMPTY = State(0, 0, 0, 0, 0, commitment(Stream.PAYLOAD, None), balanced.EMPTY)
+
+
+@dataclass(frozen=True, slots=True)
+class Admission:
+    increment: object
+    directory: object
+
+
+@dataclass(frozen=True, slots=True)
+class Closing:
+    rows: tuple
+    bridge: object
+
+
+@dataclass(frozen=True, slots=True)
+class Opening:
+    key: int
+    head: history.Ref
+    bridge: object
+    siblings: tuple
+    directory: object
+
+
+def row_leaf(p, key, ref):
+    return TreeHash.leaf(b"RPTINPUT" + p.word(key) + ref.encode())
+
+
+def lane(p, state, key):
+    layout = p.layout
+    mask = layout.equal_bits(state.tags, state.lanes, layout.tag(key))
+    if mask:
+        return (mask.bit_length() - 1) // (layout.bits + 1)
+    return None
+
+
+def admit(p, state, key, tape, slot, directory):
+    if slot is None:
+        layout = p.layout
+        tags = state.tags | layout.tag(key) << (state.lanes * (layout.bits + 1))
+        first = state.first | state.size << (state.lanes * layout.rank_bits)
+        return State(state.size + 1, state.lanes + 1, tags, first, state.repeated, tape, directory)
+    return State(state.size + 1, state.lanes, state.tags, state.first, state.repeated | 1 << slot, tape, directory)
+
+
+def first_rank(p, state, slot):
+    return (state.first >> (slot * p.layout.rank_bits)) & p.layout.rank_mask
+
+
+class Profile(balanced.Profile):
+    empty_buffer = EMPTY
+
+    def __init__(self, width, bits, capacity, tags, terminal_capacity, child):
+        super().__init__(width, bits, capacity, tags, terminal_capacity)
+        require(child.width == width, "different full-key widths in nested directory")
+        self.child = child
+        self.domain = b"RPTPAGE1" + sha256(self.domain + child.domain).digest()
+
+    @staticmethod
+    def buffer_count(state):
+        require(type(state) is State, "invalid repeated-key buffer")
+        return state.size
+
+    def local_bytes(self, state):
+        n = self.buffer_count(state)
+        require(0 <= state.lanes <= n < self.layout.capacity and digest(state.tape) and digest(state.directory),
+                "invalid generation endpoints")
+        if n == 0:
+            require(state == EMPTY, "invalid empty generation")
+        fields = (packed(state.tags, state.lanes * (self.layout.bits + 1)),
+                  packed(state.first, state.lanes * self.layout.rank_bits), packed(state.repeated, state.lanes))
+        return pack(">HH", n, state.lanes) + b"".join(fields) + state.tape + state.directory
+
+    def new_buffer(self, rng):
+        return Archive(self, rng)
+
+    def advance_buffer(self, state, rows, proof):
+        require(type(proof) is tuple and len(rows) == len(proof) and
+                state.size + len(rows) < self.layout.capacity, "invalid generation extension")
+        for (key, ref), step in zip(rows, proof, strict=True):
+            require(type(step) is Admission, "missing chronological admission")
+            tape = verify_increment(Stream.PAYLOAD, state.size, state.tape, row_leaf(self, key, ref), step.increment)
+            require(step_shape(step.increment) == self.layout.shapes[state.size], "wrong local belt topology")
+            slot = lane(self, state, key)
+            directory = state.directory
+            if slot is None:
+                require(step.directory is None, "new tag has a secondary update")
+            else:
+                directory = balanced.verify(self.child, directory, [(key, ref)], step.directory)
+            state = admit(self, state, key, tape, slot, directory)
+        return state
+
+    def close_buffer(self, state, rows, proof):
+        require(type(proof) is Closing and type(proof.rows) is tuple and len(proof.rows) == state.size and
+                state.size + len(rows) == self.layout.capacity, "wrong generation closure")
+        if state.size:
+            tree = Directory(TreeHash, False)
+            for key, ref in proof.rows:
+                tree.append_leaf(row_leaf(self, key, ref))
+            require(tree.root() == original_root(Stream.PAYLOAD, state.size, state.tape, proof.bridge),
+                    "old generation rows do not match the previous tape")
+        else:
+            require(state == EMPTY and proof.bridge is None, "invalid zero-length closure")
+        return buckets.grouped([*proof.rows, *rows], history.join)
+
+    def lookup_buffer(self, state, key, proof):
+        slot = lane(self, state, key)
+        if slot is None:
+            require(proof is None, "unexpected absent-tag opening")
+            return ()
+        require(type(proof) is Opening, "missing first row for tag")
+        rank = first_rank(self, state, slot)
+        root = inclusion_root(state.size, rank, row_leaf(self, proof.key, proof.head), proof.siblings)
+        require(root == original_root(Stream.PAYLOAD, state.size, state.tape, proof.bridge)
+                and self.layout.tag(proof.key) == self.layout.tag(key), "wrong first row")
+        heads = (proof.head,) if proof.key == key else ()
+        if state.repeated & (1 << slot):
+            require(type(proof.directory) is tuple and len(proof.directory) == 2, "missing repeat directory path")
+            return heads + balanced.read_heads(self.child, state.directory, key, *proof.directory)
+        require(proof.directory is None, "unexpected repeat directory path")
+        return heads
+
+
+class Archive:
+    def __init__(self, profile, rng):
+        self.p, self.rng = profile, rng
+        self.state, self.rows = EMPTY, []
+        self.belt = TypedBelt(Stream.PAYLOAD)
+        self.repeat = None
+
+    def advance(self, rows):
+        require(self.state.size + len(rows) < self.p.layout.capacity, "generation already full")
+        steps = []
+        for key, node in rows:
+            slot = lane(self.p, self.state, key)
+            step = None
+            directory = self.state.directory
+            if slot is not None:
+                if self.repeat is None:
+                    self.repeat = balanced.Archive(self.p.child, self.rng)
+                step = self.repeat.add([(key, node)])
+                directory = self.repeat.root
+            inc = self.belt.append_leaf(row_leaf(self.p, key, node.ref))
+            self.rows.append((key, node))
+            self.state = admit(self.p, self.state, key, self.belt.root, slot, directory)
+            steps.append(Admission(inc, step))
+        return tuple(steps)
+
+    def discharge(self, rows):
+        require(self.state.size + len(rows) == self.p.layout.capacity, "incomplete generation")
+        proof = Closing(tuple((key, node.ref) for key, node in self.rows), self.belt.bridge() if self.rows else None)
+        return buckets.grouped([*self.rows, *rows], history.Node.branch), proof
+
+    def lookup(self, key):
+        slot = lane(self.p, self.state, key)
+        if slot is None:
+            return None, ()
+        rank = first_rank(self.p, self.state, slot)
+        first_key, node = self.rows[rank]
+        path = inclusion_path(BeltDirectory(self.belt).at(self.state.size), rank)
+        live = (node,) if first_key == key else ()
+        inner = None
+        if self.state.repeated & (1 << slot):
+            pages, terminal, rest = self.repeat.open_heads(key)
+            inner = (pages, terminal)
+            live += rest
+        return Opening(first_key, node.ref, self.belt.bridge(), path, inner), live

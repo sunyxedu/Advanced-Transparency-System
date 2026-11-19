@@ -23,6 +23,15 @@ EMPTY=sha256(b"BALNONE1").digest()
 
 
 class Profile:
+    empty_buffer=buf.EMPTY
+    buffer_count=staticmethod(buf.count)
+    advance_buffer=buf.advance
+    close_buffer=buf.close
+    lookup_buffer=buf.lookup
+
+    def new_buffer(self,rng):
+        return buf.Archive(self,rng)
+
     def __init__(self,width=256,bits=2,capacity=4,tags=40,terminal_capacity=16):
         require(type(bits) is int and 2<=bits<16 and (1<<bits)<=capacity<1<<16
                 and tags>=3*(capacity-1).bit_length()+1,"invalid balanced occupancy or tag width")
@@ -120,12 +129,13 @@ class Leaf:
 class Page:
     def __init__(self,p,rng,rank,lo,hi,children):
         self.rank=rank
-        self.local=buf.Archive(p,rng)
+        self.local=p.new_buffer(rng)
         self.children=children
         self.lows=[k for k,_ in children]
         self.edges=tuple((k,n.hash) for k,n in children)
         self.table=edge_tree(p,lo,hi,self.edges,True)
-        self.hash=p.page(rank,len(children),self.local.state,self.table.root())
+        self.edge_root=self.table.root()
+        self.hash=p.page(rank,len(children),self.local.state,self.edge_root)
 
 
 def pages(p,lo,hi,children,rank,make):
@@ -165,9 +175,9 @@ class Archive:
             return result,LeafStep(previous,change)
         previous=node.local.state
         n=len(node.children)
-        take=p.layout.capacity-buf.count(previous)
+        take=p.layout.capacity-p.buffer_count(previous)
         if len(rows)<take:
-            old=node.table.root()
+            old=node.edge_root
             change=node.local.advance(rows)
             node.hash=p.page(node.rank,n,node.local.state,old)
             return [(lo,node)],PageStep(node.rank,n,previous,old,change,())
@@ -196,7 +206,7 @@ class Archive:
         self.top=result[0][1]
         return proof
 
-    def open(self,key,low,high,latest):
+    def open_heads(self,key):
         p=self.p
         require(0<=key<p.limit,"invalid query key")
         node=self.top
@@ -220,7 +230,11 @@ class Archive:
         ordered=list(values)
         for part in reversed(heads):
             ordered.extend(part)
-        return Lookup(tuple(upper),terminal,hist.prove(ordered,low,high,latest))
+        return tuple(upper),terminal,tuple(ordered)
+
+    def open(self,key,low,high,latest):
+        pages,terminal,heads=self.open_heads(key)
+        return Lookup(pages,terminal,hist.prove(heads,low,high,latest))
 
 
 def verify(p,old,rows,proof):
@@ -231,7 +245,7 @@ def verify(p,old,rows,proof):
         require(proof is None,"extraneous empty transition")
         return old
     def make(rank,lo,hi,children):
-        return p.page(rank,len(children),buf.EMPTY,edge_tree(p,lo,hi,children).root())
+        return p.page(rank,len(children),p.empty_buffer,edge_tree(p,lo,hi,children).root())
     def apply(root,lo,hi,incoming,w,rank):
         if type(w) is LeafStep:
             require(rank in (None,0) and type(w.state) is bucket.State,"wrong terminal depth or state")
@@ -249,14 +263,14 @@ def verify(p,old,rows,proof):
                 result.append((g[0][0] if result else lo,bucket.State(base,bucket.EMPTY_TAIL).seal(p.bucket)))
             return result
         require(type(w) is PageStep and (rank is None or w.rank==rank) and type(w.calls) is tuple,"wrong internal depth")
-        take=p.layout.capacity-buf.count(w.local)
+        take=p.layout.capacity-p.buffer_count(w.local)
         if len(incoming)<take:
             require(not w.calls and digest(w.edges) and p.page(w.rank,w.n,w.local,w.edges)==root,"unbound idle child table")
-            local=buf.advance(p,w.local,incoming,w.change)
+            local=p.advance_buffer(w.local,incoming,w.change)
             return [(lo,p.page(w.rank,w.n,local,w.edges))]
         require(type(w.edges) is tuple and len(w.edges)==w.n,"incomplete old child table")
         require(p.page(w.rank,w.n,w.local,edge_tree(p,lo,hi,w.edges).root())==root,"unbound whole child table")
-        forwarded=remaining(buf.close(p,w.local,incoming[:take],w.change),incoming[take:],hist.join)
+        forwarded=remaining(p.close_buffer(w.local,incoming[:take],w.change),incoming[take:],hist.join)
         calls=iter(w.calls)
         kids=[]
         for i,left,right,part in ranges(forwarded,w.edges,hi):
@@ -294,28 +308,33 @@ class Lookup:
     history:tuple
 
 
-def read(p,root,key,low,high,latest,proof):
-    require(type(proof) is Lookup and 0<=key<p.limit,"invalid balanced lookup")
+def read_heads(p,root,key,pages,terminal):
+    require(type(pages) is tuple and 0<=key<p.limit,"invalid balanced key path")
     lo,hi=0,p.limit
     heads=[]
-    for j,f in enumerate(proof.pages):
-        require(type(f) is Frame and f.rank==len(proof.pages)-j and 2<=f.n<=p.arity and 0<=f.index<f.n
+    for j,f in enumerate(pages):
+        require(type(f) is Frame and f.rank==len(pages)-j and 2<=f.n<=p.arity and 0<=f.index<f.n
                 and lo<=f.low<=key<f.high<=hi and (f.index!=0 or f.low==lo)
                 and (f.index!=f.n-1 or f.high==hi),"inconsistent key-range witness")
-        heads.append(buf.lookup(p,f.state,key,f.local))
+        heads.append(p.lookup_buffer(f.state,key,f.local))
         lo,hi=f.low,f.high
-    if proof.terminal is None:
-        require(not proof.pages and root==EMPTY,"missing nonempty final node")
+    if terminal is None:
+        require(not pages and root==EMPTY,"missing nonempty final node")
         child,selected=EMPTY,[]
     else:
-        state,opening=proof.terminal
+        state,opening=terminal
         selected=list(bucket.lookup(p.bucket,state,key,opening))
         child=state.seal(p.bucket)
-    for f,part in zip(reversed(proof.pages),reversed(heads),strict=True):
+    for f,part in zip(reversed(pages),reversed(heads),strict=True):
         entry=p.edge(f.index,f.low,f.high,child)
         # Reconstruct the exact RFC parent from its canonical positional path.
         table=inclusion_root(f.n,f.index,entry,f.path)
         child=p.page(f.rank,f.n,f.state,table)
         selected.extend(part)
     require(child==root,"balanced directory does not close")
-    return hist.read(tuple(selected),low,high,latest,proof.history)
+    return tuple(selected)
+
+
+def read(p,root,key,low,high,latest,proof):
+    require(type(proof) is Lookup,"invalid balanced lookup")
+    return hist.read(read_heads(p,root,key,proof.pages,proof.terminal),low,high,latest,proof.history)
