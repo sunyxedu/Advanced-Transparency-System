@@ -17,6 +17,8 @@ import bitmap_merkle
 import checkpoint_buffer
 import checkpoint_routing as checkpoint
 import checkpoint_shared_cut as shared
+import deferred_terminal
+import terminal_bucket_log as buckets
 from check_ct_certified_service import policy
 from check_public_directory_work import wire
 from ct_balance_log import route
@@ -37,7 +39,7 @@ from sha256_prefix_work import Prefixes, padded
 
 
 class Meter:
-    modules = (bitmap_merkle, binary, checkpoint_buffer, checkpoint, ct_cold_disclosure, hist, nested, nested_buffer, nested_frozen, paced,
+    modules = (bitmap_merkle, binary, checkpoint_buffer, checkpoint, ct_cold_disclosure, deferred_terminal, buckets, hist, nested, nested_buffer, nested_frozen, paced,
                nested_terminal, rfc_typed_belt, single_posting_merkle)
 
     def __init__(self, history=None):
@@ -106,14 +108,20 @@ def check(a):
     if a.checkpoint_buffer:
         cp = checkpoint.Profile(256, a.bits, a.group, a.tag_bits)
         batch_variants["checkpoint"] = (checkpoint.Archive(cp, Random(0x4e504c47)), checkpoint.verify, checkpoint.read)
-    whole = shared.Archive(checkpoint.Profile(256, a.bits, a.group, a.tag_bits)) if a.shared_endpoint else None
+    full_batch = {}
+    if a.shared_endpoint:
+        hp = checkpoint.Profile(256,a.bits,a.group,a.tag_bits)
+        full_batch["shared-endpoint"] = (shared.Archive(hp),shared.verify,checkpoint.read)
+    if a.terminal_buckets:
+        for name, direct in (("bucket-buffered",False),("bucket-binary",True)):
+            bp = buckets.Profile(256,a.bits,a.group,a.tag_bits,direct=direct,terminal_capacity=a.bucket_capacity)
+            full_batch[name] = (buckets.Archive(bp),buckets.verify,buckets.read)
     paced_index = paced.Archive(paced.Profile(256, a.bits, a.group, a.tag_bits), Random(0x4e504c47)) if a.paced else None
     control = binary.Archive()
     totals = {k: Counter() for k in (*batch_variants, "single", "joint")}
     if a.paced:
         totals["paced"] = Counter()
-    if whole is not None:
-        totals["shared-endpoint"] = Counter()
+    totals.update({name:Counter() for name in full_batch})
     histories = {k: Prefixes() for k in totals} if a.compression_cache else {}
     batches = []
     for start in range(0, len(raw), 16):
@@ -136,15 +144,16 @@ def check(a):
                     assert model.p.seal(verify(model.p, 0, 0, old, portion, proof)) == new
             return check_blocks, tuple(b[2] for b in blocks)
         variants = [(name, *batch_program(model, verify)) for name, (model, verify, _) in batch_variants.items()]
-        if whole is not None:
-            previous = whole.root
-            complete = whole.add(rows)
-            new = whole.root
-            if "checkpoint" in batch_variants:
-                assert new == batch_variants["checkpoint"][0].root
-            def verify_whole():
-                assert shared.verify(whole.p,previous,refs,complete) == new
-            variants.append(("shared-endpoint",verify_whole,complete))
+        def whole_program(model, verify):
+            previous = model.root
+            complete = model.add(rows)
+            new = model.root
+            def check_complete():
+                assert verify(model.p,previous,refs,complete) == new
+            return check_complete,complete
+        variants.extend((name,*whole_program(model,verify)) for name,(model,verify,_) in full_batch.items())
+        if "shared-endpoint" in full_batch and "checkpoint" in batch_variants:
+            assert full_batch["shared-endpoint"][0].root == batch_variants["checkpoint"][0].root
         paced_steps = []
         if paced_index is not None:
             for key, node in rows:
@@ -198,8 +207,7 @@ def check(a):
                     readers.append(("single", control, binary.read))
                     if paced_index is not None:
                         readers.append(("paced", paced_index, paced.read))
-                    if whole is not None:
-                        readers.append(("shared-endpoint",whole,checkpoint.read))
+                    readers.extend((name,model,reader) for name,(model,_,reader) in full_batch.items())
                     for mode, model, reader in readers:
                         proof = model.open(key, low, n, latest)
                         root = control.single.root if mode == "single" else model.root
@@ -216,6 +224,7 @@ def check(a):
     result = dict(dataset="ct" if a.ct else "sumdb", from_raw=a.start, to_raw=len(raw), source_coverage="native replay",
                   mapper=mapper.hex(), corpus=sha256(corpus).hexdigest(), prior_corpus=prior_hash, root=tree.root().hex(),
                   raw_batch=16, packet=a.group, fanout=1 << a.bits, tag_bits=a.tag_bits, seed=0x4e504c47, keys=len(keys),
+                  terminal_capacity=full_batch["bucket-buffered"][0].p.bucket.capacity if a.terminal_buckets else None,
                   retained_compression_edges={k: len(tree.edges) for k, tree in histories.items()},
                   summary=totals, cold_empty_nontrivial_median=medians, batches=batches, queries=queries)
     a.output.parent.mkdir(parents=True, exist_ok=True)
@@ -233,6 +242,8 @@ if __name__ == "__main__":
     p.add_argument("--paced", action="store_true")
     p.add_argument("--checkpoint-buffer", action="store_true")
     p.add_argument("--shared-endpoint", action="store_true")
+    p.add_argument("--terminal-buckets", action="store_true")
+    p.add_argument("--bucket-capacity",type=int)
     p.add_argument("--compression-cache", action="store_true")
     p.add_argument("--bits", type=int, default=3)
     p.add_argument("--group", type=int, default=8)

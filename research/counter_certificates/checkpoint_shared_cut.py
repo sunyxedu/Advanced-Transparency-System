@@ -142,6 +142,8 @@ def load(p, old, first, prefix, declared):
 
 
 class Transaction:
+    table_type = Table
+
     def __init__(self, p, epoch, tips=None, proofs=()):
         self.p, self.epoch, self.tips = p, epoch, tips
         self.proofs = iter(proofs)
@@ -186,7 +188,7 @@ class Transaction:
             if old is not None:
                 k = old.key if type(old) is Tip else old.start
                 edges[p.slot(k,level)] = old
-            rows, table = list(incoming), Table(self.epoch,edges)
+            rows, table = list(incoming), self.table_type(self.epoch,edges)
         capacity = p.layout.capacity
         if len(rows) >= capacity:
             # This direct grouping is for a whole-literal profile, where B <= G <= 2 log2 B.
@@ -212,7 +214,7 @@ class Transaction:
             edges = table.edges.copy()
             for s, group in buckets.items():
                 edges[s] = self.rewrite(level+1,p.prefix(group[0][0],level+1),edges.get(s),group)
-            table = Table(self.epoch,edges,initial_mask=table.initial_mask,allowed=table.allowed,siblings=table.siblings)
+            table = self.table_type(self.epoch,edges,initial_mask=table.initial_mask,allowed=table.allowed,siblings=table.siblings)
             if origin is not None:
                 self.origin[table] = origin
             rows = rows[capacity:]

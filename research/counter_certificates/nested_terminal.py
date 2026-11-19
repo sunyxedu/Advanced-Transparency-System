@@ -59,12 +59,18 @@ class Update:
     new: bytes
 
 
-def append(old, ref, proof):
+def advance(ref, proof):
     require(type(proof) is Update and type(proof.prior) is tuple and len(proof.prior) < MAX_STEP_PIECES
             and all(type(p) is Item for p in proof.prior), "invalid terminal common cut")
-    require(close(proof.prior, proof.old) == old, "wrong old terminal history")
+    old = close(proof.prior, proof.old)
     new = close((*proof.prior, one(ref)), proof.new)
     require(new.inputs == (old.inputs if old else 0)+1, "wrong new terminal length")
+    return old, new
+
+
+def append(old, ref, proof):
+    prior, new = advance(ref,proof)
+    require(old == prior, "wrong old terminal history")
     return new
 
 
