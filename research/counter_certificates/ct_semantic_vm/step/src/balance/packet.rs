@@ -1,3 +1,4 @@
+mod priority;
 use super::compact::{divergence, prefix, Child};
 use super::{bind, digit, index, read, route, Frontier, Hash, Head, Vector, LIMIT, PAYLOAD};
 use crate::Group;
@@ -123,6 +124,8 @@ struct Profile {
     splice: bool,
     fuse: bool,
     filter: Option<[u16; 33]>,
+    priority: bool,
+    chain: bool,
 }
 
 impl Profile {
@@ -134,12 +137,19 @@ impl Profile {
         splice: bool,
         fuse: bool,
         filtered: bool,
+        priority: bool,
+        chain: bool,
     ) -> Self {
         let n = read::<1>(input)[0];
         assert!((1..=16).contains(&n));
+        assert!(!chain || n == 1);
         let mut limit = 1usize;
         let mut bases = Vec::with_capacity(usize::from(n));
-        let domain = if filtered {
+        let domain = if chain {
+            b"PDCHNQ01"
+        } else if priority {
+            b"PDRCNT01"
+        } else if filtered {
             b"PDFILT01"
         } else if splice {
             b"PDSPLCE1"
@@ -161,6 +171,14 @@ impl Profile {
             bases.push(base as usize);
             params.extend_from_slice(&u64::from(base).to_be_bytes());
         }
+        let filtered = if priority {
+            let flag = read::<1>(input)[0];
+            assert!(flag <= 1);
+            params.push(flag);
+            flag == 1
+        } else {
+            filtered
+        };
         let filter = if filtered {
             let mut a = [0u16; 33];
             for v in &mut a {
@@ -186,6 +204,8 @@ impl Profile {
             splice,
             fuse,
             filter,
+            priority,
+            chain,
         }
     }
 
@@ -313,6 +333,15 @@ impl Profile {
     }
 
     fn release(&self, input: &mut impl Read, root: Hash) -> Vec<Row> {
+        if self.chain {
+            return self.fragments(
+                input,
+                Queue {
+                    size: self.limit,
+                    stack: root,
+                },
+            );
+        }
         let mut sizes = Vec::new();
         let mut width = 1;
         for &base in &self.bases {
@@ -393,7 +422,71 @@ impl Profile {
         queue.size = end;
     }
 
+    fn chain_append(queue: &mut Queue, rows: &[Row]) {
+        if rows.is_empty() {
+            return;
+        }
+        let mut data = Vec::with_capacity(44 + 72 * rows.len());
+        data.extend_from_slice(b"PDFRAG01");
+        data.extend_from_slice(&queue.stack);
+        data.extend_from_slice(&(rows.len() as u32).to_be_bytes());
+        for row in rows {
+            data.extend_from_slice(&row.key);
+            data.extend_from_slice(&row.position.to_be_bytes());
+            data.extend_from_slice(&row.value);
+        }
+        queue.size += rows.len();
+        queue.stack = index::hash(&data);
+    }
+
+    fn fragments(&self, input: &mut impl Read, end: Queue) -> Vec<Row> {
+        let mut queue = self.empty_queue();
+        let mut flat = Vec::with_capacity(end.size);
+        let mut groups = 0;
+        while queue.size < end.size {
+            let n = u32::from_be_bytes(read(input)) as usize;
+            assert!(n > 0 && n <= end.size - queue.size);
+            let first = flat.len();
+            for _ in 0..n {
+                flat.push(Row {
+                    key: read(input),
+                    position: u64::from_be_bytes(read(input)),
+                    value: read(input),
+                    leaf: [0; 32],
+                });
+            }
+            let part = &flat[first..];
+            assert!(part.windows(2).all(|p| p[0].order() < p[1].order()));
+            Self::chain_append(&mut queue, part);
+            groups += 1;
+        }
+        assert_eq!(queue.stack, end.stack);
+        if groups <= 1 {
+            flat
+        } else {
+            self.ordered(input, &flat, true).0
+        }
+    }
+
+    fn residual(&self, input: &mut impl Read, queue: &mut Queue, rows: &[Row]) {
+        if self.chain {
+            Self::chain_append(queue, rows);
+        } else {
+            self.splice_rows(input, queue, rows);
+        }
+    }
+
     fn add_fragment(&self, input: &mut impl Read, cell: &mut Cell, rows: &[Row]) {
+        if self.chain {
+            let take = rows.len().min(self.limit - cell.queue.size);
+            Self::chain_append(&mut cell.queue, &rows[..take]);
+            if cell.queue.size == self.limit {
+                cell.ready.push(cell.queue.stack);
+                cell.queue = self.empty_queue();
+                Self::chain_append(&mut cell.queue, &rows[take..]);
+            }
+            return;
+        }
         let first = rows.len().min(self.limit - 1 - cell.queue.size);
         self.splice_rows(input, &mut cell.queue, &rows[..first]);
         if first < rows.len() {
@@ -419,15 +512,20 @@ impl Profile {
     }
 
     fn direct(&self, input: &mut impl Read, queue: Queue, new: &[Row]) -> Vec<Row> {
-        let spans = self.pieces(queue.size);
-        let several = spans.len() > 1;
-        let mut old = self.open_runs(input, spans.into_iter(), self.nil, queue.stack, queue.size);
-        assert_eq!(old.len() + new.len(), self.limit);
-        if several {
-            old = self.ordered(input, &old, true).0;
+        let old = if self.chain {
+            self.fragments(input, queue)
         } else {
-            assert!(old.windows(2).all(|p| p[0].order() < p[1].order()));
-        }
+            let spans = self.pieces(queue.size);
+            let several = spans.len() > 1;
+            let flat = self.open_runs(input, spans.into_iter(), self.nil, queue.stack, queue.size);
+            if several {
+                self.ordered(input, &flat, true).0
+            } else {
+                assert!(flat.windows(2).all(|p| p[0].order() < p[1].order()));
+                flat
+            }
+        };
+        assert_eq!(old.len() + new.len(), self.limit);
         let mut out = Vec::with_capacity(self.limit);
         let (mut a, mut b) = (0, 0);
         while a < old.len() && b < new.len() {
@@ -515,6 +613,79 @@ impl Profile {
         self.descriptor(Child::Leaf(key, head))
     }
 
+    fn read_cell(&self, input: &mut impl Read, arity: usize) -> Cell {
+        let queue = Queue::read(input, self.limit, self.nil);
+        let target = read(input);
+        let ready: Vec<Hash> = if self.greedy {
+            let n = usize::from(u16::from_be_bytes(read(input)));
+            assert!(
+                n <= if self.priority {
+                    2 * (arity.ilog2() as usize + 1) + 1
+                } else {
+                    arity.ilog2() as usize + 1
+                }
+            );
+            (0..n).map(|_| read(input)).collect()
+        } else {
+            Vec::new()
+        };
+        assert!(queue.size > 0 || !ready.is_empty() || target != self.empty);
+        let masks = if self.filter.is_some() {
+            (0..=ready.len())
+                .map(|_| u64::from_be_bytes(read(input)))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Cell {
+            queue,
+            target,
+            ready,
+            masks,
+        }
+    }
+
+    fn full_page(
+        &self,
+        input: &mut impl Read,
+        arity: usize,
+        level: usize,
+        old: Child<32>,
+        target: Hash,
+    ) -> Vec<Option<Cell>> {
+        let mut cells = vec![None; arity];
+        let count = usize::from(u16::from_be_bytes(read(input)));
+        assert!(count <= arity);
+        let mut prev = None;
+        for _ in 0..count {
+            let slot = usize::from(u16::from_be_bytes(read(input)));
+            assert!(slot < arity && prev.is_none_or(|i| i < slot));
+            cells[slot] = Some(self.read_cell(input, arity));
+            prev = Some(slot);
+        }
+        match old {
+            Child::Fork {
+                level: l, state, ..
+            } if l == level => assert_eq!(self.table(&cells), state),
+            Child::Empty => assert_eq!(count, 0),
+            _ => {
+                assert_eq!(count, 1);
+                let slot = digit(&old.ident().unwrap(), self.bits, level, self.depth) as usize;
+                let retained = cells[slot].as_ref().unwrap();
+                assert!(
+                    retained.queue.size == 0
+                        && retained.ready.is_empty()
+                        && (self.filter.is_none() || retained.masks == [0])
+                        && retained.target == target
+                );
+            }
+        }
+        if self.greedy {
+            self.check_load(&cells);
+        }
+        cells
+    }
+
     fn call(
         &self,
         input: &mut impl Read,
@@ -572,61 +743,17 @@ impl Profile {
         }
         let start = prefix(lo, self.bits, level, self.depth);
         let arity = self.arity(level);
-        let mut cells = vec![None; arity];
-        let count = usize::from(u16::from_be_bytes(read(input)));
-        assert!(count <= arity);
-        let mut prev = None;
-        for _ in 0..count {
-            let slot = usize::from(u16::from_be_bytes(read(input)));
-            assert!(slot < arity && prev.is_none_or(|i| i < slot));
-            let queue = Queue::read(input, self.limit, self.nil);
-            let target = read(input);
-            let ready: Vec<Hash> = if self.greedy {
-                let n = usize::from(u16::from_be_bytes(read(input)));
-                assert!(n <= arity.ilog2() as usize + 1);
-                (0..n).map(|_| read(input)).collect()
-            } else {
-                Vec::new()
-            };
-            assert!(queue.size > 0 || !ready.is_empty() || target != self.empty);
-            let masks = if self.filter.is_some() {
-                (0..=ready.len())
-                    .map(|_| u64::from_be_bytes(read(input)))
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            cells[slot] = Some(Cell {
-                queue,
-                target,
-                ready,
-                masks,
-            });
-            prev = Some(slot);
-        }
-        match old {
-            Child::Fork {
-                level: l, state, ..
-            } if l == level => assert_eq!(self.table(&cells), state),
-            Child::Empty => assert_eq!(count, 0),
-            _ => {
-                assert_eq!(count, 1);
-                let slot = digit(&old.ident().unwrap(), self.bits, level, self.depth) as usize;
-                let retained = cells[slot].as_ref().unwrap();
-                assert!(
-                    retained.queue.size == 0
-                        && retained.ready.is_empty()
-                        && (self.filter.is_none() || retained.masks == [0])
-                        && retained.target == target
-                );
-            }
-        }
-        if self.greedy {
-            self.check_load(&cells);
-        }
+        let (mut cells, cut) = if self.priority {
+            let (cells, proof) = priority::Proof::begin(self, input, level, old, target, packet);
+            (cells, Some(proof))
+        } else {
+            (self.full_page(input, arity, level, old, target), None)
+        };
         let one_slot = digit(&packet[0].key, self.bits, level, self.depth)
             == digit(&packet.last().unwrap().key, self.bits, level, self.depth);
-        let selected = if self.fuse {
+        let selected = if let Some(proof) = cut.as_ref() {
+            proof.chosen
+        } else if self.fuse {
             let mut masses: Vec<_> = cells
                 .iter()
                 .map(|c| c.as_ref().map_or(0, |v| v.mass(self.limit)))
@@ -684,7 +811,7 @@ impl Profile {
                     assert!(cut <= i);
                     combined = Some((cell.queue, &packet[start..cut]));
                     cell.queue = self.empty_queue();
-                    self.splice_rows(input, &mut cell.queue, &packet[cut..i]);
+                    self.residual(input, &mut cell.queue, &packet[cut..i]);
                 } else {
                     self.add_fragment(input, cell, &packet[start..i]);
                 }
@@ -742,13 +869,20 @@ impl Profile {
                 let child_start = prefix(packet[0].key, self.bits, level + 1, self.depth);
                 cell.target = self.call(input, level + 1, child_start, cell.target, packet);
             }
-            self.check_load(&cells);
+            if !self.priority {
+                self.check_load(&cells);
+            }
         }
-        assert!(cells.iter().filter(|v| v.is_some()).count() >= 2);
+        let table = if let Some(proof) = cut {
+            proof.finish(self, &cells)
+        } else {
+            assert!(cells.iter().filter(|v| v.is_some()).count() >= 2);
+            self.table(&cells)
+        };
         self.descriptor(Child::Fork {
             level,
             prefix: start,
-            state: self.table(&cells),
+            state: table,
         })
     }
 }
@@ -762,11 +896,15 @@ pub(super) fn write_batch(
     splice: bool,
     fuse: bool,
     filtered: bool,
+    priority: bool,
+    chain: bool,
     base: u32,
     raw: &[Hash],
     groups: &[Group],
 ) -> Vector {
-    let p = Profile::read(input, bits, greedy, block_root, splice, fuse, filtered);
+    let p = Profile::read(
+        input, bits, greedy, block_root, splice, fuse, filtered, priority, chain,
+    );
     let (mut incoming, mut root) = if base == 0 {
         assert_eq!(state, [0; 128]);
         (p.empty_queue(), p.empty)
@@ -789,7 +927,17 @@ pub(super) fn write_batch(
     let mut staged = Vec::new();
     for (i, keys) in items.into_iter().enumerate() {
         for k in keys {
-            let row = Row::new(k, u64::from(base) + i as u64, raw[i]);
+            let pos = u64::from(base) + i as u64;
+            let row = if chain {
+                Row {
+                    key: k,
+                    position: pos,
+                    value: raw[i],
+                    leaf: [0; 32],
+                }
+            } else {
+                Row::new(k, pos, raw[i])
+            };
             if block_root {
                 staged.push(row);
                 if staged.len() == p.limit {

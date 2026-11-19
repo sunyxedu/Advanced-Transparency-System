@@ -185,8 +185,10 @@ fn write_group(
 pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8; 144])) -> Vec<u8> {
     assert_eq!(&read::<8>(&mut input), b"BRWIT001");
     let profile = read::<1>(&mut input)[0];
+    let fragment_chain=(0xd1..=0xd8).contains(&profile);
+    let priority=fragment_chain || (0xb1..=0xb8).contains(&profile);
     let filtered=(0x91..=0x98).contains(&profile);
-    let fuse = filtered || (0x71..=0x78).contains(&profile);
+    let fuse = priority || filtered || (0x71..=0x78).contains(&profile);
     let splice = fuse || (0x61..=0x68).contains(&profile);
     let block_root = splice || (0x51..=0x58).contains(&profile);
     let greedy = block_root || (0x31..=0x38).contains(&profile);
@@ -224,7 +226,7 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8; 144])) 
     }
     let groups = local_groups(&mut input, raw.len(), source[80..112].try_into().unwrap());
     if packets {
-        root = packet::write_batch(&mut input,root,bits,greedy,block_root,splice,fuse,filtered,base,&raw,&groups);
+        root = packet::write_batch(&mut input,root,bits,greedy,block_root,splice,fuse,filtered,priority,fragment_chain,base,&raw,&groups);
     } else if profile == 0x22 {
         root = joint_binary::write_batch(&mut input,root,base,&raw,&groups);
     } else if profile == 0x21 {

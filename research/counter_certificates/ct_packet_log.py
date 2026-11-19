@@ -6,12 +6,16 @@ from struct import pack
 
 import compact_packet_directory as compact
 import packet_cups
+import packet_fragments
+import packet_priority
 import packet_directory as pd
 import packet_runs as runs
 from ct_balance_log import SourceArchive, State, increment_bytes, profile as directory_code, route
 from ct_cold_disclosure import TreeHash,visit
+from ct_semantic_index import key_bytes
 from ct_certified_service import OriginalRange,replay
 from packed_digit_runs import require
+from peak_endpoints import mask_bytes
 from rfc_catalog_query import consistency_path, verify_consistency
 from rfc_typed_belt import Stream,original_root
 from vindex_history import window
@@ -20,7 +24,10 @@ from vindex_history import window
 def mapping(profile,state):
     require(profile.width==256,"the source mapper uses 256-bit routed keys")
     domain = b"PDFILT01" if profile.filters else b"PDSPLCE1" if profile.splice else b"PDROOTB1" if profile.block_root else b"PDGREED1" if profile.greedy else b"PDPARAM1"
-    tag = sha256(domain+profile.encode()+(profile.filters.encode() if profile.filters else b"")).digest()
+    if profile.priority:
+        domain=b"PDCHNQ01" if profile.chain else b"PDRCNT01"
+    flag=bytes([int(profile.filters is not None)]) if profile.priority else b""
+    tag = sha256(domain+profile.encode()+flag+(profile.filters.encode() if profile.filters else b"")).digest()
     return tag+state.encode()+bytes(24)
 
 
@@ -52,18 +59,31 @@ def call_bytes(tape,call):
         for increment in body.increments:
             tape.extend(increment_bytes(increment))
         return
-    tape.extend(pack(">H",len(body.old)))
-    for slot,cell in body.old:
-        tape.extend(pack(">H",slot)+cell.queue.encode()+cell.target)
-        if type(body) is packet_cups.Batch:
+    is_cut=type(body) is packet_priority.Batch
+    scheduled=is_cut or type(body) is packet_cups.Batch
+    if is_cut:
+        tape.extend(mask_bytes(body.bitmap)+mask_bytes(body.counts)+pack(">H",65535 if body.chosen is None else body.chosen))
+        pairs=((None,c) for c in body.old)
+    else:
+        tape.extend(pack(">H",len(body.old)))
+        pairs=body.old
+    for slot,cell in pairs:
+        if slot is not None:
+            tape.extend(pack(">H",slot))
+        tape.extend(cell.queue.encode()+cell.target)
+        if scheduled:
             tape.extend(pack(">H",len(cell.ready))+b"".join(cell.ready))
             for bitmap in cell.filters:
                 tape.extend(pack(">Q",bitmap))
-    if type(body) is packet_cups.Batch:
+    if is_cut:
+        tape.extend(pack(">H",len(body.siblings))+b"".join(body.siblings))
+    if scheduled:
         for carry in body.carries:
             carry_bytes(tape,carry)
         if body.merge is not None:
             for group in body.merge.groups:
+                if type(body.merge) is packet_fragments.Merge:
+                    tape.extend(pack(">I",len(group)))
                 for row in group:
                     tape.extend(row.encode())
             for i in body.merge.order:
@@ -89,12 +109,12 @@ class Evidence:
 
 
 class Archive(SourceArchive):
-    def __init__(self,bits,bases,policy,*,greedy=False,block_root=False,splice=False,fuse=False,filters=None):
-        self.profile = pd.Profile(256,bits,runs.Geometry.make(bases),greedy,block_root,splice,fuse,filters)
+    def __init__(self,bits,bases,policy,*,greedy=False,block_root=False,splice=False,fuse=False,filters=None,priority=False,chain=False):
+        self.profile = pd.Profile(256,bits,runs.Geometry.make(bases),greedy,block_root,splice,fuse,filters,priority,chain)
         require(len(bases)<=16 and self.profile.geometry.limit <= 1 << 20,"packet guest capacity exceeded")
         self.code = directory_code(bits,False,packet=True,greedy=greedy,block_root=block_root)
         if splice:
-            self.code = bytes([(0x90 if filters else 0x70 if fuse else 0x60)|bits])
+            self.code = bytes([(0xd0 if chain else 0xb0 if priority else 0x90 if filters else 0x70 if fuse else 0x60)|bits])
         self.index = compact.Archive(self.profile)
         super().__init__(policy)
 
@@ -104,6 +124,8 @@ class Archive(SourceArchive):
         tape.append(len(g.bases))
         for a in g.bases:
             tape.extend(pack(">I",a))
+        if self.profile.priority:
+            tape.append(int(self.profile.filters is not None))
         if self.profile.filters:
             tape.extend(self.profile.filters.encode())
         arrivals = [[] for _ in local.hashes]
@@ -194,6 +216,7 @@ def evidence_during_proving(settled, raw_tree, records, labels, pin, key, low, h
 def read_during_proving(profile,state,pin,original,key,low,high,latest,evidence,project):
     """The reader configures project to the same policy ID pinned by the source proof image."""
     window(0,pin,low,high,latest)
+    require(type(state) is State and key_bytes(key),"invalid cutoff state or application key")
     if pin<=state.size:
         return read(profile,state,pin,original,key,low,high,latest,evidence)
     require(type(evidence) is NewerPin, "missing evidence beyond the settled prefix")

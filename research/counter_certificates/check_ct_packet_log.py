@@ -21,7 +21,7 @@ def check(a):
     mapper = bytes.fromhex(images["policy"])
     assert mapper == sha256(a.wasm.read_bytes()).digest()
     a.output.mkdir(parents=True,exist_ok=True)
-    settings=dict(greedy=a.greedy,block_root=a.block_root,splice=a.splice,fuse=a.fuse)
+    settings=dict(greedy=a.greedy,block_root=a.block_root,splice=a.splice,fuse=a.fuse,priority=a.priority,chain=a.fragment_chain)
     filters=packet_filters.reference() if a.filtered else None
     archive = Archive(a.bits,tuple(a.bases),mapper,**settings,filters=filters)
     binary = BinaryArchive(1,mapper,merkle=True) if a.control else None
@@ -147,6 +147,8 @@ if __name__ == "__main__":
     parser.add_argument("--splice",action="store_true",help="coalesce private carries of each incoming sorted fragment")
     parser.add_argument("--fuse",action="store_true",help="reuse rows already present in a directly forwarded packet")
     parser.add_argument("--filtered",action="store_true",help="certify negative summaries of pending packets")
+    parser.add_argument("--priority",action="store_true",help="verify the largest complete-count schedule on a shared sparse cut")
+    parser.add_argument("--fragment-chain",action="store_true",help="commit once per arriving sorted fragment")
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument("--prove",action="store_true")
     mode.add_argument("--existing",action="store_true")
