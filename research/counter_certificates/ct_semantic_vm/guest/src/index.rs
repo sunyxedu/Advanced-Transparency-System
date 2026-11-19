@@ -1,10 +1,17 @@
+#[cfg(not(feature="stack-sha"))]
 use risc0_zkvm::sha::{Impl, Sha256};
 
 pub type Hash = [u8;32];
 
+#[cfg(not(feature="stack-sha"))]
 pub fn hash(bytes: &[u8]) -> Hash {
     Impl::hash_bytes(bytes).as_bytes().try_into().unwrap()
 }
+
+#[cfg(feature="stack-sha")]
+mod streaming {include!(concat!(env!("CARGO_MANIFEST_DIR"),"/../guest/src/class_sha.rs"));}
+#[cfg(feature="stack-sha")]
+pub use streaming::hash;
 
 fn join(left: Hash, right: Hash) -> Hash {
     let mut message = [0u8;65];

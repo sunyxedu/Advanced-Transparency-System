@@ -134,7 +134,7 @@ fn receipt_for(forest:&Forest,journal:Vec<u8>,server:&dyn ProverServer,joins:&mu
 }
 
 fn validate(cache:&mut Cache,ctx:&VerifierContext,dir:&Path)->Result<()> {
-    ensure!(cache.version==1 && cache.active<=cache.published && cache.pending.len()==(cache.published-cache.active) as usize,
+    ensure!((cache.version==1 || cache.version==2) && cache.active<=cache.published && cache.pending.len()==(cache.published-cache.active) as usize,
             "inconsistent saved source state");
     if cache.proved {
         let mut pre=cache.image_id;
@@ -153,13 +153,17 @@ fn validate(cache:&mut Cache,ctx:&VerifierContext,dir:&Path)->Result<()> {
             let r=super::receipt(&dir.join(cache.published.to_string()).join("source.receipt"))?;
             ensure!(matches!(&r.inner,InnerReceipt::Succinct(_)),"unexpected cached publication receipt");
             r.verify(cache.image_id)?;
-            ensure!(r.journal.bytes==running_journal(&cache.policy,cache.size,cache.published,&cache.chain),"wrong prior publication");
+            if cache.version==1 {
+                ensure!(r.journal.bytes==running_journal(&cache.policy,cache.size,cache.published,&cache.chain),"wrong prior source publication");
+            } else {
+                ensure!(sha(&r.journal.bytes)==cache.chain,"wrong prior integrated publication");
+            }
         }
     }
     Ok(())
 }
 
-pub fn run(program:&Path,marker:u32,po2:u32,dir:&Path,prove:bool)->Result<()> {
+pub fn run(program:&Path,marker:u32,po2:u32,dir:&Path,prove:bool,integrated:bool)->Result<()> {
     ensure!((15..=20).contains(&po2) && marker%4==0,"invalid segment profile");
     fs::create_dir_all(dir)?;
     let writer_lock=fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(dir.join("writer.lock"))?;
@@ -171,15 +175,17 @@ pub fn run(program:&Path,marker:u32,po2:u32,dir:&Path,prove:bool)->Result<()> {
     let mut cache:Cache=if state_file.exists() {
         bincode::deserialize_from(std::io::BufReader::new(fs::File::open(&state_file)?))?
     } else {
-        Cache{version:1,image_id,po2,marker,proved:prove,active:0,published:0,size:0,chain:sha(b"CPCHAIN0"),
+        Cache{version:if integrated {2} else {1},image_id,po2,marker,proved:prove,active:0,published:0,size:0,chain:sha(b"CPCHAIN0"),
               policy:[0;32],image:ProgramBinary::decode(&binary)?.to_image()?,peaks:Vec::new(),pending:Vec::new()}
     };
-    ensure!(cache.image_id==image_id && cache.proved==prove && cache.po2==po2 && cache.marker==marker,"different snapshot profile");
+    ensure!(cache.image_id==image_id && cache.proved==prove && cache.po2==po2 && cache.marker==marker &&
+            (cache.version==2)==integrated,"different snapshot profile");
     validate(&mut cache,&ctx,dir)?;
     let server:Option<Rc<dyn ProverServer>>=if prove {Some(get_prover_server(&ProverOpts::succinct())?)} else {None};
     for line in io::stdin().lock().lines() {
-        let [frame,wanted]:[PathBuf;2]=serde_json::from_str(&line?)?;
-        let public=fs::read(wanted)?;
+        let paths:Vec<PathBuf>=serde_json::from_str(&line?)?;
+        ensure!(paths.len()==if integrated{3}else{2},"unexpected publication input count");
+        let public=fs::read(&paths[1])?;
         ensure!(public.len()==124 && &public[..8]==b"CPSRC001","invalid manifest journal");
         let policy:Hash=public[8..40].try_into()?;
         let base=u64::from_be_bytes(public[40..48].try_into()?);
@@ -190,9 +196,21 @@ pub fn run(program:&Path,marker:u32,po2:u32,dir:&Path,prove:bool)->Result<()> {
         let mut message=b"CPCHAIN1".to_vec();
         message.extend_from_slice(&cache.chain);
         message.extend_from_slice(&public);
-        let chain=sha(&message);
-        let journal=running_journal(&policy,size,epoch,&chain);
-        cache.pending.push(Frame{body:fs::read(frame)?,padding:0});
+        let (journal,chain)=if integrated {
+            let wanted=fs::read(&paths[2])?;
+            ensure!(wanted.len()>=117 && wanted[8..40]==policy && wanted[41..49]==size.to_be_bytes(),"wrong requested integrated endpoint");
+            if &wanted[..8]==b"CPLIVE01" {
+                ensure!(wanted.len()==117 && wanted[113..117]==epoch.to_be_bytes(),"invalid directory result width or epoch");
+            } else {
+                ensure!(&wanted[..8]==b"MSQLIVE1" && wanted[40]==2 && wanted[81..85]==epoch.to_be_bytes(),"invalid reference result");
+            }
+            let fingerprint=sha(&wanted);
+            (wanted,fingerprint)
+        } else {
+            let chain=sha(&message);
+            (running_journal(&policy,size,epoch,&chain),chain)
+        };
+        cache.pending.push(Frame{body:fs::read(&paths[0])?,padding:0});
         let start=Instant::now();
         let mut t=trial(&cache,epoch,&journal)?;
         let mut discarded_cycles=0;
@@ -247,6 +265,7 @@ pub fn run(program:&Path,marker:u32,po2:u32,dir:&Path,prove:bool)->Result<()> {
         let report=json!({"epoch":epoch,"base":base,"count":count,"old_active":old_active,"active":cache.active,
              "cycles":t.session.user_cycles,"paging_cycles":t.session.paging_cycles,"new_segments":t.session.segments.len(),
              "retained_new_segments":t.split,"previous_proved_segments":reused,"padding":stored_padding,"joins":joins,
+             "segment_po2":t.session.segments.iter().map(|s|s.resolve().map(|v|v.po2())).collect::<Result<Vec<_>>>()?,
              "discarded_trial_cycles":discarded_cycles,"execute_and_replay_seconds":execution_seconds,"prove_seconds":proof_seconds,
              "receipt_bytes":proof_bytes,"snapshot_bytes":fs::metadata(&partial)?.len(),"snapshot_save_seconds":save.elapsed().as_secs_f64()});
         fs::write(out.join("step.json"),report.to_string())?;

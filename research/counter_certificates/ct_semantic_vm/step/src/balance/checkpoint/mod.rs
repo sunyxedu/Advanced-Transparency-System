@@ -9,9 +9,9 @@ mod routing;
 mod shared;
 mod bucket;
 mod balanced;
-use core::History;
+pub use core::History;
 
-type Row = (Hash, History);
+pub type Row = (Hash, History);
 
 fn raw_join(left: Hash, right: Hash) -> Hash {
     let mut bytes = [0; 65];
@@ -103,7 +103,7 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124])) -
     let before = read::<72>(&mut input);
     let base = u64::from_be_bytes(before[..8].try_into().unwrap());
     let raw: Hash = before[8..40].try_into().unwrap();
-    let mut root: Hash = before[40..].try_into().unwrap();
+    let root: Hash = before[40..].try_into().unwrap();
     if base == 0 {
         assert_eq!(raw,hash(&[]));
         assert_eq!(root,hash(match mode {2|4=>b"BMEMPTY1",7=>b"BALNONE1",_=>b"NPROUTE0"}));
@@ -141,23 +141,7 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124])) -
         rows.push((read(&mut input),history::read_compact(&mut input)));
     }
     assert_eq!(core::statement(MAPPER,base,n,&forest,&rows), source);
-    if mode == 1 {
-        let c = routing::Constants::new();
-        for part in rows.chunks(4) {
-            root = routing::step(&mut input,0,[0;32],root,part,&c).seal(&c);
-        }
-    } else if mode == 3 {
-        root = shared::apply(&mut input,root,&rows,&routing::Constants::new());
-    } else if mode == 4 {
-        root = compact_joint(&mut input,root,&rows);
-    } else if mode == 7 {
-        root=balanced::apply(&mut input,root,&rows);
-    } else if mode >= 5 {
-        root = bucket::apply(&mut input,root,&rows,mode == 6);
-    } else {
-        root = joint(&mut input,root,&rows);
-    }
-    assert_eq!(input.read(&mut [0]).unwrap(),0);
+    let root=directory(&mut input,mode,root,&rows);
     let mut journal = b"CPSTEP01".to_vec();
     journal.extend_from_slice(&MAPPER);
     journal.push(mode);
@@ -166,4 +150,27 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124])) -
     journal.extend_from_slice(&fold(&peaks));
     journal.extend_from_slice(&root);
     journal
+}
+
+/// Apply the same directory predicate when a caller already computed the original source rows.
+pub fn directory(mut input:impl Read,mode:u8,mut root:Hash,rows:&[Row])->Hash {
+    assert!((1..=7).contains(&mode));
+    if mode == 1 {
+        let c = routing::Constants::new();
+        for part in rows.chunks(4) {
+            root = routing::step(&mut input,0,[0;32],root,part,&c).seal(&c);
+        }
+    } else if mode == 3 {
+        root = shared::apply(&mut input,root,rows,&routing::Constants::new());
+    } else if mode == 4 {
+        root = compact_joint(&mut input,root,rows);
+    } else if mode == 7 {
+        root=balanced::apply(&mut input,root,rows);
+    } else if mode >= 5 {
+        root = bucket::apply(&mut input,root,rows,mode == 6);
+    } else {
+        root = joint(&mut input,root,rows);
+    }
+    assert_eq!(input.read(&mut [0]).unwrap(),0);
+    root
 }

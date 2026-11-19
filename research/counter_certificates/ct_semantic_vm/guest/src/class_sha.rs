@@ -1,4 +1,4 @@
-//! SHA-256 with caller-local digest and padding storage under the pinned RV32 SHA accelerator.
+// SHA-256 with caller-local digest and padding storage under the pinned RV32 SHA accelerator.
 
 use risc0_zkvm::sha::{Digest, SHA256_INIT};
 use risc0_zkvm_platform::syscall::sys_sha_buffer;

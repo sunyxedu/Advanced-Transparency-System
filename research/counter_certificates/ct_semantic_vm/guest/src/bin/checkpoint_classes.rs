@@ -8,6 +8,9 @@ mod index;
 mod dictionary;
 #[allow(dead_code)]
 mod source { include!("../../../checkpoint_hash.rs"); }
+#[cfg(feature="integrated-source")]
+#[path="../integrated_log.rs"]
+mod integrated;
 
 use dictionary::Dictionary;
 use index::{hash,Hash};
@@ -93,7 +96,7 @@ fn join(a:History,b:History,scratch:&mut Vec<u8>)->History {
     History{first:a.first,last:b.last,count:a.count.checked_add(b.count).unwrap(),root:hash(scratch)}
 }
 
-fn block(input:&mut impl Read,base:u64,n:usize)->Vec<u8> {
+fn collect(input:&mut impl Read,base:u64,n:usize)->(Vec<Hash>,Vec<(Hash,History)>) {
     assert!((1..=1<<20).contains(&n));
     let mut dict=Dictionary::load(input);
     let c=dict.members.len();
@@ -145,6 +148,12 @@ fn block(input:&mut impl Read,base:u64,n:usize)->Vec<u8> {
         scratch.extend_from_slice(&slot.name);
         entries.push((hash(&scratch),values[slot.class]));
     }
+    (roots,entries)
+}
+
+#[cfg(not(feature="integrated-source"))]
+fn block(input:&mut impl Read,base:u64,n:usize)->Vec<u8> {
+    let (roots,entries)=collect(input,base,n);
     source::statement(POLICY,base,n as u64,&roots,&entries)
 }
 
@@ -187,7 +196,10 @@ fn main() {
     let mut input=env::stdin();
     let mut next=0u64;
     let mut epoch=0u32;
+    #[cfg(not(feature="integrated-source"))]
     let mut chain=hash(b"CPCHAIN0");
+    #[cfg(feature="integrated-source")]
+    let mut directory=integrated::Log::new();
     let mut frame=Vec::new();
     unsafe {ct_mapper_start();}
     loop {
@@ -205,22 +217,36 @@ fn main() {
         // All remaining source bytes are in guest RAM. A normal interior VM split while this
         // marker is set can be replayed with the next private byte at the decision boundary.
         unsafe {std::ptr::write_volatile(&raw mut LOG_FRAME_ACTIVE,epoch);}
-        let journal=block(&mut private,base,count);
+        #[cfg(not(feature="integrated-source"))]
+        {
+            let journal=block(&mut private,base,count);
+            let mut message=[0u8;164];
+            message[..8].copy_from_slice(b"CPCHAIN1");
+            message[8..40].copy_from_slice(&chain);
+            message[40..].copy_from_slice(&journal);
+            chain=hash(&message);
+        }
+        #[cfg(feature="integrated-source")]
+        {
+            let (roots,entries)=collect(&mut private,base,count);
+            let mode=read::<1>(&mut private)[0];
+            directory.apply(mode,base,count as u64,&roots,&entries,&mut private);
+        }
         assert!(private.is_empty());
-        let mut message=[0u8;164];
-        message[..8].copy_from_slice(b"CPCHAIN1");
-        message[8..40].copy_from_slice(&chain);
-        message[40..].copy_from_slice(&journal);
-        chain=hash(&message);
         for i in 0..padding { std::hint::black_box(i); }
         unsafe {std::ptr::write_volatile(&raw mut LOG_FRAME_ACTIVE,0);}
         match read::<1>(&mut input)[0] {
             0=>{
-                env::commit_slice(b"CPCARRY1");
-                env::commit_slice(&POLICY);
-                env::commit_slice(&next.to_be_bytes());
-                env::commit_slice(&epoch.to_be_bytes());
-                env::commit_slice(&chain);
+                #[cfg(not(feature="integrated-source"))]
+                {
+                    env::commit_slice(b"CPCARRY1");
+                    env::commit_slice(&POLICY);
+                    env::commit_slice(&next.to_be_bytes());
+                    env::commit_slice(&epoch.to_be_bytes());
+                    env::commit_slice(&chain);
+                }
+                #[cfg(feature="integrated-source")]
+                env::commit_slice(&directory.journal(next,epoch));
                 return;
             }
             1=>(),

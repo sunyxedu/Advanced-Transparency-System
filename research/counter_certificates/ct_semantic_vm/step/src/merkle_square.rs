@@ -131,7 +131,11 @@ fn perfect(h:Algorithm,entries:&[Entry],first:usize,n:usize) -> (Hash,Vec<usize>
     }
     let (left,a)=perfect(h,entries,first,n/2);
     let (right,b)=perfect(h,entries,first+n/2,n/2);
-    let mut order=Vec::with_capacity(n);
+    merge_peaks(h,entries,left,&a,right,&b)
+}
+
+fn merge_peaks(h:Algorithm,entries:&[Entry],left:Hash,a:&[usize],right:Hash,b:&[usize])->(Hash,Vec<usize>) {
+    let mut order=Vec::with_capacity(a.len()+b.len());
     let (mut i,mut j)=(0,0);
     while i<a.len() && j<b.len() {
         if entries[a[i]].route<=entries[b[j]].route {
@@ -149,6 +153,31 @@ fn perfect(h:Algorithm,entries:&[Entry],first:usize,n:usize) -> (Hash,Vec<usize>
     message[32..64].copy_from_slice(&right);
     message[64..].copy_from_slice(&prefix_root(h,entries,&order));
     (h.digest(&message),order)
+}
+
+/// A completed chronological node is built once from its children's sorted full routes.
+pub struct Online {
+    algorithm:Algorithm,
+    entries:Vec<Entry>,
+    peaks:Vec<(Hash,Vec<usize>)>,
+}
+
+impl Online {
+    pub fn new(algorithm:Algorithm)->Self {Self{algorithm,entries:Vec::new(),peaks:Vec::new()}}
+    pub fn len(&self)->u32 {u32::try_from(self.entries.len()).unwrap()}
+    pub fn append(&mut self,key:&Hash,value:&[u8]){
+        let pos=self.len();
+        pos.checked_add(1).unwrap();
+        let entry=Entry::new(self.algorithm,key,value,pos);
+        let mut leaf=(entry.leaf(self.algorithm),vec![pos as usize]);
+        self.entries.push(entry);
+        while self.peaks.last().is_some_and(|(_,order)|order.len()==leaf.1.len()) {
+            let (old,order)=self.peaks.pop().unwrap();
+            leaf=merge_peaks(self.algorithm,&self.entries,old,&order,leaf.0,&leaf.1);
+        }
+        self.peaks.push(leaf);
+    }
+    pub fn peak_hashes(&self)->impl Iterator<Item=&Hash> {self.peaks.iter().map(|p|&p.0)}
 }
 
 pub fn roots(h:Algorithm,entries:&[Entry]) -> Vec<Hash> {

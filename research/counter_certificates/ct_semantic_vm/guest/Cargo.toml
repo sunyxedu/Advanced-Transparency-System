@@ -8,7 +8,10 @@ publish = false
 checkpoint-source = []
 resumable-source = ["risc0-zkvm/heap-embedded-alloc"]
 forked-source = ["risc0-zkvm/heap-embedded-alloc"]
+stack-sha = []
+integrated-source = ["forked-source", "dep:ct-semantic-step", "ct-semantic-step/stack-sha"]
 
 [dependencies]
 risc0-zkvm = { version = "=3.1.0", default-features = false, features = ["std"] }
 risc0-zkvm-platform = { version = "=2.2.3", default-features = false }
+ct-semantic-step = { path = "../step", optional = true }
