@@ -37,6 +37,18 @@ def checked(a):
     raw = [b64decode(s,validate=True) for s in data["Texts"]]
     end = a.stop or len(raw)
     assert 0 <= a.start < end <= len(raw) and a.start%16 == end%16 == 0
+    starts=list(range(0,end,16))
+    calendar=None
+    if a.calendar is not None:
+        cal=json.loads(a.calendar.read_bytes())
+        assert cal["corpus"]==sha256(corpus).hexdigest() and cal["start"]==a.start and cal["end"]==end and cal["gap"]==16
+        selected=[p for p in cal["plans"] if p["kind"]==a.objective and p["per_publication"]==a.per_publication]
+        assert len(selected)==1
+        cuts=[a.start+t for t in selected[0]["cuts"]]
+        assert cuts[-1]==end and all(0<b-i<=16 for i,b in zip([a.start]+cuts,cuts))
+        starts=list(range(0,a.start,16))+[a.start]+cuts[:-1]
+        calendar=dict(kind=a.objective,per_publication=a.per_publication,minimum=selected[0]["minimum"])
+    intervals=list(zip(starts,starts[1:]+[end],strict=True))
     ids = json.loads((a.images/"images.json").read_bytes())
     mapper = sha256(a.wasm.read_bytes()).digest()
     assert mapper.hex() == ids["policy"]
@@ -53,7 +65,7 @@ def checked(a):
     for i, keys in enumerate(labels):
         for key in set(keys):
             pos.setdefault(key,[]).append(i)
-    def execute(mode, at, witness, source, statement):
+    def execute(mode, at, count, witness, source, statement):
         with TemporaryDirectory() as folder:
             input_path = Path(folder)/"input"
             journal = Path(folder)/"journal"
@@ -64,12 +76,12 @@ def checked(a):
                 raise RuntimeError(f"directory VM failed for {mode} at {at}: {r.stderr[-1500:]}")
             assert journal.read_bytes() == b"CPWORK01"+source+statement
         cycles = int(re.search(r"user_cycles=(\d+)",r.stdout)[1])
-        return dict(mode=names[mode],start=at,cycles=cycles,witness_bytes=len(witness))
+        return dict(mode=names[mode],start=at,rows=count,cycles=cycles,witness_bytes=len(witness))
     measured, todo = [], deque()
-    fixtures = {0,a.start,end-16}
+    fixtures = {0,a.start,starts[-1]}
     with ThreadPoolExecutor(max_workers=a.workers) as pool:
-        for at in range(0,end,16):
-            block, tags = raw[at:at+16], labels[at:at+16]
+        for at,stop in intervals:
+            block, tags = raw[at:stop], labels[at:stop]
             m, payloads = cm.make(mapper,at,block,tags)
             source = m.statement()
             if at in fixtures:
@@ -79,12 +91,12 @@ def checked(a):
                 (target/"source.expected").write_bytes(source)
             for mode, model in models.items():
                 tape, expected = model.ingest(m,payloads,source)
-                assert model.state.raw == tree.at(at+16).root
+                assert model.state.raw == tree.at(stop).root
                 if at in fixtures:
                     (target/f"{names[mode]}.input").write_bytes(tape)
                     (target/f"{names[mode]}.expected").write_bytes(expected)
                 if at >= a.start or a.verify_warmup:
-                    todo.append(pool.submit(execute,mode,at,tape,source,expected))
+                    todo.append(pool.submit(execute,mode,at,stop-at,tape,source,expected))
                 if len(todo) >= 3*a.workers:
                     result = todo.popleft().result()
                     if result["start"] >= a.start:
@@ -127,7 +139,8 @@ def checked(a):
                            empty_bytes=median(empties) if empties else None)
     result = dict(corpus=sha256(corpus).hexdigest(),mapper=mapper.hex(),source_image=ids["source"],work_image=ids["work"],
                   policy="authenticated operator history with independent raw replay; CPWORK01 exposes the source assumption",
-                  raw_records=len(raw),native_through=end,from_raw=a.start,to_raw=end,block=16,profile=dict(bits=2,capacity=4,tags=40),
+                  raw_records=len(raw),native_through=end,from_raw=a.start,to_raw=end,block=16 if calendar is None else None,
+                  max_gap=16,calendar=calendar,profile=dict(bits=2,capacity=4,tags=40),
                   warmup_executed=a.verify_warmup,raw_root=tree.root().hex(),total=total,cases=measured,queries=reads)
     (a.output/"work.json").write_text(json.dumps(result,separators=(",",":"))+"\n")
     print(json.dumps(dict(total=total,reads=len(reads))),flush=True)
@@ -145,4 +158,7 @@ if __name__ == "__main__":
     p.add_argument("--workers",type=int,default=3)
     p.add_argument("--verify-warmup",action="store_true")
     p.add_argument("--modes",nargs="+",type=int,choices=range(1,7),default=(1,2))
+    p.add_argument("--calendar",type=Path)
+    p.add_argument("--objective",choices=("patricia-nodes","source-keys"),default="patricia-nodes")
+    p.add_argument("--per-publication",type=int,default=0)
     checked(p.parse_args())
