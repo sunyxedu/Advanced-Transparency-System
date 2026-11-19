@@ -80,7 +80,8 @@ def local_from(p,data,q,anchor,level,matched):
     else:
         require(type(data) is list and 2 <= len(data) < p.layout.capacity and matched,"bad explicit literal")
         entries = [row_from(s,q,anchor,bits) for s in data]
-    require(all(p.prefix(k,level) == anchor for k,_ in entries),"literal key outside its page")
+    require((anchor==0 if level==0 else all(p.prefix(k,level)==anchor for k,_ in entries)),
+            "literal key outside its page")
     state = cb.literal(p,entries)
     return state,tuple(v for k,v in entries if matched and k == q)
 

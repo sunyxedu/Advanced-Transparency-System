@@ -10,6 +10,7 @@ import checkpoint_buffer as buf
 import checkpoint_routing as routing
 from ct_cold_disclosure import TreeHash
 import deferred_terminal as bucket
+from nested_buffer import Layout
 import nested_postings as hist
 from packed_digit_runs import require
 from rank_page_cover import Directory
@@ -21,14 +22,24 @@ from vindex_history import digest
 EMPTY=sha256(b"BALNONE1").digest()
 
 
-class Profile(routing.Profile):
+class Profile:
     def __init__(self,width=256,bits=2,capacity=4,tags=40,terminal_capacity=16):
-        super().__init__(width,bits,capacity,tags)
-        require(4<=self.arity<=capacity<=terminal_capacity,"invalid balanced occupancy")
+        require(type(bits) is int and 2<=bits<16 and (1<<bits)<=capacity<1<<16
+                and tags>=3*(capacity-1).bit_length()+1,"invalid balanced occupancy or tag width")
+        self.width,self.bits,self.arity=width,bits,1<<bits
+        self.word_bytes=(width+7)//8
+        self.layout=Layout(width,capacity,tags,1)
+        self.cutoff,self.literal_bits=min(capacity,2*bits),min(8,tags)
         self.bucket=bucket.Layout(width,terminal_capacity)
         self.limit=1 << width
         self.ordered_closures=True
         self.domain=b"BALPAGE1"+pack(">HHHHH",width,bits,capacity,tags,terminal_capacity)
+
+    def word(self,key):
+        return routing.packed(key,self.width)
+
+    def local_bytes(self,state):
+        return routing.local_bytes(self,state)
 
     def page(self,rank,n,local,children):
         require(0<rank<1<<16 and 2<=n<=self.arity and digest(children),"bad internal header")
@@ -144,12 +155,12 @@ class Archive:
         p=self.p
         if node.rank==0:
             previous=node.store.state
-            change=node.store.add(rows)
+            change,entries=node.store.add_packet(rows,ordered=True)
             if change is None:
                 node.hash=node.store.state.seal(p.bucket)
                 return [(lo,node)],LeafStep(previous,None)
             result=[]
-            for group in groups(sorted(node.store.ends.items()),p.bucket.capacity):
+            for group in groups(entries,p.bucket.capacity):
                 result.append((group[0][0] if result else lo,Leaf(p,group)))
             return result,LeafStep(previous,change)
         previous=node.local.state
@@ -230,7 +241,7 @@ def verify(p,old,rows,proof):
                 require(w.change is None,"premature compact")
                 state=bucket.State(w.state.base,bucket.extend(p.bucket,w.state.tail,incoming))
                 return [(lo,state.seal(p.bucket))]
-            items=bucket.merge(p.bucket,w.state,incoming,w.change)
+            items=bucket.merge(p.bucket,w.state,incoming,w.change,ordered=True)
             require(all(lo<=k<hi for k,_ in items),"terminal split outside range")
             result=[]
             for g in groups(items,p.bucket.capacity):

@@ -10,6 +10,7 @@ import checkpoint_buffer as cb
 import checkpoint_routing as routed
 import checkpoint_shared_cut as cut
 import deferred_terminal as bucket
+from deferred_terminal import sorted_merge
 import nested_postings as hist
 import nested_routing as eager
 from packed_digit_runs import require
@@ -107,21 +108,6 @@ def partition(p,entries):
     return span
 
 
-def sorted_merge(a,b):
-    i = j = 0
-    out = []
-    while i < len(a) and j < len(b):
-        if a[i][0] <= b[j][0]:
-            out.append(a[i])
-            i += 1
-        else:
-            out.append(b[j])
-            j += 1
-    out.extend(a[i:])
-    out.extend(b[j:])
-    return out
-
-
 class Transaction(cut.Transaction):
     table_type = Table
 
@@ -152,16 +138,16 @@ class Transaction(cut.Transaction):
         full = before.tail.size+len(rows) >= p.bucket.capacity
         if native:
             store = old.store if old else bucket.Archive(p.bucket)
-            op = store.add(rows)
+            op,entries = store.add_packet(rows,ordered=p.batch)
             if full:
                 require(type(op) is bucket.Compact,"missing native bucket compaction")
                 self.postings.append(op)
-                return self.build(sorted(store.ends.items()))
+                return self.build(entries)
             require(op is None,"unexpected native bucket compaction")
             return Bucket(self.epoch,store.state,store)
         if full:
             evidence = next(self.proofs,None)
-            entries = bucket.merge(p.bucket,before,rows,evidence)
+            entries = bucket.merge(p.bucket,before,rows,evidence,ordered=p.batch)
             require(all(p.prefix(k,first) == start for k,_ in entries),"compaction outside the terminal prefix")
             return self.build(entries)
         return Bucket(self.epoch,bucket.State(before.base,bucket.extend(p.bucket,before.tail,rows)))

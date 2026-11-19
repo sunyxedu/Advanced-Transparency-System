@@ -28,6 +28,32 @@ class Page:
     children: bytes
 
 
+def local_bytes(p, v):
+    if type(v) is buffer.Literal:
+        n = v.size
+        require(0 <= n <= p.cutoff and n < p.layout.capacity, "bad literal size")
+        head = pack(">H", n)
+        if n == 0:
+            require(v == buffer.EMPTY, "incorrect empty literal")
+            return head
+        if n == 1:
+            require(type(v.body) is tuple and len(v.body) == 2 and v.tags == 0, "bad inline literal")
+            return head+p.word(v.body[0])+buffer.compact_ref(v.body[1])
+        require(digest(v.body), "bad literal digest")
+        return head+packed(v.tags, n*p.literal_bits)+v.body
+    h = v.header
+    require(p.cutoff < h.count < p.layout.capacity and 0 < h.lanes <= h.count
+            and v.mode in (0, 1, 2) and digest(h.tape), "bad promoted table")
+    head = pack(">HHB", h.count, h.lanes, v.mode)
+    head += bytes([v.salt != 1])
+    head += p.word(v.salt) if v.salt != 1 else b""
+    if v.mode == 2:
+        head += packed(v.order, h.lanes*p.layout.rank_bits)
+    else:
+        require(v.order == 0, "unexpected ordered ranks")
+    return head+packed(h.tags, h.lanes*(p.layout.bits+1))+packed(h.ranks, h.lanes*p.layout.rank_bits)+h.tape
+
+
 class Profile(eager.Profile):
     def __init__(self, width, bits, capacity, tags):
         super().__init__(width, bits, capacity, tags)
@@ -35,30 +61,8 @@ class Profile(eager.Profile):
         self.literal_bits = min(8, tags)
         self.domain = b"CPROUT01"+pack(">HHHH", width, bits, capacity, tags)
 
-    def local_bytes(self, v):
-        if type(v) is buffer.Literal:
-            n = v.size
-            require(0 <= n <= self.cutoff and n < self.layout.capacity, "bad literal size")
-            head = pack(">H", n)
-            if n == 0:
-                require(v == buffer.EMPTY, "incorrect empty literal")
-                return head
-            if n == 1:
-                require(type(v.body) is tuple and len(v.body) == 2 and v.tags == 0, "bad inline literal")
-                return head+self.word(v.body[0])+buffer.compact_ref(v.body[1])
-            require(digest(v.body), "bad literal digest")
-            return head+packed(v.tags, n*self.literal_bits)+v.body
-        h = v.header
-        require(self.cutoff < h.count < self.layout.capacity and 0 < h.lanes <= h.count
-                and v.mode in (0, 1, 2) and digest(h.tape), "bad promoted table")
-        head = pack(">HHB", h.count, h.lanes, v.mode)
-        head += bytes([v.salt != 1])
-        head += self.word(v.salt) if v.salt != 1 else b""
-        if v.mode == 2:
-            head += packed(v.order, h.lanes*self.layout.rank_bits)
-        else:
-            require(v.order == 0, "unexpected ordered ranks")
-        return head+packed(h.tags, h.lanes*(self.layout.bits+1))+packed(h.ranks, h.lanes*self.layout.rank_bits)+h.tape
+    def local_bytes(self,v):
+        return local_bytes(self,v)
 
     def seal(self, desc):
         if type(desc) is not Page:

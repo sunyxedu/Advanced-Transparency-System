@@ -128,6 +128,44 @@ def grouped(rows, combine):
     return grouped_in_order(sorted(rows,key=lambda pair:pair[0]),combine)
 
 
+def sorted_merge(a,b):
+    i=j=0
+    out=[]
+    while i<len(a) and j<len(b):
+        if a[i][0]<=b[j][0]:
+            out.append(a[i])
+            i+=1
+        else:
+            out.append(b[j])
+            j+=1
+    out.extend(a[i:])
+    out.extend(b[j:])
+    return out
+
+
+def merge_inputs(old,rows,combine,ordered):
+    if ordered:
+        require(all(a[0]<b[0] for a,b in zip(rows,rows[1:])),"unsorted incoming terminal batch")
+        return grouped_in_order(sorted_merge(sorted(old,key=lambda pair:pair[0]),rows),combine)
+    return grouped([*old,*rows],combine)
+
+
+def aligned(base,changes):
+    """Merge a static table and unique updates in order, retaining each value's origin."""
+    i=0
+    for key,new in changes:
+        while i<len(base) and base[i][0]<key:
+            yield base[i][0],base[i][1],None
+            i+=1
+        old=None
+        if i<len(base) and base[i][0]==key:
+            old=base[i][1]
+            i+=1
+        yield key,old,new
+    for j in range(i,len(base)):
+        yield base[j][0],base[j][1],None
+
+
 def grouped_in_order(rows, combine):
     result = []
     for k, v in rows:
@@ -139,25 +177,28 @@ def grouped_in_order(rows, combine):
     return [(k,hist.fold(peaks,combine)) for k,_,peaks in result]
 
 
-def merge(p, state, rows, proof):
+def merge(p, state, rows, proof, *, ordered=False):
     require(type(proof) is Compact and type(proof.base) is tuple and type(proof.appends) is tuple
             and state.tail.size+len(rows) >= p.capacity,"premature terminal compaction")
     base,_ = static(p,proof.base)
     require(base == state.base,"wrong old complete terminal table")
-    old = dict(proof.base)
-    all_rows = pending(p,state.tail,proof.fragments)+list(rows)
+    earlier = pending(p,state.tail,proof.fragments)
     changes = iter(proof.appends)
-    for k, h in grouped(all_rows,hist.join):
-        if k in old:
+    result=[]
+    for k,old,h in aligned(proof.base,merge_inputs(earlier,rows,hist.join,ordered)):
+        if h is None:
+            result.append((k,old))
+            continue
+        if old is not None:
             op = next(changes,None)
             prior,new = terminal.advance(h,op)
-            require(prior is not None and head_hash(prior) == old[k],"unbound prior per-key history")
+            require(prior is not None and head_hash(prior) == old,"unbound prior per-key history")
         else:
             new = terminal.one(h)
-        old[k] = head_hash(new)
+        result.append((k,head_hash(new)))
     end = object()
     require(next(changes,end) is end,"unconsumed terminal changes")
-    return tuple(sorted(old.items()))
+    return tuple(result)
 
 
 def candidate_blocks(p,base,key):
@@ -227,21 +268,28 @@ class Archive:
         self.state = State(base,EMPTY_TAIL)
         self.fragments = []
 
-    def add(self, rows):
+    def add(self, rows, *, ordered=False):
+        return self.add_packet(rows,ordered=ordered)[0]
+
+    def add_packet(self,rows,*,ordered=False):
         refs = tuple((k,n.ref) for k,n in rows)
         if self.state.tail.size+len(rows) < self.p.capacity:
             self.state = State(self.state.base,extend(self.p,self.state.tail,refs))
             self.fragments.append(tuple(rows))
-            return None
+            return None,None
         before = tuple(tuple((k,v.ref) for k,v in part) for part in self.fragments)
         changes = []
-        for k,node in grouped([v for part in self.fragments for v in part]+list(rows),hist.Node.branch):
-            if k in self.ends:
-                changes.append(self.ends[k].add(node))
-            else:
-                self.ends[k] = terminal.Archive()
-                self.ends[k].add(node)
-        return Compact(self.entries,before,tuple(changes))
+        updated=merge_inputs([v for part in self.fragments for v in part],rows,hist.Node.branch,ordered)
+        entries=[]
+        for k,old,node in aligned(self.entries,updated):
+            if node is not None:
+                if old is not None:
+                    changes.append(self.ends[k].add(node))
+                else:
+                    self.ends[k]=terminal.Archive()
+                    self.ends[k].add(node)
+            entries.append((k,self.ends[k]))
+        return Compact(self.entries,before,tuple(changes)),entries
 
     def open(self,key):
         ranks = candidate_blocks(self.p,self.state.base,key)
