@@ -183,9 +183,7 @@ class Archive(pd.Archive):
         require(self.profile.block_root and self.state.incoming==runs.EMPTY and
                 0<len(rows)<=self.profile.geometry.limit,"invalid native root work block")
         for row in rows:
-            h = self.values.get(row.position)
-            require(h is None or h==row.value,"different original hash at the same ordinal")
-            self.values[row.position] = row.value
+            self.stash(row)
         order = tuple(sorted(range(len(rows)),key=lambda i:rows[i].order))
         root,call = self.receive(0,0,runs.sorted_rows(rows,order))
         self.state = pd.State(runs.EMPTY,root)

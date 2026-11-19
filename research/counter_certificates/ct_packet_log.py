@@ -25,7 +25,7 @@ def mapping(profile,state):
     require(profile.width==256,"the source mapper uses 256-bit routed keys")
     domain = b"PDFILT01" if profile.filters else b"PDSPLCE1" if profile.splice else b"PDROOTB1" if profile.block_root else b"PDGREED1" if profile.greedy else b"PDPARAM1"
     if profile.priority:
-        domain=b"PDCHNQ01" if profile.chain else b"PDRCNT01"
+        domain=b"PDSEGQ01" if profile.segments else b"PDCHNQ01" if profile.chain else b"PDRCNT01"
     flag=bytes([int(profile.filters is not None)]) if profile.priority else b""
     tag = sha256(domain+profile.encode()+flag+(profile.filters.encode() if profile.filters else b"")).digest()
     return tag+state.encode()+bytes(24)
@@ -213,12 +213,12 @@ def evidence_during_proving(settled, raw_tree, records, labels, pin, key, low, h
     return NewerPin(settled.belt.bridge(),consistency_path(cut,m),covered,tail)
 
 
-def read_during_proving(profile,state,pin,original,key,low,high,latest,evidence,project):
+def read_during_proving(profile,state,pin,original,key,low,high,latest,evidence,project,*,read_settled=read):
     """The reader configures project to the same policy ID pinned by the source proof image."""
     window(0,pin,low,high,latest)
     require(type(state) is State and key_bytes(key),"invalid cutoff state or application key")
     if pin<=state.size:
-        return read(profile,state,pin,original,key,low,high,latest,evidence)
+        return read_settled(profile,state,pin,original,key,low,high,latest,evidence)
     require(type(evidence) is NewerPin, "missing evidence beyond the settled prefix")
     state.encode()
     old = original_root(Stream.RAW,state.size,state.raw,evidence.bridge)
@@ -232,7 +232,7 @@ def read_during_proving(profile,state,pin,original,key,low,high,latest,evidence,
     covered = ()
     end = min(high,state.size)
     if low<end and not (latest and tail):
-        covered = read(profile,state,state.size,old,key,low,end,latest,evidence.covered)
+        covered = read_settled(profile,state,state.size,old,key,low,end,latest,evidence.covered)
     else:
         require(evidence.covered is None,"unexpected settled-prefix evidence")
     rows = covered + tail

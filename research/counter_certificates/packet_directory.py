@@ -100,6 +100,7 @@ class Profile:
     filters: object = None
     priority: bool = False
     chain: bool = False
+    segments: bool = False
 
     def __post_init__(self):
         require(type(self.width) is int and 1 <= self.width <= 256 and type(self.bits) is int
@@ -116,6 +117,7 @@ class Profile:
         require(type(self.priority) is bool and (not self.priority or self.fuse),"packed scheduler profile")
         require(type(self.chain) is bool and (not self.chain or
                 self.priority and len(self.geometry.bases)==1),"fragment-chain profile")
+        require(type(self.segments) is bool and (not self.segments or self.chain),"segmented posting profile")
 
     @property
     def depth(self):
@@ -380,6 +382,15 @@ class Archive:
         self.pages, self.postings, self.values = {},{},{}
         self.state = GENESIS
 
+    def stash(self,row):
+        address=(row.key,row.position) if self.profile.segments else row.position
+        known=self.values.get(address)
+        require(known is None or known==row.value,"two payload hashes at the same address")
+        self.values[address]=row.value
+
+    def value_at(self,key,pos):
+        return self.values[key,pos] if self.profile.segments else self.values[pos]
+
     def finish(self,key,packet):
         store = self.postings.get(key)
         if store is None:
@@ -412,9 +423,7 @@ class Archive:
 
     def add(self,row):
         require(type(row) is runs.Row and 0 <= row.key < 1 << self.profile.width,"invalid native incidence")
-        known = self.values.get(row.position)
-        require(known is None or known==row.value,"two raw hashes at one ordinal")
-        self.values[row.position] = row.value
+        self.stash(row)
         carry,packet = self.incoming.add(row)
         root,call = self.state.root,None
         if packet is not None:
@@ -444,4 +453,4 @@ class Archive:
         pos = store.positions
         opening,left,right = direct_opening(pos,store.tree.at(len(pos)).subroot,lo,hi,latest)
         return Found(Head(pos[-1]+1,len(pos),store.belt.root),store.belt.bridge(),opening,
-                     tuple(self.values[p] for p in pos[left:right]))
+                     tuple(self.value_at(key,p) for p in pos[left:right]))
