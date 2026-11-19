@@ -148,6 +148,13 @@ def append(layout, header, key, child, proof):
     require(type(header) is Header and 0 <= header.lanes <= header.count < layout.capacity
             and type(proof) is Update, "invalid local admission")
     slot, prior = find(layout, header, key, proof.candidates)
+    return append_at(layout, header, key, child, proof, slot, prior)
+
+
+def append_at(layout, header, key, child, proof, slot, prior):
+    require(type(proof) is Update and 0 <= header.lanes <= header.count < layout.capacity
+            and 0 <= slot <= header.lanes and (slot == header.lanes) == (prior is None),
+            "invalid checked slot")
     inputs, old = (0, None) if prior is None else (prior.inputs, prior.ref)
     new = Entry(key, inputs+1, append_ref(inputs, old, proof.peaks, child))
     tape = verify_increment(Stream.PAYLOAD, header.count, header.tape, new.leaf(), proof.increment)
@@ -188,14 +195,17 @@ class Archive:
         ranks = [self.layout.rank(self.state, slot) for slot in self.layout.slots(self.state, key)]
         return self.proof(ranks)
 
-    def add(self, key, child):
-        candidates = self.lookup(key)
+    def record(self, key, child, candidates):
         group = self.groups.setdefault(key, Group())
         peaks = group.append(child)
         entry = Entry(key, group.inputs, group.root().ref)
         proof = Update(candidates, peaks, self.belt.append_leaf(entry.leaf()))
-        self.state = append(self.layout, self.state, key, child.ref, proof)
         self.rows.append(entry)
+        return proof
+
+    def add(self, key, child):
+        proof = self.record(key, child, self.lookup(key))
+        self.state = append(self.layout, self.state, key, child.ref, proof)
         return proof
 
     def discharge(self):

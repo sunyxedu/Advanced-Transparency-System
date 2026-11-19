@@ -7,7 +7,7 @@ from struct import pack
 
 import bitmap_merkle as bm
 import nested_buffer as buf
-import nested_perfect_buffer as perfect
+import nested_bounded_buffer as local
 import nested_postings as hist
 import nested_terminal as terminal
 from packed_digit_runs import require
@@ -27,7 +27,7 @@ class Tip:
 class Page:
     level: int
     start: int
-    local: perfect.State
+    local: local.State
     mask: int
     children: bytes
 
@@ -36,12 +36,12 @@ class Profile:
     def __init__(self, width, bits, capacity, tags):
         require(1 <= bits <= 8 and 1 << bits <= capacity, "unsupported spatial arity")
         self.layout = buf.Layout(width, capacity, tags, 1)
-        require(tags >= 2*(capacity-1).bit_length()+1, "insufficient buffer tag width")
+        require(tags >= 3*(capacity-1).bit_length()+1, "insufficient amortized tag width")
         self.width, self.bits, self.arity = width, bits, 1 << bits
         self.depth = (width+bits-1)//bits
         self.word_bytes = (width+7)//8
         self.domain = b"NPROUT01"+pack(">HHHH", width, bits, capacity, tags)
-        self.empty = perfect.State(1, buf.EMPTY)
+        self.empty = local.State(1, buf.EMPTY)
 
     def word(self, value):
         require(type(value) is int and 0 <= value < 1 << self.width, "bad spatial word")
@@ -65,6 +65,7 @@ class Profile:
         h = desc.local.header
         require(0 <= h.lanes <= h.count < self.layout.capacity and digest(h.tape), "bad partial buffer")
         body = self.word(desc.start)+bytes([desc.level])+self.word(desc.local.salt)+pack(">II", h.count, h.lanes)
+        body += bytes([desc.local.mode])+self.word(desc.local.order)
         body += self.word(h.tags)+self.word(h.ranks)+h.tape+self.word(desc.mask)+desc.children
         return sha256(self.domain+b"P"+body).digest()
 
@@ -137,7 +138,7 @@ def verify_call(p, first, start, prior, rows, proof):
     ran = False
     only = None
     for (key, ref), step in zip(rows, proof.steps, strict=True):
-        state = perfect.append(p.layout, state, key, ref, step)
+        state = local.append(p.layout, state, key, ref, step)
         if state.header.count == p.layout.capacity:
             release = proof.full
             require(not ran and type(release) is Discharge and type(release.edges) is tuple
@@ -162,7 +163,7 @@ def verify_call(p, first, start, prior, rows, proof):
 
 class Live:
     def __init__(self, p, rng, edges):
-        self.local = perfect.Archive(p.layout, rng)
+        self.local = local.Archive(p.layout, rng)
         self.edges = edges
         self.tree = None
         if edges:
@@ -199,7 +200,7 @@ def read(p, root, key, lo, hi, latest, proof):
         if type(d) is Page and p.prefix(key, d.level) == d.start:
             require(first <= d.level, "backtracking spatial path")
             first = d.level+1
-            value = perfect.find(p.layout, d.local, key, v.lane)
+            value = local.find(p.layout, d.local, key, v.lane)
             if value is not None:
                 heads.append(value.ref)
             slot = p.slot(key, d.level)
@@ -261,7 +262,7 @@ class Archive:
                     children.append(op)
                 release = Discharge(opening, before, tuple(children))
                 node.tree = vector(p, ((s, p.seal(v)) for s, v in node.edges.items()))
-                node.local = perfect.Archive(p.layout, self.rng)
+                node.local = local.Archive(p.layout, self.rng)
         state = node.local.state
         if release is not None and not state.header.count and len(node.edges) == 1:
             new = next(iter(node.edges.values()))

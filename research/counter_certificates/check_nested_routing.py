@@ -6,7 +6,7 @@ from hashlib import sha256
 from random import Random
 
 from check_vindex_history import rejected
-import nested_perfect_buffer as perfect
+import nested_bounded_buffer as local
 import nested_postings as hist
 import nested_routing as route
 import nested_terminal as terminal
@@ -19,7 +19,7 @@ def count(call, stats):
         if type(op) is terminal.Update:
             stats["terminal"] += 1
         else:
-            assert type(op) is perfect.Update
+            assert type(op) is local.Update
             stats["admissions"] += 1
             stats["duplicates"] += bool(op.admission.peaks)
             stats["rekeys"] += op.change is not None
@@ -31,7 +31,7 @@ def count(call, stats):
 
 def run(seed, repeated):
     rng = Random(seed)
-    p = route.Profile(64, 2, 8, 7)
+    p = route.Profile(128, 2, 8, 10)
     index = route.Archive(p, rng)
     pool = [0, 1, 2, 3, *(rng.getrandbits(64) for _ in range(30))]
     truth, stats = {}, Counter()
