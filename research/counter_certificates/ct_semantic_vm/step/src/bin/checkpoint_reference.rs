@@ -5,15 +5,13 @@ risc0_zkvm::guest::entry!(main);
 
 #[allow(dead_code)]
 mod index { include!("../../../guest/src/index.rs"); }
-#[allow(dead_code)]
-mod source { include!("../../../checkpoint_hash.rs"); }
+use ct_semantic_step::balance::checkpoint::{History,source_statement,source_widths,refined_packets};
 #[path="../merkle_square.rs"]
 mod merkle_square;
 mod carry {include!("../../../checkpoint_carry.rs");}
 
 use index::{hash,Hash};
 use merkle_square::{Algorithm,Entry};
-use source::History;
 
 const POLICY: Hash = include!("../../../policy_id.rs");
 
@@ -65,8 +63,11 @@ fn fold(peaks:&[(u64,Hash)]) -> Hash {
 fn main() {
     let mut r=env::stdin();
     let magic=read::<8>(&mut r);
-    let cumulative=magic==*b"MSQIN002";
-    assert!(cumulative || magic==*b"MSQIN001");
+    let (cumulative,refined,output)=match &magic {
+        b"MSQIN001"=>(false,false,b"MSQROOT1"), b"MSQIN002"=>(true,false,b"MSQROOT2"),
+        b"MSQIN003"=>(false,true,b"MSQROOT3"), b"MSQIN004"=>(true,true,b"MSQROOT4"),
+        _=>panic!("unknown reference source format"),
+    };
     let kind=read::<1>(&mut r);
     let algorithm=match kind[0] { 1=>Algorithm::Shake,2=>Algorithm::Sha,_=>panic!("unknown reference hash") };
     let batches=u32::from_be_bytes(read(&mut r));
@@ -76,6 +77,7 @@ fn main() {
     let mut offsets=Vec::new();
     let mut entries=Vec::new();
     let mut size=0u64;
+    let mut epoch_count=0u32;
     let mut chain=hash(b"CPCHAIN0");
     for _ in 0..batches {
         let journal=read::<124>(&mut r);
@@ -93,38 +95,47 @@ fn main() {
             env::verify(image,&journal[..]).unwrap();
         }
         let mut forest=Vec::new();
-        for w in source::widths(start,n) {
+        for w in source_widths(start,n) {
             let root=read(&mut r);
             append(&mut raw,w,root);
             forest.push(root);
         }
-        let from=u32::try_from(entries.len()).unwrap();
-        let to=from.checked_add(k).unwrap();
-        let mut rows=Vec::new();
-        for p in from..to {
-            let key:Hash=read(&mut r);
-            let h=history(&mut r);
-            let mut value=Vec::new();
-            h.compact(&mut value);
-            entries.push(Entry::new(algorithm,&key,&value,p));
-            rows.push((key,h));
+        let rows:Vec<_>=(0..k).map(|_|(read(&mut r),history(&mut r))).collect();
+        assert_eq!(&source_statement(POLICY,start,n,&forest,&rows)[..],&journal[..]);
+        let (stride,packets)=if refined {
+            let stride=u32::from_be_bytes(read(&mut r));
+            (u64::from(stride),refined_packets(&mut r,start,n,stride,&rows))
+        } else {(n,vec![rows])};
+        let mut at=start;
+        for packet in packets {
+            let stop=at+(size-at).min(stride);
+            let from=u32::try_from(entries.len()).unwrap();
+            for (key,h) in packet {
+                let pos=u32::try_from(entries.len()).unwrap();
+                let mut value=Vec::new();
+                h.compact(&mut value);
+                entries.push(Entry::new(algorithm,&key,&value,pos));
+            }
+            let to=u32::try_from(entries.len()).unwrap();
+            let mut boundary=vec![0];
+            boundary.extend_from_slice(&at.to_be_bytes());
+            boundary.extend_from_slice(&stop.to_be_bytes());
+            boundary.extend_from_slice(&from.to_be_bytes());
+            boundary.extend_from_slice(&to.to_be_bytes());
+            append(&mut offsets,1,hash(&boundary));
+            epoch_count=epoch_count.checked_add(1).unwrap();
+            at=stop;
         }
-        assert_eq!(&source::statement(POLICY,start,n,&forest,&rows)[..],&journal[..]);
-        let mut boundary=vec![0];
-        boundary.extend_from_slice(&start.to_be_bytes());
-        boundary.extend_from_slice(&size.to_be_bytes());
-        boundary.extend_from_slice(&from.to_be_bytes());
-        boundary.extend_from_slice(&to.to_be_bytes());
-        append(&mut offsets,1,hash(&boundary));
+        assert_eq!(at,size);
     }
     assert_eq!(r.read(&mut [0]).unwrap(),0);
     if cumulative {env::verify(image,&carry::journal(POLICY,size,batches,chain)[..]).unwrap();}
-    env::commit_slice(if cumulative {b"MSQROOT2"} else {b"MSQROOT1"});
+    env::commit_slice(output);
     env::commit_slice(&POLICY);
     env::commit_slice(&kind);
     env::commit_slice(&size.to_be_bytes());
     env::commit_slice(&fold(&raw));
-    env::commit_slice(&batches.to_be_bytes());
+    env::commit_slice(&epoch_count.to_be_bytes());
     env::commit_slice(&fold(&offsets));
     env::commit_slice(&u32::try_from(entries.len()).unwrap().to_be_bytes());
     for root in merkle_square::roots(algorithm,&entries) {
