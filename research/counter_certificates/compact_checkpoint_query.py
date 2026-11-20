@@ -7,6 +7,8 @@ from types import SimpleNamespace
 import cbor2
 import bitmap_merkle as bm
 import balanced_history as balanced
+import repeat_directory as repeat
+import repeat_directory_wire as repeat_wire
 import checkpoint_buffer as cb
 import checkpoint_routing as routed
 import checkpoint_shared_cut as cut
@@ -171,13 +173,45 @@ def bucket_from(p,entry,q,prefix_bits):
     return bucket.State(base,tail).seal(p),tuple(heads)
 
 
+def balanced_local_wire(p,q,frame):
+    if not isinstance(p,repeat.Profile):
+        desc=SimpleNamespace(level=0,start=0,local=frame.state)
+        return local_wire(p,desc,q,frame.local)
+    fields=[repeat_wire.header(p,frame.state)]
+    opening=frame.local
+    if opening is not None:
+        require(type(opening) is repeat.FirstRow,"missing direct local point")
+        fields.extend([row_wire(opening.key,opening.head,q,0,0),b"".join(opening.siblings)])
+        if opening.directory is not None:
+            pages,term=opening.directory
+            fields.append(directory_wire(p.child,9,q,balanced.Lookup(pages,term,())))
+    return fields
+
+
+def balanced_local_from(p,q,data):
+    if not isinstance(p,repeat.Profile):
+        return local_from(p,data,q,0,0,True)
+    require(type(data) is list and 1<=len(data)<=4,"bad recursive query page")
+    state=repeat_wire.unheader(p,data[0])
+    slot=repeat.lane(p,state,q)
+    if slot is None:
+        require(len(data)==1,"unused first row")
+        return state,()
+    repeated=bool(state.repeated & (1<<slot))
+    require(len(data)==3+repeated,"incomplete recursive query")
+    key,head=row_from(data[1],q,0,0)
+    heads=p.verify_first(state,slot,q,key,head,digests(data[2]))
+    if repeated:
+        heads+=directory_roots(p.child,9,q,state.directory,data[3])
+    return state,heads
+
+
 def directory_wire(p,mode,q,proof):
-    if mode==7:
+    if mode in (7,9):
         frames=[]
         for f in proof.pages:
-            desc=SimpleNamespace(level=0,start=0,local=f.state)
             frames.append([f.n,f.index,None if f.index==0 else p.word(f.low),
-                           None if f.index+1==f.n else p.word(f.high),local_wire(p,desc,q,f.local),b"".join(f.path)])
+                           None if f.index+1==f.n else p.word(f.high),balanced_local_wire(p,q,f),b"".join(f.path)])
         if proof.terminal is not None:
             state,opening=proof.terminal
             frames.append(bucket_wire(p.bucket,SimpleNamespace(state=state,proof=opening),q,0))
@@ -221,7 +255,7 @@ def directory_wire(p,mode,q,proof):
 
 def directory_roots(p,mode,q,expected,wire):
     require(type(wire) is list,"bad compact directory")
-    if mode==7:
+    if mode in (7,9):
         if not wire:
             require(expected==balanced.EMPTY,"missing balanced root")
             return ()
@@ -238,7 +272,7 @@ def directory_roots(p,mode,q,expected,wire):
             left=lo if l is None else int.from_bytes(l,"big")
             right=hi if h is None else int.from_bytes(h,"big")
             require(lo<=left<=q<right<=hi,"lookup outside its verified separators")
-            local,items=local_from(p,raw_local,q,0,0,True)
+            local,items=balanced_local_from(p,q,raw_local)
             heads.append(items)
             stack.append((n,i,left,right,local,digests(path)))
             lo,hi=left,right
@@ -353,7 +387,8 @@ def read(p,mode,state,pin,original,key,low,high,latest,packet):
     verify_consistency(pin,state.size,original,state.raw,digests(bridge))
     require(claimed is None or latest and type(claimed) is int and low<=claimed<high,"bad latest ordinal")
     roots=directory_roots(p,mode,route(key),state.mapping,path)
-    route_depth = (4*(1+len(path)) if mode==7
+    route_depth = (6*(1+len(path))+128+2*state.size.bit_length() if mode==9
+                   else 4*(1+len(path)) if mode==7
                    else 0 if mode==4 or p.direct else 4*(p.depth+1))
     results=history.read(roots,low if claimed is None else claimed,high,proof,raw,
                          4*(1+state.size.bit_length())+route_depth+32,1 if data[0]==b"CPQUERY1" else 2)

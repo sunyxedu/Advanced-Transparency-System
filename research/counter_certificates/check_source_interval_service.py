@@ -59,7 +59,7 @@ def main(a):
         archive=svc.Archive(mode,mapper,Random(0x4e504c47),start=sample.base,raw_view=(sample.tree,raw))
         receipts,journals,steps=[],[],[]
         for i,(m,rows,public) in enumerate(normalized):
-            tape,journal=archive.ingest(m,rows,public)
+            tape,journal=archive.ingest(m,rows,public,stride=a.stride)
             path=a.output/f"{mode}-{i}.input"
             path.write_bytes(tape)
             receipt=a.output/f"{mode}-{i}.receipt"
@@ -96,7 +96,7 @@ def main(a):
                             rejected(read_interval,archive.p,mode,span,pin,head,key,sample.base-1,pin,last,wire)
                         reads+=1
         results[mode]=dict(steps=steps,chain=stats,reads=reads,positions=positions,extensions=extensions,
-                           balanced_height=archive.index.top.rank if mode==7 else None)
+                           balanced_height=archive.index.top.rank if mode in (7,9) else None)
         report=dict(corpus=sha256(data).hexdigest(),certified_interval=[sample.base,end],keys=len(keys)-1,images=ids,results=results)
         (a.output/"verified.json").write_text(json.dumps(report,indent=2)+"\n")
         print(mode,reads,positions,extensions,stats["seconds"],flush=True)
@@ -109,5 +109,6 @@ if __name__=="__main__":
     p.add_argument("blocks",nargs="+",type=Path)
     p.add_argument("--ct",action="store_true")
     p.add_argument("--ct-log",choices=("argon","sabre"),default="argon")
-    p.add_argument("--modes",nargs="+",type=int,choices=(4,5,6,7),default=(7,))
+    p.add_argument("--stride",type=int)
+    p.add_argument("--modes",nargs="+",type=int,choices=(4,5,6,7,9),default=(7,))
     main(p.parse_args())

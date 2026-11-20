@@ -35,7 +35,7 @@ def main(a):
     all_labels=[]
     base=0
     chain=fork.EMPTY_CHAIN
-    report=dict(corpus=sha256(data).hexdigest(),images=ids,checkpoints=[])
+    report=dict(corpus=sha256(data).hexdigest(),images=ids,stride=a.stride,checkpoints=[])
     a.output.mkdir(parents=True,exist_ok=True)
     with policy(a.reader,a.wasm,mapper) as project:
         for epoch,stop in enumerate(a.cuts,1):
@@ -56,7 +56,7 @@ def main(a):
             assert source_info["base"]==base and source_info["count"]==stop-base
             entry=dict(base=base,stop=stop,source=source_info,directories={})
             for mode,model in models.items():
-                delta,_=model.ingest(manifest,rows,public)
+                delta,_=model.ingest(manifest,rows,public,stride=a.stride)
                 tapes[mode].append(delta)
                 if a.final_only and epoch!=len(a.cuts):
                     continue
@@ -111,9 +111,10 @@ if __name__=="__main__":
     for field in ("verifier","corpus","reader","wasm","host","images","sources","output"):
         p.add_argument(field,type=Path)
     p.add_argument("--cuts",required=True,nargs="+",type=int)
-    p.add_argument("--modes",nargs="+",type=int,choices=(4,5,6,7),default=(7,))
+    p.add_argument("--modes",nargs="+",type=int,choices=(4,5,6,7,9),default=(7,))
     p.add_argument("--ct",action="store_true")
     p.add_argument("--ct-log",choices=("argon","sabre"),default="argon")
+    p.add_argument("--stride",type=int)
     p.add_argument("--final-only",action="store_true")
     p.add_argument("--reject",action="store_true")
     main(p.parse_args())

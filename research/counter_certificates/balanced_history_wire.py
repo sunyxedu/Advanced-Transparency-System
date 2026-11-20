@@ -20,7 +20,7 @@ def step(out,p,proof):
                 wire.compact_update(out,change,known=False)
         return
     require(type(proof) is bh.PageStep and type(proof.local) is cb.Literal and p.width==256 and p.arity==4
-            and p.layout.capacity==4 and p.bucket.capacity==16,"unsupported balanced guest profile")
+            and p.layout.capacity==4 and p.bucket.capacity in (8,16),"unsupported balanced guest profile")
     out.append(1)
     out.extend(proof.rank.to_bytes(2,"big"))
     out.extend((proof.n,proof.local.size))

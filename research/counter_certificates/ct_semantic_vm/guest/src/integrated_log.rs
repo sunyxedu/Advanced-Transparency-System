@@ -31,11 +31,11 @@ impl Log {
     }
 
     pub fn apply(&mut self,mode:u8,base:u64,count:u64,forest:&[Hash],rows:&[(Hash,source::History)],delta:&mut &[u8]) {
-        assert!((4..=8).contains(&mode));
+        assert!((4..=9).contains(&mode));
         if let Some(previous)=self.mode {assert_eq!(previous,mode);}
         else {
             self.mode=Some(mode);
-            let domain=match mode {4=>b"BMEMPTY1",7=>b"BALNONE1",_=>b"NPROUTE0"};
+            let domain=if mode==8 {&b"NPROUTE0"[..]} else {checkpoint::empty_domain(mode)};
             self.root=hash(domain);
         }
         let widths=source::widths(base,count);

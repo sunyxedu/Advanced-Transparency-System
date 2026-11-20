@@ -2,23 +2,23 @@ use super::{core::Group, history, routing::{self,Constants,Descriptor,Small}, sh
 use crate::{balance::{compact::{divergence,prefix},digit}, index::{hash,Frontier,Hash}, read};
 use std::io::Read;
 
-const Q: usize = 16;
+const MAX_TERMINAL: usize = 16;
 const LEAF_DOMAIN: &[u8] = b"TBROOT01\x01\x00\x00\x10\x00\x04";
 const BUFFERED: &[u8] = b"TBUPPR02\x01\x00\x00\x02\x00\x04\x00\x10\x00";
 const BINARY: &[u8] = b"TBUPPR02\x01\x00\x00\x01\x00\x04\x00\x10\x01";
 type Entry = (Hash, Hash);
 
 #[derive(Clone,Copy)]
-struct Base { count: usize, tags: [u8;Q], root: Hash }
+struct Base { count: usize, tags: [u8;MAX_TERMINAL], root: Hash }
 #[derive(Clone,Copy)]
 struct Tail { count: usize, mask: u64, root: Hash }
 #[derive(Clone,Copy)]
 struct Bucket { base: Base, tail: Tail }
 
 impl Bucket {
-    fn seal(self) -> Hash {
-        assert!(self.base.count <= Q && self.tail.count < Q && self.base.count+self.tail.count > 0);
-        let mut data = LEAF_DOMAIN.to_vec();
+    fn seal(self,limit:usize) -> Hash {
+        assert!(self.base.count <= limit && self.tail.count < limit && self.base.count+self.tail.count > 0);
+        let mut data = match limit {16=>LEAF_DOMAIN,8=>b"TBROOT01\x01\x00\x00\x08\x00\x04",_=>panic!("unknown terminal profile")}.to_vec();
         data.extend_from_slice(&(self.base.count as u32).to_be_bytes());
         data.extend_from_slice(&(self.tail.count as u32).to_be_bytes());
         if self.base.count != 0 {
@@ -50,14 +50,19 @@ struct Table {
     siblings: Vec<Hash>,
 }
 
-pub(super) struct Params { direct: bool, bits:u8, depth:usize, hashes:Constants, empty:Bucket }
+pub(super) struct Params { limit:usize, direct: bool, bits:u8, depth:usize, hashes:Constants, empty:Bucket }
 enum LeafChange { Sealed(Hash), Entries(Vec<Entry>) }
 
 impl Params {
     pub(super) fn new(direct: bool) -> Self {
-        Self { direct, bits: if direct {1} else {2}, depth:if direct {256} else {128},
+        Self::with_limit(direct,16)
+    }
+
+    pub(super) fn with_limit(direct:bool,limit:usize) -> Self {
+        assert!(matches!(limit,8|16));
+        Self { limit, direct, bits: if direct {1} else {2}, depth:if direct {256} else {128},
             hashes:Constants::new(),empty:Bucket {
-                base:Base {count:0,tags:[0;Q],root:hash(b"TBEMPTY1")},
+                base:Base {count:0,tags:[0;MAX_TERMINAL],root:hash(b"TBEMPTY1")},
                 tail:Tail {count:0,mask:0,root:hash(b"TBEMPTY2")},
             }}
     }
@@ -105,9 +110,9 @@ impl Params {
     }
 
     fn base(&self, entries:&[Entry]) -> Base {
-        assert!(entries.len() <= Q && entries.windows(2).all(|w|w[0].0 < w[1].0));
+        assert!(entries.len() <= self.limit && entries.windows(2).all(|w|w[0].0 < w[1].0));
         if entries.is_empty() {return self.empty.base;}
-        let mut tags = [0;Q];
+        let mut tags = [0;MAX_TERMINAL];
         let mut frontier = Frontier::default();
         for (chunk_no,group) in entries.chunks(4).enumerate() {
             let mut data = Vec::with_capacity(12+group.len()*64);
@@ -128,7 +133,7 @@ impl Params {
         if tag == 0 {return None;}
         if tag == 1 || tag == 2 {
             let n = usize::from(read::<1>(input)[0]);
-            assert!(n <= Q);
+            assert!(n <= self.limit);
             let (state,full) = if tag == 1 {
                 let mut base = self.empty.base;
                 base.count = n;
@@ -138,7 +143,7 @@ impl Params {
                     base.root = read(input);
                 }
                 let count = usize::from(read::<1>(input)[0]);
-                assert!(count < Q);
+                assert!(count < self.limit);
                 let tail = if count == 0 {self.empty.tail} else {
                     let mask = u64::from_be_bytes(read(input));
                     assert!(mask != 0);
@@ -154,12 +159,12 @@ impl Params {
                 }
                 let base = self.base(&entries);
                 let num = usize::from(read::<1>(input)[0]);
-                assert!(num < Q);
+                assert!(num < self.limit);
                 let mut rows = Vec::new();
                 let mut tail = self.empty.tail;
                 for _ in 0..num {
                     let take = usize::from(read::<1>(input)[0]);
-                    assert!(take != 0 && rows.len()+take < Q);
+                    assert!(take != 0 && rows.len()+take < self.limit);
                     let at = rows.len();
                     for _ in 0..take {
                         let row = routing::read_row(input);
@@ -170,7 +175,7 @@ impl Params {
                 }
                 (Bucket {base,tail},Some(Data {base:entries,tail:rows}))
             };
-            return Some(Box::new(Node {root:state.seal(),body:Body::Lower(Lower {state,full})}));
+            return Some(Box::new(Node {root:state.seal(self.limit),body:Body::Lower(Lower {state,full})}));
         }
         assert_eq!(tag,3);
         let level = usize::from(read::<1>(input)[0]);
@@ -269,7 +274,7 @@ fn finish_span(tree:&mut Vec<Span>,frame:(usize,Vec<usize>),last:usize) -> usize
 
 impl Params {
     fn build(&self,entries:&[Entry]) -> Hash {
-        if entries.len() <= Q {return Bucket {base:self.base(entries),tail:self.empty.tail}.seal();}
+        if entries.len() <= self.limit {return Bucket {base:self.base(entries),tail:self.empty.tail}.seal(self.limit);}
         let mut tree = vec![Span {first:0,stop:1,level:self.depth,children:Vec::new()}];
         let mut stack:Vec<(usize,Vec<usize>)> = Vec::new();
         let mut span = 0;
@@ -290,8 +295,8 @@ impl Params {
 
     fn materialize(&self,tree:&[Span],i:usize,entries:&[Entry]) -> Hash {
         let n = &tree[i];
-        if n.stop-n.first <= Q {
-            return Bucket {base:self.base(&entries[n.first..n.stop]),tail:self.empty.tail}.seal();
+        if n.stop-n.first <= self.limit {
+            return Bucket {base:self.base(&entries[n.first..n.stop]),tail:self.empty.tail}.seal(self.limit);
         }
         let mut values = [None;4];
         let mut mask = 0;
@@ -307,9 +312,9 @@ impl Params {
 
     fn changed_leaf(&self,input:&mut impl Read,old:Option<Lower>,rows:&[Row]) -> LeafChange {
         let lower = old.unwrap_or(Lower {state:self.empty,full:None});
-        if lower.state.tail.count+rows.len() < Q {
+        if lower.state.tail.count+rows.len() < self.limit {
             assert!(lower.full.is_none());
-            return LeafChange::Sealed(Bucket {base:lower.state.base,tail:extend(lower.state.tail,rows)}.seal());
+            return LeafChange::Sealed(Bucket {base:lower.state.base,tail:extend(lower.state.tail,rows)}.seal(self.limit));
         }
         let empty = lower.state.base.count+lower.state.tail.count == 0;
         let mut data = lower.full.unwrap_or_else(|| {
@@ -356,10 +361,10 @@ impl Params {
             LeafChange::Sealed(h)=>vec![(lo,h)],
             LeafChange::Entries(entries)=>{
                 assert!(entries.iter().all(|e|lo<=e.0 && hi.is_none_or(|stop|e.0<stop)));
-                super::balanced::parts(entries.len(),Q).map(|range|{
+                super::balanced::parts(entries.len(),self.limit).map(|range|{
                     let k=if range.start==0 {lo} else {entries[range.start].0};
                     let state=Bucket { base:self.base(&entries[range]),tail:self.empty.tail };
-                    (k,state.seal())
+                    (k,state.seal(self.limit))
                 }).collect()
             }
         }

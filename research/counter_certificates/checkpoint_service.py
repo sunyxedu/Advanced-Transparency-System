@@ -9,6 +9,9 @@ import checkpoint_shared_cut as shared
 import checkpoint_wire as wire
 import balanced_history as balanced
 import balanced_history_wire
+import repeat_directory_wire
+import source_refinement
+from checkpoint_buffer import compact_ref
 from ct_balance_log import route
 from ct_certified_service import OriginalRange, replay
 from ct_cold_disclosure import TreeHash, visit
@@ -44,8 +47,8 @@ class State:
 
 
 def genesis(mode):
-    require(mode in (1, 2, 3, 4, 5, 6, 7), "unknown endpoint service")
-    return State(0, TreeHash.empty, balanced.EMPTY if mode==7 else BINARY_EMPTY if mode in (2,4) else NIL)
+    require(mode in (1, 2, 3, 4, 5, 6, 7, 9), "unknown endpoint service")
+    return State(0, TreeHash.empty, balanced.EMPTY if mode in (7,9) else BINARY_EMPTY if mode in (2,4) else NIL)
 
 
 def profile():
@@ -84,7 +87,7 @@ class Evidence:
 
 def indexed(p, mode, state, key, low, high, latest, proof):
     k = route(key)
-    if mode==7:
+    if mode in (7,9):
         return balanced.read(p,state.mapping,k,low,high,latest,proof)
     if mode in (1, 3):
         return routed.read(p,state.mapping,k,low,high,latest,proof)
@@ -117,10 +120,15 @@ def read_position(pin, original, index, record, path):
 
 class Archive:
     def __init__(self, mode, policy, rng=None, *, raw_view=None, start=0):
-        self.p = balanced.Profile() if mode==7 else buckets.Profile(direct=mode == 6,batch=True) if mode in (5,6) else profile()
+        if mode==9:
+            self.p=repeat_directory_wire.profile()
+        elif mode==7:
+            self.p=balanced.Profile()
+        else:
+            self.p=buckets.Profile(direct=mode==6,batch=True) if mode in (5,6) else profile()
         self.mode, self.policy = mode, policy
         self.state = genesis(mode)
-        if mode==7:
+        if mode in (7,9):
             self.index=balanced.Archive(self.p,rng)
         elif mode == 1:
             self.index = routed.Archive(self.p,rng)
@@ -150,12 +158,12 @@ class Archive:
             return self.ingest(m,rows,source)
         return self._advance(m,rows,source,raw,leaves)
 
-    def ingest(self, m, rows, source):
+    def ingest(self, m, rows, source, *, stride=None):
         """Reuse authenticated subtree and history openings with an existing original-record store."""
         require(self.shared_raw, "manifest-only ingestion needs the original archive for detached reads")
-        return self._advance(m,rows,source,None,None)
+        return self._advance(m,rows,source,None,None,stride)
 
-    def _advance(self, m, rows, source, raw, leaves):
+    def _advance(self, m, rows, source, raw, leaves, stride=None):
         before = self.state
         require(type(m) is manifest.Manifest and m.policy == self.policy and m.base == before.size
                 and before.size+m.count < 1 << 64 and m.statement() == source
@@ -167,24 +175,19 @@ class Archive:
         if self.shared_raw:
             require(end <= self.tree.count and self.tree.at(end).root == new_raw,"source does not extend the shared original")
         tape = wire.prefix(self.mode,before,m,peaks,source)
-        if self.mode==7:
-            balanced_history_wire.step(tape,self.p,self.index.add(rows))
-            root=self.index.root
-        elif self.mode == 1:
-            for i in range(0,len(rows),self.p.layout.capacity):
-                wire.endpoint(tape,self.index.add(rows[i:i+self.p.layout.capacity]))
-            root = self.index.root
-        elif self.mode == 3:
-            wire.shared_endpoint(tape,rows,self.index.add(rows))
-            root = self.index.root
-        elif self.mode in (5,6):
-            wire.terminal_buckets(tape,self.p,rows,self.index.add(rows))
-            root = self.index.root
+        if stride is None:
+            root=self._directory_packet(tape,rows)
         else:
-            _, cut, updates = self.index.add(rows,referenced_cut=self.mode == 4)
-            encoder = wire.shared_joint if self.mode == 4 else wire.joint
-            encoder(tape,cut,updates)
-            root = self.index.joint.root
+            require(type(stride) is int and 1<=stride<1<<32,"invalid source stride")
+            packets,openings=source_refinement.open_packets(m.base,m.count,stride,rows)
+            tape[:8]=b"CPWIT002"
+            tape.extend(pack(">I",stride))
+            for left,right in openings:
+                tape.extend(compact_ref(left)+compact_ref(right))
+            root=before.mapping
+            for packet in packets:
+                if packet:
+                    root=self._directory_packet(tape,packet)
         if not self.shared_raw:
             for leaf in leaves:
                 self.tree.append_leaf(leaf)
@@ -192,6 +195,27 @@ class Archive:
             self.records.extend(raw)
         self.state = State(end,new_raw,root)
         return bytes(tape), statement(self.policy,self.mode,before,self.state)
+
+    def _directory_packet(self,tape,rows):
+        if self.mode in (7,9):
+            codec=repeat_directory_wire if self.mode==9 else balanced_history_wire
+            codec.step(tape,self.p,self.index.add(rows))
+            return self.index.root
+        elif self.mode == 1:
+            for i in range(0,len(rows),self.p.layout.capacity):
+                wire.endpoint(tape,self.index.add(rows[i:i+self.p.layout.capacity]))
+            return self.index.root
+        elif self.mode == 3:
+            wire.shared_endpoint(tape,rows,self.index.add(rows))
+            return self.index.root
+        elif self.mode in (5,6):
+            wire.terminal_buckets(tape,self.p,rows,self.index.add(rows))
+            return self.index.root
+        else:
+            _, cut, updates = self.index.add(rows,referenced_cut=self.mode == 4)
+            encoder = wire.shared_joint if self.mode == 4 else wire.joint
+            encoder(tape,cut,updates)
+            return self.index.joint.root
 
     def evidence(self, pin, key, low, high, latest):
         window(0,pin,low,high,latest)

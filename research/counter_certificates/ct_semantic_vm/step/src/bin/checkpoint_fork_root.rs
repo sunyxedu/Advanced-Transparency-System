@@ -1,6 +1,7 @@
 #![no_main]
 use risc0_zkvm::{guest::env,sha::{Digest,Impl,Sha256}};
 use std::io::Read;
+use ct_semantic_step::balance::checkpoint as modes;
 risc0_zkvm::guest::entry!(main);
 
 mod carry {include!("../../../checkpoint_carry.rs");}
@@ -30,7 +31,7 @@ fn main() {
     assert_eq!(&read::<8>(&mut input),b"CPFIN001");
     let id=read(&mut input);
     let mode=read::<1>(&mut input)[0];
-    assert!((1..=7).contains(&mode));
+    assert!(modes::valid_mode(mode));
     let mut state=read::<72>(&mut input);
     let mut epoch=u32::from_be_bytes(read(&mut input));
     let mut chain=read(&mut input);
@@ -38,7 +39,7 @@ fn main() {
         assert_eq!(epoch,0);
         assert_eq!(chain,hash(b"CPCHAIN0"));
         assert_eq!(state[8..40],hash(&[]));
-        let domain=match mode {2|4=>b"BMEMPTY1",7=>b"BALNONE1",_=>b"NPROUTE0"};
+        let domain=modes::empty_domain(mode);
         assert_eq!(state[40..],hash(domain));
     } else {
         assert!(epoch>0);

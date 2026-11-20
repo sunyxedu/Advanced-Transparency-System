@@ -1,6 +1,7 @@
 #![no_main]
 use risc0_zkvm::{guest::env,sha::{Impl,Sha256}};
 use std::io::Read;
+use ct_semantic_step::balance::checkpoint as modes;
 risc0_zkvm::guest::entry!(main);
 
 const POLICY: [u8;32] = include!("../../../policy_id.rs");
@@ -15,12 +16,12 @@ fn main() {
     let mut reader=env::stdin();
     let mut mode=[0];
     reader.read_exact(&mut mode).unwrap();
-    assert!((1..=7).contains(&mode[0]));
+    assert!(modes::valid_mode(mode[0]));
     let count=size(&mut reader);
     assert!(count <= 1 << 20);
     let mut state=[0;72];
     state[8..40].copy_from_slice(Impl::hash_bytes(&[]).as_bytes());
-    let empty=match mode[0] {2|4=>b"BMEMPTY1",7=>b"BALNONE1",_=>b"NPROUTE0"};
+    let empty=modes::empty_domain(mode[0]);
     state[40..].copy_from_slice(Impl::hash_bytes(empty).as_bytes());
     let source_image=ct_semantic_step::source_id();
     for _ in 0..count {

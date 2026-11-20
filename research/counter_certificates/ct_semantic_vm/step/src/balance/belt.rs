@@ -19,10 +19,10 @@ pub(super) const PAYLOAD: Domain = Domain {
 };
 
 #[derive(Clone, Copy)]
-struct Item {
-    size: u32,
-    perfect: bool,
-    digest: Hash,
+pub(super) struct Item {
+    pub(super) size: u32,
+    pub(super) perfect: bool,
+    pub(super) digest: Hash,
 }
 
 impl Item {
@@ -52,7 +52,7 @@ impl Item {
 }
 
 impl Domain {
-    fn root(self, top: Option<Item>) -> Hash {
+    pub(super) fn root(self, top: Option<Item>) -> Hash {
         let mut data = [0; 37];
         data[0] = self.root;
         if let Some(item) = top {
@@ -65,7 +65,7 @@ impl Domain {
         self.root(None)
     }
 
-    fn join(self, left: Item, right: Item) -> Item {
+    pub(super) fn join(self, left: Item, right: Item) -> Item {
         let size = left.size.checked_add(right.size).unwrap();
         assert!(size <= LIMIT);
         let perfect = left.perfect && right.perfect && left.size == right.size;

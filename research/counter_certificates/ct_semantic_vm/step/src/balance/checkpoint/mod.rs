@@ -9,7 +9,11 @@ mod routing;
 mod shared;
 mod bucket;
 mod balanced;
-pub use core::History;
+mod repeated;
+mod repeat_tape;
+mod refine;
+include!("../../../../checkpoint_modes.rs");
+pub use core::{History,statement as source_statement,widths as source_widths};
 
 pub type Row = (Hash, History);
 
@@ -97,16 +101,18 @@ fn compact_joint(input: &mut impl Read, root: Hash, rows: &[Row]) -> Hash {
 }
 
 pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124])) -> Vec<u8> {
-    assert_eq!(&read::<8>(&mut input), b"CPWIT001");
+    let header=read::<8>(&mut input);
+    let refined=header==*b"CPWIT002";
+    assert!(refined || header==*b"CPWIT001");
     let mode = read::<1>(&mut input)[0];
-    assert!((1..=7).contains(&mode));
+    assert!(valid_mode(mode));
     let before = read::<72>(&mut input);
     let base = u64::from_be_bytes(before[..8].try_into().unwrap());
     let raw: Hash = before[8..40].try_into().unwrap();
     let root: Hash = before[40..].try_into().unwrap();
     if base == 0 {
         assert_eq!(raw,hash(&[]));
-        assert_eq!(root,hash(match mode {2|4=>b"BMEMPTY1",7=>b"BALNONE1",_=>b"NPROUTE0"}));
+        assert_eq!(root,hash(empty_domain(mode)));
     }
     let source = read::<124>(&mut input);
     assert_eq!(&source[..8],b"CPSRC001");
@@ -141,7 +147,8 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124])) -
         rows.push((read(&mut input),history::read_compact(&mut input)));
     }
     assert_eq!(core::statement(MAPPER,base,n,&forest,&rows), source);
-    let root=directory(&mut input,mode,root,&rows);
+    let root=if refined {refined_directory(&mut input,mode,root,base,n,&rows)}
+             else {directory(&mut input,mode,root,&rows)};
     let mut journal = b"CPSTEP01".to_vec();
     journal.extend_from_slice(&MAPPER);
     journal.push(mode);
@@ -153,23 +160,42 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124])) -
 }
 
 /// Apply the same directory predicate when a caller already computed the original source rows.
-pub fn directory(mut input:impl Read,mode:u8,mut root:Hash,rows:&[Row])->Hash {
-    assert!((1..=7).contains(&mode));
+fn apply(input:&mut impl Read,mode:u8,mut root:Hash,rows:&[Row])->Hash {
+    assert!(valid_mode(mode));
     if mode == 1 {
         let c = routing::Constants::new();
         for part in rows.chunks(4) {
-            root = routing::step(&mut input,0,[0;32],root,part,&c).seal(&c);
+            root = routing::step(input,0,[0;32],root,part,&c).seal(&c);
         }
     } else if mode == 3 {
-        root = shared::apply(&mut input,root,rows,&routing::Constants::new());
+        root = shared::apply(input,root,rows,&routing::Constants::new());
     } else if mode == 4 {
-        root = compact_joint(&mut input,root,rows);
-    } else if mode == 7 {
-        root=balanced::apply(&mut input,root,rows);
+        root = compact_joint(input,root,rows);
+    } else if mode == 7 || mode==9 {
+        root=balanced::apply(input,root,rows,mode==9);
     } else if mode >= 5 {
-        root = bucket::apply(&mut input,root,rows,mode == 6);
+        root = bucket::apply(input,root,rows,mode == 6);
     } else {
-        root = joint(&mut input,root,rows);
+        root = joint(input,root,rows);
+    }
+    root
+}
+
+pub fn directory(mut input:impl Read,mode:u8,root:Hash,rows:&[Row])->Hash {
+    let new=apply(&mut input,mode,root,rows);
+    assert_eq!(input.read(&mut [0]).unwrap(),0);
+    new
+}
+
+pub fn refined_packets(input:&mut impl Read,base:u64,count:u64,stride:u32,rows:&[Row])->Vec<Vec<Row>> {
+    refine::packets(input,base,count,stride,rows)
+}
+
+pub fn refined_directory(mut input:impl Read,mode:u8,mut root:Hash,base:u64,count:u64,rows:&[Row])->Hash {
+    assert!(valid_mode(mode));
+    let stride=u32::from_be_bytes(read(&mut input));
+    for packet in refined_packets(&mut input,base,count,stride,rows) {
+        if !packet.is_empty() {root=apply(&mut input,mode,root,&packet);}
     }
     assert_eq!(input.read(&mut [0]).unwrap(),0);
     root
