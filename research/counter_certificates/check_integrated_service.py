@@ -32,8 +32,9 @@ from source_public_sample import load
 
 
 class Reference:
-    def __init__(self,binary):
+    def __init__(self,binary,kind=2):
         self.binary=binary
+        self.kind=kind
         self.batches=[]
         self.entries=[]
         self.histories={}
@@ -42,16 +43,18 @@ class Reference:
         self.tree=Directory(TreeHash,True)
 
     def add(self,m,rows):
+        self.add_rows(m.base,m.base+m.count,rows)
+
+    def add_rows(self,base,end,rows):
         start=len(self.entries)
         batch=[]
         for k,n in rows:
             batch.append(dict(Key=b64encode(k.to_bytes(32,"big")).decode(),Value=b64encode(compact_ref(n.ref)).decode()))
             self.entries.append((k,n))
             self.histories.setdefault(k,[]).append(n)
-        end=m.base+m.count
         self.batches.append(dict(End=end,Entries=batch))
         self.ends.append(end)
-        bound=pack(">QQII",m.base,end,start,len(self.entries))
+        bound=pack(">QQII",base,end,start,len(self.entries))
         self.boundaries.append(bound)
         self.tree.append_leaf(TreeHash.leaf(bound))
 
@@ -59,7 +62,7 @@ class Reference:
         official=native(self.binary,self.batches,[])["Digest"]
         roots=b"".join(b64decode(v,validate=True) for v in official["Roots"] or ())
         assert len(roots)==32*len(self.entries).bit_count() and official["Size"]==len(self.entries)
-        return (b"MSQLIVE1"+mapper+b"\2"+pack(">Q",size)+raw_root+pack(">I",len(self.ends))+
+        return (b"MSQLIVE1"+mapper+bytes([self.kind])+pack(">Q",size)+raw_root+pack(">I",len(self.ends))+
                 self.tree.root()+pack(">I",len(self.entries))+roots)
 
     def last_position(self,key,lo,hi):
@@ -221,7 +224,7 @@ if __name__=="__main__":
         p.add_argument(name,type=Path)
     p.add_argument("--cuts",type=int,nargs="+",required=True)
     p.add_argument("--po2",type=int,default=19)
-    p.add_argument("--mode",type=int,choices=(4,5,6,7,8),required=True)
+    p.add_argument("--mode",type=int,choices=(4,5,6,7,8,9),required=True)
     p.add_argument("--ct",action="store_true")
     p.add_argument("--ct-log",choices=("argon","sabre"),default="argon")
     p.add_argument("--prove",action="store_true")
