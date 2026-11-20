@@ -8,6 +8,7 @@ use serde_json::json;
 use std::{cell::RefCell, env, fs, io::{self,BufRead,Cursor,Read,Write}, path::{Path,PathBuf}, rc::Rc, time::Instant};
 mod claim { include!("../../checkpoint_pause.rs"); }
 mod fork;
+mod epoch_forest;
 
 #[derive(Clone,Default)]
 struct BatchInput(Rc<RefCell<Cursor<Vec<u8>>>>);
@@ -98,8 +99,13 @@ fn run(program:&Path,out:&Path,action:&str)->Result<()> {
 fn main()->Result<()> {
     let args:Vec<String>=env::args().skip(1).collect();
     match args.as_slice() {
-        [action,program,marker,po2,out] if ["fork-prove","fork-execute","live-prove","live-execute"].contains(&action.as_str()) =>
-            fork::run(program.as_ref(),marker.parse()?,po2.parse()?,out.as_ref(),action.ends_with("-prove"),action.starts_with("live-")),
+        [action,program,marker,po2,out] if action.starts_with("fork-") || action.starts_with("live-") || action.starts_with("view-") => {
+            let (mode,task)=action.split_once('-').unwrap();
+            let kind=match mode {"fork"=>1,"live"=>2,"view"=>3,_=>unreachable!()};
+            let (skew,task)=task.strip_prefix("skew-").map_or((false,task),|s|(true,s));
+            ensure!(matches!(task,"prove"|"execute"),"unknown prefix action");
+            fork::run(program.as_ref(),marker.parse()?,po2.parse()?,out.as_ref(),task=="prove",kind,skew)
+        },
         [action,program,out] if action=="execute" || action=="prove" || action=="prove-composite" => run(program.as_ref(),out.as_ref(),action),
         [action,initial,dirs @ ..] if action=="verify" && !dirs.is_empty() => {
             let hex_bytes:[u8;32]=hex::decode(initial)?.try_into().map_err(|_|anyhow::anyhow!("bad pinned image"))?;

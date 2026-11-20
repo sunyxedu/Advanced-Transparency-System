@@ -1,5 +1,6 @@
 //! Reuse honest SystemSplit receipts. Every published result passes the standard Halted(0) verifier.
 use anyhow::{ensure,Context,Result};
+use crate::epoch_forest::Runs;
 use risc0_binfmt::{ByteAddr,MemoryImage,ProgramBinary};
 use risc0_circuit_rv32im::{execute::{CycleLimit,Executor,Segment as RawSegment,Syscall,SyscallContext},MAX_INSN_CYCLES,MAX_INSN_CYCLES_LOWER_PO2};
 use risc0_zkvm::{compute_image_id,get_prover_server,sha::{Digest,Digestible,Impl,Sha256},ExecutorEnv,ExecutorImpl,
@@ -123,30 +124,64 @@ fn append(forest:&mut Forest,mut next:Proof,server:&dyn ProverServer,joins:&mut 
     Ok(())
 }
 
-fn receipt_for(forest:&Forest,journal:Vec<u8>,server:&dyn ProverServer,joins:&mut usize)->Result<Receipt> {
+fn fold_proofs(forest:&Forest,server:&dyn ProverServer,joins:&mut usize)->Result<Proof> {
     let mut entries=forest.iter().rev();
-    let mut last=entries.next().context("empty published forest")?.1.clone();
+    let mut last=entries.next().context("empty proof forest")?.1.clone();
     for (_,left) in entries {
         last=Arc::new(server.join(left,&last)?);
         *joins+=1;
     }
-    Ok(Receipt::new(InnerReceipt::Succinct(last.as_ref().clone()),journal))
+    Ok(last)
 }
 
-fn validate(cache:&mut Cache,ctx:&VerifierContext,dir:&Path)->Result<()> {
-    ensure!((cache.version==1 || cache.version==2) && cache.active<=cache.published && cache.pending.len()==(cache.published-cache.active) as usize,
+fn certify_split(p:&Proof,ctx:&VerifierContext,pre:Digest)->Result<Digest> {
+    p.verify_integrity_with_context(ctx)?;
+    let claim=p.claim.as_value()?;
+    ensure!(claim.pre.digest()==pre && claim.input.is_none() && claim.exit_code==ExitCode::SystemSplit &&
+            claim.output.is_none(),"disconnected saved prefix");
+    Ok(claim.post.digest())
+}
+
+fn check_inner(wanted:&[u8],policy:Hash,size:u64,published:u32,refined:bool)->Result<()> {
+    ensure!(wanted.len()>=117 && wanted[8..40]==policy && wanted[41..49]==size.to_be_bytes(),"wrong directory endpoint");
+    if &wanted[..8]==b"CPLIVE01" {
+        ensure!(wanted.len()==117 && matches!(wanted[40],4..=7|9) && wanted[113..117]==published.to_be_bytes(),"invalid directory epoch");
+    } else {
+        ensure!(&wanted[..8]==b"MSQLIVE1" && wanted.len()>=121 && matches!(wanted[40],1|2),"wrong reference result");
+        let bounds=u32::from_be_bytes(wanted[81..85].try_into()?);
+        let n=u32::from_be_bytes(wanted[117..121].try_into()?);
+        ensure!(if refined {bounds>=published && u64::from(bounds)<=size} else {bounds==published},"invalid offset count");
+        ensure!(wanted.len()==121+32*n.count_ones() as usize,"invalid reference forest");
+    }
+    Ok(())
+}
+
+fn check_view(wanted:&[u8],policy:Hash,size:u64,epoch:u32,chain:Hash)->Result<()> {
+    ensure!(wanted.len()>=92 && &wanted[..8]==b"CPVIEW01" &&
+            wanted[8..92]==running_journal(&policy,size,epoch,&chain),"different declared source stream");
+    check_inner(&wanted[92..],policy,size,epoch,true)
+}
+
+fn validate(cache:&mut Cache,runs:Option<&Runs<Proof>>,ctx:&VerifierContext,dir:&Path)->Result<()> {
+    ensure!((1..=3).contains(&cache.version) && cache.active<=cache.published && cache.pending.len()==(cache.published-cache.active) as usize,
             "inconsistent saved source state");
     if cache.proved {
         let mut pre=cache.image_id;
-        let mut height=None;
-        for (h,p) in &cache.peaks {
-            ensure!(*h<64 && height.is_none_or(|old|old>*h),"noncanonical saved peaks");
-            p.verify_integrity_with_context(ctx)?;
-            let claim=p.claim.as_value()?;
-            ensure!(claim.pre.digest()==pre && claim.input.is_none() && claim.exit_code==ExitCode::SystemSplit &&
-                    claim.output.is_none(),"disconnected saved prefix");
-            pre=claim.post.digest();
-            height=Some(*h);
+        if let Some(forest)=runs {
+            ensure!(cache.peaks.is_empty() && forest.shape()?.0<=u64::from(cache.published),"invalid number of retained intervals");
+            for block in &forest.blocks {
+                pre=certify_split(&block.proof,ctx,pre)?;
+                if let Some(proof)=&block.prefix {
+                    ensure!(certify_split(proof,ctx,cache.image_id)?==pre,"invalid saved whole-prefix certificate");
+                }
+            }
+        } else {
+            let mut height=None;
+            for (h,p) in &cache.peaks {
+                ensure!(*h<64 && height.is_none_or(|old|old>*h),"noncanonical saved peaks");
+                pre=certify_split(p,ctx,pre)?;
+                height=Some(*h);
+            }
         }
         ensure!(pre==SystemState{pc:0,merkle_root:cache.image.image_id()}.digest(),"unbound restored image");
         if cache.published>0 {
@@ -155,6 +190,8 @@ fn validate(cache:&mut Cache,ctx:&VerifierContext,dir:&Path)->Result<()> {
             r.verify(cache.image_id)?;
             if cache.version==1 {
                 ensure!(r.journal.bytes==running_journal(&cache.policy,cache.size,cache.published,&cache.chain),"wrong prior source publication");
+            } else if cache.version==3 {
+                check_view(&r.journal.bytes,cache.policy,cache.size,cache.published,cache.chain)?;
             } else {
                 ensure!(sha(&r.journal.bytes)==cache.chain,"wrong prior integrated publication");
             }
@@ -163,7 +200,7 @@ fn validate(cache:&mut Cache,ctx:&VerifierContext,dir:&Path)->Result<()> {
     Ok(())
 }
 
-pub fn run(program:&Path,marker:u32,po2:u32,dir:&Path,prove:bool,integrated:bool)->Result<()> {
+pub fn run(program:&Path,marker:u32,po2:u32,dir:&Path,prove:bool,kind:u32,skew:bool)->Result<()> {
     ensure!((15..=20).contains(&po2) && marker%4==0,"invalid segment profile");
     fs::create_dir_all(dir)?;
     let writer_lock=fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(dir.join("writer.lock"))?;
@@ -172,19 +209,35 @@ pub fn run(program:&Path,marker:u32,po2:u32,dir:&Path,prove:bool,integrated:bool
     let image_id=compute_image_id(&binary)?;
     let state_file=dir.join("snapshot.bin");
     let ctx=VerifierContext::default();
+    ensure!((1..=3).contains(&kind),"unknown publication protocol");
+    let restore_start=Instant::now();
+    let mut runs=Runs::<Proof>::default();
     let mut cache:Cache=if state_file.exists() {
-        bincode::deserialize_from(std::io::BufReader::new(fs::File::open(&state_file)?))?
+        let mut reader=std::io::BufReader::new(fs::File::open(&state_file)?);
+        if skew {
+            let mut magic=[0;8];
+            std::io::Read::read_exact(&mut reader,&mut magic)?;
+            ensure!(&magic==b"SKEWRUN1","different stored composition schedule");
+            runs=bincode::deserialize_from(&mut reader)?;
+        } else {
+            let mut version=[0;4];
+            std::io::Read::read_exact(&mut reader,&mut version)?;
+            ensure!(u32::from_le_bytes(version)==kind,"different stored protocol or composition schedule");
+            std::io::Seek::rewind(&mut reader)?;
+        }
+        bincode::deserialize_from(reader)?
     } else {
-        Cache{version:if integrated {2} else {1},image_id,po2,marker,proved:prove,active:0,published:0,size:0,chain:sha(b"CPCHAIN0"),
+        Cache{version:kind,image_id,po2,marker,proved:prove,active:0,published:0,size:0,chain:sha(b"CPCHAIN0"),
               policy:[0;32],image:ProgramBinary::decode(&binary)?.to_image()?,peaks:Vec::new(),pending:Vec::new()}
     };
     ensure!(cache.image_id==image_id && cache.proved==prove && cache.po2==po2 && cache.marker==marker &&
-            (cache.version==2)==integrated,"different snapshot profile");
-    validate(&mut cache,&ctx,dir)?;
+            cache.version==kind,"different snapshot profile");
+    validate(&mut cache,skew.then_some(&runs),&ctx,dir)?;
+    let mut restore_seconds=restore_start.elapsed().as_secs_f64();
     let server:Option<Rc<dyn ProverServer>>=if prove {Some(get_prover_server(&ProverOpts::succinct())?)} else {None};
     for line in io::stdin().lock().lines() {
         let paths:Vec<PathBuf>=serde_json::from_str(&line?)?;
-        ensure!(paths.len()==if integrated{3}else{2},"unexpected publication input count");
+        ensure!(paths.len()==if kind==1{2}else{3},"unexpected publication input count");
         let public=fs::read(&paths[1])?;
         ensure!(public.len()==124 && &public[..8]==b"CPSRC001","invalid manifest journal");
         let policy:Hash=public[8..40].try_into()?;
@@ -196,19 +249,18 @@ pub fn run(program:&Path,marker:u32,po2:u32,dir:&Path,prove:bool,integrated:bool
         let mut message=b"CPCHAIN1".to_vec();
         message.extend_from_slice(&cache.chain);
         message.extend_from_slice(&public);
-        let (journal,chain)=if integrated {
+        let (journal,chain)=if kind==2 {
             let wanted=fs::read(&paths[2])?;
-            ensure!(wanted.len()>=117 && wanted[8..40]==policy && wanted[41..49]==size.to_be_bytes(),"wrong requested integrated endpoint");
-            if &wanted[..8]==b"CPLIVE01" {
-                ensure!(wanted.len()==117 && wanted[113..117]==epoch.to_be_bytes(),"invalid directory result width or epoch");
-            } else {
-                ensure!(&wanted[..8]==b"MSQLIVE1" && wanted[40]==2 && wanted[81..85]==epoch.to_be_bytes(),"invalid reference result");
-            }
+            check_inner(&wanted,policy,size,epoch,false)?;
             let fingerprint=sha(&wanted);
             (wanted,fingerprint)
         } else {
             let chain=sha(&message);
-            (running_journal(&policy,size,epoch,&chain),chain)
+            if kind==3 {
+                let wanted=fs::read(&paths[2])?;
+                check_view(&wanted,policy,size,epoch,chain)?;
+                (wanted,chain)
+            } else {(running_journal(&policy,size,epoch,&chain),chain)}
         };
         cache.pending.push(Frame{body:fs::read(&paths[0])?,padding:0});
         let start=Instant::now();
@@ -221,23 +273,44 @@ pub fn run(program:&Path,marker:u32,po2:u32,dir:&Path,prove:bool,integrated:bool
             ensure!(t.active==epoch && t.session.segments.len()-t.split<=2,"unable to create a reusable checkpoint fence");
         }
         let execution_seconds=start.elapsed().as_secs_f64();
-        let reused:u64=cache.peaks.iter().map(|p|1u64<<p.0).sum();
+        let reused:u64=if skew {runs.shape()?.1} else {cache.peaks.iter().map(|p|1u64<<p.0).sum()};
         let mut next_peaks=None;
         let mut joins=0;
+        let mut upper_joins=0;
         let out=dir.join(epoch.to_string());
         fs::create_dir_all(&out)?;
         let mut proof_seconds=None;
         let mut proof_bytes=None;
         if let Some(server)=&server {
             let start=Instant::now();
-            let mut forest=cache.peaks.clone();
+            let mut forest=if skew {Vec::new()} else {cache.peaks.clone()};
+            let mut tail=Vec::new();
             for (i,s) in t.session.segments.iter().enumerate() {
                 let sr=server.prove_segment(&ctx,&s.resolve()?)?;
                 let lifted=Arc::new(server.lift(&sr)?);
-                append(&mut forest,lifted,server.as_ref(),&mut joins)?;
-                if i+1==t.split {next_peaks=Some(forest.clone());}
+                if skew && i>=t.split {
+                    append(&mut tail,lifted,server.as_ref(),&mut joins)?;
+                } else {
+                    append(&mut forest,lifted,server.as_ref(),&mut joins)?;
+                }
+                if !skew && i+1==t.split {next_peaks=Some(forest.clone());}
             }
-            let published=receipt_for(&forest,journal.clone(),server.as_ref(),&mut joins)?;
+            let final_proof=if skew {
+                if t.split>0 {
+                    let block=fold_proofs(&forest,server.as_ref(),&mut joins)?;
+                    runs.push(t.split.try_into()?,block,|left,right|{
+                        upper_joins+=1;
+                        Ok(Arc::new(server.join(left,right)?))
+                    })?;
+                }
+                let end=fold_proofs(&tail,server.as_ref(),&mut joins)?;
+                if let Some(pre)=runs.root() {
+                    joins+=1;
+                    Arc::new(server.join(pre,&end)?)
+                } else {end}
+            } else {fold_proofs(&forest,server.as_ref(),&mut joins)?};
+            joins+=upper_joins;
+            let published=Receipt::new(InnerReceipt::Succinct(final_proof.as_ref().clone()),journal.clone());
             published.verify(image_id)?;
             proof_seconds=Some(start.elapsed().as_secs_f64());
             let bytes=bincode::serialize(&published)?;
@@ -252,18 +325,23 @@ pub fn run(program:&Path,marker:u32,po2:u32,dir:&Path,prove:bool,integrated:bool
             cache.pending.drain(..usize::try_from(t.active-cache.active)?);
             cache.active=t.active;
             cache.image=state;
-            if prove {cache.peaks=next_peaks.context("missing proved continuation")?;}
+            if prove && !skew {cache.peaks=next_peaks.context("missing proved continuation")?;}
         }
         cache.published=epoch; cache.size=size; cache.policy=policy; cache.chain=chain;
         let save=Instant::now();
         let partial=dir.join("snapshot.next");
         {
             let mut writer=std::io::BufWriter::new(fs::File::create(&partial)?);
+            if skew {
+                writer.write_all(b"SKEWRUN1")?;
+                bincode::serialize_into(&mut writer,&runs)?;
+            }
             bincode::serialize_into(&mut writer,&cache)?;
             writer.flush()?;
         }
         let report=json!({"epoch":epoch,"base":base,"count":count,"old_active":old_active,"active":cache.active,
              "cycles":t.session.user_cycles,"paging_cycles":t.session.paging_cycles,"new_segments":t.session.segments.len(),
+             "restore_seconds":restore_seconds,"schedule":if skew {"skew"}else{"binary"},"upper_joins":upper_joins,"retained_runs":runs.shape()?.0,
              "retained_new_segments":t.split,"previous_proved_segments":reused,"padding":stored_padding,"joins":joins,
              "segment_po2":t.session.segments.iter().map(|s|s.resolve().map(|v|v.po2())).collect::<Result<Vec<_>>>()?,
              "discarded_trial_cycles":discarded_cycles,"execute_and_replay_seconds":execution_seconds,"prove_seconds":proof_seconds,
@@ -271,6 +349,7 @@ pub fn run(program:&Path,marker:u32,po2:u32,dir:&Path,prove:bool,integrated:bool
         fs::write(out.join("step.json"),report.to_string())?;
         fs::rename(partial,&state_file)?;
         println!("{report}");io::stdout().flush()?;
+        restore_seconds=0.0;
     }
     Ok(())
 }

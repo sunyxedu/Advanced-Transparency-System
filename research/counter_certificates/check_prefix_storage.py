@@ -12,10 +12,15 @@ from packed_digit_runs import require
 
 
 def check(args):
-    image=(args.images/"source.id").read_text().strip()
+    image=(args.images/("view.id" if args.view else "source.id")).read_text().strip()
     marker=(args.images/"marker").read_text().strip()
-    action="live-prove" if args.integrated else "fork-prove"
-    name="checkpoint-integrated.compact.bin" if args.integrated else "checkpoint-fork.compact.bin"
+    if args.view:
+        role,name="view","checkpoint_view.bin"
+    elif args.integrated:
+        role,name="live","checkpoint-integrated.compact.bin"
+    else:
+        role,name="fork","checkpoint-fork.compact.bin"
+    action=role+("-skew-prove" if args.skew else "-prove")
     step=args.runtime/str(args.epoch)
     receipt=step/"source.receipt"
     journal=verified_journal(args.host,image,receipt)
@@ -49,5 +54,8 @@ if __name__=="__main__":
         p.add_argument(field,type=Path)
     p.add_argument("epoch",type=int)
     p.add_argument("--po2",type=int,default=19)
-    p.add_argument("--integrated",action="store_true")
+    role=p.add_mutually_exclusive_group()
+    role.add_argument("--integrated",action="store_true")
+    role.add_argument("--view",action="store_true")
+    p.add_argument("--skew",action="store_true")
     print(json.dumps(check(p.parse_args()),indent=2))
