@@ -8,13 +8,13 @@ from struct import pack
 import balanced_history as balanced
 import deferred_terminal as buckets
 import nested_postings as history
+import local_belt_geometry as geometry
 from checkpoint_routing import packed
 from ct_cold_disclosure import TreeHash
 from nested_buffer import step_shape
 from packed_digit_runs import require
 from rank_page_cover import Directory
-from rfc_belt_view import BeltDirectory
-from rfc_catalog_query import inclusion_path, inclusion_root
+from rfc_catalog_query import inclusion_root
 from rfc_typed_belt import Stream, TypedBelt, commitment, original_root, verify_increment
 from vindex_history import digest
 
@@ -50,6 +50,14 @@ class Opening:
     key: int
     head: history.Ref
     bridge: object
+    siblings: tuple
+    directory: object
+
+
+@dataclass(frozen=True, slots=True)
+class FirstRow:
+    key: int
+    head: history.Ref
     siblings: tuple
     directory: object
 
@@ -128,6 +136,11 @@ class Profile(balanced.Profile):
         domain = self.degree_domain if degree_sized else self.fixed_domain
         self.domain = domain + sha256(self.domain + child.domain).digest()
 
+    @staticmethod
+    def min_tags(capacity):
+        # Aliases take the exact full-key secondary path.
+        return 1
+
     def micro_tag(self, key):
         if self.tag_domain is None:
             return self.layout.tag(key)
@@ -192,17 +205,26 @@ class Profile(balanced.Profile):
             require(state == EMPTY and proof.bridge is None, "invalid zero-length closure")
         return buckets.grouped_in_order(self.order_rows([*proof.rows, *rows]), history.join)
 
+    def verify_first(self, state, slot, key, proof_key, head, siblings, bridge=None):
+        rank = first_rank(self, state, slot)
+        leaf = row_leaf(self,proof_key,head)
+        if bridge is None:
+            require(geometry.recover(self.layout.capacity,state.size,rank,leaf,siblings)==state.tape,
+                    "unbound first source row")
+        else:
+            root = inclusion_root(state.size, rank, leaf, siblings)
+            require(root == original_root(Stream.PAYLOAD,state.size,state.tape,bridge),"wrong first row")
+        require(self.micro_tag(proof_key)==self.micro_tag(key),"wrong first-row tag")
+        return (head,) if proof_key==key else ()
+
     def lookup_buffer(self, state, key, proof):
         slot = lane(self, state, key)
         if slot is None:
             require(proof is None, "unexpected absent-tag opening")
             return ()
-        require(type(proof) is Opening, "missing first row for tag")
-        rank = first_rank(self, state, slot)
-        root = inclusion_root(state.size, rank, row_leaf(self, proof.key, proof.head), proof.siblings)
-        require(root == original_root(Stream.PAYLOAD, state.size, state.tape, proof.bridge)
-                and self.micro_tag(proof.key) == self.micro_tag(key), "wrong first row")
-        heads = (proof.head,) if proof.key == key else ()
+        require(type(proof) in (Opening,FirstRow), "missing first row for tag")
+        heads=self.verify_first(state,slot,key,proof.key,proof.head,proof.siblings,
+                                proof.bridge if type(proof) is Opening else None)
         if state.repeated & (1 << slot):
             require(type(proof.directory) is tuple and len(proof.directory) == 2, "missing repeat directory path")
             return heads + balanced.read_heads(self.child, state.directory, key, *proof.directory)
@@ -253,14 +275,14 @@ class Archive:
             return None, ()
         rank = first_rank(self.p, self.state, slot)
         first_key, node = self.rows[rank]
-        path = inclusion_path(BeltDirectory(self.belt).at(self.state.size), rank)
+        path = geometry.point(self.belt,rank)
         live = (node,) if first_key == key else ()
         inner = None
         if self.state.repeated & (1 << slot):
             pages, terminal, rest = self.repeat.open_heads(key)
             inner = (pages, terminal)
             live += rest
-        return Opening(first_key, node.ref, self.belt.bridge(), path, inner), live
+        return FirstRow(first_key, node.ref, path, inner), live
 
 
 @dataclass(frozen=True, slots=True)

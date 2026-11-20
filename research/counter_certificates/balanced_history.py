@@ -46,9 +46,13 @@ class Profile:
     def close_buffer(self,state,rows,proof,degree):
         return buf.close(self,state,rows,proof)
 
+    @staticmethod
+    def min_tags(capacity):
+        return 3*(capacity-1).bit_length()+1
+
     def __init__(self,width=256,bits=2,capacity=4,tags=40,terminal_capacity=16):
         require(type(bits) is int and 2<=bits<16 and (1<<bits)<=capacity<1<<16
-                and tags>=3*(capacity-1).bit_length()+1,"invalid balanced occupancy or tag width")
+                and tags>=self.min_tags(capacity),"invalid balanced occupancy or tag width")
         self.width,self.bits,self.arity=width,bits,1<<bits
         self.word_bytes=(width+7)//8
         self.layout=Layout(width,capacity,tags,1)
