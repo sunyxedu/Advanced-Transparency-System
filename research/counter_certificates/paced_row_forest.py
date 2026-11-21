@@ -21,7 +21,8 @@ class Profile(original.Profile):
         self.clocks = tuple(Clock(m, b) for m,b in zip(self.sizes, self.arities))
         require(all(c.b in backend.bases and c.header_size in backend.bases for c in self.clocks),
                 "public setup does not cover run and header positions")
-        self.one = backend.wire(1)
+        self.one = backend.wire(backend.empty_commitment)
+        self.empty_proof = backend.witness_wire(backend.empty_witness)
 
     def record(self, rank, base, span, commitment):
         return caps.hashed(b"PR-run01", self.context, pack(">BQB", rank, base+span.start, span.height),
@@ -29,7 +30,7 @@ class Profile(original.Profile):
 
     def head(self, rank, base, count, commitment):
         if not count:
-            require(commitment == 1, "incorrect empty run header")
+            require(commitment == self.backend.empty_commitment, "incorrect empty run header")
             return self.empty(rank)
         return caps.hashed(b"PR-head1", self.context, pack(">BQQ", rank, base, count), self.backend.wire(commitment))
 
@@ -42,10 +43,6 @@ class Edit:
     old: bytes
     new: bytes
 
-    @property
-    def difference(self):
-        return int.from_bytes(self.new, "big") - int.from_bytes(self.old, "big")
-
 
 def header_edits(p, rank, base, count, child_digest, sources):
     backend = p.backend
@@ -53,12 +50,12 @@ def header_edits(p, rank, base, count, child_digest, sources):
     merged = promotion(count+1, clock.b)
     require(len(sources) == (2 if merged else 0), "incorrect source run count")
     single = Span(count, 0)
-    additions = {single: backend.change(clock.b, 1, [(count, int.from_bytes(child_digest, "big"))])}
+    additions = {single: backend.point(clock.b, count, child_digest)}
     edits = {}
     if merged:
         for old, c in zip(merged.halves(), sources, strict=True):
             edits[old.slot] = Edit(p.record(rank, base, old, c), ZERO)
-        additions[merged] = sources[0] * sources[1] % backend.modulus
+        additions[merged] = backend.combine(*sources)
     for span, c in additions.items():
         require(span.slot not in edits, "aliased live and consumed run")
         edits[span.slot] = Edit(ZERO, p.record(rank, base, span, c))
@@ -84,7 +81,7 @@ def advance(p, old, row, packet):
         if remaining:
             old_heads.append(p.head(rank, base, count, header))
         elif not count:
-            require(header == 1, "new rank did not start empty")
+            require(header == p.backend.empty_commitment, "new rank did not start empty")
         remaining = parents
         sources = [p.backend.unit(w) for w in entry[1]]
         _, edits = header_edits(p, rank, base, count, carry, sources)
@@ -92,7 +89,8 @@ def advance(p, old, row, packet):
         require(len(ordered) == len(entry[2]), "incomplete changed header openings")
         for i, witness in zip(ordered, entry[2], strict=True):
             p.backend.check(clock.header_size, i, edits[i].old, entry[0], witness)
-        new = p.backend.change(clock.header_size, header, [(i, edits[i].difference) for i in ordered])
+        new = p.backend.change(clock.header_size, header,
+                               [(i, p.backend.difference(edits[i].old, edits[i].new)) for i in ordered])
         value = p.head(rank, base, count+1, new)
         if count + 1 == clock.b:
             new_heads.append(p.empty(rank))
@@ -108,7 +106,7 @@ def advance(p, old, row, packet):
 @dataclass(frozen=True, slots=True)
 class Run:
     span: Span
-    c: int
+    c: object
     job: object
 
 
@@ -124,7 +122,7 @@ class Header:
         if i < self.cursor:
             return self.cells[i]
         if self.previous is None:
-            value, proof = None, 1
+            value, proof = None, self.backend.empty_witness
         else:
             require(self.previous.cursor == self.size, "previous witness row did not finish before publication")
             value, proof = self.previous.cells[i]
@@ -195,7 +193,7 @@ class Archive:
             previous = self.history[rank-1][total] if count else None
             if previous:
                 require(previous.cursor == clock.header_size, "next child arrived before its old cache was ready")
-            old_c = previous.c if previous else 1
+            old_c = previous.c if previous else backend.empty_commitment
             if tail is not None:
                 require(tail.header.name == p.head(rank, base, count, old_c), "different retained partial rank")
                 tail = tail.tail
@@ -215,11 +213,11 @@ class Archive:
             ordered = sorted(edits)
             proofs = []
             for i in ordered:
-                old_run, witness = previous.cell(i) if previous else (None, 1)
+                old_run, witness = previous.cell(i) if previous else (None, backend.empty_witness)
                 name = p.record(rank, base, old_run.span, old_run.c) if old_run else ZERO
                 require(name == edits[i].old, "incorrect prior header slot")
-                proofs.append(backend.wire(witness))
-            delta = tuple((i, edits[i].difference) for i in ordered)
+                proofs.append(backend.witness_wire(witness))
+            delta = tuple((i, backend.difference(edits[i].old, edits[i].new)) for i in ordered)
             new_c = backend.change(clock.header_size, old_c, delta)
             new_header = Header(p, rank, previous, new_c, changes, delta)
             staged.append((rank-1, total, carry, new_header))
@@ -259,8 +257,8 @@ class Archive:
             header = self.history[r-1][base+size]
             run, witness = header.cell(span.slot)
             require(run is not None and run.span == span, "historical header selected another run")
-            run_proof = run.job.opening(coordinate) if run.job else p.one
-            chain.append([p.backend.wire(header.c), p.backend.wire(witness), p.backend.wire(run.c), run_proof,
+            run_proof = run.job.opening(coordinate) if run.job else p.empty_proof
+            chain.append([p.backend.wire(header.c), p.backend.witness_wire(witness), p.backend.wire(run.c), run_proof,
                           self.children[r-1][base+coordinate]])
         return caps.encode([prefix, link.tail.name if link.tail else p.end, chain])
 

@@ -23,6 +23,9 @@ class Prepared:
 class StaticVector:
     """The caller pins a correctly generated public modulus, base and index primes."""
 
+    empty_commitment = 1
+    empty_witness = 1
+
     def __init__(self, modulus, base, primes):
         self.modulus, self.base, self.primes = modulus, base, tuple(primes)
         self.width = (modulus.bit_length() + 7) // 8
@@ -65,6 +68,19 @@ class StaticVector:
 
     def normalize(self, x):
         return x % self.modulus
+
+    def witness_wire(self, witness):
+        return self.wire(witness)
+
+    @staticmethod
+    def difference(old, new):
+        return int.from_bytes(new,"big") - int.from_bytes(old,"big")
+
+    def point(self, size, index, value):
+        return pow(self.bases[size][index],int.from_bytes(value,"big"),self.modulus)
+
+    def combine(self, left, right):
+        return self.normalize(left*right)
 
     def unit(self, body):
         require(type(body) is bytes and len(body) == self.width, "incorrect group encoding")

@@ -45,6 +45,9 @@ class Profile(paced.Profile):
         cert = support.SupportJob(self, rank, group, start, width, get_value)
         return CertifiedJob(cache, cert)
 
+    def check_group(self, *args):
+        check_group(self, *args)
+
 
 def cover(count, degree):
     start = 0
@@ -90,6 +93,18 @@ class Archive(paced.Archive):
         cert = job.certificate
         return p.backend.wire(cert.c), list(cert.receipt)
 
+    def group_packet(self, target, rank, base, prior, later):
+        p = self.p
+        before, after = self.elements(rank, base, prior), target.elements(rank, base, later)
+        old_support = []
+        for span, expected in zip(cover(prior, p.degree(rank)), before, strict=True):
+            c, items = self.supported(rank, base, span)
+            require(c == expected, "cached support does not match the old run")
+            old_support.append(items)
+        boundary = geometry.locate(later, p.degree(rank), prior-1)
+        extra = [list(target.supported(rank, base, s)) for s in suffix(prior, boundary.start+boundary.width)]
+        return [before, after, old_support, extra]
+
     def consistency(self, m, n, *, later_archive=None):
         target = self if later_archive is None else later_archive
         require(self.p.context == target.p.context and uint(m) and uint(n) and m <= n and
@@ -103,15 +118,7 @@ class Archive(paced.Archive):
             prior = old_digits[rank-1] if rank <= len(old_digits) else 0
             if not prior or prior == later:
                 continue
-            before, after = self.elements(rank, base, prior), target.elements(rank, base, later)
-            old_support = []
-            for span, expected in zip(cover(prior, p.degree(rank)), before, strict=True):
-                c, items = self.supported(rank, base, span)
-                require(c == expected, "cached support does not match the old run")
-                old_support.append(items)
-            boundary = geometry.locate(later, p.degree(rank), prior-1)
-            extra = [list(target.supported(rank, base, s)) for s in suffix(prior, boundary.start+boundary.width)]
-            groups.append([before, after, old_support, extra])
+            groups.append(self.group_packet(target, rank, base, prior, later))
         return caps.encode([self.heads(m), target.heads(n), target.opening(n, m-1), groups])
 
 
@@ -136,9 +143,9 @@ def checked_cover(p, rank, base, count, header, values):
     deltas = []
     for span, wire in zip(spans, values, strict=True):
         c = be.unit(wire)
-        deltas.append((span.slot, int.from_bytes(p.record(rank,base,span,c), "big")))
+        deltas.append((span.slot, be.difference(paced.ZERO,p.record(rank,base,span,c))))
         components.append((span, c))
-    require(be.wire(be.change(clock.header_size, 1, deltas)) == header, "different live run header")
+    require(be.wire(be.change(clock.header_size, be.empty_commitment, deltas)) == header, "different live run header")
     return components
 
 
@@ -199,6 +206,6 @@ def check_consistency(p, old, new, packet):
                 require(old_heads[rank-1] == path_entry[0], "different equal-length rank")
             else:
                 require(used < len(groups), "missing rank preservation check")
-                check_group(p, rank, base, prior, later, old_heads[rank-1], path_entry[0], groups[used])
+                p.check_group(rank, base, prior, later, old_heads[rank-1], path_entry[0], groups[used])
                 used += 1
     require(used == len(groups), "surplus rank preservation checks")
