@@ -1,12 +1,12 @@
 """Prepare CRT crossings at publication and verify original roots with detached public endpoints."""
 
-from bisect import bisect_right
 from struct import pack
 
 from clocked_crt_vector import Suite
 import crt_epoch_membership as crt
 import external_prefix_caps as caps
 from historical_point_vector import Pin
+from historic_key_catalog import SampledRanks
 from packed_digit_runs import require
 from vindex_history import digest, uint
 
@@ -64,12 +64,13 @@ class Epoch:
             self.values[digit].append(child)
             columns.append([s.message(level, i, value) for i, value in enumerate(current)])
         self.heads = tuple(page.heads[start+1:stop+1])
+        self.locators = [SampledRanks(s.radix.bit_length(), (t-start for t in times)) for times in self.times]
         self.window = crt.Window(s.registry, proofs.scope(level, page_id, start // s.radix), columns, self.heads,
                                  fixed_basis=getattr(s, 'fixed', None))
 
     def get(self, pin, digit):
         t = pin.version - self.start - 1
         require(0 <= t < len(self.heads) and self.heads[t] == pin.root, "incorrect original CRT window")
-        i = bisect_right(self.times[digit], pin.version) - 1
+        i = self.locators[digit].floor(pin.version-self.start)
         _, proof = self.window.opening(t, digit)
         return self.values[digit][i], proof

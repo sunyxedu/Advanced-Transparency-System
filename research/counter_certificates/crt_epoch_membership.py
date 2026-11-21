@@ -1,10 +1,10 @@
 """Bind one historic cell to its original CRT page using a column and a constant-value interval."""
 
-from bisect import bisect_right
 from struct import pack
 
 import external_prefix_caps as caps
 from crt_epoch_registry import batch_quotients, check_power, combine, prove_power, quotient_target
+from historic_key_catalog import SampledRanks
 from lifetime_quotients import product
 from packed_digit_runs import require
 from vindex_history import digest
@@ -60,6 +60,7 @@ class Window:
                 start = t
         require(len(records) <= width + count - 1 and all(sum(a != b for a, b in zip(prev, nxt, strict=True)) <= 1
                 for prev, nxt in zip(columns, columns[1:])), "multiple local slot mutations at one version")
+        self.lookup = [SampledRanks(max(1, (width-1).bit_length()), (t for t, _ in span)) for span in self.starts]
         exponent, _ = combine((m, registry.primes[i][t]) for t, col in enumerate(columns) for i, m in enumerate(col))
         self.root = group.wire(pow(group.base, exponent, group.modulus))
         self.columns = []
@@ -89,6 +90,6 @@ class Window:
         require(type(slot) is int and 0 <= slot < len(self.starts) and type(time) is int
                 and 0 <= time < len(self.columns), "unknown CRT page coordinate")
         starts = self.starts[slot]
-        i = bisect_right(starts, (time, len(self.intervals))) - 1
+        i = self.lookup[slot].floor(time)
         m, interval = self.intervals[starts[i][1]]
         return m, [TAG, self.root, caps.decode(self.columns[time]), caps.decode(interval)]
