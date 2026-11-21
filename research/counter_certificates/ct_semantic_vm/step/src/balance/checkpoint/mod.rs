@@ -102,10 +102,20 @@ fn compact_joint(input: &mut impl Read, root: Hash, rows: &[Row]) -> Hash {
     joint_binary::merge(cut.as_ref(),&changes,empty)
 }
 
-pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124])) -> Vec<u8> {
+pub fn transition(input: impl Read, verify_source: impl FnOnce(&[u8;124])) -> Vec<u8> {
+    checked_transition(input, verify_source, false)
+}
+
+/// Produce the unique per-original-row update even when the private source block spans many rows.
+pub fn ordered_transition(input: impl Read, verify_source: impl FnOnce(&[u8;124])) -> Vec<u8> {
+    checked_transition(input, verify_source, true)
+}
+
+fn checked_transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124]), ordered: bool) -> Vec<u8> {
     let header=read::<8>(&mut input);
     let refined=header==*b"CPWIT002";
     assert!(refined || header==*b"CPWIT001");
+    assert!(!ordered || refined);
     let mode = read::<1>(&mut input)[0];
     assert!(valid_mode(mode));
     let before = read::<72>(&mut input);
@@ -149,7 +159,7 @@ pub fn transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124])) -
         rows.push((read(&mut input),history::read_compact(&mut input)));
     }
     assert_eq!(core::statement(MAPPER,base,n,&forest,&rows), source);
-    let root=if refined {refined_directory(&mut input,mode,root,base,n,&rows)}
+    let root=if refined {checked_refinements(&mut input,mode,root,base,n,&rows,ordered)}
              else {directory(&mut input,mode,root,&rows)};
     let mut journal = b"CPSTEP01".to_vec();
     journal.extend_from_slice(&MAPPER);
@@ -193,9 +203,14 @@ pub fn refined_packets(input:&mut impl Read,base:u64,count:u64,stride:u32,rows:&
     refine::packets(input,base,count,stride,rows)
 }
 
-pub fn refined_directory(mut input:impl Read,mode:u8,mut root:Hash,base:u64,count:u64,rows:&[Row])->Hash {
+pub fn refined_directory(input:impl Read,mode:u8,root:Hash,base:u64,count:u64,rows:&[Row])->Hash {
+    checked_refinements(input,mode,root,base,count,rows,false)
+}
+
+fn checked_refinements(mut input:impl Read,mode:u8,mut root:Hash,base:u64,count:u64,rows:&[Row],ordered:bool)->Hash {
     assert!(valid_mode(mode));
     let stride=u32::from_be_bytes(read(&mut input));
+    assert!(!ordered || stride == 1);
     for packet in refined_packets(&mut input,base,count,stride,rows) {
         if !packet.is_empty() {root=apply(&mut input,mode,root,&packet);}
     }
