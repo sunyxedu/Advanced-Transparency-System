@@ -3,11 +3,14 @@ use ark_bls12_381::{Bls12_381, Fr, G1Affine, G1Projective, G2Affine, G2Projectiv
 use ark_ec::{pairing::Pairing, AffineRepr, CurveGroup, PrimeGroup};
 use ark_ff::{PrimeField, UniformRand, Zero};
 use ark_serialize::CanonicalSerialize;
-use rand::{rngs::StdRng, SeedableRng};
+use rand::{rngs::StdRng, RngCore, SeedableRng};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
 type Hash = [u8; 32];
+
+#[path = "support/kzh_version_service.rs"]
+mod version_service;
 
 fn encoded(x: &impl CanonicalSerialize) -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -33,7 +36,7 @@ struct Public {
 }
 
 impl Public {
-    fn setup(shard_bits: usize, digits: Vec<usize>, rng: &mut StdRng) -> Self {
+    fn setup(shard_bits: usize, digits: Vec<usize>, rng: &mut impl RngCore) -> Self {
         assert!(!digits.is_empty() && digits.iter().all(|&d| d > 0));
         let mut checks = Vec::new();
         let mut exponents = Vec::new();
@@ -185,6 +188,11 @@ fn from_events(p: &Public,initial: &[Fr],events: &[Vec<(usize,Fr)>],i: usize) ->
 }
 
 fn main() {
+    let options: Vec<_> = std::env::args().skip(1).collect();
+    if !options.is_empty() {
+        version_service::command(&options).unwrap();
+        return;
+    }
     let mut rng = StdRng::seed_from_u64(23869);
     let mut reads = 0;
     let mut written = 0;
