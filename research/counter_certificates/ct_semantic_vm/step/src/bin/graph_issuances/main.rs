@@ -32,12 +32,32 @@ fn cut(input: &mut Input<'_>) -> Cut {
     c
 }
 
+// read_one has already authenticated this canonical single-leaf packet.
+// Its nondefault siblings are indexed in DFS order: left siblings precede all right siblings.
+fn check_empty_suffix(address: u64, packet: &[u8]) {
+    let mut r = Input(packet);
+    assert_eq!(r.take(8), b"MGpatch1");
+    assert_eq!(r.u32(), 1);
+    assert_eq!(r.u64(), address);
+    assert_eq!(r.byte(), 0);
+    r.field();
+    let count = r.u32() as usize;
+    assert_eq!(count.checked_mul(36), Some(r.0.len()));
+    if let Some(last) = r.0.chunks_exact(36).next_back() {
+        assert!(u32::from_be_bytes(last[..4].try_into().unwrap()) < address.count_ones());
+    }
+}
+
 risc0_zkvm::guest::entry!(main);
 fn main() {
     let mut data = Vec::new();
     env::stdin().read_to_end(&mut data).unwrap();
     let mut r = Input(&data);
-    assert_eq!(r.take(8), b"GIsrc001");
+    let sealed = match r.take(8) {
+        b"GIsrc001" => false,
+        b"GIsrc002" => true,
+        _ => panic!("unknown original issuance statement"),
+    };
     let mode = r.byte();
     let (bits, scope, _, initial, raw_image) = r.profile();
     match mode {
@@ -56,7 +76,7 @@ fn main() {
         assert_eq!(root, proof::genesis_root(&rules));
         assert_eq!(current, rules.genesis());
     }
-    let mut journal = b"GIclaim1".to_vec();
+    let mut journal = if sealed { b"GIclaim2" } else { b"GIclaim1" }.to_vec();
     journal.extend([mode, bits]);
     for d in [&scope, &graph_image, &source_image] {
         journal.extend(d);
@@ -75,10 +95,14 @@ fn main() {
             patch.extend(d);
         }
         env::verify(graph_image, &patch[..]).unwrap();
-        let Body::Cut(last) = proof::read_one(&rules, next, rules.addr(2, index + 1), r.field())
-        else {
+        let address = rules.addr(2, index + 1);
+        let opening = r.field();
+        let Body::Cut(last) = proof::read_one(&rules, next, address, opening) else {
             panic!("missing aligned source cut")
         };
+        if sealed {
+            check_empty_suffix(address, opening);
+        }
         assert!(current.size < last.size && current.events <= last.events);
         let mut source = b"MGsrc001".to_vec();
         source.extend([mode, bits]);

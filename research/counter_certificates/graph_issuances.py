@@ -39,23 +39,25 @@ def start(p):
     return State(0, genesis(p).root, p.genesis, TreeHash.empty)
 
 
-def segment(p, trust, initial, peaks, steps, final):
+def segment(p, trust, initial, peaks, steps, final, *, sealed=False):
     graph, source, mode = trust.parts
     require(steps and initial.index+len(steps) == final.index and len(peaks) == initial.index.bit_count(),
             'different original issuance interval')
     ids = bytes.fromhex(graph)+bytes.fromhex(source)
-    pieces = [b'GIsrc001', bytes([mode]), profile_wire(p, trust.origin.encode(), trust.raw_image), ids,
+    pieces = [b'GIsrc002' if sealed else b'GIsrc001', bytes([mode]), profile_wire(p, trust.origin.encode(), trust.raw_image), ids,
               pack('>Q', initial.index), initial.root, initial.cut.wire(), *peaks, pack('>I', len(steps))]
     for root, opening in steps:
         pieces.extend((root, field(opening)))
-    claim = b'GIclaim1'+bytes([mode, p.bits])+p.scope+ids+initial.wire()+final.wire()
+    tag = b'GIclaim2' if sealed else b'GIclaim1'
+    claim = tag+bytes([mode, p.bits])+p.scope+ids+initial.wire()+final.wire()
     return b''.join(pieces), claim
 
 
-def verify_segment(p, trust, image, receipt, host):
+def verify_segment(p, trust, image, receipt, host, *, sealed=False):
     graph, source, mode = trust.parts
     r = Reader(verified_journal(host, image, receipt))
-    require(r.take(8) == b'GIclaim1' and r.number(1) == mode and r.number(1) == p.bits and r.take(32) == p.scope
+    tag = b'GIclaim2' if sealed else b'GIclaim1'
+    require(r.take(8) == tag and r.number(1) == mode and r.number(1) == p.bits and r.take(32) == p.scope
             and r.take(32) == bytes.fromhex(graph) and r.take(32) == bytes.fromhex(source),
             'unapproved original graph and source relation')
     a, b = State.parse(r), State.parse(r)
@@ -64,12 +66,12 @@ def verify_segment(p, trust, image, receipt, host):
     return a, b
 
 
-def checked_source(trust, image, receipts, host, signed, sumdb=None):
+def checked_source(trust, image, receipts, host, signed, sumdb=None, *, sealed=False):
     p = trust.rules()
     current = start(p)
     require(receipts, 'missing original source cover')
     for proof in receipts:
-        a, b = verify_segment(p, trust, image, proof, host)
+        a, b = verify_segment(p, trust, image, proof, host, sealed=sealed)
         require(a == current, 'nonconsecutive original graph or issuance history')
         current = b
     n, root = signed_link(trust.origin, signed, current.cut, sumdb)
