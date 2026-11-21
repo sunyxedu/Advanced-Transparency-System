@@ -13,6 +13,7 @@ from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as caps
 import hash_row_forest as hashes
+import historical_point_batch as joint_points
 import historical_point_vector as vector
 from packed_digit_runs import require
 from rfc_catalog_query import verify_consistency
@@ -129,8 +130,50 @@ def replacements(p, row, key, pos, leaf, ordinal, end):
     return [new] if same else [replace(row, ordinal=ordinal, born=end, successor=key), new]
 
 
+def batch_changes(p, old, frame, source, external):
+    require(type(external) is list, "invalid external live rows")
+    supplied = {}
+    previous = -1
+    for body in external:
+        row = Row.read(body, old.produced)
+        require(row.ordinal > previous, "repeated or unordered external row")
+        supplied[row.ordinal] = row
+        previous = row.ordinal
+    retired = set()
+    created = []
+
+    def apply(key, pos, leaf, read, extra, end):
+        index = caps.decode(read)
+        require(extra is None and uint(index) and index < old.produced + len(created) and index not in retired,
+                "repeat, future or malformed batch consumption")
+        if index < old.produced:
+            require(index in supplied, "missing external original row")
+            row = supplied[index]
+        else:
+            row = created[index - old.produced]
+        added = replacements(p, row, key, pos, leaf, old.produced + len(created), end)
+        retired.add(index)
+        created.extend(added)
+
+    size, raw = causal.walk_source_fields(p, old, frame, source, apply)
+    require(all(i in retired for i in supplied), "unused external original row")
+    changes = [(i, p.tag(row, None), p.tag(row, size), 1) for i, row in supplied.items()]
+    for row in created:
+        dead = row.ordinal in retired
+        changes.append((row.ordinal, p.points.defaults[0].root, p.tag(row, size if dead else None), 1 + int(dead)))
+    return size, raw, old.produced + len(created), old.consumed + len(retired), changes
+
+
 def verify(p, old, frame, packet):
     p.valid(old)
+    fields = caps.decode(packet)
+    if type(fields) is list and len(fields) == 4 and fields[0] == b'SRbatch1':
+        _, source, external, proof = fields
+        size, raw, ordinal, consumed, changes = batch_changes(p, old, frame, source, external)
+        pin = joint_points.verify(p.points, old.pin, old.produced, changes, proof)
+        state = State(size, raw, frame.after, ordinal, consumed, pin)
+        p.valid(state)
+        return state
     pin, ordinal, consumed = old.pin, old.produced, old.consumed
 
     def apply(key, pos, leaf, previous, proofs, end):
@@ -144,7 +187,7 @@ def verify(p, old, frame, packet):
         ordinal += len(added)
         consumed += 1
 
-    size, raw = causal.walk_source(p, old, frame, packet, apply)
+    size, raw = causal.walk_source_fields(p, old, frame, fields, apply)
     state = State(size, raw, frame.after, ordinal, consumed, pin)
     p.valid(state)
     return state
@@ -171,7 +214,7 @@ class Archive:
         self.positions, self.rank_rows = {}, {}
         self.keys = None
 
-    def append(self, frame, labels):
+    def append(self, frame, labels, *, joint=False):
         p, old = self.p, self.cuts[-1].state
         end = old.size + len(labels)
         require(labels and end <= p.capacity and end <= len(self.records), "invalid native source extent")
@@ -186,6 +229,7 @@ class Archive:
         require(positions.keys() == {k for k, _ in source.rows}, "mismatched original policy keys")
         key_tree, heads = self.keys, {}
         created, deaths, occurrences, groups = [], [], [], []
+        external = {}
         empty = p.points.defaults[0].root
         with self.points.transaction():
             for key, _ in source.rows:
@@ -203,9 +247,22 @@ class Archive:
                         created.append(fresh)
                         heads[fresh.key] = fresh
                     occurrences.append((key, pos, added[-1].ordinal))
-                    items.append([pos, leaf, row.wire(), proofs])
+                    if joint:
+                        if row.ordinal < old.produced:
+                            external[row.ordinal] = row.wire()
+                        items.append([pos, leaf, caps.encode(row.ordinal), None])
+                    else:
+                        items.append([pos, leaf, row.wire(), proofs])
                 groups.append(items)
-            packet = caps.encode([inputs, list(manifest.starting_peaks(self.tree, old.size)), groups])
+            source_fields = [inputs, list(manifest.starting_peaks(self.tree, old.size)), groups]
+            if joint:
+                bodies = [external[i] for i in sorted(external)]
+                *_, changes = batch_changes(p, old, frame, source_fields, bodies)
+                calculated, proof = joint_points.prove(self.points, old.pin, old.produced, changes)
+                require(calculated == self.points.pin, "joint and individual source updates diverged")
+                packet = caps.encode([b'SRbatch1', source_fields, bodies, proof])
+            else:
+                packet = caps.encode(source_fields)
             new = verify(p, old, frame, packet)
             require(new.raw == self.tree.at(end).root and new.pin == self.points.pin,
                     "native source differs from original chronology")

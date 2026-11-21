@@ -20,19 +20,25 @@ import single_row_history as log
 import versioned_slot_log as mapped
 
 
-def exercise(p, raw, tree, labels, cuts, frames, dense):
+def exercise(p, raw, tree, labels, cuts, frames, dense, *, joint=False):
     a = log.Archive(p, tree, [])
+    individual = log.Archive(p, tree, []) if joint else None
     checked = p.initial_cut()
     assert checked == a.cuts[0]
     immediate = []
     for frame, stop in zip(frames, cuts, strict=True):
         start = checked.state.size
         a.records.extend(raw[start:stop])
-        new = a.append(frame, labels[start:stop])
+        new = a.append(frame, labels[start:stop], joint=joint)
+        if individual is not None:
+            individual.records.extend(raw[start:stop])
+            assert individual.append(frame, labels[start:stop]) == new
         checked = log.verify_trace(p, checked, frame, a.packets[-1])
         assert checked == new and checked.state.raw == tree.at(stop).root
         key = next((k for group in labels[start:stop] for k in group), b'not-in-this-source')
         answer = a.query(new, key, 0, stop, False)
+        if individual is not None:
+            assert individual.query(new, key, 0, stop, False) == answer
         want = tuple((i, raw[i]) for i in range(stop) if key in labels[i])
         assert log.read(p, new, stop, tree.at(stop).root, (), key, 0, stop, False, answer) == want
         immediate.append((new, key, answer))
@@ -75,19 +81,32 @@ def exercise(p, raw, tree, labels, cuts, frames, dense):
     for j, old in enumerate(a.cuts[:-1]):
         fields = caps.decode(a.packets[j])
         packet = caps.decode(fields[0])
-        items = next((group for group in packet[2] if group), None)
+        source = packet[1] if joint else packet
+        items = next((group for group in source[2] if group), None)
         if not items:
             continue
         item = items[0]
-        original = log.Row.read(item[2], old.state.produced)
+        if joint:
+            original_id = caps.decode(item[2])
+            if original_id >= old.state.produced:
+                continue
+            original = a.rows[original_id]
+        else:
+            original = log.Row.read(item[2], old.state.produced)
         prior = next((row for row, death in zip(a.rows, a.deaths, strict=True) if row.key == original.key
                       and death is not None and death <= old.state.size), None)
         if prior is None:
             continue
         body, death, verified_path = a.opening(old.state, prior.ordinal)
         assert death is not None
-        item[2] = body
-        item[3][0] = verified_path
+        if joint:
+            item[2] = caps.encode(prior.ordinal)
+            external = [log.Row.read(b, old.state.produced) for b in packet[2]]
+            external = [r for r in external if r.ordinal != original.ordinal] + [prior]
+            packet[2] = [r.wire() for r in sorted(external, key=lambda r: r.ordinal)]
+        else:
+            item[2] = body
+            item[3][0] = verified_path
         reject(lambda: log.verify(p, old.state, frames[j], caps.encode(packet)))
         rejected_stale = True
         break
@@ -104,7 +123,8 @@ def exercise(p, raw, tree, labels, cuts, frames, dense):
                 local_change_records=sum(len(page.changes) for page in a.points.pages.values()),
                 physical_pages=len(a.points.pages),
                 historic_snapshots=sum(len(page.snapshots)-1 for page in a.points.pages.values()),
-                source_transition_bytes=sum(map(len, a.packets)), raw=head.state.raw.hex())
+                source_transition_bytes=sum(map(len, a.packets)), raw=head.state.raw.hex(), joint_source=joint,
+                matched_serial_source_bytes=sum(map(len, individual.packets)) if individual else None)
 
 
 def synthetic(args, group):
@@ -124,20 +144,20 @@ def synthetic(args, group):
         after = sha256(bytes([stop])).digest()
         frames.append(mapped.SourceFrame(state, after, src.statement()))
         state, start = after, stop
-    result = exercise(p, raw, tree, labels, cuts, frames, False)
+    result = exercise(p, raw, tree, labels, cuts, frames, False, joint=args.joint)
     assert result['rejected_spent_original_at_source']
     # A small initial vector fills during a multi-key batch. Rejection must preserve a usable writer.
     small = log.Profile(b'native-test', p.policy, p.initial_vm, sha256(b'source').digest(), 64, 2, 2,
                         group, prime_bits=args.prime_bits)
     writer = log.Archive(small, tree, raw)
-    writer.append(frames[0], labels[:1])
+    writer.append(frames[0], labels[:1], joint=args.joint)
     before, physical = writer.cuts[-1], len(writer.points.pages)
-    reject(lambda: writer.append(frames[1], labels[1:3]))
+    reject(lambda: writer.append(frames[1], labels[1:3], joint=args.joint))
     assert writer.cuts[-1] == before and writer.points.pin == before.state.pin and len(writer.points.pages) == physical
     assert len(writer.rows) == 1 and writer.keys is None and len(writer.packets) == 1
     next_source, _ = manifest.make(p.policy, 1, raw[1:2], labels[1:2], tree_catalogue=True)
     next_frame = mapped.SourceFrame(before.state.continuation, sha256(b'resumed').digest(), next_source.statement())
-    assert writer.append(next_frame, labels[1:2]).state.raw == tree.at(2).root
+    assert writer.append(next_frame, labels[1:2], joint=args.joint).state.raw == tree.at(2).root
     return result
 
 
@@ -148,6 +168,7 @@ def main():
     parser.add_argument('--radix', type=int, default=4)
     parser.add_argument('--depth', type=int, default=2)
     parser.add_argument('--prime-bits', type=int, default=128)
+    parser.add_argument('--joint', action='store_true')
     for name in ('corpus', 'verifier', 'reader', 'wasm', 'host', 'program', 'trace', 'output'):
         parser.add_argument('--' + name, type=Path)
     parser.add_argument('--ct-log', choices=('sabre', 'argon'))
@@ -163,7 +184,7 @@ def main():
                         group, prime_bits=args.prime_bits)
         with policy(args.reader, args.wasm, policy_id) as mapper:
             labels = [mapper([row])[0] for row in sample.rows[:args.cuts[-1]]]
-        result = exercise(p, sample.rows, sample.tree, labels, args.cuts, frames, True)
+        result = exercise(p, sample.rows, sample.tree, labels, args.cuts, frames, True, joint=args.joint)
         for size in (0, *args.cuts):
             verify_consistency(size, sample.end, sample.tree.at(size).root, sample.tree.at(sample.end).root,
                                consistency_path(sample.tree.at(sample.end), size))

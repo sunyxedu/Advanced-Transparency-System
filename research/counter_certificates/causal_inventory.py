@@ -140,7 +140,10 @@ def update(p,old,key,pos,leaf,ordinal,extend):
 
 def walk_source(p, old, frame, packet, visit):
     """Check the original chronology and all policy occurrence groups while visiting their rows."""
-    v=caps.decode(packet)
+    return walk_source_fields(p, old, frame, caps.decode(packet), visit)
+
+
+def walk_source_fields(p, old, frame, v, visit):
     require(type(v) is list and len(v)==3 and type(v[1]) is list and type(v[2]) is list,"invalid inventory source packet")
     inputs,peaks,groups=v
     src=mapped.manifest_rows(p,old,frame,inputs)
