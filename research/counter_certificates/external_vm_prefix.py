@@ -96,7 +96,7 @@ def port(obj):
 
 
 class Relation:
-    def __init__(self, origin, policy, mode, source, directory, po2, *, boot=None):
+    def __init__(self, origin, policy, mode, source, directory, po2, *, boot=None, original_cuts=None):
         require(digest(policy) and mode in (4,9) and type(po2) is int and 15 <= po2 <= 20, "invalid log profile")
         self.policy, self.mode, self.source, self.directory, self.po2 = policy, mode, source, directory, po2
         self.context = caps.hashed(b"RVORIG01", origin,policy,bytes([mode,po2]),WorkAtoms.identifier,
@@ -107,6 +107,10 @@ class Relation:
                     "bootstrap belongs to another interpreter or source policy")
             self.context = caps.hashed(b"RVWASM01",self.context,boot.root)
             start = boot.root
+        if original_cuts is not None:
+            require(original_cuts and all(uint(n) and n > lo for lo,n in zip((0,*original_cuts),original_cuts)),
+                    "invalid original checkpoint calendar")
+            self.context = caps.hashed(b"RVSCHE01", self.context, caps.encode(original_cuts))
         self.empty = View(service.genesis(mode),start)
 
     def view(self, state):
