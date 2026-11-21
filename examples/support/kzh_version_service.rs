@@ -7,6 +7,7 @@ use ark_serialize::{CanonicalDeserialize,CanonicalSerialize};
 use rand::rngs::OsRng;
 use serde::{Deserialize,Serialize};
 use serde_json::{json,Value};
+use sha2::{Digest,Sha256};
 use std::{collections::BTreeMap,fs,io::{self,BufRead,Write}};
 
 #[derive(Serialize,Deserialize)]
@@ -86,6 +87,7 @@ impl File {
 #[derive(Deserialize)]
 #[serde(tag="op",rename_all="snake_case",deny_unknown_fields)]
 enum Request {
+    Parameters,
     Empty,
     Add { root:String,slots:Vec<usize> },
     Open { values:Vec<u64>,slots:Vec<usize> },
@@ -109,8 +111,9 @@ fn groups(ids:&[usize],bits:usize)->impl Iterator<Item=(usize,&[usize])> {
     })
 }
 
-fn handle(p:&Public,request:Request)->Result<Value,String> {
+fn handle(p:&Public,fingerprint:&str,request:Request)->Result<Value,String> {
     match request {
+        Request::Parameters => Ok(json!({"sha256":fingerprint,"widths":p.digits,"capacity":p.capacity()})),
         Request::Empty => Ok(json!({"root":hex(&encoded(&G1Affine::zero()))})),
         Request::Add{root,slots} => {
             let mut c=decode::<G1Affine>(&root)?.into_group();
@@ -198,12 +201,14 @@ pub(super) fn command(args:&[String])->Result<(),String> {
             serde_json::to_writer(out,&File::from_setup(&params)).map_err(|e|e.to_string())
         }
         [op,path] if op=="serve" => {
-            let f: File=serde_json::from_reader(fs::File::open(path).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
+            let raw=fs::read(path).map_err(|e|e.to_string())?;
+            let fingerprint=hex(&Sha256::digest(&raw));
+            let f: File=serde_json::from_slice(&raw).map_err(|e|e.to_string())?;
             let p=f.public()?;
             let mut out=io::BufWriter::new(io::stdout().lock());
             for line in io::stdin().lock().lines() {
                 let result=serde_json::from_str::<Request>(&line.map_err(|e|e.to_string())?).map_err(|e|e.to_string())
-                    .and_then(|r|handle(&p,r));
+                    .and_then(|r|handle(&p,&fingerprint,r));
                 let answer=match result {Ok(v)=>v,Err(e)=>json!({"error":e})};
                 writeln!(out,"{answer}").and_then(|_|out.flush()).map_err(|e|e.to_string())?;
             }
