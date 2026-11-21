@@ -191,7 +191,7 @@ class Profile(balanced.Profile):
             state = admit(self, state, key, tape, slot, directory)
         return state
 
-    def close_buffer(self, state, rows, proof, degree=None):
+    def check_tape(self, state, rows, proof, degree=None):
         size = self.layout.capacity if degree is None else self.generation_size(degree)
         require(type(proof) is Closing and type(proof.rows) is tuple and len(proof.rows) == state.size and
                 state.size + len(rows) == size, "wrong generation closure")
@@ -203,6 +203,8 @@ class Profile(balanced.Profile):
                     "old generation rows do not match the previous tape")
         else:
             require(state == EMPTY and proof.bridge is None, "invalid zero-length closure")
+    def close_buffer(self,state,rows,proof,degree=None):
+        self.check_tape(state,rows,proof,degree)
         return buckets.grouped_in_order(self.order_rows([*proof.rows, *rows]), history.join)
 
     def verify_first(self, state, slot, key, proof_key, head, siblings, bridge=None):

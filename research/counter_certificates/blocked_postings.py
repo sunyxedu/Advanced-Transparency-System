@@ -56,6 +56,10 @@ class Fragment:
     left:Cell|None=None
     right:Cell|None=None
 
+    def evidence(self,rows): return rows
+    def disclosed(self,piece): return piece
+    def authenticate(self,rows,piece): check_fragment(self.end,rows)
+
     def positions(self):
         def stack(cell):
             seq=[]
@@ -105,6 +109,8 @@ class Descriptor:
     left:End|None
     center:avl.Summary|None
     right:End|None
+
+    def opaque(self): return List.opaque(self)
 
     def ref(self,cap):
         require(type(cap) is int and 2<=cap<1<<31,"invalid original page target")
@@ -228,7 +234,7 @@ def overlap(ref,lo,hi):
 def last_position(value,lo,hi):
     for part in (value.right,value.center,value.left):
         if part is None: continue
-        if type(part) is Fragment:
+        if not isinstance(part,avl.Tree):
             if not overlap(part.end,lo,hi): continue
             positions=part.positions()
         else:
@@ -271,7 +277,7 @@ def open_range(cap,value,lo,hi,latest,raw_hash,record):
     writer=avl.Joins()
     pieces=[];payload=[]
     def piece(part):
-        positions=part.positions() if type(part) is Fragment else part.positions
+        positions=part.positions if isinstance(part,avl.Tree) else part.positions()
         evidence=[]
         for i in positions:
             if start<=i<hi:
@@ -279,7 +285,7 @@ def open_range(cap,value,lo,hi,latest,raw_hash,record):
                 evidence.append((i,None))
             else:
                 evidence.append((i,raw_hash(i)))
-        pieces.append(tuple(evidence))
+        pieces.append(tuple(evidence) if isinstance(part,avl.Tree) else part.evidence(tuple(evidence)))
     traverse(value,start,hi,writer.children,piece)
     return Opening(value.descriptor,claimed,writer.finish(),tuple(pieces)),tuple(payload)
 
@@ -295,7 +301,8 @@ def read_range(cap,root,lo,hi,latest,proof,payload):
     parts,values=iter(proof.pieces),iter(payload)
     hits=[]
     def piece(part):
-        source=next(parts,None)
+        item=next(parts,None)
+        source=item if isinstance(part,avl.Tree) else part.disclosed(item)
         require(type(source) is tuple and 0<len(source)<2*cap,"invalid page opening length")
         rows=[]
         for i,other in source:
@@ -308,9 +315,9 @@ def read_range(cap,root,lo,hi,latest,proof,payload):
             else:
                 require(digest(other),"missing boundary leaf")
                 rows.append((i,other))
-        if type(part) is Fragment: check_fragment(part.end,rows)
+        if not isinstance(part,avl.Tree): part.authenticate(rows,item)
         else: require(page(cap,rows,False).summary==part.summary,"unbound sealed page")
-    traverse(List.opaque(proof.descriptor),first,hi,reader.children,piece)
+    traverse(proof.descriptor.opaque(),first,hi,reader.children,piece)
     reader.finish()
     stop=object()
     require(next(parts,stop) is stop and next(values,stop) is stop,"unused range evidence")

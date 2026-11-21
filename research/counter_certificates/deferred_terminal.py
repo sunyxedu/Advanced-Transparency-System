@@ -291,7 +291,7 @@ class Archive:
             entries.append((k,self.ends[k]))
         return Compact(self.entries,before,tuple(changes)),entries
 
-    def open(self,key):
+    def lookup_fields(self,key):
         ranks = candidate_blocks(self.p,self.state.base,key)
         witness = None
         if ranks:
@@ -300,10 +300,14 @@ class Archive:
             visit(cut.n,[(i,i+1) for i in ranks],lambda s,n:aside.append(cut.subroot(s,n)),
                   lambda _:None,lambda *_:None)
             witness = Blocks(tuple(self.entries[i*self.p.chunk:(i+1)*self.p.chunk] for i in ranks),tuple(aside))
-        tip = self.ends[key].top if key in self.ends else None
         fragments = None
         if self.state.tail.mask & (1 << (key & 63)):
             fragments = tuple(tuple((k,n.ref) for k,n in part) for part in self.fragments)
-        nodes = [tip.history] if tip else []
-        nodes.extend(n for part in self.fragments for k,n in part if k == key)
+        nodes=tuple(n for part in self.fragments for k,n in part if k==key)
+        return witness,fragments,nodes
+
+    def open(self,key):
+        witness,fragments,nodes=self.lookup_fields(key)
+        tip=self.ends[key].top if key in self.ends else None
+        nodes=((tip.history,) if tip else ())+nodes
         return Lookup(witness,tip.item if tip else None,fragments),tuple(nodes)

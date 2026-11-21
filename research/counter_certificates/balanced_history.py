@@ -32,6 +32,23 @@ class Profile:
     def new_buffer(self,rng,degree=None):
         return buf.Archive(self,rng)
 
+    def terminal_store(self,entries):
+        return bucket.Archive(self.bucket,entries)
+
+    def terminal_merge(self,state,incoming,change):
+        return bucket.merge(self.bucket,state,incoming,change,ordered=True)
+
+    def terminal_lookup(self,state,key,opening):
+        return bucket.lookup(self.bucket,state,key,opening)
+
+    def forward(self,buffer,rows,take):
+        closed,change=buffer.discharge(rows[:take])
+        return remaining(self,closed,rows[take:],hist.Node.branch),change
+
+    def check_forward(self,state,rows,take,change,degree):
+        closed=self.close_buffer(state,rows[:take],change,degree)
+        return remaining(self,closed,rows[take:],hist.join)
+
     def generation_size(self,degree):
         return self.layout.capacity
 
@@ -140,7 +157,7 @@ class Leaf:
     rank=0
 
     def __init__(self,p,entries=()):
-        self.store=bucket.Archive(p.bucket,entries)
+        self.store=p.terminal_store(entries)
         self.hash=self.store.state.seal(p.bucket) if entries else EMPTY
 
 
@@ -199,8 +216,7 @@ class Archive:
             change=node.local.advance(rows)
             node.hash=p.page(node.rank,n,node.local.state,old)
             return [(lo,node)],PageStep(node.rank,n,previous,old,change,())
-        closed,change=node.local.discharge(rows[:take])
-        forwarded=remaining(p,closed,rows[take:],hist.Node.branch)
+        forwarded,change=p.forward(node.local,rows,take)
         kids,calls=[],[]
         for i,left,right,part in ranges(forwarded,node.children,hi):
             if part:
@@ -273,7 +289,7 @@ def verify(p,old,rows,proof):
                 require(w.change is None,"premature compact")
                 state=bucket.State(w.state.base,bucket.extend(p.bucket,w.state.tail,incoming))
                 return [(lo,state.seal(p.bucket))]
-            items=bucket.merge(p.bucket,w.state,incoming,w.change,ordered=True)
+            items=p.terminal_merge(w.state,incoming,w.change)
             require(all(lo<=k<hi for k,_ in items),"terminal split outside range")
             result=[]
             for g in groups(items,p.bucket.capacity):
@@ -288,7 +304,7 @@ def verify(p,old,rows,proof):
             return [(lo,p.page(w.rank,w.n,local,w.edges))]
         require(type(w.edges) is tuple and len(w.edges)==w.n,"incomplete old child table")
         require(p.page(w.rank,w.n,w.local,edge_tree(p,lo,hi,w.edges).root())==root,"unbound whole child table")
-        forwarded=remaining(p,p.close_buffer(w.local,incoming[:take],w.change,w.n),incoming[take:],hist.join)
+        forwarded=p.check_forward(w.local,incoming,take,w.change,w.n)
         calls=iter(w.calls)
         kids=[]
         for i,left,right,part in ranges(forwarded,w.edges,hi):
@@ -341,7 +357,7 @@ def read_heads(p,root,key,pages,terminal):
         child,selected=EMPTY,[]
     else:
         state,opening=terminal
-        selected=list(bucket.lookup(p.bucket,state,key,opening))
+        selected=list(p.terminal_lookup(state,key,opening))
         child=state.seal(p.bucket)
     for f,part in zip(reversed(pages),reversed(heads),strict=True):
         entry=p.edge(f.index,f.low,f.high,child)
