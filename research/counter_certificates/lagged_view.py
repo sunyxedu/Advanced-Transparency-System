@@ -34,19 +34,12 @@ class Anchors:
     final_chain: bytes
 
 
-def anchors(source,view,policy,mode):
+def _anchors(source,policy,mode,state,start_epoch,chain):
     require(mode in (4,5,6,7,9) and digest(policy) and type(source) is bytes and len(source)==84
             and source[:40]==b"CPCARRY1"+policy,"invalid current source checkpoint")
     epochs=int.from_bytes(source[48:52],"big")
     size=int.from_bytes(source[40:48],"big")
     require(0<epochs<=size,"invalid source counters")
-    if view is None:
-        state,start_epoch,chain=service.genesis(mode),0,fork.EMPTY_CHAIN
-    else:
-        require(type(view) is bytes and len(view)>=92,"short view certificate")
-        embedded=view[8:92]
-        old=pair.joined(embedded,view,policy,mode)
-        state,start_epoch,chain=old.state,old.epochs,embedded[-32:]
     require(start_epoch<=epochs and state.size<=size and (start_epoch==epochs)==(state.size==size),
             "view ahead of the source checkpoint")
     if start_epoch==epochs:
@@ -54,8 +47,23 @@ def anchors(source,view,policy,mode):
     return Anchors(policy,mode,state,start_epoch,chain,size,epochs,source[-32:])
 
 
-def certified(host,source_image,view_image,source_receipt,view_receipt,policy,mode):
+def anchors(source,view,policy,mode):
+    if view is None:
+        state,start_epoch,chain=service.genesis(mode),0,fork.EMPTY_CHAIN
+    else:
+        require(type(view) is bytes and len(view)>=92,"short view certificate")
+        embedded=view[8:92]
+        old=pair.joined(embedded,view,policy,mode)
+        state,start_epoch,chain=old.state,old.epochs,embedded[-32:]
+    return _anchors(source,policy,mode,state,start_epoch,chain)
+
+
+def certified(host,source_image,view_image,source_receipt,view_receipt,policy,mode,*,fork_anchor=False):
     source=verified_journal(host,source_image,source_receipt)
+    if fork_anchor:
+        require(view_receipt is not None,"missing original directory receipt")
+        older=fork.certified(host,view_image,view_receipt,policy,mode)
+        return _anchors(source,policy,mode,older.state,older.epoch,older.chain)
     view=verified_journal(host,view_image,view_receipt) if view_receipt is not None else None
     return anchors(source,view,policy,mode)
 

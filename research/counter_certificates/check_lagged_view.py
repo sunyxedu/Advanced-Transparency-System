@@ -25,13 +25,14 @@ from source_public_sample import load
 
 def exercise(args):
     source_id=(args.source_images/"source.id").read_text().strip()
-    view_id=(args.view_images/"view.id").read_text().strip()
+    view_id=(json.loads((args.view_images/"images.json").read_bytes())["wrapper"] if args.fork_anchor
+             else (args.view_images/"view.id").read_text().strip())
     sample=load(args.corpus.read_bytes(),args.verifier,args.ct_log)
     policy_id=sha256(args.wasm.read_bytes()).digest()
     final=args.cuts[-1]
     assert sample.base==0 and 0<=args.anchor<len(args.cuts) and (args.anchor==0)==(args.view_receipt is None)
     actual=lag.certified(args.host,source_id,view_id,args.sources/str(len(args.cuts))/"source.receipt",
-                         args.view_receipt,policy_id,args.mode)
+                         args.view_receipt,policy_id,args.mode,fork_anchor=args.fork_anchor)
     assert actual.size==final and actual.start_epoch==args.anchor
     arch=service.Archive(args.mode,policy_id,Random(291),raw_view=(sample.tree,Records(0,sample.rows)))
     tail,labels=[],[]
@@ -188,5 +189,6 @@ if __name__=="__main__":
     run.add_argument("--view-receipt",type=Path)
     run.add_argument("--stride",type=int)
     run.add_argument("--through",type=int)
+    run.add_argument("--fork-anchor",action="store_true")
     a=p.parse_args()
     print(json.dumps(local() if a.action=="local" else exercise(a),indent=2))
