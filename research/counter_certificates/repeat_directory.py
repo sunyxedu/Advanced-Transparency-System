@@ -103,12 +103,16 @@ def degree_salts(width, bits, reduction=2, rng=None):
     return tuple(rng.getrandbits(width) | 1 for _ in _widths(bits, reduction))
 
 
-def degree_profile(width, bits, tags, terminal_capacity=16, *, batch_repeats=False, reduction=2, salts=None, hash_seed=None):
+def degree_profile(width, bits, tags, terminal_capacity=16, *, batch_repeats=False, reduction=2, salts=None, hash_seed=None,
+                   polynomial_tags=None):
     """Allocate at most reduction physical ranks per smaller directory before the bounded base case."""
     widths = tuple(_widths(bits, reduction))
     require(terminal_capacity >= 16 and (salts is None or type(salts) is tuple and len(salts) == len(widths)),
             "invalid degree-sized directory configuration")
     require(hash_seed is None or salts is None and digest(hash_seed), "invalid tag oracle domains")
+    require(polynomial_tags is None or (hash_seed is None and salts is None and type(polynomial_tags) is tuple
+            and len(polynomial_tags) == len(widths) and all(t.width == width and t.bits == tags for t in polynomial_tags)),
+            "incompatible polynomial routing labels")
     child = balanced.Profile(width, 2, 4, tags, terminal_capacity)
     implementation = BatchProfile if batch_repeats else Profile
     for j in reversed(range(len(widths))):
@@ -119,6 +123,9 @@ def degree_profile(width, bits, tags, terminal_capacity=16, *, batch_repeats=Fal
         elif hash_seed is not None:
             child.tag_domain = b"RPTTAG01" + hash_seed + pack(">HHHH",j,width,widths[j],tags)
             child.domain = b"RPTHASH1" + sha256(child.domain + child.tag_domain).digest()
+        elif polynomial_tags is not None:
+            child.polynomial_tag = polynomial_tags[j]
+            child.domain = b"RPTPOLY1" + sha256(child.domain + child.polynomial_tag.wire()).digest()
     return child
 
 
@@ -132,6 +139,7 @@ class Profile(balanced.Profile):
         require(child.width == width, "different full-key widths in nested directory")
         self.child = child
         self.tag_domain = None
+        self.polynomial_tag = None
         self.degree_sized = degree_sized
         domain = self.degree_domain if degree_sized else self.fixed_domain
         self.domain = domain + sha256(self.domain + child.domain).digest()
@@ -142,6 +150,8 @@ class Profile(balanced.Profile):
         return 1
 
     def micro_tag(self, key):
+        if self.polynomial_tag is not None:
+            return self.polynomial_tag.evaluate(key)
         if self.tag_domain is None:
             return self.layout.tag(key)
         bits = self.layout.bits
