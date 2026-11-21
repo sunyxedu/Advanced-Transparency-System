@@ -79,12 +79,12 @@ def uniform_schedule(count, slots):
 
 
 def weighted_optimum(weights, slots):
-    """Offline interval dynamic program for positive integral work and its attaining schedule."""
+    """Offline interval dynamic program for nonnegative integral prices and its attaining schedule."""
     weights = tuple(weights)
     count = len(weights)
     _check_budget(count, slots)
-    if any(type(w) is not int or w < 1 for w in weights):
-        raise ValueError("empty or invalid block work")
+    if any(type(w) is not int or w < 0 for w in weights):
+        raise ValueError("invalid original block price")
     prefix = [0]
     for w in weights:
         prefix.append(prefix[-1]+w)
@@ -131,7 +131,7 @@ def evaluate(weights, starts, slots):
     stack = []
     work = peak = 0
     for i, (weight, lo) in enumerate(zip(weights, starts, strict=True)):
-        if type(weight) is not int or weight < 1 or type(lo) is not int or not 0 <= lo <= i:
+        if type(weight) is not int or weight < 0 or type(lo) is not int or not 0 <= lo <= i:
             raise ValueError("invalid weighted suffix job")
         start = i
         while stack and stack[-1][0] >= lo:

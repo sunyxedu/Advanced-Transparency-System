@@ -6,6 +6,7 @@ from random import Random
 
 from prefix_compaction_cost import uniform_cost, weighted_optimum
 from prefix_library import normalize_library
+from prefix_resource_frontier import schedules
 
 
 def ids(mask):
@@ -60,7 +61,7 @@ def exhaustive():
     covers = subset_covers(units)
     prices = list(product((1,7),repeat=units))
     opens = [sum(1 << p for p,mask in enumerate(packs) if mask & (1 << u)) for u in range(units)]
-    checked = comparisons = 0
+    checked = comparisons = joint = 0
     for cuts in range(1 << (units-1)):
         ends = [i+1 for i in ids(cuts)]+[units]
         sizes = [hi-lo for lo,hi in zip([0,*ends[:-1]],ends,strict=True)]
@@ -86,8 +87,25 @@ def exhaustive():
                 if len(sizes) == units and len(set(weights)) == 1:
                     assert actual == weights[0]*uniform_cost(units,j)
                 comparisons += 1
+        for time, space in (((1,7,2,3),(7,1,3,2)), ((0,1,0,5),(5,0,0,1)), ((1,)*units,(0,)*units)):
+            grouped = [tuple(sum(series[hi-z:hi]) for hi,z in zip(ends,sizes,strict=True)) for series in (time,space)]
+            for j in range(1,len(sizes)+1):
+                prices_available = {(sum(x*w for x,w in zip(v,time)),sum(x*w for x,w in zip(v,space)))
+                                    for v,h in costs.items() if h <= j}
+                first = {}
+                for t,b in prices_available:
+                    first[t] = min(b,first.get(t,b))
+                pareto = {(t,b) for t,b in first.items() if all(ot >= t or ob > b for ot,ob in first.items())}
+                plans = schedules(*grouped,j)
+                assert plans.keys() == pareto
+                for i,series in enumerate(grouped):
+                    assert weighted_optimum(series,j)[0] == min(pair[i] for pair in pareto)
+                for price, starts in plans.items():
+                    assert tuple(sum(sum(series[lo:hi]) for hi,lo in enumerate(starts,1))
+                                 for series in grouped) == price
+                joint += 1
     return dict(distinct_libraries=len(covers),birth_partitions=1 << (units-1),
-                arbitrary_library_optima=comparisons,dominated_schedules=checked)
+                arbitrary_library_optima=comparisons,exact_resource_frontiers=joint,dominated_schedules=checked)
 
 
 def irregular():
@@ -120,6 +138,7 @@ def irregular():
 
 
 if __name__ == "__main__":
+    assert schedules((100,1,1),(1,100,1),2).keys() == {(103,202),(202,103)}
     report = exhaustive()
     report.update(randomized_schedules=1000,observed_free_reuses=irregular())
     print(json.dumps(report,indent=2))
