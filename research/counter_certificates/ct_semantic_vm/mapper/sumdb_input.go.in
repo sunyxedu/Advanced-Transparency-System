@@ -289,6 +289,20 @@ func publicInterval(s tiles, signed []byte, base, count int64) (intervalSample, 
 }
 
 func run() error {
+	if len(os.Args) == 2 && os.Args[1] == "verify-head" {
+		signed, err := io.ReadAll(io.LimitReader(os.Stdin, 65537))
+		if err != nil {
+			return err
+		}
+		if len(signed) > 65536 {
+			return fmt.Errorf("oversized signed tree head")
+		}
+		head, err := tree(signed)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(head)
+	}
 	s := tiles{&http.Client{Timeout: 20 * time.Second}, make(map[tlog.Tile][]byte)}
 	if len(os.Args) == 4 && os.Args[1] == "fetch-interval" {
 		base, err := strconv.ParseInt(os.Args[2], 10, 64)
