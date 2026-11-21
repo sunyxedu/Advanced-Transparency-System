@@ -3,9 +3,18 @@
 #[allow(dead_code)]
 #[path = "../monotone_graph/cells.rs"]
 mod cells;
+#[path = "../../../../checkpoint_pause.rs"]
+mod claims;
+#[path = "../monotone_graph/source_interval.rs"]
+mod interval;
+#[path = "../../../../checkpoint_hash.rs"]
+mod original;
 #[allow(dead_code)]
 #[path = "../monotone_graph/proof.rs"]
 mod proof;
+#[allow(dead_code)]
+#[path = "../monotone_graph/source.rs"]
+mod source;
 mod trace;
 #[path = "../monotone_graph/wire.rs"]
 mod wire;
@@ -31,7 +40,11 @@ fn main() {
     let mut data = Vec::new();
     env::stdin().read_to_end(&mut data).unwrap();
     let mut r = Input(&data);
-    assert_eq!(r.take(8), b"GBinput1");
+    let direct = match r.take(8) {
+        b"GBinput1" => false,
+        b"GBinput2" => true,
+        _ => panic!("unknown source block mode"),
+    };
     let mode = r.byte();
     let (bits, scope, _, initial, raw_image) = r.profile();
     match mode {
@@ -56,7 +69,6 @@ fn main() {
     let after = r.hash();
     assert!(a < b && b < rules.stride);
     let (timeline, cuts) = trace::derive(&rules, a, &old, b, r.field());
-    r.done();
     assert_eq!(timeline.entering, before);
     assert_eq!(timeline.changes.last().unwrap().1, after);
     let last = cuts.last().unwrap();
@@ -79,7 +91,13 @@ fn main() {
         }
         .wire(),
     );
-    env::verify(source_image, &raw[..]).unwrap();
+    if direct {
+        assert_eq!(source_image, raw_image);
+        assert_eq!(interval::verify(r.field()), raw);
+    } else {
+        env::verify(source_image, &raw[..]).unwrap();
+    }
+    r.done();
     let mut index = a;
     for ((clock, root), cut) in timeline.changes.into_iter().zip(&cuts) {
         assert_eq!(clock, cut.size);
@@ -99,7 +117,7 @@ fn main() {
         peaks.push(node);
         index += 1;
     }
-    let mut claim = b"GBclaim1".to_vec();
+    let mut claim = if direct { b"GBclaim2" } else { b"GBclaim1" }.to_vec();
     claim.extend([mode, bits]);
     claim.extend(scope);
     claim.extend(source_image);

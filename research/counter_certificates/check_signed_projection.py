@@ -100,7 +100,8 @@ def check(a):
     trust = Trust(*load(d, 'trust'))
     signed = load(d, 'signed-head')
     if a.block_image:
-        source = Source.verify_blocks(trust, a.block_image.read_text().strip(), a.catalogues, a.receipt_host, signed, a.sumdb)
+        source = Source.verify_blocks(trust, a.block_image.read_text().strip(), a.catalogues, a.receipt_host,
+                                      signed, a.sumdb, direct=a.direct)
     else:
         source = Source.verify(trust, trust.image, a.catalogues, a.receipt_host, signed, a.sumdb)
     views = [source.at(i, root, cut, path) for i,root,cut,path,_ in load(d, 'views')]
@@ -151,6 +152,7 @@ if __name__ == '__main__':
     cli.add_argument('--catalogues', type=Path, nargs='+')
     cli.add_argument('--cuts', type=int, nargs='+')
     cli.add_argument('--ct-log', choices=('sabre','argon'))
+    cli.add_argument('--direct', action='store_true')
     cli.add_argument('--bits', type=int, default=6)
     a = cli.parse_args()
     a.directory.mkdir(exist_ok=True, parents=True)

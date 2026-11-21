@@ -2,9 +2,8 @@
 
 from dataclasses import dataclass, replace
 
-from causal_graph_cells import Cut, Event, Resource
+from causal_graph_cells import Cut, Event, Resource, Rules
 from causal_graph_receipt import Certificate
-from causal_graph_cells import Rules
 import causal_graph_log as graph
 import external_prefix_caps as caps
 import graph_issuances as issuances
@@ -90,9 +89,9 @@ class Source:
         return cls(issuances.checked_source(trust, image, receipts, host, signed, sumdb, sealed=True))
 
     @classmethod
-    def verify_blocks(cls, trust, image, receipts, host, signed, sumdb=None):
+    def verify_blocks(cls, trust, image, receipts, host, signed, sumdb=None, *, direct=False):
         def checked(p, receipt):
-            return timelines.verify_segment(p, trust, image, receipt, host)
+            return timelines.verify_segment(p, trust, image, receipt, host, direct=direct)
         return cls(issuances.checked_cover(trust, receipts, checked, signed, sumdb))
 
     def at(self, index, root, cut, path, *, issued=None):

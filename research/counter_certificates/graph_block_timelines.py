@@ -121,22 +121,28 @@ def derive(p, initial, stop, root, peaks, patch):
     return issuances.State(stop, root, last, history_root(frontier)), times, stats
 
 
-def job(p, trust, initial, stop, root, peaks, patch):
+def job(p, trust, initial, stop, root, peaks, patch, *, raw_source=None):
     final, times, stats = derive(p, initial, stop, root, peaks, patch)
     _, source, mode = trust.parts
-    source_id = bytes.fromhex(source)
-    wire = (b'GBinput1'+bytes([mode])+profile_wire(p, trust.origin.encode(), trust.raw_image)+source_id+
+    source_id = bytes.fromhex(source) if raw_source is None else trust.raw_image
+    tag = b'GBinput1' if raw_source is None else b'GBinput2'
+    wire = (tag+bytes([mode])+profile_wire(p, trust.origin.encode(), trust.raw_image)+source_id+
             pack('>Q', initial.index)+initial.root+initial.cut.wire()+b''.join(peaks)+pack('>Q', stop)+root+
             merkle.field(patch))
-    claim = b'GBclaim1'+bytes([mode, p.bits])+p.scope+source_id+initial.wire()+final.wire()
+    if raw_source is not None:
+        wire += merkle.field(raw_source)
+    tag = b'GBclaim1' if raw_source is None else b'GBclaim2'
+    claim = tag+bytes([mode, p.bits])+p.scope+source_id+initial.wire()+final.wire()
     return wire, claim, times, stats
 
 
-def verify_segment(p, trust, image, receipt, host):
+def verify_segment(p, trust, image, receipt, host, *, direct=False):
     _, source, mode = trust.parts
     r = merkle.Reader(verified_journal(host, image, receipt))
-    require(r.take(8) == b'GBclaim1' and r.number(1) == mode and r.number(1) == p.bits and r.take(32) == p.scope
-            and r.take(32) == bytes.fromhex(source), 'unapproved raw source or graph timeline')
+    tag = b'GBclaim2' if direct else b'GBclaim1'
+    source_id = trust.raw_image if direct else bytes.fromhex(source)
+    require(r.take(8) == tag and r.number(1) == mode and r.number(1) == p.bits and r.take(32) == p.scope
+            and r.take(32) == source_id, 'unapproved raw source or graph timeline')
     a, b = issuances.State.parse(r), issuances.State.parse(r)
     r.done()
     require(a.index < b.index < p.stride, 'empty original block')

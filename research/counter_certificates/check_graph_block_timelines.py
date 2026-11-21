@@ -54,6 +54,9 @@ def run(p, tree, records, labels, frames, cuts, trust, path=None):
                                              states[first].cut, parts)
                 (path/(name+'.raw-input')).write_bytes(raw)
                 (path/(name+'.raw-expected')).write_bytes(result)
+                inline, signed, _, _ = blocks.job(p, trust, states[first], stop, root, peaks[first], patch, raw_source=raw)
+                (path/(name+'.direct-input')).write_bytes(inline)
+                (path/(name+'.direct-expected')).write_bytes(signed)
             if first == 0 and stop == len(frames):
                 whole = dict(stats, flat_patch_bytes=len(patch), separately_issued_patch_bytes=sum(map(len,a.patches)),
                              individual_changed_addresses=sum(map(len,a.deltas)), original_issuances=len(frames))
