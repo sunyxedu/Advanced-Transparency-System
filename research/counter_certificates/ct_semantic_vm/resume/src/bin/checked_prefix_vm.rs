@@ -36,6 +36,8 @@ struct Statement {
     paging: u64,
     pages: usize,
     siblings: usize,
+    changed_pages: usize,
+    changed_forks: usize,
     exit: &'static str,
     output: Option<String>,
 }
@@ -54,7 +56,7 @@ fn replay(profile: &Profile, po2: usize, burst: &Burst, witness: &[u8], check_al
             "invalid RV32 burst budget");
     ensure!(burst.cut.pages.len() <= 1 << po2 && burst.port.offset <= burst.total
             && witness.len() as u64 <= burst.total-burst.port.offset, "invalid page count or private input");
-    let image = burst.cut.initial(burst.pre)?;
+    let (image, opening) = burst.cut.initial(burst.pre)?;
     // The host ABI peeks at user registers only. These share the authenticated suspend page.
     ensure!(burst.cut.pages.binary_search_by_key(&(USER_REGS_ADDR.0/(PAGE_BYTES as u32)), |p| p.0).is_ok(),
             "missing host register page");
@@ -76,7 +78,7 @@ fn replay(profile: &Profile, po2: usize, burst: &Burst, witness: &[u8], check_al
             && actual.pre_state == claim.pre_state && actual.post_state == claim.post_state
             && actual.terminate_state == claim.terminate_state && actual.output == claim.output,
             "incorrect execution extent or state");
-    let post = burst.cut.finish(&mut result.post_image)?;
+    let (post, changed_pages, changed_forks) = opening.finish(&burst.cut, &mut result.post_image)?;
     ensure!(post == claim.post_state, "different verified ending image");
     let after = host.state();
     if check_all {
@@ -101,7 +103,7 @@ fn replay(profile: &Profile, po2: usize, burst: &Burst, witness: &[u8], check_al
     };
     Ok(Statement { pre: hex::encode(burst.pre), post: hex::encode(post), before: burst.port, after,
         input_size: burst.total, cycles: burst.cycles, paging: result.paging_cycles, pages: burst.cut.pages.len(),
-        siblings: burst.cut.siblings.len(), exit, output: claim.output.map(hex::encode) })
+        siblings: burst.cut.siblings.len(), changed_pages, changed_forks, exit, output: claim.output.map(hex::encode) })
 }
 
 fn read_frame<R: Read>(input: &mut R, limit: usize) -> Result<Option<Vec<u8>>> {

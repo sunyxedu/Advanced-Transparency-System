@@ -30,23 +30,71 @@ fn canonical(digest: &Digest) -> bool {
     digest.as_words().iter().all(|&v| v < 2_013_265_921)
 }
 
-fn visit(
-    pages: &[(u32, Page)], node: u32, start: u32, size: u32,
-    outside: &mut impl FnMut(u32) -> Result<Digest>,
-    inside: &mut impl FnMut(u32, &Page) -> Result<Digest>,
-) -> Result<Digest> {
-    if pages.is_empty() {
-        return outside(node);
+enum Position {
+    Open(usize),
+    Opaque(u32),
+    Join,
+}
+
+fn schedule(pages: &[(u32, Page)]) -> Result<Vec<Position>> {
+    fn walk(pages: &[(u32, Page)], next: &mut usize, node: u32, start: u32, size: u32,
+            out: &mut Vec<Position>) -> Result<()> {
+        if *next == pages.len() || pages[*next].0 >= start+size {
+            out.push(Position::Opaque(node));
+        } else if size == 1 {
+            ensure!(pages[*next].0 == start, "wrong page location");
+            out.push(Position::Open(*next));
+            *next += 1;
+        } else {
+            let half = size/2;
+            walk(pages,next,2*node,start,half,out)?;
+            walk(pages,next,2*node+1,start+half,half,out)?;
+            out.push(Position::Join);
+        }
+        Ok(())
     }
-    if size == 1 {
-        ensure!(pages.len() == 1 && pages[0].0 == start, "wrong page location");
-        return inside(start, &pages[0].1);
+    let mut next = 0;
+    let mut out = Vec::new();
+    walk(pages,&mut next,1,0,MEMORY_PAGES as u32,&mut out)?;
+    ensure!(next == pages.len(), "unconsumed page location");
+    Ok(out)
+}
+
+pub struct Opening {
+    order: Vec<Position>,
+    old: Vec<Digest>,
+}
+
+impl Opening {
+    /// Retain already-verified child hashes whenever that actual subrange is unchanged.
+    pub fn finish(&self, cut: &Cut, image: &mut MemoryImage) -> Result<(Digest,usize,usize)> {
+        let mut stack = Vec::<(Digest,bool)>::new();
+        let (mut changed_pages,mut changed_nodes) = (0,0);
+        for (kind, &previous) in self.order.iter().zip(&self.old) {
+            let value = match *kind {
+                Position::Open(i) => {
+                    let (index, ref old) = cut.pages[i];
+                    let new = image.get_page(index)?;
+                    if new.data() == old.data() { (previous,false) } else {
+                        changed_pages += 1;
+                        (new.digest(),true)
+                    }
+                }
+                Position::Opaque(_) => (previous,false),
+                Position::Join => {
+                    let (r,cr) = stack.pop().unwrap();
+                    let (l,cl) = stack.pop().unwrap();
+                    if cl || cr {
+                        changed_nodes += 1;
+                        (pair(l,r),true)
+                    } else { (previous,false) }
+                }
+            };
+            stack.push(value);
+        }
+        ensure!(stack.len() == 1 && stack[0].0 == image.image_id(), "computed post-state changed outside the cut");
+        Ok((stack[0].0,changed_pages,changed_nodes))
     }
-    let half = size / 2;
-    let split = pages.partition_point(|(index, _)| *index < start+half);
-    let l = visit(&pages[..split], 2*node, start, half, outside, inside)?;
-    let r = visit(&pages[split..], 2*node+1, start+half, half, outside, inside)?;
-    Ok(pair(l,r))
 }
 
 impl Cut {
@@ -54,49 +102,50 @@ impl Cut {
         let pages = image.get_page_indexes().into_iter()
             .map(|index| Ok((index, image.get_page(index)?))).collect::<Result<Vec<_>>>()?;
         let mut siblings = Vec::new();
-        let root = visit(&pages, 1, 0, MEMORY_PAGES as u32, &mut |node| {
-            let h = *image.get_digest(node)?;
-            siblings.push(h);
-            Ok(h)
-        }, &mut |_, page| Ok(page.digest()))?;
-        ensure!(root == image.image_id(), "captured page values do not produce the original image root");
+        for pos in schedule(&pages)? {
+            if let Position::Opaque(idx) = pos { siblings.push(*image.get_digest(idx)?); }
+        }
         Ok(Self { pages, siblings })
     }
 
-    pub fn initial(&self, expected: Digest) -> Result<MemoryImage> {
+    pub fn initial(&self, expected: Digest) -> Result<(MemoryImage,Opening)> {
         ensure!(!self.pages.is_empty() && self.pages.len() <= MEMORY_PAGES
             && self.pages.last().unwrap().0 < MEMORY_PAGES as u32
             && self.pages.windows(2).all(|p| p[0].0 < p[1].0)
             && self.siblings.iter().all(canonical), "invalid canonical memory cut");
+        let order = schedule(&self.pages)?;
         let mut image = MemoryImage::default();
-        let mut opaque = Vec::with_capacity(self.siblings.len());
+        let mut old = Vec::with_capacity(order.len());
+        let mut stack = Vec::new();
         let mut siblings = self.siblings.iter();
-        let root = visit(&self.pages, 1, 0, MEMORY_PAGES as u32, &mut |node| {
-            let h = *siblings.next().context("missing opaque subtree")?;
-            opaque.push((node,h));
-            Ok(h)
-        }, &mut |index, page| {
-            ensure!(page.data().len() == PAGE_BYTES, "different page width");
-            let h = page.digest();
-            image.set_page_with_digest(index, page.clone(), h);
-            Ok(h)
-        })?;
-        ensure!(siblings.next().is_none() && root == expected, "incorrect starting root or surplus siblings");
-        for (node,h) in opaque {
-            image.set_digest(node, h);
+        let mut opaque = Vec::with_capacity(self.siblings.len());
+        for pos in &order {
+            let h = match *pos {
+                Position::Open(i) => {
+                    let (index, ref page) = self.pages[i];
+                    ensure!(page.data().len() == PAGE_BYTES, "different page width");
+                    let h = page.digest();
+                    image.set_page_with_digest(index,page.clone(),h);
+                    h
+                }
+                Position::Opaque(node) => {
+                    let h = *siblings.next().context("missing opaque subtree")?;
+                    opaque.push((node,h));
+                    h
+                }
+                Position::Join => {
+                    let right = stack.pop().unwrap();
+                    pair(stack.pop().unwrap(),right)
+                }
+            };
+            stack.push(h);
+            old.push(h);
         }
+        ensure!(siblings.next().is_none() && stack.as_slice() == [expected], "incorrect starting root or surplus siblings");
+        for (node,h) in opaque { image.set_digest(node,h); }
         image.update_digests();
         ensure!(image.image_id() == expected, "different reconstructed SDK image");
-        Ok(image)
-    }
-
-    pub fn finish(&self, image: &mut MemoryImage) -> Result<Digest> {
-        let mut siblings = self.siblings.iter();
-        let root = visit(&self.pages, 1, 0, MEMORY_PAGES as u32,
-                         &mut |_| siblings.next().copied().context("missing post-state sibling"),
-                         &mut |i,_| Ok(image.get_page(i)?.digest()))?;
-        ensure!(siblings.next().is_none() && root == image.image_id(), "computed post-state changed outside the cut");
-        Ok(root)
+        Ok((image,Opening { order, old }))
     }
 }
 
@@ -142,14 +191,15 @@ mod tests {
         let pre = image.image_id();
         let proof = Cut::capture(&mut image).unwrap();
         assert_eq!(proof.pages.len(),3);
-        let mut restored = proof.initial(pre).unwrap();
+        let (mut restored,opening) = proof.initial(pre).unwrap();
+        assert_eq!(opening.finish(&proof,&mut restored).unwrap(),(pre,0,0));
         let mut changed = restored.get_page(4).unwrap();
         changed.store(WordAddr(2),123);
         restored.set_page(4,changed.clone());
         restored.update_digests();
         image.set_page(4,changed);
         image.update_digests();
-        assert_eq!(proof.finish(&mut restored).unwrap(),image.image_id());
+        assert_eq!(opening.finish(&proof,&mut restored).unwrap(),(image.image_id(),1,22));
 
         let mut extra = proof.clone();
         extra.siblings.push(Digest::ZERO);
