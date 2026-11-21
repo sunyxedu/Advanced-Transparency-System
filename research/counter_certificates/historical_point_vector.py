@@ -181,6 +181,12 @@ class PageHistory:
         if len(self.changes) % self.suite.radix == 0:
             self.snapshots.append(tuple(self.current.cells))
 
+    def revert(self, version):
+        self.current = self.at(version).copy()
+        del self.changes[version:]
+        del self.heads[version+1:]
+        del self.snapshots[1 + version // self.suite.radix:]
+
 
 class Archive:
     def __init__(self, suite):
@@ -203,11 +209,7 @@ class Archive:
                 if version is None:
                     self.pages.pop(key, None)
                 else:
-                    page = self.pages[key]
-                    page.current = page.at(version).copy()
-                    del page.changes[version:]
-                    del page.heads[version+1:]
-                    del page.snapshots[1 + version // self.suite.radix:]
+                    self.pages[key].revert(version)
             self.pin = original
             del self.edits[boundary:]
             raise

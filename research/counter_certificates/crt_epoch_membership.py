@@ -42,7 +42,7 @@ def verify(reader, scope, time, slot, message, original, opening):
 
 
 class Window:
-    def __init__(self, registry, scope, columns, original_roots):
+    def __init__(self, registry, scope, columns, original_roots, *, fixed_basis=None):
         s, group, width = registry.schedule, registry.schedule.group, registry.schedule.radix
         count = len(columns)
         require(digest(scope) and 0 < count <= width and len(original_roots) == count and
@@ -64,7 +64,11 @@ class Window:
         self.root = group.wire(pow(group.base, exponent, group.modulus))
         self.columns = []
         for t, (x, e) in enumerate(batch_quotients(group, exponent, registry.columns[:count])):
-            original = group.wire(pow(group.base, e, group.modulus))
+            if fixed_basis is None:
+                original = group.wire(pow(group.base, e, group.modulus))
+            else:
+                original = fixed_basis.root(columns[t])
+                x = quotient_target(group, x, fixed_basis.column_quotient(t, columns[t]))
             require(original == original_roots[t], "CRT column differs from the actual original head")
             target = quotient_target(group, self.root, original)
             cert = prove_power(s, column_scope(scope, self.root, t), x, target, group.base,

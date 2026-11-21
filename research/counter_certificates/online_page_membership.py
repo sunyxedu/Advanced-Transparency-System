@@ -13,6 +13,8 @@ from vindex_history import digest, uint
 
 
 class ProofSuite:
+    path_tag = b'HPV-pathT1'
+
     def __init__(self, suite, *, challenge_bits=128, layout='dyadic'):
         require(suite.group is not None, "temporal page proofs require a signed hidden-order suite")
         require(layout in ('dyadic', 'containment'), "unknown temporal page layout")
@@ -23,6 +25,9 @@ class ProofSuite:
 
     def scope(self, level, page_id):
         return caps.hashed(b'HPV-nodet1', self.suite.context, pack('>BQ', level, page_id))
+
+    def build(self, level, page_id, page, start, stop):
+        return Epoch(self, level, page_id, page, start, stop)
 
     def verify(self, pin, index, value, packet):
         s = self.suite
@@ -120,7 +125,7 @@ class Archive:
             end = len(page.changes)
             fresh = []
             for start in range(start_index * s.radix, end, s.radix):
-                fresh.append(Epoch(self.proofs, level, page_id, page, start, min(start + s.radix, end)))
+                fresh.append(self.proofs.build(level, page_id, page, start, min(start + s.radix, end)))
             staging.append(((level, page_id), start_index, fresh))
         for key, first, epochs in staging:
             self.pages.setdefault(key, [])[first:] = epochs
@@ -147,4 +152,4 @@ class Archive:
             require(number < len(epochs), "unknown historic local version")
             pin, opening = epochs[number].get(pin, digit)
             path.append([pin.version, pin.root, opening])
-        return pin.root, caps.encode([b'HPV-pathT1', path])
+        return pin.root, caps.encode([self.proofs.path_tag, path])
