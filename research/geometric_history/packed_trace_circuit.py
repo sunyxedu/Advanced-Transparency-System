@@ -19,6 +19,7 @@ class Circuit:
         self.equalities = []
         self.known = {}
         self.rotation_select = {}
+        self.public_tables = {}
         self.input_count = 0
 
     def _put(self, op, a=0, b=0):
@@ -104,6 +105,14 @@ class Circuit:
         payload = [self.context,self.grid.width,self.grid.field.modulus,self.gates,self.equalities]
         return sha256(b"word-vector-circuit-v1"+cbor2.dumps(payload,canonical=True)).digest()
 
+    def prepare_constants(self):
+        pending = [i for i,(op,_,_) in enumerate(self.gates) if op == "const" and i not in self.public_tables]
+        for start in range(0,len(pending),128):
+            ids = pending[start:start+128]
+            encoded = self.grid.words([self.gates[i][1] for i in ids])
+            for j,i in enumerate(ids):
+                self.public_tables[i] = encoded[:,:,j]
+
     def values(self, inputs):
         require(len(inputs) == self.input_count and all(type(v) is int and 0 <= v <= self.mask for v in inputs),
                 "wrong original input words")
@@ -163,7 +172,9 @@ class Circuit:
         require(np.array_equal(point,other),"inconsistent crossing evaluations")
         for i,(op,u,v) in enumerate(self.gates):
             if op == "const":
-                require(point[i] == g.constant_at(u,a,b), "wrong constant")
+                known = self.public_tables.get(i)
+                expected = known[a,b] if known is not None else g.constant_at(u,a,b)
+                require(point[i] == expected, "wrong constant")
             elif op == "xor":
                 require(point[i] == point[u] ^ point[v], "wrong XOR")
             elif op in ("rot_x","fix_x","perm_x","rot_y","fix_y","perm_y"):

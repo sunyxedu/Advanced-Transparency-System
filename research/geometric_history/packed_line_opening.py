@@ -114,6 +114,8 @@ def read(circuit,root,seed,repetitions,packet):
             lines[i] = first,second,np.concatenate((first,second[:g.ny]),axis=1)
     def at(samples,d,point):
         return np.bitwise_xor.reduce(g.mul[g.bases[d][point,:,None],samples],axis=0)
+    if repetitions > g.width.bit_length():
+        circuit.prepare_constants()
     for a,b in points:
         first,second,original = lines[a]
         col = lines[g.q+b]

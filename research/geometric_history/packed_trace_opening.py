@@ -66,20 +66,19 @@ def table_groups(c, values, batch):
     total = n+len(c.aux)
     for start in range(0,total,batch):
         count = min(batch,total-start)
-        data = np.empty((g.q,g.q,count),dtype=np.uint8)
-        for j in range(count):
-            i = start+j
-            if i < n:
-                data[:,:,j] = g.word(values[i])
-            else:
-                gate = c.aux[i-n]
+        parts = []
+        if start < n:
+            parts.append(g.words(values[start:min(n,start+count)]))
+        if start+count > n:
+            left,right = [],[]
+            for gate in c.aux[max(start-n,0):start+count-n]:
                 op,u,v = c.gates[gate]
-                if op != "and":
-                    u = v = gate
-                left = g.word(values[u])
-                right = g.word(values[v]) if u != v else left
-                data[:,:,j] = g.product_rows(left,right)
-        yield data.reshape(g.q**2,count)
+                left.append(values[u if op == "and" else gate])
+                right.append(values[v if op == "and" else gate])
+            a,b = g.words(left),g.words(right)
+            parts.append(g.fast_extend(g.mul[a[:g.nx],b[:g.nx]],g.nx))
+        data = parts[0] if len(parts) == 1 else np.concatenate(parts,axis=2)
+        yield np.ascontiguousarray(data).reshape(g.q**2,count)
 
 
 class StreamingWord:
