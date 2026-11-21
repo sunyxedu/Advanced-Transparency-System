@@ -29,20 +29,20 @@ def evidence(headers, states, tree, *, provisional=False):
     return caps.encode([states[0].encode(), rows])
 
 
-def check(context, headers, packet, *, provisional=False, atom_rows=None):
+def check(context, headers, packet, *, provisional=False, atom_rows=None, state_type=service.State):
     span = caps.cover_span(headers, provisional=provisional)
     if atom_rows is not None:
         require(type(atom_rows) is int and 0 < atom_rows < 1 << 64, "invalid original block size")
     value = caps.decode(packet)
     require(type(value) is list and len(value) == 2 and type(value[1]) is list
             and len(value[1]) == len(headers), "incomplete raw boundary certificate")
-    old = service.State.decode(value[0])
+    old = state_type.decode(value[0])
     require(old.size == 0 and old.raw == TreeHash.empty and state_digest(context, old) == span.before,
             "wrong boundary genesis")
     states, stack = [old], []
     for index, (header, row) in enumerate(zip(headers, value[1], strict=True)):
         require(type(row) is list and len(row) == 2 and type(row[1]) is list, "invalid boundary opening")
-        new = service.State.decode(row[0])
+        new = state_type.decode(row[0])
         require(new.size > old.size and state_digest(context, new) == header.span.after,
                 "changed boundary state or non-increasing raw sizes")
         if atom_rows is not None:
@@ -61,11 +61,11 @@ def check(context, headers, packet, *, provisional=False, atom_rows=None):
 
 
 def first_wrong_mapping(states, original_state_at):
-    """Return the first transition from a canonical directory to a different directory."""
+    """Return the first noncanonical directory state, including any authenticated continuation."""
     for i, claimed in enumerate(states):
         expected = original_state_at(claimed.size)
         require(expected.size == claimed.size and expected.raw == claimed.raw, "inconsistent original reference")
-        if expected.mapping != claimed.mapping:
+        if expected != claimed:
             require(i > 0, "different trusted genesis")
             return i-1
     return None
@@ -77,6 +77,6 @@ def first_divergence(left, right):
     first = None
     for i, (a, b) in enumerate(zip(left, right, strict=True)):
         require(a.size == b.size and a.raw == b.raw, "different authenticated raw boundaries")
-        if first is None and a.mapping != b.mapping:
+        if first is None and a != b:
             first = i-1
     return first
