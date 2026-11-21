@@ -2,7 +2,7 @@
 
 from ct_cold_disclosure import TreeHash
 from packed_digit_runs import require
-from vindex_history import digest
+from vindex_history import digest, uint
 
 
 def scale(count):
@@ -29,15 +29,18 @@ def widths(count, shape):
     largest = scale(count)
     require(type(shape) is int and 0 <= shape < shape_count(count), "invalid raw block shape")
     offset = (-shape) % largest
-    remaining = count
+    return aligned_widths(offset, offset+count)
+
+
+def aligned_widths(start, stop):
+    require(uint(start) and uint(stop) and start <= stop, "invalid original interval")
     sizes = []
-    while remaining:
-        width = 1 << (remaining.bit_length()-1)
-        if offset:
-            width = min(width, offset & -offset)
+    while start < stop:
+        width = 1 << ((stop-start).bit_length()-1)
+        if start:
+            width = min(width, start & -start)
         sizes.append(width)
-        offset += width
-        remaining -= width
+        start += width
     return tuple(sizes)
 
 
@@ -46,6 +49,14 @@ def fold(peaks):
     for node in reversed(peaks):
         right = node if right is None else TreeHash.join(node, right)
     return TreeHash.empty if right is None else right
+
+
+def push_aligned(stack, size, node):
+    while stack and stack[-1][0] == size:
+        node = TreeHash.join(stack.pop()[1], node)
+        size *= 2
+    require(not stack or stack[-1][0] > size, "unaligned raw subtree")
+    stack.append((size, node))
 
 
 def append(before, old_root, old_peaks, count, shape, block_roots):
@@ -58,11 +69,7 @@ def append(before, old_root, old_peaks, count, shape, block_roots):
     sizes = [1 << bit for bit in reversed(range(before.bit_length())) if before & (1 << bit)]
     stack = list(zip(sizes, old_peaks, strict=True))
     for size, node in zip(pieces, block_roots, strict=True):
-        while stack and stack[-1][0] == size:
-            node = TreeHash.join(stack.pop()[1], node)
-            size *= 2
-        require(not stack or stack[-1][0] > size, "unaligned raw subtree")
-        stack.append((size, node))
+        push_aligned(stack, size, node)
     return fold(tuple(root for _, root in stack))
 
 

@@ -11,15 +11,12 @@ from check_ct_certified_service import policy
 import checkpoint_manifest as manifest
 import checkpoint_service as service
 import compact_checkpoint_query as cold
+import external_prefix_boundaries as boundaries
 import external_prefix_caps as caps
 from external_prefix_cache import costs as cache_costs
 from packed_digit_runs import require
 from rfc_catalog_query import consistency_path, verify_consistency
 from source_public_sample import load
-
-
-def state_digest(context, state):
-    return caps.hashed(b"CAPLOGS1", context, state.encode())
 
 
 def atom_checker(context, policy_id, mode, native, project):
@@ -28,7 +25,7 @@ def atom_checker(context, policy_id, mode, native, project):
         require(type(fields) is list and len(fields) == 4, "invalid log transition witness")
         old, new, raw, tape = fields
         before, after = service.State.decode(old), service.State.decode(new)
-        require(state_digest(context, before) == span.before and state_digest(context, after) == span.after,
+        require(boundaries.state_digest(context, before) == span.before and boundaries.state_digest(context, after) == span.after,
                 "unbound raw or directory state")
         require(type(raw) is list and 0 < len(raw) == after.size-before.size
                 and all(type(row) is bytes for row in raw) and type(tape) is bytes, "wrong raw interval")
@@ -58,6 +55,9 @@ def run(a):
     require(sample.base == 0 and a.cuts and a.cuts[-1] <= sample.end
             and all(x < y for x,y in zip([0]+a.cuts, a.cuts)), "invalid original publication schedule")
     policy_id = sha256(a.wasm.read_bytes()).digest()
+    if a.bind_witness:
+        require(a.stride in (None, 1), "localizing the canonical directory uses individual original records")
+        a.stride = 1
     origin = (a.ct_log or "sum.golang.org").encode()
     context = caps.hashed(b"CAPLOG01", origin, policy_id, bytes([a.mode]),
                           sha256(a.native.read_bytes()).digest(), sha256(a.reader.read_bytes()).digest())
@@ -71,7 +71,7 @@ def run(a):
                 raw = sample.slice(copy.state.size, stop)
                 before, after, data = original_step(copy, policy_id, raw, project(raw), a.stride)
                 if i >= begin:
-                    yield caps.Span(i, i+1, state_digest(context, before), state_digest(context, after)), data
+                    yield caps.Span(i, i+1, boundaries.state_digest(context, before), boundaries.state_digest(context, after)), data
 
     regenerated = replayed = replay_jobs = 0
     def restore(begin, end):
@@ -82,10 +82,16 @@ def run(a):
         yield from replay(begin, end)
 
     directory = fresh_directory()
-    initial = state_digest(context, service.genesis(a.mode))
-    archive = caps.Archive(context, initial, cache_ratio=a.cache_ratio, restore=restore)
+    initial = boundaries.state_digest(context, service.genesis(a.mode))
+    archive = caps.Archive(context, initial, cache_ratio=a.cache_ratio, restore=restore, witness_bound=a.bind_witness)
     labels = []
     retained = []
+    states = [service.genesis(a.mode)]
+    def boundary_data(writer):
+        if a.bind_witness:
+            return boundaries.evidence([g.header for g in writer.groups], states, sample.tree)
+        return None
+    check_data = (lambda headers, data: boundaries.check(context, headers, data)) if a.bind_witness else None
     signed_root = sample.tree.at(sample.end).root
     with policy(a.reader, a.wasm, policy_id) as produce:
         for begin, end in zip([0]+a.cuts, a.cuts):
@@ -93,12 +99,36 @@ def run(a):
             names = produce(raw)
             labels.extend(names)
             _, after, data = original_step(directory, policy_id, raw, names, a.stride)
-            archive.append(state_digest(context, after), data)
-            retained.append((after, archive.publish(), consistency_path(sample.tree.at(sample.end), end)))
+            archive.append(boundaries.state_digest(context, after), data)
+            states.append(after)
+            retained.append((after, archive.publish(boundary=boundary_data(archive)),
+                             consistency_path(sample.tree.at(sample.end), end)))
 
     expected = cache_costs(len(retained), a.cache_ratio)
     assert (regenerated, replayed, replay_jobs, len(archive.cached)) == (
         expected.regenerated, expected.replayed, expected.replay_jobs, expected.retained)
+    localizations = 0
+    if a.bind_witness:
+        # A different source-packet schedule computes the same application state at every original cut.
+        ref = fresh_directory()
+        canonical = {0: ref.state}
+        for i, names in enumerate(labels):
+            original_step(ref, policy_id, sample.slice(i, i+1), [names], None)
+            canonical[i+1] = ref.state
+        assert all(canonical[state.size] == state for state in states)
+        group_headers = [g.header for g in archive.groups]
+        assert boundaries.first_wrong_mapping(check_data(group_headers, boundary_data(archive)), canonical.__getitem__) is None
+        for index, changed in enumerate(group_headers):
+            altered = list(states)
+            p = changed.span.hi
+            source = states[p]
+            altered[p] = service.State(source.size, source.raw, caps.hashed(b"incorrect directory", source.mapping))
+            headers = [caps.Header(caps.Span(h.span.lo, h.span.hi, boundaries.state_digest(context, altered[h.span.lo]),
+                                             boundaries.state_digest(context, altered[h.span.hi])), h.early, h.middle)
+                       for h in group_headers]
+            checked = check_data(headers, boundaries.evidence(headers, altered, sample.tree))
+            assert boundaries.first_wrong_mapping(checked, canonical.__getitem__) == index
+            localizations += 1
     # The detached reader gets the public pin, its RFC bridge, the state opening
     # and the packet. Access to source rows in sample is reserved for the oracle.
     del archive
@@ -106,8 +136,8 @@ def run(a):
     with policy(a.reader, a.wasm, policy_id) as detached:
         check = atom_checker(context, policy_id, a.mode, a.native, detached)
         for i, (state, packet, bridge) in enumerate(retained, 1):
-            got = caps.verify(context, initial, i, packet, check)
-            require(state_digest(context, state) == got, "incorrect verified directory")
+            got = caps.verify(context, initial, i, packet, check, check_boundaries=check_data)
+            require(boundaries.state_digest(context, state) == got, "incorrect verified directory")
             existing_root(state, sample.end, signed_root, bridge)
             atom_checks += i
 
@@ -129,7 +159,7 @@ def run(a):
     # A newly committed false leaf receives genuine external challenges.
     # Changing the original body while retaining its legitimate directory tape
     # must fail independent source normalization or its RFC binding.
-    false = caps.Archive(context, initial)
+    false = caps.Archive(context, initial, witness_bound=a.bind_witness)
     for span, data in replay(0, len(retained)):
         if span.hi == len(retained):
             old, new, raw, tape = caps.decode(data)
@@ -138,8 +168,8 @@ def run(a):
         false.append(span.after, data)
     with policy(a.reader, a.wasm, policy_id) as again:
         try:
-            caps.verify(context, initial, len(retained), false.publish(),
-                        atom_checker(context, policy_id, a.mode, a.native, again))
+            caps.verify(context, initial, len(retained), false.publish(boundary=boundary_data(false)),
+                        atom_checker(context, policy_id, a.mode, a.native, again), check_boundaries=check_data)
         except ValueError:
             pass
         else:
@@ -151,7 +181,8 @@ def run(a):
                   final_full_disclosure_bytes=len(retained[-1][1]), proof_backend="full disclosure",
                   policy_sha256=policy_id.hex(), context=context.hex(), cache_ratio=a.cache_ratio,
                   regenerated_words=regenerated, replayed_original_atoms=replayed, replay_jobs=replay_jobs,
-                  retained_leaf_words=expected.retained, final_packet_sha256=sha256(retained[-1][1]).hexdigest())
+                  retained_leaf_words=expected.retained, final_packet_sha256=sha256(retained[-1][1]).hexdigest(),
+                  witness_commitments=a.bind_witness, localized_wrong_directories=localizations)
     a.output.write_text(json.dumps(result, indent=2)+"\n")
     print(json.dumps(result, sort_keys=True))
 
@@ -165,4 +196,5 @@ if __name__ == "__main__":
     parser.add_argument("--cuts", type=int, nargs="+", required=True)
     parser.add_argument("--stride", type=int)
     parser.add_argument("--cache-ratio", type=int, default=1)
+    parser.add_argument("--bind-witness", action="store_true")
     run(parser.parse_args())

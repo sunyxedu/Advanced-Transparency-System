@@ -23,6 +23,45 @@ def check_atom(span, body):
     require(after(span.before, body) == span.after, "incorrect raw record transition")
 
 
+def check_bound_profile(ctx, initial):
+    writer = caps.Archive(ctx, initial, witness_bound=True)
+    for i in range(11):
+        row = bytes([i])
+        writer.append(after(writer.tip, row), row)
+    boundary = b"application boundary predicate"
+    packet = writer.publish(boundary=boundary)
+    calls = []
+    def oracle(tag, *parts):
+        calls.append((tag, parts))
+        return caps.coins(tag, *parts)
+    def check(headers, data):
+        require(all(len(h.early) == len(h.middle) == 64 for h in headers) and data == boundary,
+                "incorrect application boundary")
+    assert caps.verify(ctx, initial, 11, packet, check_atom, check_boundaries=check, oracle=oracle) == writer.tip
+    assert [tag for tag, _ in calls] == [b"CAPLOWR1"]*3 + [b"CAPCOVR2", b"CAPDONE1"]
+    assert all(len(parts[-1]) == 64 for _,parts in calls[:3]+calls[-1:])
+    assert len(calls[-2][1]) == 4 and len(calls[-2][1][-2]) == 32
+    rejected(caps.verify, ctx, initial, 11, packet, check_atom)
+    def verify_bound(data):
+        return caps.verify(ctx, initial, 11, data, check_atom, check_boundaries=check)
+    rejected(verify_bound, writer.publish(boundary=b"invented boundary"))
+    original = caps.decode(packet)
+    for pos in (80,112,144,176):
+        fields = caps.decode(packet)
+        header = bytearray(fields[0][0])
+        header[pos] ^= 1
+        fields[0][0] = bytes(header)
+        rejected(verify_bound, caps.encode(fields))
+    witness, sibling = original[2]
+    effective = caps.hashed(b"CAPBOUND", ctx)
+    headers = [caps.Header.parse(v) for v in original[0]]
+    span, _, root, seed = caps.public_cover(effective, headers, caps.coins)
+    public = caps.hashed(b"CAPTINS1", effective, span.wire(), root, seed)
+    fake = caps.hashed(b"false terminal witness commitment")+original[1][32:]
+    rejected(caps.read_word, b"T", public, fake, 0, [witness,sibling])
+    return 7
+
+
 def test():
     ctx = sha256(b"external prefix fixture 1").digest()
     initial = sha256(b"empty raw record log").digest()
@@ -86,7 +125,7 @@ def test():
     rejected(caps.verify, ctx, initial, 1, false.publish(), check_atom)
     bad += 1
     return dict(prefixes=len(historical), group_headers=spans,
-                consecutive_atom_checks=reads, adversarial_rejections=bad,
+                consecutive_atom_checks=reads, adversarial_rejections=bad, binding_rejections=check_bound_profile(ctx, initial),
                 proof_backend="full-disclosure deterministic relation")
 
 
