@@ -10,7 +10,7 @@ from vindex_history import uint
 
 
 class Profile:
-    def __init__(self, backend, context, horizon, radix_bits, depth):
+    def __init__(self, backend, context, horizon, radix_bits, depth, *, engine=forest):
         total = horizon * depth
         require(uint(total) and total > 0 and 1 <= radix_bits <= 16 and 1 <= depth <= 64 and
                 radix_bits * depth <= 64, "invalid packed page dimensions")
@@ -21,11 +21,12 @@ class Profile:
         self.page_bytes = self.cell_bytes * self.degree
         self.zero = bytes(self.page_bytes)
         domain = caps.hashed(b"PP-array", context, pack(">QBB", horizon, radix_bits, depth))
-        self.forest = forest.Profile(backend, domain, total)
+        self.engine = engine
+        self.forest = engine.Profile(backend, domain, total)
 
     def inner(self, pin):
         require(isinstance(pin, Pin) and uint(pin.updates) and pin.updates <= self.horizon, "invalid page pin")
-        return forest.Pin(pin.updates * self.depth, pin.root)
+        return self.engine.Pin(pin.updates * self.depth, pin.root)
 
     def leaf(self, rank, body):
         require(type(body) is bytes and len(body) == self.page_bytes, "incorrect packed page width")
@@ -63,7 +64,7 @@ class Profile:
                 entry = next(tape, None)
                 require(type(entry) is list and len(entry) == 2, "missing old immutable page")
                 body, opening = entry
-                require(forest.read(self.forest, inner, order-1, opening) == self.leaf(rank, body), "incorrect page body")
+                require(self.engine.read(self.forest, inner, order-1, opening) == self.leaf(rank, body), "incorrect page body")
                 selected[key] = body
             return selected[key]
 
@@ -88,14 +89,14 @@ class Profile:
         version, path = self.read_paths(pin, [slot], packet[0])[slot]
         inner = self.inner(pin)
         for (rank, page), proof in zip(self.pages_after(pin, version, path), packet[1], strict=True):
-            inner = forest.advance(self.forest, inner, self.leaf(rank, page), proof)
+            inner = self.engine.advance(self.forest, inner, self.leaf(rank, page), proof)
         return Pin(pin.updates + 1, inner.root)
 
 
 class Archive:
     def __init__(self, p):
         self.p = p
-        self.store = forest.Archive(p.forest)
+        self.store = p.engine.Archive(p.forest)
         self.bodies = [None]
         self.pin = Pin(0, self.store.cuts[0].root)
 

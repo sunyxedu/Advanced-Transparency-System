@@ -10,42 +10,43 @@ import versioned_slot_log as log
 
 
 class Profile(log.Profile):
-    def __init__(self, source, backend, horizon):
+    def __init__(self, source, backend, horizon, *, engine=forest):
         self.policy, self.initial_vm = source.policy, source.initial_vm
         self.directory, self.ctx = source.directory, source.ctx
-        self.forest = forest.Profile(backend, self.ctx, horizon)
+        self.engine = engine
+        self.forest = engine.Profile(backend, self.ctx, horizon)
         self.suite = self.forest.context
 
     def genesis(self):
         cp = super().genesis()
-        # At count one the single run and single occupied header commit to the sentinel.
-        run = self.forest.run_name(1, (cp.row_root,))
-        header = self.forest.header_name(1, 1, (run,))
-        root = self.forest.pin(1, self.forest.link(1, header, self.forest.end))
+        archive = self.engine.Archive(self.forest)
+        empty = archive.cuts[0]
+        _, proof = archive.append(cp.row_root)
+        root = self.engine.advance(self.forest, empty, cp.row_root, proof)
         return replace(cp, row_root=root.root)
 
     def read_rows(self, old, leaves, proofs):
         require(type(proofs) is list and len(proofs) == len(leaves), "incorrect number of old run proofs")
-        pin = forest.Pin(old.row_count, old.row_root)
+        pin = self.engine.Pin(old.row_count, old.row_root)
         for i, proof in zip(sorted(leaves), proofs, strict=True):
-            require(forest.read(self.forest, pin, i, proof) == leaves[i], "different old wide row")
+            require(self.engine.read(self.forest, pin, i, proof) == leaves[i], "different old wide row")
 
     def extend_rows(self, old, rows, proofs):
         require(type(proofs) is list and len(proofs) == len(rows), "incorrect number of new run proofs")
-        pin = forest.Pin(old.row_count, old.row_root)
+        pin = self.engine.Pin(old.row_count, old.row_root)
         for row, proof in zip(rows, proofs, strict=True):
-            pin = forest.advance(self.forest, pin, self.row_leaf(row.wire()), proof)
+            pin = self.engine.advance(self.forest, pin, self.row_leaf(row.wire()), proof)
         return pin.root
 
     def read_row(self, cut, ordinal, leaf, path):
-        require(len(path) == 1 and forest.read(self.forest, forest.Pin(cut.row_count, cut.row_root),
-                                               ordinal, path[0]) == leaf, "different queried wide row")
+        require(len(path) == 1 and self.engine.read(self.forest, self.engine.Pin(cut.row_count, cut.row_root),
+                                                   ordinal, path[0]) == leaf, "different queried wide row")
 
 
 class PackedProfile(Profile):
-    def __init__(self, source, backend, horizon):
-        super().__init__(source, backend, horizon)
-        self.pages = pages.Profile(backend, self.ctx, horizon, self.directory.bits, self.directory.levels)
+    def __init__(self, source, backend, horizon, *, engine=forest):
+        super().__init__(source, backend, horizon, engine=engine)
+        self.pages = pages.Profile(backend, self.ctx, horizon, self.directory.bits, self.directory.levels, engine=engine)
         self.suite = caps.hashed(b"dualRun1", self.forest.context, self.pages.forest.context)
 
     def genesis(self):
@@ -70,7 +71,7 @@ class Comparison:
 
     def __init__(self, p, writer, old_cuts, frames, hash_packets):
         self.profile = p
-        self.archive = forest.Archive(p.forest)
+        self.archive = p.engine.Archive(p.forest)
         leaf = p.row_leaf(log.Row(0, 1, None, None, None).wire())
         first, _ = self.archive.append(leaf)
         cp = p.genesis()

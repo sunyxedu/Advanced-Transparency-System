@@ -97,7 +97,11 @@ def run(a):
         backend = public_parameters(a.row_parameters)
         require(backend.identity.hex() == a.row_setup_id, "unexpected row setup")
         variant = run_row_log.PackedProfile if a.packed_versions else run_row_log.Profile
-        row_profile = variant(p,backend,a.row_horizon)
+        if a.paced_rows:
+            import paced_row_forest as engine
+        else:
+            import immutable_run_forest as engine
+        row_profile = variant(p,backend,a.row_horizon,engine=engine)
         other = run_row_log.Comparison(row_profile,writer,frozen,frames,packets)
     keys = sorted({k for group in labels for k in group})[:24]+[b"absent-verified-slot-log.example"]
     checks = 0
@@ -121,6 +125,7 @@ def run(a):
                   bootstrap=boot_work,source=source_work,directory=costs,detached_historical_queries=checks)
     if other:
         result["immutable_run_rows"] = dict(suite=other.profile.suite.hex(),setup=a.row_setup_id,packed_versions=a.packed_versions,
+                paced=a.paced_rows,
                 directory=other.costs,detached_historical_queries=checks,
                 checkpoint=other.by_size[frozen[-1].size].wire(other.profile.suite).hex())
     a.output.write_text(json.dumps(result,indent=2)+"\n")
@@ -141,7 +146,8 @@ if __name__=="__main__":
     parser.add_argument("--row-setup-id")
     parser.add_argument("--row-horizon",type=int,default=256)
     parser.add_argument("--packed-versions",action="store_true")
+    parser.add_argument("--paced-rows",action="store_true")
     args=parser.parse_args()
-    if args.packed_versions and not args.row_parameters:
-        parser.error("packed versions require the public static row parameters")
+    if (args.packed_versions or args.paced_rows) and not args.row_parameters:
+        parser.error("the selected row archive requires public row parameters")
     run(args)
