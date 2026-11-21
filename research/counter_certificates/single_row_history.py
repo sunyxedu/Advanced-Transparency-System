@@ -79,10 +79,14 @@ class State:
 
 class Profile:
     def __init__(self, origin, policy, initial_vm, source_identity, raw_capacity, radix, depth, group=None,
-                 *, prime_bits=128, crt_registry=None):
+                 *, prime_bits=128, crt_registry=None, portable_rows=False):
         require(type(origin) is bytes and all(map(digest, (policy, initial_vm, source_identity))) and
                 uint(raw_capacity) and 0 < raw_capacity < (1 << 31) - 1, "invalid original source profile")
         scope = caps.hashed(b'SR-source1', origin, policy, initial_vm, source_identity, pack('>Q', raw_capacity))
+        require(type(portable_rows) is bool, "unknown row domain format")
+        semantic = caps.hashed(b'SR-portable1', origin, policy, initial_vm, source_identity) if portable_rows else None
+        if semantic is not None:
+            scope = caps.hashed(b'SR-store1', scope, semantic)
         if crt_registry is None:
             self.points = vector.Suite(scope, radix, depth, group, prime_bits=prime_bits)
             self.point_archive, self.batcher = vector.Archive, joint_points
@@ -100,9 +104,10 @@ class Profile:
             require(radix == self.points.radix and (group is None or group.identity == self.points.group.identity),
                     "different registered CRT vector or group")
         self.context, self.policy, self.initial_vm = self.points.context, policy, initial_vm
+        self.semantic_id = self.context if semantic is None else semantic
         self.capacity = raw_capacity
         self.trace = hashes.Profile(None, caps.hashed(b'SR-trace1', self.context), raw_capacity + 1)
-        self.sentinel = Row(0, 0, None, None, 0, None, None, caps.hashed(b'SR-sent1', self.context))
+        self.sentinel = Row(0, 0, None, None, 0, None, None, caps.hashed(b'SR-sent1', self.semantic_id))
         model = self.initial_vector()
         self.genesis = State(0, TreeHash.empty, initial_vm, 1, 0, model.pin)
 
@@ -112,10 +117,10 @@ class Profile:
         return result
 
     def start(self, key):
-        return caps.hashed(b'SR-start1', self.context, mapped.key_bytes(key))
+        return caps.hashed(b'SR-start1', self.semantic_id, mapped.key_bytes(key))
 
     def event(self, key, rank, position, leaf, previous):
-        chain = caps.hashed(b'SR-event1', self.context, mapped.key_bytes(key), pack('>QQ', rank, position), leaf, previous)
+        chain = caps.hashed(b'SR-event1', self.semantic_id, mapped.key_bytes(key), pack('>QQ', rank, position), leaf, previous)
         return [rank, position, leaf, chain]
 
     def tag(self, row, death):
