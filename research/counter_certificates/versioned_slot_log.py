@@ -226,7 +226,7 @@ def joined_rows(p,old,rows,peaks):
     return rfc.fold(tuple(h for _,h in stack))
 
 
-def verify(p,old,frame,packet):
+def verify_emissions(p,old,frame,packet):
     p.valid(old)
     v = caps.decode(packet)
     require(type(v) is list and len(v)==9,"incorrect slot log update packet")
@@ -251,7 +251,11 @@ def verify(p,old,frame,packet):
         pin = p.change_version(pin,row.slot,evidence)
     result = Cut(old.size+m.count,raw,used,old.row_count+len(new),p.extend_rows(old,new,row_peaks),pin,frame.after)
     p.valid(result)
-    return result
+    return result,m,new
+
+
+def verify(p,old,frame,packet):
+    return verify_emissions(p,old,frame,packet)[0]
 
 
 class Archive:
@@ -327,8 +331,8 @@ class Archive:
         self.pins.add(self.cut)
         return packet
 
-    def query(self,cut,label,low,high,latest):
-        require(cut in self.pins and 0 <= low <= high <= cut.size,"unknown query cut or window")
+    def row_opening(self,cut,label):
+        require(cut in self.pins,"unknown original directory cut")
         key = route(label)
         slot,pred,_ = History(self.keys.roots).find(cut.used-1,key)
         slot = slot if slot is not None else 0 if pred is None else pred
@@ -337,33 +341,48 @@ class Archive:
         ordinal = self.by_slot[slot][version-1]
         body = self.bodies[ordinal]
         row = Row.parse(body,cut)
+        return row,[slot,proof,ordinal,body,list(inclusion_path(self.rows.at(cut.row_count),ordinal))]
+
+    def query(self,cut,label,low,high,latest):
+        require(0 <= low <= high <= cut.size,"unknown query window")
+        row,identity = self.row_opening(cut,label)
+        key = route(label)
         tape,values = [],[]
         if row.key == key:
-            tree = self.postings[ordinal]
+            tree = self.postings[identity[2]]
             tape = [v if type(v) is bytes else [r.encode() for r in v] for v in posting.prove([tree],low,high,latest)]
             matches = posting.read((tree.ref,),low,high,latest,tuple(v if type(v) is bytes else
                                    tuple(map(ref_read,v)) for v in tape))
             values = [self.raw_records[i] for i,_ in matches]
-        return caps.encode([slot,proof,ordinal,body,list(inclusion_path(self.rows.at(cut.row_count),ordinal)),tape,values])
+        return caps.encode([*identity,tape,values])
 
 
-def query(p,cut,label,low,high,latest,packet):
+def check_query_row(p,cut,label,identity):
     p.valid(cut)
-    require(uint(low) and uint(high) and low <= high <= cut.size and type(latest) is bool,"invalid original window")
-    v = caps.decode(packet)
-    require(type(v) is list and len(v)==7,"bad slot lookup")
-    slot,path,ordinal,body,siblings,posted,data = v
+    require(type(identity) is list and len(identity)==5,"bad key row opening")
+    slot,path,ordinal,body,siblings = identity
     require(uint(slot) and slot < cut.used and uint(ordinal) and ordinal < cut.row_count
-            and type(siblings) is list and type(posted) is list and type(data) is list and all(type(r) is bytes for r in data),
-            "invalid slot query fields")
+            and type(siblings) is list,"invalid key row fields")
     version = p.read_version(cut.index,slot,path)
     p.read_row(cut,ordinal,p.row_leaf(body),siblings)
     row = Row.parse(body,cut)
     require(row.slot == slot and row.version == version,"wide row has another slot or version")
     key = route(label)
     if row.key != key:
-        require((row.key is None or row.key < key) and (row.successor is None or key < row.successor)
-                and not posted and not data,"unproved empty key gap")
+        require((row.key is None or row.key < key) and (row.successor is None or key < row.successor),"unproved key gap")
+        return row,False
+    return row,True
+
+
+def query(p,cut,label,low,high,latest,packet):
+    require(uint(low) and uint(high) and low <= high <= cut.size and type(latest) is bool,"invalid original window")
+    v = caps.decode(packet)
+    require(type(v) is list and len(v)==7,"bad slot lookup")
+    posted,data = v[5:]
+    require(type(posted) is list and type(data) is list and all(type(r) is bytes for r in data),"invalid posting query")
+    row,found = check_query_row(p,cut,label,v[:5])
+    if not found:
+        require(not posted and not data,"extra posting data for absent key")
         return ()
     items = []
     for item in posted:

@@ -90,7 +90,7 @@ def run(a):
         detached = log.verify(p,detached,frame,packet)
         assert detached == want
         verify_consistency(detached.size,sample.end,detached.raw,sample_cut.root,consistency_path(sample_cut,detached.size))
-    other = None
+    other = counted = None
     if a.row_parameters:
         import run_row_log
         if a.sis_rows:
@@ -110,8 +110,12 @@ def run(a):
         variant = run_row_log.PackedProfile if a.packed_versions else run_row_log.Profile
         row_profile = variant(p,backend,a.row_horizon,engine=engine)
         other = run_row_log.Comparison(row_profile,writer,frozen,frames,packets)
+        if a.counted_history:
+            import counted_occurrence_log as occurrences
+            occurrence_profile = occurrences.Profile(row_profile,a.occurrence_horizon)
+            counted = occurrences.Archive(occurrence_profile,other,writer,frozen,frames,labels,sample.rows)
     keys = sorted({k for group in labels for k in group})[:24]+[b"absent-verified-slot-log.example"]
-    checks = 0
+    checks = max_anchors = 0
     for cut in frozen:
         for requested in range(cut.size+1):
             original = sample.tree.at(requested).root
@@ -125,6 +129,11 @@ def run(a):
                         assert log.read_original(p,cut,requested,original,bridge,key,lo,requested,latest,packet) == want
                         if other:
                             assert other.query(cut,requested,original,bridge,key,lo,requested,latest,packet) == want
+                        if counted:
+                            proof = counted.query(cut,key,lo,requested,latest)
+                            assert occurrences.read_original(counted.p,counted.by_size[cut.size],requested,original,bridge,
+                                                             key,lo,requested,latest,proof) == want
+                            max_anchors = max(max_anchors,len(caps.decode(proof)[3]))
                         checks += 1
     result = dict(origin=origin.decode(),original_signed_size=signed_size,authenticated_sample_size=sample.end,
                   original_cuts=a.cuts,raw=frozen[-1].raw.hex(),
@@ -150,6 +159,24 @@ def run(a):
                     assert reached == last
                     pairs += 1
             result["immutable_run_rows"].update(native_arbitrary_pairs=pairs, semantic_transitions_in_pair_replays=replays)
+    if counted:
+        report = dict(suite=counted.p.context.hex(), occurrences=len(counted.records), detached_key_windows=checks,
+                      most_event_anchors=max_anchors)
+        if a.prefix_rows or a.sis_rows:
+            pairs = replays = 0
+            for j,later in enumerate(frozen):
+                for i,earlier in enumerate(frozen[:j+1]):
+                    first,last = counted.by_size[earlier.size],counted.by_size[later.size]
+                    proof = counted.archive_prefix(sample.tree,earlier.size,later.size)
+                    occurrences.check_archive_prefix(counted.p,first,last,proof)
+                    reached = first
+                    for frame,packet in zip(frames[i:j],counted.packets[i:j],strict=True):
+                        reached = occurrences.verify(counted.p,reached,frame,packet)
+                        replays += 1
+                    assert reached == last
+                    pairs += 1
+            report.update(native_arbitrary_pairs=pairs,semantic_transitions_in_pair_replays=replays)
+        result["counted_occurrences"] = report
     a.output.write_text(json.dumps(result,indent=2)+"\n")
     print(json.dumps(result,sort_keys=True))
 
@@ -172,7 +199,9 @@ if __name__=="__main__":
     algo.add_argument("--paced-rows",action="store_true")
     algo.add_argument("--prefix-rows",action="store_true")
     algo.add_argument("--sis-rows",action="store_true")
+    parser.add_argument("--counted-history",action="store_true")
+    parser.add_argument("--occurrence-horizon",type=int,default=512)
     args=parser.parse_args()
-    if (args.packed_versions or args.paced_rows or args.prefix_rows or args.sis_rows) and not args.row_parameters:
+    if (args.packed_versions or args.paced_rows or args.prefix_rows or args.sis_rows or args.counted_history) and not args.row_parameters:
         parser.error("the selected row archive requires public row parameters")
     run(args)

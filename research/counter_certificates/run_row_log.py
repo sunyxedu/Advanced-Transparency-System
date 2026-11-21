@@ -111,12 +111,18 @@ class Comparison:
             self.packets.append(proof)
             cp = new
 
-    def query(self, native, original_size, original, bridge, label, low, high, latest, hash_packet):
+    def row_opening(self, native, hash_fields):
         cp = self.by_size[native.size]
-        fields = caps.decode(hash_packet)
+        fields = list(hash_fields)
         fields[4] = [self.archive.opening(cp.row_count, fields[2])]
         if self.pages:
             _, fields[1] = self.pages.paths(cp.index, [fields[0]])
+        return fields
+
+    def query(self, native, original_size, original, bridge, label, low, high, latest, hash_packet):
+        cp = self.by_size[native.size]
+        fields = caps.decode(hash_packet)
+        fields[:5] = self.row_opening(native,fields[:5])
         return log.read_original(self.profile, cp, original_size, original, bridge, label, low, high,
                                  latest, caps.encode(fields))
 
