@@ -30,16 +30,10 @@ def bridge_prime(profile, point, cohort, complement):
     return prime
 
 
-def verify(profile, point, factor, opening):
-    """The caller derives the token prime from the original row and authenticates the live root."""
+def check_bridge(profile, point, cohort, complement, first, second, residue):
     require(isinstance(point, Point) and uint(point.time) and digest(point.scope), "invalid original anchor")
-    require(type(factor) is int and factor.bit_length() == profile.bits and factor % 2 == 1,
-            "invalid temporal token representative")
-    require(type(opening) is list and len(opening) == 7 and opening[0] == TAG,
-            "invalid temporal membership format")
-    _, cohort, complement, first, second, residue, member = opening
     group = profile.be
-    target, a, b, u, v, w = map(group.unit, (point.root, cohort, complement, first, second, member))
+    target, a, b, u, v = map(group.unit, (point.root, cohort, complement, first, second))
     require(type(residue) is bytes and len(residue) == (profile.challenge_bits + 7) // 8,
             "noncanonical temporal quotient residue")
     r = int.from_bytes(residue, 'big')
@@ -48,7 +42,18 @@ def verify(profile, point, factor, opening):
     require(r < prime and group.normalize(pow(u, prime, n) * pow(group.base, r, n)) == b
             and group.normalize(pow(v, prime, n) * pow(a, r, n)) == target,
             "invalid exponent bridge to the original live root")
-    require(group.normalize(pow(w, factor, n)) == a, "row missing from the claimed cohort")
+
+
+def verify(profile, point, factor, opening):
+    """The caller derives the token prime from the original row and authenticates the live root."""
+    require(type(factor) is int and factor.bit_length() == profile.bits and factor % 2 == 1,
+            "invalid temporal token representative")
+    require(type(opening) is list and len(opening) == 7 and opening[0] == TAG,
+            "invalid temporal membership format")
+    _, cohort, complement, first, second, residue, member = opening
+    check_bridge(profile, point, cohort, complement, first, second, residue)
+    group = profile.be
+    require(group.wire(pow(group.unit(member), factor, group.modulus)) == cohort, "row missing from the claimed cohort")
 
 
 def containing_node(width, first, stop, cut):

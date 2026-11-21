@@ -4,6 +4,7 @@ from bisect import bisect_right
 from struct import pack
 
 import external_prefix_caps as caps
+import containment_membership as containment
 from historical_point_vector import Pin
 import lifetime_quotients as life
 from packed_digit_runs import require
@@ -12,9 +13,11 @@ from vindex_history import digest, uint
 
 
 class ProofSuite:
-    def __init__(self, suite, *, challenge_bits=128):
+    def __init__(self, suite, *, challenge_bits=128, layout='dyadic'):
         require(suite.group is not None, "temporal page proofs require a signed hidden-order suite")
+        require(layout in ('dyadic', 'containment'), "unknown temporal page layout")
         self.suite = suite
+        self.layout = containment if layout == 'containment' else temporal
         self.bridge = life.Profile(suite.group, caps.hashed(b'HPV-time1', suite.context),
                                    representative_bits=suite.prime_bits, challenge_bits=challenge_bits)
 
@@ -42,7 +45,7 @@ class ProofSuite:
             page_id = index >> (s.shift * level)
             digit = (index >> (s.shift * (level - 1))) % s.radix
             point = temporal.Point(pin.version, self.scope(level, page_id), pin.root)
-            temporal.verify(self.bridge, point, s.label(level, digit, child), entry[2])
+            self.layout.verify(self.bridge, point, s.label(level, digit, child), entry[2])
             pin = child
         require(pin == Pin(0, value), "different original row at the verified point")
 
@@ -79,7 +82,7 @@ class Epoch:
         scope = proofs.scope(level, page_id)
         points = [temporal.Point(t, scope, page.heads[t]) for t in range(start, stop + 1)]
         lives = [life.Life(a, b, p) for a, b, p in zip(births, deaths, factors, strict=True)]
-        self.table = temporal.Archive(proofs.bridge, points, lives, allow_disjoint_repetitions=True)
+        self.table = proofs.layout.Archive(proofs.bridge, points, lives, allow_disjoint_repetitions=True)
 
     def get(self, pin, digit):
         t = pin.version - self.start
