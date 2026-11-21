@@ -24,14 +24,20 @@ import lagged_view as lag
 from rank_page_cover import Directory
 from rfc_catalog_query import consistency_path,verify_consistency
 from rfc_interval_store import Records
+from query_receipts import choose
 from source_key_classes import partition,source_input
 from source_public_sample import load
 import view_certificate as pair
 
 
-def windows(arch,catalog,tail,head,tree,labels,pins):
+def windows(arch,catalog,tail,head,tree,labels,pins,view_cost):
     compact=[]
     flat=[]
+    only=[]
+    source=fork.source_journal(head.stages.policy,head.stages.size,head.stages.epochs,head.stages.final_chain)
+    genesis=svc.Archive(9,head.stages.policy,Random(177),raw_view=(tree,arch.records))
+    s0=lag.anchors(source,None,head.stages.policy,9)
+    from_source=lookup.connect(s0,source,catalog.journal(),tuple(h for _,h,_ in catalog.peaks),None)
     queries=0
     keys=sorted({k for v in labels for k in v}|{b"no-such-catalogue-key."})
     for pin in pins:
@@ -41,15 +47,23 @@ def windows(arch,catalog,tail,head,tree,labels,pins):
                 truth=tuple((i,arch.records[i]) for i in range(lo,pin) if k in labels[i])
                 for latest in (False,True):
                     x=lookup.encode(arch,catalog,pin,k,lo,pin,latest)
+                    z=lookup.encode(genesis,catalog,pin,k,lo,pin,latest)
                     y=lag.open_tail(arch,tail,pin,k,lo,pin,latest)
                     want=truth[-1:] if latest else truth
                     assert lookup.read(arch.p,head,pin,raw_root,k,lo,pin,latest,x)==want
+                    assert lookup.read(genesis.p,from_source,pin,raw_root,k,lo,pin,latest,z)==want
                     assert lag.read(arch.p,head.stages,pin,raw_root,k,lo,pin,latest,y)==want
                     size=sum(len(v) for _,v in want)
+                    only.append(len(z)-size)
                     compact.append(len(x)-size)
                     flat.append(len(y)-size)
                     queries+=1
-    return dict(queries=queries,catalogue_median_nonpayload_bytes=median(compact),flat_median_nonpayload_bytes=median(flat),
+    best,picks=choose(only,compact,view_cost)
+    gains=[max(0,a-b) for a,b in zip(only,compact,strict=True)]
+    return dict(queries=queries,extra_view_bytes=view_cost,source_only_median_nonpayload_bytes=median(only),
+                source_only_total=sum(only),always_view_total=sum(compact)+view_cost,best_total=best,
+                choose_view_queries=len(picks),one_query_earns_view=sum(g>view_cost for g in gains),
+                total_optional_savings_before_receipt=sum(gains),catalogue_median_nonpayload_bytes=median(compact),flat_median_nonpayload_bytes=median(flat),
                 catalogue_max_nonpayload_bytes=max(compact),flat_max_nonpayload_bytes=max(flat))
 
 
@@ -146,7 +160,8 @@ def run(a):
     pins=sorted({0,n,*a.cuts,*(i*n//18 for i in range(19))})
     for pin in pins:
         verify_consistency(pin,sample.end,sample.tree.at(pin).root,sample.tree.at(sample.end).root,consistency_path(sample.tree.at(sample.end),pin))
-    results=windows(arc,catalog,tail,head,sample.tree,labels,pins)
+    extra=a.old_receipt.stat().st_size+len(cbor2.dumps(anchor)) if a.old_receipt else 0
+    results=windows(arc,catalog,tail,head,sample.tree,labels,pins,extra)
     packet=cbor2.loads(lookup.encode(arc,catalog,n,b"no-such-catalogue-key.",0,n,False))
     if a.anchor<epochs:
         assert packet[4] is not None

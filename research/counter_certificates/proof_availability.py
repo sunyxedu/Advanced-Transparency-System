@@ -1,103 +1,9 @@
-"""Choose the least expensive cold path among source and directory proofs already available at each raw checkpoint."""
+"""Least additive cold cost over ordered, already completed proof endpoints, including receipt prices."""
 
-from bisect import bisect_left
 from dataclasses import dataclass
 from itertools import accumulate
 
 from packed_digit_runs import require
-
-
-class Order:
-    """Ordered set of completed directory epoch numbers."""
-    def __init__(self,n):
-        self.bit=[0]*(n+1)
-        self.count=0
-
-    def insert(self,index):
-        i=index+1
-        self.count+=1
-        while i<len(self.bit):
-            self.bit[i]+=1
-            i+=i&-i
-
-    def before(self,index):
-        total=0
-        while index:
-            total+=self.bit[index]
-            index-=index&-index
-        return total
-
-    def select(self,rank):
-        require(1<=rank<=self.count,"invalid directory rank")
-        step=1<<((len(self.bit)-1).bit_length()-1)
-        i=0
-        while step:
-            j=i+step
-            if j<len(self.bit) and self.bit[j]<rank:
-                i=j
-                rank-=self.bit[j]
-            step//=2
-        return i
-
-
-def larger(a,b):
-    if a is None: return b
-    if b is None: return a
-    return max(a,b)
-
-
-class Scores:
-    def __init__(self,n):
-        self.size=1<<(n-1).bit_length()
-        self.best=[None]*(2*self.size)
-        self.lazy=[0]*(2*self.size)
-
-    def _shift(self,i,amount):
-        if self.best[i] is not None:
-            score,source=self.best[i]
-            self.best[i]=(score+amount,source)
-            self.lazy[i]+=amount
-
-    def _push(self,i):
-        if self.lazy[i]:
-            self._shift(2*i,self.lazy[i])
-            self._shift(2*i+1,self.lazy[i])
-            self.lazy[i]=0
-
-    def set(self,pos,score):
-        def walk(i,lo,hi):
-            if hi-lo==1:
-                self.best[i]=(score,pos)
-                self.lazy[i]=0
-                return
-            self._push(i)
-            mid=(lo+hi)//2
-            if pos<mid: walk(2*i,lo,mid)
-            else: walk(2*i+1,mid,hi)
-            self.best[i]=larger(self.best[2*i],self.best[2*i+1])
-        walk(1,0,self.size)
-
-    def add(self,first,stop,delta):
-        def walk(i,lo,hi):
-            if stop<=lo or hi<=first or self.best[i] is None: return
-            if first<=lo and hi<=stop:
-                self._shift(i,delta)
-                return
-            self._push(i)
-            mid=(lo+hi)//2
-            walk(2*i,lo,mid)
-            walk(2*i+1,mid,hi)
-            self.best[i]=larger(self.best[2*i],self.best[2*i+1])
-        walk(1,0,self.size)
-
-    def maximum(self,first,stop):
-        def walk(i,lo,hi):
-            if stop<=lo or hi<=first or self.best[i] is None: return None
-            if first<=lo and hi<=stop: return self.best[i]
-            self._push(i)
-            mid=(lo+hi)//2
-            return larger(walk(2*i,lo,mid),walk(2*i+1,mid,hi))
-        return walk(1,0,self.size)
 
 
 @dataclass(frozen=True,slots=True)
@@ -107,46 +13,121 @@ class Read:
     cost:int
 
 
-def replay(times,raw,normalized,source_ready,directory_ready,*,max_source_age=None,max_directory_age=None):
+def best(a,b):
+    if a is None: return b
+    if b is None: return a
+    return max(a,b)
+
+
+@dataclass(frozen=True,slots=True)
+class Range:
+    directory:tuple|None=None
+    source:tuple|None=None
+    pair:tuple|None=None
+
+
+EMPTY=Range()
+
+
+def merge(left,right):
+    pair=best(left.pair,right.pair)
+    if left.directory is not None and right.source is not None:
+        a,d=left.directory
+        b,s=right.source
+        pair=best(pair,(a+b,s,d))
+    return Range(best(left.directory,right.directory),best(left.source,right.source),pair)
+
+
+def shift(r,a,b):
+    def offset(entry,value):
+        return (entry[0]+value,*entry[1:]) if entry is not None else None
+    return Range(offset(r.directory,b),offset(r.source,a-b),offset(r.pair,a))
+
+
+class Calendar:
+    """Store the ordinary and receipt-price-only totals, so arbitrary historical ranges can be clipped."""
+    def __init__(self,raw,normalized):
+        require(len(raw)==len(normalized) and all(v>=0 for v in (*raw,*normalized)),"invalid tail costs")
+        self.a=list(accumulate(raw,initial=0)); self.b=list(accumulate(normalized,initial=0))
+        self.size=1<<(len(self.a)-1).bit_length()
+        self.ordinary=[EMPTY]*(2*self.size)
+        self.prices=[EMPTY]*(2*self.size)
+        self.fees=[[None,None,None] for _ in self.a]
+
+    def change(self,i,kind,price):
+        require(0<=i<len(self.a) and kind in (0,1,2) and (price is None or price>=0),"invalid proof offer")
+        self.fees[i][kind]=price
+        d,s,joint=self.fees[i]
+        pair=(-joint,i,i) if joint is not None else None
+        if d is not None and s is not None:
+            pair=best(pair,(-d-s,i,i))
+        r=Range((-d,i) if d is not None else None,(-s,i) if s is not None else None,pair)
+        pos=self.size+i
+        self.prices[pos]=r
+        self.ordinary[pos]=shift(r,self.a[i],self.b[i])
+        while pos>1:
+            pos//=2
+            self.prices[pos]=merge(self.prices[2*pos],self.prices[2*pos+1])
+            self.ordinary[pos]=merge(self.ordinary[2*pos],self.ordinary[2*pos+1])
+
+    def _range(self,tree,first,stop):
+        left=right=EMPTY
+        first+=self.size
+        stop+=self.size
+        while first<stop:
+            if first&1:
+                left=merge(left,tree[first]);first+=1
+            if stop&1:
+                stop-=1;right=merge(tree[stop],right)
+            first//=2;stop//=2
+        return merge(left,right)
+
+    def choose(self,observed,low,high):
+        """The requested epoch interval is (low, high]; available later prefixes may authenticate it."""
+        require(0<=low<=high<=observed<len(self.a),"invalid historical selection")
+        left=shift(self._range(self.prices,0,low+1),self.a[low],self.b[low])
+        middle=self._range(self.ordinary,low+1,high+1)
+        right=shift(self._range(self.prices,high+1,observed+1),self.a[high],self.b[high])
+        result=merge(merge(left,middle),right).pair
+        if result is None: return None
+        value,s,d=result
+        return Read(s,d,self.a[high]-value)
+
+
+def replay(times,raw,normalized,source_ready,directory_ready,*,max_source_age=None,max_directory_age=None,
+           source_fee=None,directory_fee=None,joint_ready=None,joint_fee=None,windows=None):
     n=len(raw)
     require(len(times)==n+1 and all(x<=y for x,y in zip(times,times[1:])) and
-            len(normalized)==len(source_ready)==len(directory_ready)==n and all(v>=0 for v in (*raw,*normalized)),
-            "invalid proof completion calendar")
+            len(source_ready)==len(directory_ready)==n,"invalid proof completion calendar")
     require(all(x is None or x>=0 for x in (max_source_age,max_directory_age)),"invalid wall-clock limit")
-    a=list(accumulate(raw,initial=0)); b=list(accumulate(normalized,initial=0))
+    require(windows is None or len(windows)==n,"wrong number of historical windows")
+    require((joint_ready is None)==(joint_fee is None),"joint availability and price must be paired")
+    cal=Calendar(raw,normalized)
     events=[]
-    for kind,ready in enumerate((directory_ready,source_ready)):
-        for i,at in enumerate(ready,1):
-            if at is not None:
-                require(at>=times[i],"proof completed before its input")
-                events.append((at,kind,i))
-    events.sort()
-    scores=Scores(n+1);scores.set(0,0)
-    order=Order(n+1);order.insert(0)
+    def offers(kind,ready,fees,age,genesis):
+        prices=[0]*n if fees is None else fees
+        require(len(ready)==len(prices)==n and all(x>=0 for x in prices),"invalid prices")
+        all_offers=[(0,times[0],0)] if genesis else []
+        all_offers.extend((i,at,prices[i-1]) for i,at in enumerate(ready,1) if at is not None)
+        for i,at,fee in all_offers:
+            require(at>=times[i],"proof completed before its input")
+            if age is not None and at>times[i]+age: continue
+            events.append((at,0,i,kind,fee))
+            if age is not None:
+                # Expiration at a timestamp follows queries at that exact timestamp.
+                events.append((times[i]+age,1,i,kind,None))
+    offers(0,directory_ready,directory_fee,max_directory_age,True)
+    offers(1,source_ready,source_fee,max_source_age,True)
+    if joint_ready is not None:
+        limits=[x for x in (max_source_age,max_directory_age) if x is not None]
+        offers(2,joint_ready,joint_fee,min(limits) if limits else None,False)
+    events.sort(key=lambda e:e[:4])
     result=[];j=0
     for t,now in enumerate(times[1:],1):
-        while j<len(events) and events[j][0]<=now:
-            _,source,i=events[j]
-            if source:
-                prev=order.select(order.before(i+1))
-                scores.set(i,a[i]-b[i]+b[prev])
-            else:
-                rank=order.before(i)
-                prev=order.select(rank)
-                stop=order.select(rank+1) if rank<order.count else n+1
-                scores.add(i,stop,b[i]-b[prev])
-                order.insert(i)
+        while j<len(events) and events[j][:2]<=(now,0):
+            _,_,i,kind,fee=events[j]
+            cal.change(i,kind,fee)
             j+=1
-        low=0 if max_source_age is None else bisect_left(times,now-max_source_age,hi=t+1)
-        if max_directory_age is not None:
-            threshold=bisect_left(times,now-max_directory_age,hi=t+1)
-            rank=order.before(threshold)+1
-            low=max(low,order.select(rank) if rank<=order.count else t+1)
-        hit=scores.maximum(low,t+1) if low<=t else None
-        if hit is None:
-            result.append(None)
-        else:
-            value,s=hit
-            d=order.select(order.before(s+1))
-            result.append(Read(s,d,a[t]-value))
+        lo,hi=(0,t) if windows is None else windows[t-1]
+        result.append(cal.choose(t,lo,hi))
     return result

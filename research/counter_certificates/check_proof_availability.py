@@ -37,3 +37,44 @@ if __name__=="__main__":
                 qty+=1
     assert replay([0,1,2],[1,1],[20,1],[1,2],[None,None])[-1]==Read(0,0,2)
     print("all-ready-pair oracle comparisons",qty)
+
+
+def priced(ts,r,w,ss,dd,js,fs,fd,fj,windows,ms,md):
+    a=list(accumulate(r,initial=0));b=list(accumulate(w,initial=0))
+    results=[]
+    for t,(lo,hi) in enumerate(windows,1):
+        possible=[]
+        def eligible(i,arr,age):
+            return (not i or arr[i-1] is not None and arr[i-1]<=ts[t]) and (age is None or ts[t]-ts[i]<=age)
+        for s in range(t+1):
+            sx=min(hi,max(lo,s))
+            for d in range(s+1):
+                dx=min(hi,max(lo,d))
+                base=a[hi]-a[sx]+b[sx]-b[dx]
+                if eligible(s,ss,ms) and eligible(d,dd,md):
+                    possible.append((base+(fs[s-1] if s else 0)+(fd[d-1] if d else 0),-s,-d))
+                if s==d and s and eligible(s,js,ms) and eligible(s,js,md):
+                    possible.append((base+fj[s-1],-s,-d))
+        if possible:
+            v,s,d=min(possible);results.append(Read(-s,-d,v))
+        else: results.append(None)
+    return results
+
+
+if __name__=="__main__":
+    qty=0
+    for n in range(1,19):
+        for _ in range(24):
+            ts=list(accumulate((rng.randrange(4) for _ in range(n)),initial=0))
+            r=[rng.randrange(10) for _ in range(n)];w=[rng.randrange(8) for _ in r]
+            def schedule():
+                return [x+rng.randrange(10) if rng.randrange(4) else None for x in ts[1:]]
+            ss,dd,js=schedule(),schedule(),schedule()
+            fs,fd,fj=([rng.randrange(25) for _ in r] for _ in range(3))
+            windows=[tuple(sorted((rng.randrange(t+1),rng.randrange(t+1)))) for t in range(1,n+1)]
+            for ms,md in ((None,None),(4,9),(0,0),(3,None)):
+                args=(ts,r,w,ss,dd)
+                assert replay(*args,max_source_age=ms,max_directory_age=md,source_fee=fs,directory_fee=fd,
+                              joint_ready=js,joint_fee=fj,windows=windows)==priced(*args,js,fs,fd,fj,windows,ms,md)
+                qty+=1
+    print("historical windows with separate and joint receipt prices",qty)
