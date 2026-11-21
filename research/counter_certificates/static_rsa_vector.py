@@ -34,11 +34,15 @@ class StaticVector:
         self.identity = hashed(b"row-rsa-cf-v1", natural(modulus), natural(base), pack(">Q", size),
                                *(natural(e) for e in self.primes))
         self.bases = {}
+        self.outside = {}
+        self._pairs = {}
         n = 1
         while n <= size:
             basis = [None] * n
+            nodes = [None] * (2*n)
 
-            def complements(lo, hi, u):
+            def complements(lo, hi, u, at):
+                nodes[at] = u
                 if hi == lo + 1:
                     basis[lo] = u
                     return
@@ -48,11 +52,12 @@ class StaticVector:
                     right = pow(right, self.primes[i], modulus)
                 for i in range(mid, hi):
                     left = pow(left, self.primes[i], modulus)
-                complements(lo, mid, left)
-                complements(mid, hi, right)
+                complements(lo, mid, left, 2*at)
+                complements(mid, hi, right, 2*at+1)
 
-            complements(0, n, base)
+            complements(0, n, base, 1)
             self.bases[n] = tuple(basis)
+            self.outside[n] = tuple(nodes)
             n *= 2
 
     def wire(self, x):
@@ -107,3 +112,64 @@ class StaticVector:
         message = int.from_bytes(value, "big")
         expected = pow(self.bases[size][index], message, self.modulus) * pow(w, self.primes[index], self.modulus)
         require(c == expected % self.modulus, "different static cell")
+
+    def change(self, size, commitment, differences):
+        for j, delta in differences:
+            commitment = commitment * pow(self.bases[size][j], delta, self.modulus) % self.modulus
+        return commitment
+
+    def update_opening(self, size, index, opening, differences):
+        for j, delta in differences:
+            if j == index or delta == 0:
+                continue
+            lo, hi = sorted((index, j))
+            key = size, lo, hi
+            if key not in self._pairs:
+                first, second = self.primes[lo], self.primes[hi]
+                x = pow(first, -1, second)
+                y = (1-x*first) // second
+                bases = self.bases[size]
+                self._pairs[key] = pow(bases[hi], x, self.modulus) * pow(bases[lo], y, self.modulus) % self.modulus
+            opening = opening * pow(self._pairs[key], delta, self.modulus) % self.modulus
+        return opening
+
+
+class RunOpenings:
+    """Calculate one globally indexed sparse run's witnesses in q log2(q) resumable steps."""
+
+    def __init__(self, backend, size, start, width, get_value):
+        require(size in backend.bases and width > 0 and width.bit_count() == 1 and start % width == 0 and
+                0 <= start < start+width <= size, "invalid sealed interval")
+        self.backend, self.start, self.width = backend, start, width
+        self.height = width.bit_length()-1
+        self.get_value = get_value
+        self.used, self.limit = 0, width*self.height
+        self.pair = None
+        outside = backend.outside[size][(size+start)//width]
+        # Integer heap addresses model already reserved, initially unwritten RAM.
+        # Exactly 2q-1 pairs can be stored, including when publication stops mid-job.
+        self.heap = {1: (outside, 1)}
+
+    @property
+    def done(self):
+        return self.used == self.limit
+
+    def step(self):
+        require(not self.done, "sealed run already finished")
+        depth, offset = divmod(self.used, self.width)
+        half = self.width >> (depth+1)
+        child, k = divmod(offset, half)
+        dest = (2 << depth) + child
+        u, v = self.heap[dest//2] if k == 0 else self.pair
+        coordinate = self.start + (child ^ 1)*half + k
+        e = self.backend.primes[coordinate]
+        message = int.from_bytes(self.get_value(coordinate), "big")
+        modulus = self.backend.modulus
+        self.pair = pow(u, e, modulus), pow(v, e, modulus)*pow(u, message, modulus) % modulus
+        if k + 1 == half:
+            self.heap[dest] = self.pair
+        self.used += 1
+
+    def opening(self, coordinate):
+        require(self.done and self.start <= coordinate < self.start + self.width, "run opening not ready")
+        return self.backend.wire(self.heap[self.width+coordinate-self.start][1])
