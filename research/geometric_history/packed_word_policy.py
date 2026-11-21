@@ -17,8 +17,8 @@ class Policy:
                 and len(self.saved) == len(self.initial) and all(0 <= v <= program.mask for v in self.initial)
                 and maximum > 0 and len(self.buffers) <= program.mask,"invalid source ABI")
         self.raw_slots = (capacity+self.unit-1)//self.unit
-        require(program.inputs == len(initial)+1+self.raw_slots,"incorrect source input layout")
-        require(all(0 <= slot < program.cells for slot in (count,*saved)),"invalid output or state slot")
+        require(program.inputs == len(self.initial)+1+self.raw_slots,"incorrect source input layout")
+        require(all(0 <= slot < program.cells for slot in (count,*self.saved)),"invalid output or state slot")
         for length,base,size in self.buffers:
             require(0 <= length < program.cells and 1 <= size <= min(program.mask,1024) and 0 <= base
                     and base+(size+self.unit-1)//self.unit <= program.cells,"invalid key buffer")
@@ -27,17 +27,22 @@ class Policy:
         self.state_tag = b"word-state-v1"+self.identifier
 
     def state_bytes(self, words):
-        require(len(words) == len(self.initial),"wrong source continuation length")
+        require(len(words) == len(self.initial) and all(type(w) is int and 0 <= w <= self.program.mask for w in words),
+                "invalid source continuation")
         return b"".join(v.to_bytes(self.unit,"little") for v in words)
 
     def state_root(self, words):
         return sha256(self.state_tag+self.state_bytes(words)).digest()
 
-    def derive(self, state, raw):
+    def derive(self, state, raw, *, routing=True):
         require(type(raw) is bytes and len(raw) <= self.capacity,"record exceeds public source profile")
         words = [int.from_bytes(raw[i:i+self.unit],"little") for i in range(0,len(raw),self.unit)]
         inputs = (*state,len(raw),*words,*([0]*(self.raw_slots-len(words))))
-        tape, run = observed(self.program,inputs,self.maximum)
+        if routing:
+            tape,run = observed(self.program,inputs,self.maximum)
+        else:
+            tape,run = None,self.program.run(inputs,self.maximum)
+            require(run.halted,"incomplete source evaluation")
         n = run.memory[self.count]
         require(n <= len(self.buffers),"source wrote too many keys")
         keys = []

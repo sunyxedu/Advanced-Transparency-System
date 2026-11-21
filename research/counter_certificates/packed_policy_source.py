@@ -34,7 +34,7 @@ class Sealed:
 
 
 class Codec:
-    def __init__(self, origin, policy, mode, native, repetitions, *, lines=False):
+    def __init__(self, origin, policy, mode, native, repetitions, *, lines=False,tree_catalogue=False):
         require(type(repetitions) is int and 1 <= repetitions <= 4096,"invalid table test count")
         self.policy, self.native, self.mode, self.repetitions = policy,native,mode,repetitions
         self.grid = Grid(policy.program.width)
@@ -42,6 +42,9 @@ class Codec:
         self.lines = lines
         if lines:
             self.identifier = caps.hashed(b"PWDULID1",self.identifier)
+        self.tree_catalogue = tree_catalogue
+        if tree_catalogue:
+            self.identifier = caps.hashed(b"PWCTREE2",self.identifier)
         self.application = caps.hashed(b"PWLOGID1",origin,self.identifier,bytes([mode]),sha256(native.read_bytes()).digest())
         self.genesis = View(service.genesis(mode),policy.state_root(policy.initial))
 
@@ -113,10 +116,30 @@ class Codec:
 
     def directory(self, span, meta):
         old,new,rows,tape = self.metadata(span,meta)
-        source,_ = manifest.from_leaves(self.policy.identifier,old.size,[r[1] for r in rows],[r[2] for r in rows])
+        self._check_directory(old,new,[r[1] for r in rows],[r[2] for r in rows],tape)
+
+    def _check_directory(self,old,new,leaves,keys,tape):
+        source,_ = manifest.from_leaves(self.policy.identifier,old.size,leaves,keys,tree_catalogue=self.tree_catalogue)
         result = subprocess.run([self.native,"--ordered-source"],input=source.statement()+tape,capture_output=True)
         require(result.returncode == 0 and result.stdout == service.statement(self.policy.identifier,self.mode,
                 old.logical,new.logical),"incorrect directory update for the certified original rows")
+
+    def literal(self,span,data):
+        fields = caps.decode(data)
+        require(type(fields) is list and len(fields) == 5,"wrong directly disclosed witness")
+        start,end,state,raw,directory = fields
+        old,new = View.decode(start),View.decode(end)
+        require(type(state) is list and self.policy.state_root(state) == old.continuation and type(raw) is list
+                and 0 < len(raw) == new.size-old.size and type(directory) is bytes
+                and boundaries.state_digest(self.application,old) == span.before
+                and boundaries.state_digest(self.application,new) == span.after,"incorrect directly disclosed original interval")
+        leaves,names = [],[]
+        for record in raw:
+            state,keys,_ = self.policy.derive(state,record,routing=False)
+            leaves.append(sha256(b"\x00"+record).digest())
+            names.append(keys)
+        require(self.policy.state_root(state) == new.continuation,"different replayed policy outcome")
+        self._check_directory(old,new,leaves,names,directory)
 
 
 class MeasuredCodec(Codec):

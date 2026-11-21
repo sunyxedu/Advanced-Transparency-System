@@ -77,8 +77,8 @@ def run(a):
     def make_codec():
         args = (origin,p,a.mode,a.native,a.repetitions)
         if a.weighted_cache is not None:
-            return MeasuredCodec(*args,cuts=a.cuts,lines=a.lines)
-        return Codec(*args,lines=a.lines)
+            return MeasuredCodec(*args,cuts=a.cuts,lines=a.lines,tree_catalogue=a.tree_catalogue)
+        return Codec(*args,lines=a.lines,tree_catalogue=a.tree_catalogue)
     codec = make_codec()
     ctx = codec.application
     def new_directory():
@@ -95,7 +95,7 @@ def run(a):
             expected = [bytes([65+(record[0]&15)])]+([b"!"] if pos%2 == 0 else []) if record else []
             assert keys == expected
             rows.append([len(record),sha256(b"\x00"+record).digest(),keys,tape.wire()])
-        old,new,ordinary = original_step(store,p.identifier,raw,[r[2] for r in rows],1)
+        old,new,ordinary = original_step(store,p.identifier,raw,[r[2] for r in rows],1,tree_catalogue=a.tree_catalogue)
         before = View(old,p.state_root(before_state))
         end = View(new,p.state_root(state))
         meta = caps.encode([before.encode(),end.encode(),rows,caps.decode(ordinary)[3]])
@@ -114,6 +114,8 @@ def run(a):
                 restored += 1
                 yield span,body
     initial = boundaries.state_digest(ctx,codec.genesis)
+    direct = caps.Archive(ctx,initial,witness_bound=True)
+    direct_packets = []
     if a.weighted_cache is None:
         archive = caps.Archive(ctx,initial,atom_codec=codec,witness_bound=True)
     else:
@@ -137,7 +139,12 @@ def run(a):
             counts.append(dict(word_tables=mass,grid_side=codec.grid.q,meta_bytes=meta_bytes))
         heads = [g.header for g in archive.groups]
         packets.append(archive.publish(boundary=boundaries.evidence(heads,states,sample.tree)))
-    del archive
+        meta,saved,raw = caps.decode(body)
+        start,stop,_,dir_tape = caps.decode(meta)
+        direct.append(span.after,caps.encode([start,stop,saved,raw,dir_tape]))
+        heads = [g.header for g in direct.groups]
+        direct_packets.append(direct.publish(boundary=boundaries.evidence(heads,states,sample.tree)))
+    del archive,direct
     reader = make_codec()
     initial = boundaries.state_digest(ctx,reader.genesis)
     signed = sample.tree.at(sample.end).root
@@ -148,6 +155,8 @@ def run(a):
         actual = caps.verify(ctx,initial,i,packet,reader.directory,atom_codec=reader,**extra,
                              check_boundaries=lambda hs,data:boundaries.check(ctx,hs,data,state_type=View))
         assert actual == boundaries.state_digest(ctx,states[i])
+        assert caps.verify(ctx,initial,i,direct_packets[i-1],reader.literal,
+                           check_boundaries=lambda hs,data:boundaries.check(ctx,hs,data,state_type=View)) == actual
         existing_root(states[i],sample.end,signed,consistency_path(sample.tree.at(sample.end),states[i].size))
     keys = sorted({v for group in labels for v in group}|{b"NEVER"})
     queries = 0
@@ -164,10 +173,12 @@ def run(a):
     result = dict(origin=origin.decode(),signed_size=sample.end,records=states[-1].size,mode=a.mode,
                   original_cuts=a.cuts,word_width=a.width,repetitions=a.repetitions,atoms=counts,two_line_layout=a.lines,
                   historical_queries=queries,receipts_bytes=list(map(len,packets)),raw=states[-1].raw.hex(),
+                  direct_replay_receipts_bytes=list(map(len,direct_packets)),
                   policy=p.identifier.hex(),directory=states[-1].mapping.hex(),continuation=states[-1].continuation.hex())
     if a.weighted_cache is not None:
         result.update(cache_ratio=a.weighted_cache,from_genesis_replayed_blocks=replayed,
                       rebuilt_packed_blocks=restored,packet_hashes=[sha256(packet).hexdigest() for packet in packets])
+    result["tree_catalogue"] = a.tree_catalogue
     a.output.write_text(json.dumps(result,indent=2)+"\n")
     print(json.dumps(result,sort_keys=True))
 
@@ -182,5 +193,6 @@ if __name__ == "__main__":
     cmd.add_argument("--repetitions",type=int,default=1)
     cmd.add_argument("--lines",action="store_true")
     cmd.add_argument("--weighted-cache",type=int)
+    cmd.add_argument("--tree-catalogue",action="store_true")
     cmd.add_argument("--cuts",nargs="+",type=int,required=True)
     run(cmd.parse_args())
