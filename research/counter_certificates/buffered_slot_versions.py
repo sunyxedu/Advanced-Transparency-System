@@ -47,6 +47,9 @@ class Base:
             at >>= 1
         return self.children[index],path
 
+    def subtree(self,index,radix_bits):
+        return self.hashes[radix_bits+1-index.bit_length()] if self.uniform else self.hashes[index]
+
 
 class Profile:
     def __init__(self,context,radix_bits,levels,capacity,value_bytes,*,increments=True):
@@ -197,6 +200,26 @@ class Archive:
             node = child
         return cbor2.dumps([node.data,rows],canonical=True)
 
+    def opening_many(self,pin,slots):
+        p = self.p
+        p.checked_pin(pin)
+        require(pin.updates < len(self.roots) and self.roots[pin.updates].root == pin.root,"unknown old checkpoint")
+        keys = ordered_slots(p,slots)
+        tape = []
+        def walk(node,rank,group):
+            if node is p.empty[rank]:
+                tape.append(None)
+            elif rank == 1:
+                tape.append(node.data)
+            else:
+                by_digit = slot_groups(p,rank,group)
+                hidden = [node.base.subtree(i,p.bits) for level in holes(p.degree,by_digit) for i in level]
+                tape.append([node.data,hidden])
+                for j,part in by_digit.items():
+                    walk(node.base.children[0 if node.base.uniform else j],rank-1,part)
+        if keys: walk(self.roots[pin.updates],p.levels,keys)
+        return cbor2.dumps(tape,canonical=True)
+
 
 def transition(p,pin,slot,value,packet,*,work=None):
     next_count = p.next_count(pin)
@@ -256,3 +279,69 @@ def read(p,pin,slot,packet):
         digest = p.page(rank,digest,pending)
     require(digest == pin.root,"slot proof opens a different root")
     return value
+
+
+def ordered_slots(p,slots):
+    keys = tuple(slots)
+    require(all(type(i) is int and 0 <= i < p.limit for i in keys) and
+            all(a < b for a,b in zip(keys,keys[1:])),"expected distinct increasing slot numbers")
+    return keys
+
+
+def slot_groups(p,rank,keys):
+    parts = {}
+    for key in keys:
+        parts.setdefault(p.digit(key,rank),[]).append(key)
+    return parts
+
+
+def holes(degree,digits):
+    active = {degree+j for j in digits}
+    while 1 not in active:
+        yield sorted(i^1 for i in active if i^1 not in active)
+        active = {i//2 for i in active}
+
+
+def read_many(p,pin,slots,packet):
+    p.checked_pin(pin)
+    keys = ordered_slots(p,slots)
+    tape = iter(decode(packet))
+    stop = object()
+    def walk(rank,lo,group):
+        item = next(tape,stop)
+        require(item is not stop,"missing slot multiproof page")
+        if item is None:
+            return p.empty[rank].root,dict.fromkeys(group,0)
+        if rank == 1:
+            require(type(item) is bytes and len(item)==p.degree*p.vb,"wrong terminal multiproof")
+            values = {}
+            for slot in group:
+                pos = (slot-lo)*p.vb
+                values[slot] = int.from_bytes(item[pos:pos+p.vb],"big")
+            return p.leaf(item),values
+        require(type(item) is list and len(item)==2 and type(item[0]) is bytes and len(item[0]) < p.width*p.capacity
+                and type(item[1]) is list and all(type(x) is bytes and len(x)==32 for x in item[1]),"invalid multiproof header")
+        pending,opaque = item
+        by_digit = slot_groups(p,rank,group)
+        active,values = {},{}
+        for j,part in by_digit.items():
+            child,counts = walk(rank-1,lo+(j << (p.bits*(rank-1))),part)
+            active[p.degree+j] = child
+            values.update(counts)
+        cursor = iter(opaque)
+        for height,missing in enumerate(holes(p.degree,by_digit),1):
+            for i in missing:
+                h = next(cursor,stop)
+                require(h is not stop,"missing multiproof sibling")
+                active[i] = h
+            active = {i:p.combine(rank,height,active[2*i],active[2*i+1]) for i in {v//2 for v in active}}
+        require(next(cursor,stop) is stop,"surplus multiproof sibling")
+        for slot,v,_ in p.entries(pending,lo,rank):
+            if slot in values: values[slot] = p.applied(values[slot],v)
+        return p.page(rank,active[1],pending),values
+    values = {}
+    if keys:
+        root,values = walk(p.levels,0,keys)
+        require(root == pin.root,"slot multiproof opens a different checkpoint")
+    require(next(tape,stop) is stop,"unconsumed slot multiproof")
+    return values

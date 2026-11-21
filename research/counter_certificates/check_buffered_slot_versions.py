@@ -6,7 +6,7 @@ import json
 from random import Random
 
 import cbor2
-from buffered_slot_versions import Archive,Pin,Profile,read,transition
+from buffered_slot_versions import Archive,Pin,Profile,read,read_many,transition
 
 
 def rejects(call):
@@ -38,6 +38,9 @@ def small():
                 for i,x in enumerate(truth):
                     assert read(p,pin,i,archive.opening(pin,i)) == x
                     tests += 1
+                for keys_at_cut in ((),(0,2),(1,2,3),(0,1,2,3)):
+                    packet = archive.opening_many(pin,keys_at_cut)
+                    assert read_many(p,pin,keys_at_cut,packet) == {i:truth[i] for i in keys_at_cut}
             rejects(lambda:transition(p,Pin(old.updates,b"X"*32),slot,value,proof))
             changed += 1
     return tests,changed
@@ -66,6 +69,10 @@ def wide():
             packet = cbor2.loads(original)
             bad = bytearray(packet[0]); bad[-1] ^= 1; packet[0] = bytes(bad)
             rejects(lambda:read(p,pin,slot,cbor2.dumps(packet,canonical=True)))
+        keys = tuple(sorted(set(rng.randrange(p.limit) for _ in range(40))))
+        multi = arc.opening_many(arc.pin,keys)
+        assert read_many(p,arc.pin,keys,multi) == {i:values[i] for i in keys}
+        rejects(lambda:read_many(p,arc.pin,keys,cbor2.dumps(cbor2.loads(multi)+[None],canonical=True)))
         assert work["flushes"] <= (d-1)*n//g
         assert work["child_roots"] == p.degree*work["flushes"]
         assert work["visits"] <= n+work["child_roots"]
