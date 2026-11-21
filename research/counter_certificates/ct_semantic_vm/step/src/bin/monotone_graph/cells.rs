@@ -24,6 +24,60 @@ pub struct Resource {
     death: u64,
 }
 
+impl Resource {
+    pub fn ordinal(&self) -> u64 {
+        self.row.ordinal
+    }
+    pub fn live_at_entry(&self, end: u64) -> bool {
+        self.spender == 0 && self.row.born <= end
+    }
+    pub fn wire(&self) -> Vec<u8> {
+        let r = &self.row;
+        let mut out = vec![b'R'];
+        out.extend(r.ordinal.to_be_bytes());
+        out.extend(r.born.to_be_bytes());
+        for key in [r.key, r.next] {
+            out.push(u8::from(key.is_some()));
+            if let Some(k) = key {
+                out.extend(k);
+            }
+        }
+        out.extend(r.rank.to_be_bytes());
+        if let Some((pos, leaf)) = r.last {
+            out.extend(pos.to_be_bytes());
+            out.extend(leaf);
+        }
+        out.extend(r.chain);
+        for n in [self.creator, self.spender, self.death] {
+            out.extend(n.to_be_bytes());
+        }
+        out
+    }
+    pub fn retire(
+        &mut self,
+        rules: &Rules,
+        first: u64,
+        event: u64,
+        end: u64,
+        key: Hash,
+        pos: u64,
+        leaf: Hash,
+    ) -> Vec<Resource> {
+        assert!(self.spender == 0 && self.creator < event);
+        let rows = rules.replace(&self.row, first, end, key, pos, leaf);
+        self.spender = event;
+        self.death = end;
+        rows.into_iter()
+            .map(|row| Resource {
+                row,
+                creator: event,
+                spender: 0,
+                death: 0,
+            })
+            .collect()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
     frame: u64,
@@ -232,6 +286,52 @@ impl Rules {
             _ => panic!("event missing"),
         }
     }
+    fn replace(&self, r: &Row, first: u64, end: u64, key: Hash, pos: u64, leaf: Hash) -> Vec<Row> {
+        assert!(r.ordinal < first && r.born <= end && pos < end);
+        let same = r.key == Some(key);
+        assert!(same || (r.key.is_none_or(|k| k < key) && r.next.is_none_or(|k| key < k)));
+        assert!(!same || r.last.unwrap().0 < pos);
+        let rank = if same {
+            r.rank.checked_add(1).unwrap()
+        } else {
+            1
+        };
+        let start = if same {
+            r.chain
+        } else {
+            h(b"MGkey001", &[&self.scope, &key])
+        };
+        let chain = h(
+            b"MGchain1",
+            &[
+                &self.scope,
+                &key,
+                &rank.to_be_bytes(),
+                &pos.to_be_bytes(),
+                &leaf,
+                &start,
+            ],
+        );
+        let mut rows = Vec::with_capacity(if same { 1 } else { 2 });
+        if !same {
+            rows.push(Row {
+                ordinal: first,
+                born: end,
+                next: Some(key),
+                ..r.clone()
+            });
+        }
+        rows.push(Row {
+            ordinal: first.checked_add(u64::from(!same)).unwrap(),
+            born: end,
+            key: Some(key),
+            next: r.next,
+            rank,
+            last: Some((pos, leaf)),
+            chain,
+        });
+        rows
+    }
     pub fn check(&self, cells: &Opened, addr: u64, needed: &mut BTreeSet<u64>) {
         let (old, new) = &cells[&addr];
         let i = addr % self.stride;
@@ -314,63 +414,14 @@ impl Rules {
                         && prior.creator < i
                         && r.born <= e.end
                 );
-                let same = r.key == Some(e.key);
-                assert!(
-                    same || (r.key.is_none_or(|k| k < e.key) && r.next.is_none_or(|k| e.key < k))
-                );
-                assert!(!same || r.last.unwrap().0 < e.pos);
-                assert_eq!(e.count, if same { 1 } else { 2 });
-                let rank = if same {
-                    r.rank.checked_add(1).unwrap()
-                } else {
-                    1
-                };
-                let start = if same {
-                    r.chain
-                } else {
-                    h(b"MGkey001", &[&self.scope, &e.key])
-                };
-                let chain = h(
-                    b"MGchain1",
-                    &[
-                        &self.scope,
-                        &e.key,
-                        &rank.to_be_bytes(),
-                        &e.pos.to_be_bytes(),
-                        &e.leaf,
-                        &start,
-                    ],
-                );
-                if !same {
-                    needed.insert(self.addr(0, e.first));
-                    let repaired = self.row(cells, e.first);
-                    assert_eq!(repaired.creator, i);
-                    assert_eq!(
-                        repaired.row,
-                        Row {
-                            ordinal: e.first,
-                            born: e.end,
-                            next: Some(e.key),
-                            ..r.clone()
-                        }
-                    );
+                let rows = self.replace(r, e.first, e.end, e.key, e.pos, e.leaf);
+                assert_eq!(rows.len(), usize::from(e.count));
+                for row in rows {
+                    needed.insert(self.addr(0, row.ordinal));
+                    let actual = self.row(cells, row.ordinal);
+                    assert_eq!(actual.creator, i);
+                    assert_eq!(actual.row, row);
                 }
-                let born = e.first + u64::from(!same);
-                needed.insert(self.addr(0, born));
-                let result = self.row(cells, born);
-                assert_eq!(result.creator, i);
-                assert_eq!(
-                    result.row,
-                    Row {
-                        ordinal: born,
-                        born: e.end,
-                        key: Some(e.key),
-                        next: r.next,
-                        rank,
-                        last: Some((e.pos, e.leaf)),
-                        chain
-                    }
-                );
             }
             Body::Cut(c) => {
                 assert!(

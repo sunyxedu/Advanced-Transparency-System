@@ -38,6 +38,30 @@ pub fn advance_to(
     input: &mut Input<'_>,
     peaks: &mut Vec<(u64, Hash)>,
 ) -> Cut {
+    advance_with(
+        rules,
+        number,
+        old,
+        next_vm,
+        policy,
+        journal,
+        input,
+        peaks,
+        &mut |_, _, _| {},
+    )
+}
+
+pub fn advance_with(
+    rules: &Rules,
+    number: u64,
+    old: &Cut,
+    next_vm: Hash,
+    policy: &Hash,
+    journal: &[u8],
+    input: &mut Input<'_>,
+    peaks: &mut Vec<(u64, Hash)>,
+    event: &mut impl FnMut(Hash, u64, Hash),
+) -> Cut {
     let tree_catalog = match &journal[..8] {
         b"CPSRC001" => false,
         b"CPSRC002" => true,
@@ -95,6 +119,7 @@ pub fn advance_to(
             let value = input.hash();
             assert!(base <= pos && pos < end);
             history.push(History::atom(pos, value));
+            event(key, pos, value);
             tape = emit(&tape, &key, pos, &value);
         }
         groups.push((key, history.root()));

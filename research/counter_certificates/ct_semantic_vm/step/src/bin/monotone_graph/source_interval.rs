@@ -3,6 +3,14 @@ use super::{claims, h, source, wire, Input};
 use risc0_zkvm::{guest::env, sha::Digest};
 
 pub fn verify(data: &[u8]) -> Vec<u8> {
+    verify_with(data, |_, _, _| {}, |_| {})
+}
+
+pub fn verify_with(
+    data: &[u8],
+    mut event: impl FnMut(wire::Hash, u64, wire::Hash),
+    mut publish: impl FnMut(&Cut),
+) -> Vec<u8> {
     let mut input = Input(data);
     assert_eq!(input.take(8), b"MGsegin1");
     let mode = input.byte();
@@ -56,9 +64,10 @@ pub fn verify(data: &[u8]) -> Vec<u8> {
             env::verify_integrity(&claim).unwrap();
             post
         };
-        current = source::advance_to(
-            &rules, no, &current, next, &policy, j, &mut input, &mut peaks,
+        current = source::advance_with(
+            &rules, no, &current, next, &policy, j, &mut input, &mut peaks, &mut event,
         );
+        publish(&current);
     }
     input.done();
     let mut journal = b"MGsrc001".to_vec();
