@@ -14,6 +14,10 @@ def h(tag, *parts):
     return sha256(tag+b''.join(parts)).digest()
 
 
+def pair(left, right):
+    return h(b'MEpair01', left, right)
+
+
 def scope(suite, level, page, base):
     require(suite.group is None and 1 <= level <= suite.depth and uint(page) and uint(base) and base % suite.radix == 0,
             'invalid native hash window')
@@ -61,7 +65,7 @@ class Table:
         for i, value in enumerate(self.rows):
             self.tree[self.width+i] = h(b'MEleaf01',self.tag,value)
         for i in range(self.width-1,0,-1):
-            self.tree[i] = h(b'MEpair01',self.tree[2*i],self.tree[2*i+1])
+            self.tree[i] = pair(self.tree[2*i],self.tree[2*i+1])
         self.root = h(b'MEroot01',self.tag,pack('>Q',n),self.tree[1])
 
     def path(self, i):
@@ -78,7 +82,7 @@ def verify_path(domain, kind, n, index, value, path, root):
     tag = h(b'MEtype01',domain,kind)
     node = h(b'MEleaf01',tag,value)
     for sibling in path:
-        node = h(b'MEpair01',sibling,node) if index&1 else h(b'MEpair01',node,sibling)
+        node = pair(sibling,node) if index&1 else pair(node,sibling)
         index //= 2
     require(h(b'MEroot01',tag,pack('>Q',n),node) == root, 'epoch table differs from its certificate')
 
@@ -173,6 +177,11 @@ def merge(domain, radix, prior, delta):
             and a.start <= a.stop < b.stop <= a.start+radix, 'nonconsecutive hash page inputs')
     old, changes = prior.rows.rows,delta.rows.rows
     require(len(old) == radix+a.stop-a.start and len(changes) == b.stop-b.start, 'incorrect merge sizes')
+    result = merge_lifetimes(radix, a.start, b.start, b.stop, old, changes)
+    return Contents(domain,a.start,b.stop,a.before,b.after,prior.columns.rows+delta.columns.rows,result,b'D')
+
+
+def merge_lifetimes(radix, base_version, prior_version, final_version, old, changes):
     result = []
     i = j = 0
     for digit in range(radix):
@@ -180,7 +189,7 @@ def merge(domain, radix, prior, delta):
         while i < len(old) and int.from_bytes(old[i][:4],'big') == digit:
             _, born, end, value = parse_life(old[i]); i += 1
             if current is None:
-                require(born == a.start,'missing base slot')
+                require(born == base_version,'missing base slot')
             else:
                 require(current[1] == born and current[0] < born, 'inconsistent old lifetimes')
                 result.append(life(digit,*current))
@@ -189,8 +198,8 @@ def merge(domain, radix, prior, delta):
         born, _, value = current
         while j < len(changes) and int.from_bytes(changes[j][:4],'big') == digit:
             _, v, next_value = parse_edit(changes[j]); j += 1
-            require(b.start < v <= b.stop and born < v, 'unordered new slot changes')
+            require(prior_version < v <= final_version and born < v, 'unordered new slot changes')
             result.append(life(digit,born,v,value)); born,value = v,next_value
         result.append(life(digit,born,0,value))
     require(i == len(old) and j == len(changes),'unknown extra slot')
-    return Contents(domain,a.start,b.stop,a.before,b.after,prior.columns.rows+delta.columns.rows,result,b'D')
+    return result
