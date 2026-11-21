@@ -52,6 +52,18 @@ def check(group):
     malformed = caps.decode(proof)
     malformed[0][0] += 1
     reject(lambda: suite.evaluate(archive.pin, 8, value, caps.encode(malformed)))
+    before = archive.pin
+    with_error = dict((k, len(v.changes)) for k, v in archive.pages.items())
+    try:
+        with archive.transaction():
+            archive.write(8, value, empty)
+            archive.write(8, value, empty)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('failed transaction unexpectedly committed')
+    assert archive.pin == before and archive.open(before, 8) == (value, proof)
+    assert with_error == {k: len(v.changes) for k, v in archive.pages.items()}
     return dict(edits=len(edits), original_memberships=checked, local_changes=sum(len(p.changes) for p in archive.pages.values()),
                 cached_pages=sum(len(p.snapshots)-1 for p in archive.pages.values()))
 

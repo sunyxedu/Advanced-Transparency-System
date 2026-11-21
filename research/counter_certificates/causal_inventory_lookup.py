@@ -149,6 +149,11 @@ def query(p,state,z,label,low,high,latest,packet,*,temporal_openings=False):
         require(uint(item[0]) and item[0]==r and uint(item[1]) and item[1]<state.size and digest(item[2]) and
                 digest(item[3]) and hashes.read(pp,pin,r-1,proof)==p.event_leaf(key,item),"incorrect historical occurrence")
         events[r]=item
+    return checked_values(p, key, c, low, high, latest, left, right, events, values)
+
+
+def checked_values(p, key, c, low, high, latest, left, right, events, values):
+    """Verify raw contents and completeness after authenticating the exact boundary ranks."""
     require((not right or events[right][1]<high) and (right==c or events[right+1][1]>=high),"bad upper cutoff")
     if latest:
         needed=bool(right and events[right][1]>=low)

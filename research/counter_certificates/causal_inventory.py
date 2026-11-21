@@ -138,18 +138,14 @@ def update(p,old,key,pos,leaf,ordinal,extend):
     return [repaired,new],event
 
 
-def verify(p,old,frame,packet):
-    """This local relation checks the proposal. Its causal validity additionally needs a seal."""
-    p.valid(old)
+def walk_source(p, old, frame, packet, visit):
+    """Check the original chronology and all policy occurrence groups while visiting their rows."""
     v=caps.decode(packet)
     require(type(v) is list and len(v)==3 and type(v[1]) is list and type(v[2]) is list,"invalid inventory source packet")
     inputs,peaks,groups=v
     src=mapped.manifest_rows(p,old,frame,inputs)
     require(len(groups)==len(src.rows) and all(map(digest,peaks)),"incorrect source groups or frontier")
     raw=raw_batch.append(old.size,old.raw,tuple(peaks),src.count,raw_batch.phase(old.size,src.count),src.roots)
-    be=p.seal.be
-    made,spent=be.unit(old.made),be.unit(old.spent)
-    ordinal,consumed=old.produced,old.consumed
     for (key,ref),items in zip(src.rows,groups,strict=True):
         require(type(items) is list and len(items)==ref.count,"wrong source group length")
         stack=[]
@@ -158,14 +154,29 @@ def verify(p,old,frame,packet):
                     and digest(item[1]) and type(item[2]) is bytes,"malformed original incidence")
             pos,leaf,previous,proof=item
             posting.carry(j,stack,posting.atom(pos,leaf),posting.join)
-            row=Row.parse(previous,ordinal)
-            changed,_=update(p,row,key,pos,leaf,ordinal,lambda h,b,v:hashes.advance(h,b,v,proof))
-            spent=pow(spent,p.factor(row),be.modulus)
-            for output in changed:
-                made=pow(made,p.factor(output),be.modulus)
-            ordinal+=len(changed); consumed+=1
+            visit(key, pos, leaf, previous, proof, old.size + src.count)
         require(posting.fold(stack,posting.join)==ref,"claimed occurrences differ from the verified raw mapping")
-    result=State(old.size+src.count,raw,frame.after,ordinal,consumed,be.wire(made),be.wire(spent))
+    return old.size + src.count, raw
+
+
+def verify(p,old,frame,packet):
+    """This local relation checks the proposal. Its causal validity additionally needs a seal."""
+    p.valid(old)
+    be=p.seal.be
+    made,spent=be.unit(old.made),be.unit(old.spent)
+    ordinal,consumed=old.produced,old.consumed
+
+    def visit(key, pos, leaf, previous, proof, end):
+        nonlocal made, spent, ordinal, consumed
+        row=Row.parse(previous,ordinal)
+        changed,_=update(p,row,key,pos,leaf,ordinal,lambda h,b,v:hashes.advance(h,b,v,proof))
+        spent=pow(spent,p.factor(row),be.modulus)
+        for output in changed:
+            made=pow(made,p.factor(output),be.modulus)
+        ordinal+=len(changed); consumed+=1
+
+    size, raw = walk_source(p, old, frame, packet, visit)
+    result=State(size,raw,frame.after,ordinal,consumed,be.wire(made),be.wire(spent))
     p.valid(result)
     return result
 

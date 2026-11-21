@@ -1,6 +1,7 @@
 """Versioned fixed-radix point array with matched hash and strong-RSA page openings."""
 
 from dataclasses import dataclass
+from contextlib import contextmanager
 from struct import pack
 
 import external_prefix_caps as caps
@@ -173,6 +174,28 @@ class Archive:
         self.suite = suite
         self.pages = {}
         self.pin = suite.defaults[-1]
+        self._undo = None
+
+    @contextmanager
+    def transaction(self):
+        require(self._undo is None, "nested point vector transaction")
+        original = self.pin
+        self._undo = {}
+        try:
+            yield
+        except BaseException:
+            for key, version in self._undo.items():
+                if version is None:
+                    self.pages.pop(key, None)
+                else:
+                    page = self.pages[key]
+                    page.current = page.at(version).copy()
+                    del page.changes[version:]
+                    del page.snapshots[1 + version // self.suite.radix:]
+            self.pin = original
+            raise
+        finally:
+            self._undo = None
 
     def _path(self, pin, index):
         s = self.suite
@@ -207,6 +230,8 @@ class Archive:
             next_pin = Pin(version + 1, root)
         for level, page_id, digit, value, tag, root in staged:
             key = level, page_id
+            if self._undo is not None and key not in self._undo:
+                self._undo[key] = len(self.pages[key].changes) if key in self.pages else None
             if key not in self.pages:
                 self.pages[key] = PageHistory(self.suite, level)
             self.pages[key].replace(digit, value, tag, root)
