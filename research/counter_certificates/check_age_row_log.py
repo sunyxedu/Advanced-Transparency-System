@@ -116,6 +116,7 @@ if __name__=='__main__':
     for name in ('directory','graph','corpus','verifier','wasm','reader','image','receipt-host','pause-host','sumdb','age-image'):
         cli.add_argument('--'+name,type=Path)
     cli.add_argument('--receipts', type=Path,nargs='+')
+    cli.add_argument('--prefix-receipt',type=Path)
     cli.add_argument('--paused',type=Path,nargs='+')
     cli.add_argument('--cuts',type=int,nargs='+')
     cli.add_argument('--ct-log',choices=('sabre','argon'))

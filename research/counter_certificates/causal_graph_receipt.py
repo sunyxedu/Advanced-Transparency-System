@@ -48,14 +48,14 @@ def profile_wire(p, origin, image):
 
 def source_segment(p, origin, image, mode, start, prior, parts):
     """Journal and post-state for each source part were authenticated under its original ABI."""
-    require(mode in (0,1) and parts and 0 <= start < p.stride, 'invalid source segment')
+    require(mode in (0,1,2) and parts and 0 <= start < p.stride, 'invalid source segment')
     old = replace(prior,rows=0)
     first = caps.decode(parts[0][1])[0]
     require(len(first) == old.size.bit_count(), 'different starting peak count')
     body = [b'MGsegin1',bytes([mode]),profile_wire(p,origin,image),pack('>Q',start),old.wire(),*first,pack('>I',len(parts))]
     for journal, source, cut in parts:
         full = source_part(journal,source)
-        body.extend((journal, cut.continuation if mode else b'', full[len(journal):]))
+        body.extend((journal, cut.continuation if mode==1 else b'', full[len(journal):]))
     end = start+len(parts)
     final = replace(parts[-1][2],rows=0)
     claim = b'MGsrc001'+bytes([mode,p.bits])+p.scope+pack('>QQ',start,end)+old.wire()+final.wire()

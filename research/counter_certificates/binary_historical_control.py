@@ -80,7 +80,7 @@ class Archive:
         pieces = [b'BIinput1', bytes([mode]), profile_wire(p, trust.origin.encode(), trust.raw_image),
                   pack('>Q',0), first.state.encode(), first.vm, pack('>I',len(self.tapes))]
         for end, tape in zip(self.states[1:], self.tapes, strict=True):
-            pieces.extend((end.vm if mode else b'', field(tape)))
+            pieces.extend((end.vm if mode==1 else b'', field(tape)))
         claim = b'BIclaim1'+bytes([mode, p.bits])+p.scope+trust.raw_image+first.wire()+last.wire()
         return b''.join(pieces), claim
 

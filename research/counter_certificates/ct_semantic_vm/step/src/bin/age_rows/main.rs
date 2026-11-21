@@ -42,11 +42,7 @@ fn main() {
     assert_eq!(r.take(8), b"ARinput1");
     let mode = r.byte();
     let (bits, scope, _, initial, image) = r.profile();
-    match mode {
-        0 => assert_eq!(initial, h(b"MGstateless1", &[&image])),
-        1 => assert_eq!(initial, image),
-        _ => panic!("unknown ABI"),
-    }
+    wire::source_initial(mode, initial, image);
     let rules = Rules::new(scope, initial, bits);
     let tag = |v: &[u8]| h(b"MG-leaf1", &[&scope, v]);
     let mut index = r.u64();

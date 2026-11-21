@@ -1,6 +1,8 @@
 use super::cells::{Body, Cut, Rules};
 use super::{claims, h, source, wire, Input};
 use risc0_zkvm::{guest::env, sha::Digest};
+#[path = "../../../../checkpoint_carry.rs"]
+mod carry;
 
 pub fn verify(data: &[u8]) -> Vec<u8> {
     verify_with(data, |_, _, _| {}, |_| {})
@@ -15,11 +17,7 @@ pub fn verify_with(
     assert_eq!(input.take(8), b"MGsegin1");
     let mode = input.byte();
     let (bits, scope, policy, initial, image) = input.profile();
-    match mode {
-        0 => assert_eq!(initial, h(b"MGstateless1", &[&image])),
-        1 => assert_eq!(initial, image),
-        _ => panic!("unknown source ABI"),
-    };
+    wire::source_initial(mode, initial, image);
     let rules = Rules::new(scope, initial, bits);
     let start = input.u64();
     let Some(Body::Cut(old)) = Body::parse(input.take(153)) else {
@@ -57,12 +55,15 @@ pub fn verify_with(
         let next = if mode == 0 {
             env::verify(image, j).unwrap();
             initial
-        } else {
+        } else if mode == 1 {
             let post = input.hash();
             assert_ne!(post, [0; 32]);
             let claim = claims::paused(Digest::from(current.vm), Digest::from(post), j);
             env::verify_integrity(&claim).unwrap();
             post
+        } else {
+            assert_eq!(&j[..8], b"CPSRC001");
+            carry::add(current.vm, j.try_into().unwrap(), wire::hash)
         };
         current = source::advance_with(
             &rules, no, &current, next, &policy, j, &mut input, &mut peaks, &mut event,
@@ -70,6 +71,15 @@ pub fn verify_with(
         publish(&current);
     }
     input.done();
+    if mode == 2 {
+        let summary = carry::journal(
+            policy,
+            current.size,
+            u32::try_from(end).unwrap(),
+            current.vm,
+        );
+        env::verify(image, &summary[..]).unwrap();
+    }
     let mut journal = b"MGsrc001".to_vec();
     journal.extend_from_slice(&[mode, bits]);
     journal.extend_from_slice(&scope);

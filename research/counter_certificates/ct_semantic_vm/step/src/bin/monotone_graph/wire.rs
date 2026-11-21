@@ -17,6 +17,16 @@ pub fn h(tag: &[u8], parts: &[&[u8]]) -> Hash {
 
 pub struct Input<'a>(pub &'a [u8]);
 
+#[allow(dead_code)]
+pub fn source_initial(mode: u8, initial: Hash, image: Hash) {
+    match mode {
+        0 => assert_eq!(initial, h(b"MGstateless1", &[&image])),
+        1 => assert_eq!(initial, image),
+        2 => assert_eq!(initial, hash(b"CPCHAIN0")),
+        _ => panic!("unknown original source ABI"),
+    }
+}
+
 impl<'a> Input<'a> {
     pub fn take(&mut self, count: usize) -> &'a [u8] {
         let (head, rest) = self.0.split_at(count);

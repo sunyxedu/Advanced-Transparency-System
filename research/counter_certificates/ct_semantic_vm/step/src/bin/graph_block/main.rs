@@ -47,11 +47,7 @@ fn main() {
     };
     let mode = r.byte();
     let (bits, scope, _, initial, raw_image) = r.profile();
-    match mode {
-        0 => assert_eq!(initial, h(b"MGstateless1", &[&raw_image])),
-        1 => assert_eq!(initial, raw_image),
-        _ => panic!("unknown original source ABI"),
-    }
+    wire::source_initial(mode, initial, raw_image);
     let rules = Rules::new(scope, initial, bits);
     let source_image = r.hash();
     let a = r.u64();

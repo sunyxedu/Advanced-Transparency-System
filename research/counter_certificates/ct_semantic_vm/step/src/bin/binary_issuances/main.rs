@@ -1,5 +1,7 @@
 #![no_main]
 
+#[path = "../../../../checkpoint_carry.rs"]
+mod carry;
 #[path = "../../../../checkpoint_pause.rs"]
 mod claims;
 #[allow(dead_code)]
@@ -26,11 +28,7 @@ fn main() {
     assert_eq!(r.take(8), b"BIinput1");
     let mode = r.byte();
     let (bits, scope, policy, initial, image) = r.profile();
-    match mode {
-        0 => assert_eq!(initial, h(b"MGstateless1", &[&image])),
-        1 => assert_eq!(initial, image),
-        _ => panic!("unknown source ABI"),
-    }
+    wire::source_initial(mode, initial, image);
     let mut index = r.u64();
     let mut state: [u8; 72] = r.take(72).try_into().unwrap();
     let mut vm = r.hash();
@@ -52,7 +50,7 @@ fn main() {
     let n = r.u32();
     assert!(n > 0 && index.checked_add(u64::from(n)).unwrap() < 1u64 << bits);
     for _ in 0..n {
-        let post = if mode == 1 { r.hash() } else { initial };
+        let mut post = if mode == 1 { r.hash() } else { initial };
         assert_ne!(post, [0; 32]);
         let tape = r.field();
         let result =
@@ -60,13 +58,16 @@ fn main() {
                 assert_eq!(&journal[8..40], &policy);
                 if mode == 0 {
                     env::verify(image, &journal[..]).unwrap();
-                } else {
+                } else if mode == 1 {
                     env::verify_integrity(&claims::paused(
                         Digest::from(vm),
                         Digest::from(post),
                         journal,
                     ))
                     .unwrap();
+                } else {
+                    assert_eq!(&journal[..8], b"CPSRC001");
+                    post = carry::add(vm, journal, wire::hash);
                 }
             });
         assert_eq!(result.len(), 185);
@@ -87,6 +88,11 @@ fn main() {
         index += 1;
     }
     r.done();
+    if mode == 2 {
+        let size = u64::from_be_bytes(state[..8].try_into().unwrap());
+        let summary = carry::journal(policy, size, u32::try_from(index).unwrap(), vm);
+        env::verify(image, &summary[..]).unwrap();
+    }
     claim.extend(index.to_be_bytes());
     claim.extend(state);
     claim.extend(vm);

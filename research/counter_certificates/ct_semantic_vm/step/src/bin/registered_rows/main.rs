@@ -106,11 +106,7 @@ fn main() {
     assert_eq!(r.take(8), b"BRinput1");
     let mode = r.byte();
     let (bits, scope, _, initial, image) = r.profile();
-    match mode {
-        0 => assert_eq!(initial, h(b"MGstateless1", &[&image])),
-        1 => assert_eq!(initial, image),
-        _ => panic!("unknown ABI"),
-    }
+    wire::source_initial(mode, initial, image);
     let rules = Rules::new(scope, initial, bits);
     let mut index = r.u64();
     let mut rows = r.hash();

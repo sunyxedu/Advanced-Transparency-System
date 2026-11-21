@@ -34,7 +34,7 @@ def prepare(a):
     origin = a.ct_log or 'sum.golang.org'
     g, s = (x.read_text().strip() for x in a.components)
     cfg = [origin, p.policy, p.initial_vm, bytes.fromhex(meta['source_image']), p.bits,
-           a.catalogue_image.read_text().strip(), [g, s, int(bool(a.paused))]]
+           a.catalogue_image.read_text().strip(), [g, s, 2 if a.prefix_receipt else int(bool(a.paused))]]
     trust = Trust(*cfg)
     write(d, 'trust', cfg)
     obj = json.loads(a.corpus.read_bytes())
@@ -74,9 +74,12 @@ def prepare(a):
         for i, cut in enumerate(arc.cuts):
             for high in range(cut.size+1):
                 for key in keys:
-                    for latest_only in (False, True):
-                        requests.append([i, high, tree.at(high).root, key, high//2 if latest_only else 0,
-                                         high, latest_only, graph.checkpoint(p, i, cut)])
+                    ranges=[(0,high,False),(high//2,high,True)]
+                    if a.interior:
+                        lo,stop=high//4,(3*high+3)//4
+                        ranges.extend((lo,stop,last) for last in (False,True))
+                    for lo,stop,last in dict.fromkeys(ranges):
+                        requests.append([i,high,tree.at(high).root,key,lo,stop,last,graph.checkpoint(p,i,cut)])
     answers, packets = [], []
     for i, size, raw_root, key, low, high, latest_only, issued in requests:
         cut = arc.cuts[i]
@@ -148,11 +151,13 @@ if __name__ == '__main__':
         cli.add_argument('--'+arg, type=Path)
     cli.add_argument('--components', type=Path, nargs=2)
     cli.add_argument('--receipts', type=Path, nargs='+')
+    cli.add_argument('--prefix-receipt',type=Path)
     cli.add_argument('--paused', type=Path, nargs='+')
     cli.add_argument('--catalogues', type=Path, nargs='+')
     cli.add_argument('--cuts', type=int, nargs='+')
     cli.add_argument('--ct-log', choices=('sabre','argon'))
     cli.add_argument('--direct', action='store_true')
+    cli.add_argument('--interior',action='store_true')
     cli.add_argument('--bits', type=int, default=6)
     a = cli.parse_args()
     a.directory.mkdir(exist_ok=True, parents=True)

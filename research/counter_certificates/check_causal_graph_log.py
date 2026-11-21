@@ -17,6 +17,7 @@ import checkpoint_manifest as manifest
 import external_prefix_caps as caps
 from ct_cold_disclosure import TreeHash
 from ct_semantic_index import verified_journal
+import fork_checkpoint as carried
 from monotone_graph import verify
 from packed_digit_runs import require
 from rank_page_cover import Directory
@@ -52,6 +53,38 @@ def fixture():
 
 
 def original(a):
+    if getattr(a,'prefix_receipt',None):
+        require(not a.receipts and not a.paused and a.image and a.receipt_host and a.cuts,
+                'use one authenticated original prefix')
+        data=a.corpus.read_bytes()
+        sample=load(data,a.verifier,a.ct_log)
+        require(sample.base==0 and all(0<=lo<hi<=sample.end for lo,hi in zip([0,*a.cuts[:-1]],a.cuts)),
+                'incorrect carried source boundaries')
+        policy_id=sha256(a.wasm.read_bytes()).digest()
+        image=bytes.fromhex(a.image.read_text().strip())
+        latest=verified_journal(a.receipt_host,image.hex(),a.prefix_receipt)
+        chain=carried.EMPTY_CHAIN
+        labels,frames=[],[]
+        with policy(a.reader,a.wasm,policy_id) as mapper:
+            for lo,hi in zip([0,*a.cuts[:-1]],a.cuts,strict=True):
+                rows=sample.rows[lo:hi]
+                names=mapper(rows)
+                src,_=manifest.make(policy_id,lo,rows,names)
+                journal=src.statement()
+                after=carried.append(chain,journal)
+                frames.append(SourceFrame(chain,after,journal))
+                chain=after
+                labels.extend(names)
+                verify_consistency(hi,sample.end,sample.tree.at(hi).root,sample.tree.at(sample.end).root,
+                                   consistency_path(sample.tree.at(sample.end),hi))
+        require(latest==carried.source_journal(policy_id,a.cuts[-1],len(frames),chain),
+                'different cumulative raw manifests or calendar')
+        signed=json.loads(data)['SignedHead']
+        size=signed['tree_size'] if a.ct_log else int(b64decode(signed,validate=True).splitlines()[1])
+        p=Rules((a.ct_log or 'sum.golang.org').encode(),policy_id,carried.EMPTY_CHAIN,image,a.bits)
+        return p,sample.tree,sample.rows,labels,frames,a.cuts,dict(
+            source_mode='verified original cumulative halt receipt',external_signed_size=size,verified_sample=sample.end,
+            policy=policy_id.hex(),source_image=image.hex(),source_receipt_bytes=a.prefix_receipt.stat().st_size)
     if a.receipts or a.paused:
         require(a.image and a.receipt_host and not (a.receipts and a.paused)
                 and len(a.receipts or a.paused) == len(a.cuts), 'missing independently pinned source setup')
@@ -205,6 +238,7 @@ def main():
                 'receipt-host', 'graph-id', 'graph-receipt', 'pause-host', 'cap-id', 'source-part-id'):
         cli.add_argument('--'+arg, type=Path)
     cli.add_argument('--receipts', nargs='+', type=Path)
+    cli.add_argument('--prefix-receipt',type=Path)
     cli.add_argument('--paused', nargs='+', type=Path)
     cli.add_argument('--cuts', nargs='+', type=int)
     cli.add_argument('--ct-log', choices=('sabre','argon'))
