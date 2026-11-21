@@ -146,14 +146,20 @@ def extract(circuit, data):
     n = len(circuit.gates)
     require(data.shape == (g.q,g.q,n+len(circuit.aux)) and data.dtype == np.uint8 and np.all(data < g.q),
             "wrong full table shape or alphabet")
+    good_rows = np.ones(g.q,dtype=bool)
+    good_cols = np.ones(g.q,dtype=bool)
+    for i in range(data.shape[2]):
+        page = data[:,:,i]
+        bound = g.ny if i < n else 2*g.ny-1
+        good_cols &= np.all(g.extend(page[:g.nx],g.nx) == page,axis=0)
+        good_rows &= np.all(g.extend(page.T[:bound],bound) == page.T,axis=0)
+    require(good_rows.sum() >= g.nx and good_cols.sum() >= (2*g.ny-1 if circuit.aux else g.ny),
+            "not enough globally consistent lines to decode")
+    chosen = tuple(int(x) for x in np.flatnonzero(good_cols)[:g.ny])
+    basis = g.basis_at(chosen,range(g.ny))
     vals = []
     for i in range(n):
         page = data[:,:,i]
-        columns = np.flatnonzero(np.all(g.extend(page[:g.nx],g.nx) == page,axis=0))
-        rows = np.flatnonzero(np.all(g.extend(page.T[:g.ny],g.ny) == page.T,axis=0))
-        require(8*len(columns) >= 7*g.q and 8*len(rows) >= 7*g.q, "too many non-code lines")
-        chosen = tuple(int(x) for x in columns[:g.ny])
-        basis = g.basis_at(chosen,range(g.ny))
         native = np.zeros((g.nx,g.ny),dtype=np.uint8)
         for j,col in enumerate(chosen):
             native ^= g.mul[page[:g.nx,col,None],basis[None,:,j]]

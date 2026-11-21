@@ -69,12 +69,16 @@ def main():
             except ValueError:
                 continue
             accepted += 1
-    assert 8*accepted <= 7*g.q*g.q
+    assert accepted <= max(g.nx+g.ny-2,2*g.ny-2)*g.q
     require_rejection(lambda:extract(c,wrong.data))
     honest = c.materialize(c.values([3,5]))
     # One bad intersection leaves enough exactly correct rows and columns to recover all inputs.
     honest[0,0,0] ^= np.uint8(1)
     assert extract(c,honest) == (3,5)
+    # Damage all but the necessary common lines. Those lines still fix every polynomial.
+    original = c.materialize(c.values([3,5]))
+    original[g.nx:,2*g.ny-1:,:] ^= np.uint8(3)
+    assert extract(c,original) == (3,5)
     print(json.dumps(dict(native_gate_results=ops,detached_profiles=openings,all_bad_product_coins=g.q*g.q,
                           accepted_bad_product_coins=accepted),indent=2))
 
