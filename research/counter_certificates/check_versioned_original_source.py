@@ -1,6 +1,7 @@
 """Verify a real persistent WASM source from cold boot, then detached version rows and original-key queries."""
 
 import argparse
+from base64 import b64decode
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -47,7 +48,10 @@ def checked_frame(before,policy_id,base,stop,folder,check):
 
 
 def run(a):
-    sample = load(a.corpus.read_bytes(),a.verifier,a.ct_log)
+    corpus = a.corpus.read_bytes()
+    sample = load(corpus,a.verifier,a.ct_log)
+    head = json.loads(corpus)["SignedHead"]
+    signed_size = head["tree_size"] if a.ct_log else int(b64decode(head,validate=True).splitlines()[1])
     policy_id = sha256(a.wasm.read_bytes()).digest()
     require(sample.base==0 and a.cuts and all(0 <= l < r <= sample.end for l,r in zip([0,*a.cuts[:-1]],a.cuts)),
             "invalid original cutoff")
@@ -81,11 +85,19 @@ def run(a):
                               emitted_rows=len(fields[8]),increment_proof_bytes=sum(map(len,fields[8]))))
             frozen.append(writer.cut); packets.append(proof)
     detached = p.genesis()
-    signed = sample.tree.at(sample.end)
+    sample_cut = sample.tree.at(sample.end)
     for want,frame,packet in zip(frozen[1:],frames,packets,strict=True):
         detached = log.verify(p,detached,frame,packet)
         assert detached == want
-        verify_consistency(detached.size,sample.end,detached.raw,signed.root,consistency_path(signed,detached.size))
+        verify_consistency(detached.size,sample.end,detached.raw,sample_cut.root,consistency_path(sample_cut,detached.size))
+    other = None
+    if a.row_parameters:
+        from check_static_rsa_vector import read as public_parameters
+        import run_row_log
+        backend = public_parameters(a.row_parameters)
+        require(backend.identity.hex() == a.row_setup_id, "unexpected row setup")
+        row_profile = run_row_log.Profile(p,backend,a.row_horizon)
+        other = run_row_log.Comparison(row_profile,writer,frozen,frames,packets)
     keys = sorted({k for group in labels for k in group})[:24]+[b"absent-verified-slot-log.example"]
     checks = 0
     for cut in frozen:
@@ -97,12 +109,19 @@ def run(a):
                     truth = tuple((i,sample.rows[i]) for i in range(lo,requested) if key in labels[i])
                     for latest in (False,True):
                         packet = writer.query(cut,key,lo,requested,latest)
-                        assert log.read_original(p,cut,requested,original,bridge,key,lo,requested,latest,packet) == (
-                            truth[-1:] if latest else truth)
+                        want = truth[-1:] if latest else truth
+                        assert log.read_original(p,cut,requested,original,bridge,key,lo,requested,latest,packet) == want
+                        if other:
+                            assert other.query(cut,requested,original,bridge,key,lo,requested,latest,packet) == want
                         checks += 1
-    result = dict(origin=origin.decode(),original_signed_size=sample.end,original_cuts=a.cuts,raw=frozen[-1].raw.hex(),
+    result = dict(origin=origin.decode(),original_signed_size=signed_size,authenticated_sample_size=sample.end,
+                  original_cuts=a.cuts,raw=frozen[-1].raw.hex(),
                   saved_rows=frozen[-1].row_count,used_slots=frozen[-1].used,source_image=profile.proof_image.hex(),
                   bootstrap=boot_work,source=source_work,directory=costs,detached_historical_queries=checks)
+    if other:
+        result["immutable_run_rows"] = dict(suite=other.profile.suite.hex(),setup=a.row_setup_id,
+                directory=other.costs,detached_historical_queries=checks,
+                checkpoint=other.by_size[frozen[-1].size].wire(other.profile.suite).hex())
     a.output.write_text(json.dumps(result,indent=2)+"\n")
     print(json.dumps(result,sort_keys=True))
 
@@ -117,4 +136,7 @@ if __name__=="__main__":
     parser.add_argument("--bits",type=int,default=3)
     parser.add_argument("--depth",type=int,default=3)
     parser.add_argument("--capacity",type=int,default=16)
+    parser.add_argument("--row-parameters",type=Path)
+    parser.add_argument("--row-setup-id")
+    parser.add_argument("--row-horizon",type=int,default=256)
     run(parser.parse_args())

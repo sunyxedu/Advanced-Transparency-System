@@ -91,9 +91,29 @@ class Profile:
         domain = caps.hashed(b"SVSRC001",origin,policy,initial_vm,source_identity or b"")
         self.directory = slots.Profile(domain,bits,depth,capacity,8)
         self.ctx = self.directory.context
+        self.suite = self.ctx
 
     def row_leaf(self,body):
         return TreeHash.leaf(b"SVROW001"+self.ctx+body)
+
+    def read_rows(self,old,leaves,opaque):
+        require(type(opaque) is list and all(map(digest,opaque)),"malformed old row proof")
+        if not leaves:
+            require(not opaque,"unnecessary old-row siblings")
+            return
+        cur = iter(opaque)
+        def outside(_start,_size):
+            x = next(cur,None)
+            require(x is not None,"missing row subtree")
+            return x
+        root = visit(old.row_count,[(i,i+1) for i in sorted(leaves)],outside,leaves.__getitem__,TreeHash.join)
+        require(next(cur,None) is None and root==old.row_root,"different immutable row history")
+
+    def extend_rows(self,old,rows,peaks):
+        return joined_rows(self,old,rows,peaks)
+
+    def read_row(self,cut,ordinal,leaf,path):
+        verify_inclusion(cut.row_count,ordinal,leaf,cut.row_root,tuple(path))
 
     def valid(self,cp):
         require(type(cp) is Cut and uint(cp.size) and uint(cp.used) and 1 <= cp.used <= self.directory.limit
@@ -143,7 +163,7 @@ def row_frontier(tree,n,indices):
 
 
 def check_immutable_rows(p,old,openings,opaque,versions):
-    require(type(openings) is list and type(opaque) is list and all(map(digest,opaque)),"malformed previous rows")
+    require(type(openings) is list,"malformed previous rows")
     leaves,claims = {},{}
     for entry in openings:
         require(type(entry) is list and len(entry)==2 and uint(entry[0]) and entry[0]<old.row_count,"invalid row ordinal")
@@ -153,17 +173,7 @@ def check_immutable_rows(p,old,openings,opaque,versions):
         leaves[i] = p.row_leaf(blob)
         claims[row.slot] = row
     require(claims.keys()==versions.keys(),"incomplete slot/row join")
-    if leaves:
-        keys = sorted(leaves)
-        cur = iter(opaque)
-        def outside(_start,_size):
-            x = next(cur,None)
-            require(x is not None,"missing row subtree")
-            return x
-        root = visit(old.row_count,[(i,i+1) for i in keys],outside,leaves.__getitem__,TreeHash.join)
-        require(next(cur,None) is None and root==old.row_root,"different immutable row history")
-    else:
-        require(not opaque,"unnecessary old-row siblings")
+    p.read_rows(old,leaves,opaque)
     return claims
 
 
@@ -230,7 +240,7 @@ def verify(p,old,frame,packet):
     pin = old.index
     for row,evidence in zip(new,changes,strict=True):
         pin = slots.transition(p.directory,pin,row.slot,1,evidence)
-    result = Cut(old.size+m.count,raw,used,old.row_count+len(new),joined_rows(p,old,new,row_peaks),pin,frame.after)
+    result = Cut(old.size+m.count,raw,used,old.row_count+len(new),p.extend_rows(old,new,row_peaks),pin,frame.after)
     p.valid(result)
     return result
 
@@ -338,7 +348,7 @@ def query(p,cut,label,low,high,latest,packet):
             and type(siblings) is list and type(posted) is list and type(data) is list and all(type(r) is bytes for r in data),
             "invalid slot query fields")
     version = slots.read(p.directory,cut.index,slot,path)
-    verify_inclusion(cut.row_count,ordinal,p.row_leaf(body),cut.row_root,tuple(siblings))
+    p.read_row(cut,ordinal,p.row_leaf(body),siblings)
     row = Row.parse(body,cut)
     require(row.slot == slot and row.version == version,"wide row has another slot or version")
     key = route(label)
