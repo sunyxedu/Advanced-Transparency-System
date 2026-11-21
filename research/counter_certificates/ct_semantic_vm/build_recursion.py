@@ -32,6 +32,7 @@ if __name__=='__main__':
     for field in ('rustc','host','target','output'):
         p.add_argument(field,type=Path)
     p.add_argument('--source-id')
+    p.add_argument('--view-heap',choices=('reuse','bump'),default='reuse')
     modes=p.add_mutually_exclusive_group()
     modes.add_argument('--balance',action='store_true')
     modes.add_argument('--checkpoint',action='store_true')
@@ -46,7 +47,8 @@ if __name__=='__main__':
     shared=((a.rustc.resolve(),a.host.resolve()),a.target.resolve(),a.output.resolve(),a.policy_sha)
     extra={}
     if a.view:
-        ident=compile_layer('step',None,None,*shared,binary='checkpoint_view',features=('stack-sha',))
+        features=('stack-sha','recycling-heap') if a.view_heap=='reuse' else ('stack-sha',)
+        ident=compile_layer('step',None,None,*shared,binary='checkpoint_view',features=features)
         elf=a.target/'riscv32im-risc0-zkvm-elf/release/checkpoint_view'
         syms=subprocess.check_output(['nm','-n',elf],text=True).splitlines()
         markers=[int(s.split()[0],16) for s in syms if s.endswith(' LOG_FRAME_ACTIVE')]
@@ -54,7 +56,7 @@ if __name__=='__main__':
             raise ValueError('missing aligned directory frame marker')
         (a.output/'view.id').write_text(ident+'\n')
         (a.output/'marker').write_text(str(markers[0])+'\n')
-        print(json.dumps(dict(view=ident,marker=markers[0]),sort_keys=True))
+        print(json.dumps(dict(view=ident,marker=markers[0],heap=a.view_heap),sort_keys=True))
         raise SystemExit
     if a.fork_directory:
         wrapper=compile_layer('step',a.source_id,'CT_SOURCE_IMAGE_ID',*shared,binary='checkpoint_fork_root')
