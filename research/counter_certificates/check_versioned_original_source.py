@@ -92,17 +92,22 @@ def run(a):
         verify_consistency(detached.size,sample.end,detached.raw,sample_cut.root,consistency_path(sample_cut,detached.size))
     other = None
     if a.row_parameters:
-        from check_static_rsa_vector import read as public_parameters
         import run_row_log
-        backend = public_parameters(a.row_parameters)
+        if a.sis_rows:
+            from dyadic_sis import Vector
+            import sis_run_forest as engine
+            backend = Vector.read(a.row_parameters)
+        else:
+            from check_static_rsa_vector import read as public_parameters
+            backend = public_parameters(a.row_parameters)
+            if a.prefix_rows:
+                import prefix_run_forest as engine
+            elif a.paced_rows:
+                import paced_row_forest as engine
+            else:
+                import immutable_run_forest as engine
         require(backend.identity.hex() == a.row_setup_id, "unexpected row setup")
         variant = run_row_log.PackedProfile if a.packed_versions else run_row_log.Profile
-        if a.prefix_rows:
-            import prefix_run_forest as engine
-        elif a.paced_rows:
-            import paced_row_forest as engine
-        else:
-            import immutable_run_forest as engine
         row_profile = variant(p,backend,a.row_horizon,engine=engine)
         other = run_row_log.Comparison(row_profile,writer,frozen,frames,packets)
     keys = sorted({k for group in labels for k in group})[:24]+[b"absent-verified-slot-log.example"]
@@ -127,10 +132,10 @@ def run(a):
                   bootstrap=boot_work,source=source_work,directory=costs,detached_historical_queries=checks)
     if other:
         result["immutable_run_rows"] = dict(suite=other.profile.suite.hex(),setup=a.row_setup_id,packed_versions=a.packed_versions,
-                paced=a.paced_rows or a.prefix_rows,
+                paced=a.paced_rows or a.prefix_rows or a.sis_rows,sis=a.sis_rows,
                 directory=other.costs,detached_historical_queries=checks,
                 checkpoint=other.by_size[frozen[-1].size].wire(other.profile.suite).hex())
-        if a.prefix_rows:
+        if a.prefix_rows or a.sis_rows:
             pairs = replays = 0
             for j, later in enumerate(frozen):
                 for i, earlier in enumerate(frozen[:j+1]):
@@ -166,7 +171,8 @@ if __name__=="__main__":
     algo=parser.add_mutually_exclusive_group()
     algo.add_argument("--paced-rows",action="store_true")
     algo.add_argument("--prefix-rows",action="store_true")
+    algo.add_argument("--sis-rows",action="store_true")
     args=parser.parse_args()
-    if (args.packed_versions or args.paced_rows or args.prefix_rows) and not args.row_parameters:
+    if (args.packed_versions or args.paced_rows or args.prefix_rows or args.sis_rows) and not args.row_parameters:
         parser.error("the selected row archive requires public row parameters")
     run(args)
