@@ -1,6 +1,6 @@
 """RISC Zero wire adapter and cold reader for an original operator's independently authenticated raw pin."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from struct import pack
 
@@ -41,6 +41,39 @@ def expected(p, old, new, *, frame=0, cut=None):
     return data + (pack('>Q',frame)+cut.wire() if mode else b'')
 
 
+def profile_wire(p, origin, image):
+    require(Rules(origin,p.policy,p.initial_vm,image,p.bits).scope == p.scope, 'mismatched graph profile')
+    return bytes([p.bits])+field(origin)+p.policy+p.initial_vm+image
+
+
+def source_segment(p, origin, image, mode, start, prior, parts):
+    """Journal and post-state for each source part were authenticated under its original ABI."""
+    require(mode in (0,1) and parts and 0 <= start < p.stride, 'invalid source segment')
+    old = replace(prior,rows=0)
+    first = caps.decode(parts[0][1])[0]
+    require(len(first) == old.size.bit_count(), 'different starting peak count')
+    body = [b'MGsegin1',bytes([mode]),profile_wire(p,origin,image),pack('>Q',start),old.wire(),*first,pack('>I',len(parts))]
+    for journal, source, cut in parts:
+        full = source_part(journal,source)
+        body.extend((journal, cut.continuation if mode else b'', full[len(journal):]))
+    end = start+len(parts)
+    final = replace(parts[-1][2],rows=0)
+    claim = b'MGsrc001'+bytes([mode,p.bits])+p.scope+pack('>QQ',start,end)+old.wire()+final.wire()
+    return b''.join(body), claim
+
+
+def cap_input(p, origin, image, mode, graph_id, source_id, graph_roots, segments, last, opening):
+    require(graph_roots and segments and mode in (0,1) and all(map(digest,(graph_id,source_id))), 'invalid graph assembly')
+    body = [b'MGcapin1',bytes([mode]),profile_wire(p,origin,image),graph_id,source_id,pack('>I',len(graph_roots)),*graph_roots,
+            pack('>I',len(segments))]
+    for end, cut in segments:
+        body.extend((pack('>Q',end),replace(cut,rows=0).wire()))
+    body.append(field(opening))
+    claim = (b'MGcap001'+bytes([mode,p.bits])+p.scope+graph_id+source_id+graph_roots[-1]
+             +pack('>Q',segments[-1][0])+last.wire())
+    return b''.join(body), claim
+
+
 @dataclass(frozen=True, slots=True)
 class Certificate:
     scope: bytes
@@ -60,6 +93,19 @@ class Certificate:
         r.done()
         return cls(p.scope,root,last,cut)
 
+    @classmethod
+    def verify_cap(cls, p, receipt, verifier, cap_id, graph_id, source_id, mode):
+        r = Reader(verified_journal(verifier,cap_id,receipt))
+        require(mode in (0,1) and r.take(8) == b'MGcap001' and r.number(1) == mode and r.number(1) == p.bits
+                and r.take(32) == p.scope and r.take(32) == bytes.fromhex(graph_id) and r.take(32) == bytes.fromhex(source_id),
+                'unapproved source or graph verifier in the cap')
+        root, last = r.take(32), r.number(8)
+        require(0 < last < p.stride, 'invalid cap source horizon')
+        cut = Cut.parse(r.take(153))
+        r.done()
+        return cls(p.scope,root,last,cut)
+
     def read(self, p, view, size, raw, bridge, label, low, high, latest, packet, *, issued=None):
         require(self.scope == p.scope and uint(view) and view <= self.last, 'outside verified original source coverage')
-        return read_at(p,self.root,view,size,raw,bridge,label,low,high,latest,packet,issued=issued)
+        return read_at(p,self.root,view,size,raw,bridge,label,low,high,latest,packet,issued=issued,
+                       known_cut=self.terminal if view == self.last else None)

@@ -5,6 +5,7 @@ from base64 import b64decode
 from hashlib import sha256
 import json
 from pathlib import Path
+import subprocess
 
 from causal_graph_cells import Rules, Resource
 import causal_graph_log as graph
@@ -51,17 +52,26 @@ def fixture():
 
 
 def original(a):
-    if a.receipts:
-        require(a.image and a.receipt_host and len(a.receipts) == len(a.cuts), 'missing independently pinned source setup')
+    if a.receipts or a.paused:
+        require(a.image and a.receipt_host and not (a.receipts and a.paused)
+                and len(a.receipts or a.paused) == len(a.cuts), 'missing independently pinned source setup')
         data = a.corpus.read_bytes()
         sample = load(data, a.verifier, a.ct_log)
         policy_id = sha256(a.wasm.read_bytes()).digest()
         image = bytes.fromhex(a.image.read_text().strip())
-        initial = sha256(b'MGstateless1'+image).digest()
-        frames = [SourceFrame(initial, initial, verified_journal(a.receipt_host,image.hex(),proof)) for proof in a.receipts]
+        if a.paused:
+            require(a.pause_host, 'missing complete paused-claim verifier')
+            subprocess.run([a.pause_host,'verify',image.hex(),*a.paused],check=True,capture_output=True)
+            initial = image
+            frames = [SourceFrame((d/'pre').read_bytes(), (d/'post').read_bytes(), (d/'journal').read_bytes()) for d in a.paused]
+            info = dict(source_mode='verified original paused machine states',
+                        source_receipt_bytes=sum((d/'source.receipt').stat().st_size for d in a.paused))
+        else:
+            initial = sha256(b'MGstateless1'+image).digest()
+            frames = [SourceFrame(initial, initial, verified_journal(a.receipt_host,image.hex(),proof)) for proof in a.receipts]
+            info = dict(source_mode='verified original block receipts', source_receipt_bytes=sum(p.stat().st_size for p in a.receipts))
         signed = json.loads(data)['SignedHead']
         signed_size = signed['tree_size'] if a.ct_log else int(b64decode(signed,validate=True).splitlines()[1])
-        info = dict(source_mode='verified original block receipts', source_receipt_bytes=sum(p.stat().st_size for p in a.receipts))
         origin = (a.ct_log or 'sum.golang.org').encode()
     else:
         sample, signed_size, policy_id, _, boot, boot_work, frames, work, origin, image = verified_source(a)
@@ -82,7 +92,7 @@ def original(a):
     return p, sample.tree, sample.rows, labels, frames, a.cuts, info
 
 
-def exercise(p, tree, raw, names, frames, cuts, save=None, certificate=None):
+def exercise(p, tree, raw, names, frames, cuts, save=None, certificate=None, single=False):
     archive = graph.Archive(p, tree, [])
     stamp = Stamp.from_cut(0,p.genesis)
     known = archive.roots[0]
@@ -110,6 +120,7 @@ def exercise(p, tree, raw, names, frames, cuts, save=None, certificate=None):
         assert graph.read(p,root,source,source.size,source.raw,(),key,0,source.size,False,packet) == want
     cases = emitted = payload = wire = bridge_bytes = 0
     cold_cases = 0
+    single_wire = clipped_one = clipped_multi = clipped_rfc = 0
     answers = sha256()
     labels = sorted({key for group in names for key in group})[:24]+[b'absent-verified-slot-log.example']
     for i, (cut, src) in enumerate(zip(archive.cuts, archive.stamps, strict=True)):
@@ -128,6 +139,23 @@ def exercise(p, tree, raw, names, frames, cuts, save=None, certificate=None):
                             assert certificate.read(p,i,size,raw_root,bridge,label,low,size,latest,packet,
                                                     issued=graph.checkpoint(p,i,cut)) == want
                             cold_cases += 1
+                        if single:
+                            short = archive.query(i,label,low,size,latest,single=True)
+                            assert graph.read(p,known,src,size,raw_root,bridge,label,low,size,latest,short,
+                                              issued=graph.checkpoint(p,i,cut)) == want
+                            single_wire += len(short)
+                            if certificate:
+                                assert certificate.read(p,i,size,raw_root,bridge,label,low,size,latest,short) == want
+                                final = certificate.last
+                                to_final = consistency_path(tree.at(certificate.terminal.size),size)
+                                for use_one in (False,True):
+                                    clipped = archive.query(final,label,low,size,latest,single=use_one,include_cut=False)
+                                    assert certificate.read(p,final,size,raw_root,to_final,label,low,size,latest,clipped) == want
+                                    if use_one:
+                                        clipped_one += len(clipped)
+                                    else:
+                                        clipped_multi += len(clipped)
+                                clipped_rfc += 32*len(to_final)
                         answers.update(caps.encode([i,size,label,low,latest,want]))
                         cases += 1
                         emitted += len(want)
@@ -156,32 +184,49 @@ def exercise(p, tree, raw, names, frames, cuts, save=None, certificate=None):
             (save/f'patch-{i}.bin').write_bytes(patch)
             (save/f'root-{i}.bin').write_bytes(archive.roots[i])
             (save/f'cut-{i}.bin').write_bytes(archive.cuts[i].wire())
-    return dict(cuts=cuts, cases=cases, immediate=len(direct), exact_issued_windows=cases, returned_records=emitted,
+            (save/f'selected-{i}.bin').write_bytes(archive.graph.opening([p.at(2,i)]))
+    result = dict(cuts=cuts, cases=cases, immediate=len(direct), exact_issued_windows=cases, returned_records=emitted,
                 raw_payload_bytes=payload, query_packet_bytes=wire, raw_consistency_bytes=bridge_bytes,
                 raw=last.raw.hex(), root=known.hex(), answers=answers.hexdigest(), graph_bits=p.bits,
                 total_changed_cells=sum(map(len,archive.deltas)), surviving_cells=len(archive.graph.cells),
                 live_accumulator_nodes=len(archive.graph.nodes), previous_patches=sum(map(len,archive.patches)),
                 from_genesis_patch=len(joined), source_adapter_bytes=sum(map(len,archive.sources)),
                 cold_receipt_windows=cold_cases)
+    if single:
+        result['one_boundary'] = dict(exact_issued_bytes=single_wire, shared_multi_bytes=wire,
+                                      known_terminal_single_bytes=clipped_one, known_terminal_multi_bytes=clipped_multi,
+                                      known_terminal_rfc_bytes=clipped_rfc)
+    return result
 
 
 def main():
     cli = argparse.ArgumentParser()
     for arg in ('corpus', 'verifier', 'reader', 'wasm', 'host', 'program', 'trace', 'output', 'save', 'image',
-                'receipt-host', 'graph-id', 'graph-receipt'):
+                'receipt-host', 'graph-id', 'graph-receipt', 'pause-host', 'cap-id', 'source-part-id'):
         cli.add_argument('--'+arg, type=Path)
     cli.add_argument('--receipts', nargs='+', type=Path)
+    cli.add_argument('--paused', nargs='+', type=Path)
     cli.add_argument('--cuts', nargs='+', type=int)
     cli.add_argument('--ct-log', choices=('sabre','argon'))
     cli.add_argument('--po2', type=int, default=19)
     cli.add_argument('--bits', type=int, default=6)
+    cli.add_argument('--single',action='store_true')
     a = cli.parse_args()
     p, tree, rows, names, frames, cuts, metadata = original(a) if a.corpus else fixture()
-    certificate = Certificate.verify(p,a.graph_receipt,a.receipt_host,a.graph_id.read_text().strip()) if a.graph_receipt else None
-    result = exercise(p, tree, rows, names, frames, cuts, a.save, certificate) | metadata
+    certificate = None
+    if a.graph_receipt:
+        graph_id = a.graph_id.read_text().strip()
+        if a.cap_id:
+            certificate = Certificate.verify_cap(p,a.graph_receipt,a.receipt_host,a.cap_id.read_text().strip(),graph_id,
+                                                 a.source_part_id.read_text().strip(),int(bool(a.paused)))
+        else:
+            certificate = Certificate.verify(p,a.graph_receipt,a.receipt_host,graph_id)
+    result = exercise(p, tree, rows, names, frames, cuts, a.save, certificate, a.single) | metadata
     if certificate:
         result.update(graph_receipt_bytes=a.graph_receipt.stat().st_size, graph_image=a.graph_id.read_text().strip(),
                       certified_source_through=certificate.terminal.size)
+        if a.cap_id:
+            result.update(cap_image=a.cap_id.read_text().strip(), source_part_image=a.source_part_id.read_text().strip())
     out = json.dumps(result, indent=2)+'\n'
     if a.output:
         a.output.write_text(out)
