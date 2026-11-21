@@ -33,6 +33,10 @@ name = "algebraic"
 required-features = ["algebraic"]
 
 [[example]]
+name = "kzh_opening_transfer"
+required-features = ["algebraic"]
+
+[[example]]
 name = "algebraic_scaling"
 required-features = ["algebraic"]
 
