@@ -10,8 +10,8 @@ import external_prefix_caps as caps
 import immutable_run_forest as forest
 
 
-def costs(n):
-    sizes = forest.capacity_ladder(n)
+def costs(n, max_digit_bits=None):
+    sizes = forest.capacity_ladder(n, max_digit_bits)
     scans = apertures = disclosed = 0
     for width, stop in zip(sizes, sizes[1:]):
         arrivals = n // width
@@ -36,8 +36,9 @@ def rejected(call):
     raise AssertionError("accepted a different row or cutoff")
 
 
-def check(backend, count, arities=None):
-    p = forest.Profile(backend, sha256(b"historical immutable rows").digest(), count, arities=arities)
+def check(backend, count, arities=None, max_digit_bits=None):
+    p = forest.Profile(backend, sha256(b"historical immutable rows").digest(), count, arities=arities,
+                       max_digit_bits=max_digit_bits)
     archive = forest.Archive(p)
     leaves, packets = [], []
     detached = p.pin(0, p.end)
@@ -55,7 +56,7 @@ def check(backend, count, arities=None):
             observed_slots += q
             observed_scans += q * (q.bit_length() - 1)
     if arities is None:
-        counts = costs(count)
+        counts = costs(count, max_digit_bits)
         assert (disclosed, observed_slots, observed_scans) == (counts["old_children_in_transition_tapes"],
                 counts["sealed_run_slots"], counts["static_complement_scans"])
     openings = maximum = 0
@@ -84,6 +85,7 @@ if __name__ == "__main__":
     options.add_argument("parameters", type=Path)
     args = options.parse_args()
     public = parameters(args.parameters)
-    result = dict(rsa_fingerprint=public.identity.hex(), full=check(public, 35),
-                  mixed=check(public, 68, (4, 8, 4)), counts=[costs(1 << k) for k in (12, 20, 32, 48, 60)])
+    result = dict(rsa_fingerprint=public.identity.hex(), full=check(public, 35), capped=check(public, 24, max_digit_bits=1),
+                  mixed=check(public, 68, (4, 8, 4)), counts=[costs(1 << k) for k in (12, 20, 32, 48, 60)],
+                  capped_counts=[costs(1 << 60, k) for k in (4, 8, 12)])
     print(json.dumps(result, indent=2))

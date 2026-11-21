@@ -9,12 +9,15 @@ from packed_digit_runs import require
 from vindex_history import digest, uint
 
 
-def capacity_ladder(horizon):
+def capacity_ladder(horizon, max_digit_bits=None):
     require(uint(horizon) and horizon > 0, "invalid row horizon")
+    require(max_digit_bits is None or type(max_digit_bits) is int and max_digit_bits > 0, "invalid rank width cap")
     sizes = [1]
     while sizes[-1] <= horizon:
         child = sizes[-1]
         exponent = min(max(1, isqrt(isqrt(child))), (horizon // child).bit_length())
+        if max_digit_bits is not None:
+            exponent = min(exponent, max_digit_bits)
         sizes.append(child << exponent)
     return tuple(sizes)
 
@@ -48,12 +51,13 @@ class Link:
 
 
 class Profile:
-    def __init__(self, backend, context, horizon, *, arities=None):
+    def __init__(self, backend, context, horizon, *, arities=None, max_digit_bits=None):
         require(digest(context) and uint(horizon) and horizon > 0, "invalid immutable row profile")
         self.backend, self.horizon = backend, horizon
         if arities is None:
-            self.sizes = capacity_ladder(horizon)
+            self.sizes = capacity_ladder(horizon, max_digit_bits)
         else:
+            require(max_digit_bits is None, "choose explicit arities or a width cap")
             sizes = [1]
             for b in arities:
                 require(type(b) is int and b >= 2 and b.bit_count() == 1, "invalid finite row arity")
