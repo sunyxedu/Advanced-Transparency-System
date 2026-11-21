@@ -13,6 +13,8 @@ fn main() -> io::Result<()> {
         None => ct_semantic_step::balance::checkpoint::transition(input, check),
         Some("--ordered-source") if args.next().is_none() =>
             ct_semantic_step::balance::checkpoint::ordered_source_transition(input, check),
+        Some("--bulk-source") if args.next().is_none() =>
+            ct_semantic_step::balance::checkpoint::bulk_source_transition(input, check),
         _ => return Err(io::Error::new(io::ErrorKind::InvalidInput, "unknown directory profile")),
     };
     io::stdout().lock().write_all(&journal)

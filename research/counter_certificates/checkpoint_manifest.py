@@ -21,6 +21,7 @@ class Manifest:
     count: int
     roots: tuple
     rows: tuple
+    tree_catalogue: bool = False
 
     def entries(self):
         result = bytearray()
@@ -38,16 +39,34 @@ class Manifest:
                 and all(map(digest, self.roots)) and len(self.rows) < 1 << 32, "invalid source manifest")
         forest = sha256(b"CPRAWS01"+pack(">I", len(self.roots))+b"".join(self.roots)).digest()
         distinct = pack(">I", len(self.rows))
-        names = sha256(b"CPGRPS01"+distinct+self.entries()).digest()
-        return b"CPSRC001"+self.policy+pack(">QQ",self.base,self.count)+distinct+forest+names
+        require(type(self.tree_catalogue) is bool,"invalid catalog format")
+        if self.tree_catalogue:
+            peaks = []
+            for i,(key,ref) in enumerate(self.rows):
+                require(type(key) is int and 0 <= key < 1 << 256 and self.base <= ref.first <= ref.last < self.base+self.count,
+                        "source entry outside raw span")
+                node = sha256(b"CPGROW02"+key.to_bytes(32,"big")+compact_ref(ref)).digest()
+                while i & 1:
+                    node = sha256(b"CPGPAIR2"+peaks.pop()+node).digest()
+                    i >>= 1
+                peaks.append(node)
+            top = peaks.pop() if peaks else sha256(b"CPGEMPTY").digest()
+            while peaks:
+                top = sha256(b"CPGPAIR2"+peaks.pop()+top).digest()
+            names = sha256(b"CPGRPS02"+distinct+top).digest()
+            tag = b"CPSRC002"
+        else:
+            names = sha256(b"CPGRPS01"+distinct+self.entries()).digest()
+            tag = b"CPSRC001"
+        return tag+self.policy+pack(">QQ",self.base,self.count)+distinct+forest+names
 
 
-def make(policy, base, raw, labels):
+def make(policy, base, raw, labels, *, tree_catalogue=False):
     require(all(type(row) is bytes for row in raw), "invalid raw source")
-    return from_leaves(policy, base, [TreeHash.leaf(row) for row in raw], labels)
+    return from_leaves(policy, base, [TreeHash.leaf(row) for row in raw], labels,tree_catalogue=tree_catalogue)
 
 
-def from_leaves(policy, base, leaves, labels):
+def from_leaves(policy, base, leaves, labels, *, tree_catalogue=False):
     require(len(leaves) == len(labels) and 0 < len(leaves) <= 1 << 20 and all(map(digest,leaves)),
             "incomplete source block")
     groups = {}
@@ -60,7 +79,7 @@ def from_leaves(policy, base, leaves, labels):
     roots = raw_batch.build_roots(leaves, raw_batch.phase(base, len(leaves)))
     if len({k for k,_ in payloads}) != len(payloads):
         raise ValueError("routed full-key collision")
-    return Manifest(policy, base, len(leaves), roots, tuple((k,n.ref) for k,n in payloads)), payloads
+    return Manifest(policy, base, len(leaves), roots, tuple((k,n.ref) for k,n in payloads),tree_catalogue), payloads
 
 
 def starting_peaks(tree, base):
@@ -72,5 +91,7 @@ def starting_peaks(tree, base):
     return tuple(out)
 
 
-def raw_input(base, rows):
-    return pack(">Q",base)+pack("<I",len(rows))+b"".join(pack("<I",len(r))+r for r in rows)
+def raw_input(base, rows, *, tree_catalogue=False):
+    require(type(tree_catalogue) is bool and (not tree_catalogue or 0 < len(rows) <= 1 << 20),"invalid catalog frame")
+    count = len(rows) | (int(tree_catalogue) << 31)
+    return pack(">Q",base)+pack("<I",count)+b"".join(pack("<I",len(r))+r for r in rows)

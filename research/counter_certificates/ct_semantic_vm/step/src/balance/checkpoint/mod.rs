@@ -116,6 +116,10 @@ pub fn ordered_source_transition(input: impl Read, verify_source: impl FnOnce(&[
     checked_transition(input, verify_source, true, None)
 }
 
+pub fn bulk_source_transition(input: impl Read, verify_source: impl FnOnce(&[u8;124])) -> Vec<u8> {
+    checked_transition(input, verify_source, false, None)
+}
+
 fn checked_transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124]), ordered: bool, pin: Option<Hash>) -> Vec<u8> {
     let header=read::<8>(&mut input);
     let refined=header==*b"CPWIT002";
@@ -132,7 +136,8 @@ fn checked_transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124]
         assert_eq!(root,hash(empty_domain(mode)));
     }
     let source = read::<124>(&mut input);
-    assert_eq!(&source[..8],b"CPSRC001");
+    let tree_catalogue = pin.is_none() && &source[..8] == b"CPSRC002";
+    assert!(tree_catalogue || &source[..8] == b"CPSRC001");
     let policy: Hash=source[8..40].try_into().unwrap();
     if let Some(expected)=pin {assert_eq!(policy,expected);}
     assert_eq!(source[40..48],before[..8]);
@@ -164,7 +169,7 @@ fn checked_transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124]
     for _ in 0..keys {
         rows.push((read(&mut input),history::read_compact(&mut input)));
     }
-    assert_eq!(core::statement(policy,base,n,&forest,&rows), source);
+    assert_eq!(core::catalog_statement(policy,base,n,&forest,&rows,tree_catalogue), source);
     let root=if refined {checked_refinements(&mut input,mode,root,base,n,&rows,ordered)}
              else {directory(&mut input,mode,root,&rows)};
     let mut journal = b"CPSTEP01".to_vec();

@@ -41,9 +41,9 @@ def existing_root(state, signed_size, signed_root, bridge):
     verify_consistency(state.size, signed_size, state.raw, signed_root, bridge)
 
 
-def original_step(directory, policy_id, raw, projected, stride):
+def original_step(directory, policy_id, raw, projected, stride, *, tree_catalogue=False):
     before = directory.state
-    source, nodes = manifest.make(policy_id, before.size, raw, projected)
+    source, nodes = manifest.make(policy_id, before.size, raw, projected,tree_catalogue=tree_catalogue)
     tape, _ = directory.ingest(source, nodes, source.statement(), stride=stride)
     after = directory.state
     data = caps.encode([before.encode(), after.encode(), list(raw), tape])
