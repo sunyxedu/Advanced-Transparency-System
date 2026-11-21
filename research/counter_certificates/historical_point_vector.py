@@ -34,6 +34,7 @@ class Suite:
         self.context = caps.hashed(b'HPV-suit1', scope, pack('>IB', radix, depth), mode)
         self._defaults = [Pin(0, caps.hashed(b'HPV-nil1', self.context))]
         self._empty_pages = [None]
+        self._suffix = {}
 
     def _prepare_genesis(self):
         for level in range(len(self._defaults), self.depth + 1):
@@ -50,6 +51,16 @@ class Suite:
     def empty_pages(self):
         self._prepare_genesis()
         return self._empty_pages
+
+    def empty_suffix(self, level, start):
+        """RSA default-page cofactor after an implicit dense prefix."""
+        if level not in self._suffix:
+            factors = self.empty_pages[level].labels
+            values = [self.group.base] * (self.radix + 1)
+            for digit in range(self.radix - 1, -1, -1):
+                values[digit] = pow(values[digit + 1], factors[digit], self.group.modulus)
+            self._suffix[level] = values
+        return self._suffix[level][start]
 
     def label(self, level, digit, value):
         wire = caps.frame(b'HPV-cell1', (self.context, pack('>BI', level, digit), value.encoding()))
