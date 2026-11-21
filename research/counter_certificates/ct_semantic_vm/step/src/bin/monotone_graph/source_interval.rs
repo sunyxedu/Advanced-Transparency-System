@@ -14,7 +14,11 @@ pub fn verify_with(
     mut publish: impl FnMut(&Cut),
 ) -> Vec<u8> {
     let mut input = Input(data);
-    assert_eq!(input.take(8), b"MGsegin1");
+    let grouped = match input.take(8) {
+        b"MGsegin1" => false,
+        b"BGsegin1" => true,
+        _ => panic!("unknown original source interval"),
+    };
     let mode = input.byte();
     let (bits, scope, policy, initial, image) = input.profile();
     wire::source_initial(mode, initial, image);
@@ -65,8 +69,8 @@ pub fn verify_with(
             assert_eq!(&j[..8], b"CPSRC001");
             carry::add(current.vm, j.try_into().unwrap(), wire::hash)
         };
-        current = source::advance_with(
-            &rules, no, &current, next, &policy, j, &mut input, &mut peaks, &mut event,
+        current = source::advance_format(
+            &rules, no, &current, next, &policy, j, &mut input, &mut peaks, grouped, &mut event,
         );
         publish(&current);
     }
@@ -80,7 +84,7 @@ pub fn verify_with(
         );
         env::verify(image, &summary[..]).unwrap();
     }
-    let mut journal = b"MGsrc001".to_vec();
+    let mut journal = if grouped { b"BGsrc001" } else { b"MGsrc001" }.to_vec();
     journal.extend_from_slice(&[mode, bits]);
     journal.extend_from_slice(&scope);
     journal.extend_from_slice(&start.to_be_bytes());
@@ -100,6 +104,19 @@ pub fn collected(
     old: &Cut,
     rules: &Rules,
 ) -> (Vec<(wire::Hash, u64, wire::Hash)>, Vec<Cut>) {
+    collected_kind(data, mode, bits, scope, index, old, rules, false)
+}
+
+pub fn collected_kind(
+    data: &[u8],
+    mode: u8,
+    bits: u8,
+    scope: wire::Hash,
+    index: u64,
+    old: &Cut,
+    rules: &Rules,
+    grouped: bool,
+) -> (Vec<(wire::Hash, u64, wire::Hash)>, Vec<Cut>) {
     let mut events = Vec::new();
     let mut cuts = Vec::new();
     let raw = verify_with(
@@ -109,7 +126,7 @@ pub fn collected(
     );
     let last = index.checked_add(cuts.len() as u64).unwrap();
     assert!(index < last && last < rules.stride);
-    let mut expected = b"MGsrc001".to_vec();
+    let mut expected = if grouped { b"BGsrc001" } else { b"MGsrc001" }.to_vec();
     expected.extend([mode, bits]);
     expected.extend(scope);
     expected.extend(index.to_be_bytes());

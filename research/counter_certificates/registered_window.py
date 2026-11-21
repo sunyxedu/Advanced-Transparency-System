@@ -10,7 +10,7 @@ from ct_cold_disclosure import TreeHash
 import external_prefix_caps as caps
 from one_boundary_window import extend
 from packed_digit_runs import require
-from registered_rows import Entry, at, combined
+from registered_rows import Entry, VerifiedGroupSource, at, combined
 from rfc_catalog_query import consistency_path, verify_consistency
 from vindex_history import digest, uint
 
@@ -18,7 +18,7 @@ from vindex_history import digest, uint
 ABSENT, SUCCESSOR, TERMINAL_RANGE, TERMINAL_LAST = range(4)
 
 
-def query(a,index,size,name,lo,hi,latest,*,nearest=False):
+def query(a,index,size,name,lo,hi,latest,*,nearest=False,payload=None):
     p,cut=a.p,a.states[index].cut
     require(uint(lo) and uint(hi) and lo<=hi<=size<=cut.size and type(latest) is bool,'unknown issued query extent')
     key=route(name)
@@ -37,7 +37,7 @@ def query(a,index,size,name,lo,hi,latest,*,nearest=False):
     visible=len(positions) if index==a.states[-1].index else bisect_left(positions,cut.size)
     right=visible if hi==cut.size else bisect_left(positions,hi,0,visible)
     left=(right-1 if right and positions[right-1]>=lo else right) if latest else bisect_left(positions,lo,0,right)
-    values=[[pos,a.raw[pos]] for pos in positions[left:right]]
+    values=[[pos,a.raw[pos] if payload is None else payload(key,pos)] for pos in positions[left:right]]
     i=ordinals[right] if right<visible else ordinals[right-1]
     row=a.rows[i]
     if right<visible:
@@ -79,6 +79,11 @@ def historical(source,latest_roots,view,i,body,path):
 
 
 def read(source,latest_roots,view,request,packet):
+    require(not isinstance(source,VerifiedGroupSource),'use the grouped raw-record verifier for a group source')
+    return read_units(source,latest_roots,view,request,packet)
+
+
+def read_units(source,latest_roots,view,request,packet):
     p,current,_,_=source
     idx,size,raw,name,lo,hi,latest,root=request
     require(combined(p,*latest_roots)==current.root and idx==view.index and root==view.root and uint(size)

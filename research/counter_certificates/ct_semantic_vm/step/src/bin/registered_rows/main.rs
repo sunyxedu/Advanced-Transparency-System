@@ -103,7 +103,13 @@ fn main() {
     let mut data = Vec::new();
     env::stdin().read_to_end(&mut data).unwrap();
     let mut r = Input(&data);
-    assert_eq!(r.take(8), b"BRinput1");
+    let (grouped, joint, statement) = match r.take(8) {
+        b"BRinput1" => (false, false, b"BRclaim1"),
+        b"BGinput1" => (true, false, b"BGclaim1"),
+        b"BRinput2" => (false, true, b"BRclaim2"),
+        b"BGinput2" => (true, true, b"BGclaim2"),
+        _ => panic!("unknown registered source"),
+    };
     let mode = r.byte();
     let (bits, scope, _, initial, image) = r.profile();
     wire::source_initial(mode, initial, image);
@@ -128,7 +134,7 @@ fn main() {
     }
     let mut peaks: Vec<_> = (0..index.count_ones()).map(|_| r.hash()).collect();
     let mut root = h(b"BRheads1", &[&scope, &rows, &births]);
-    let mut claim = b"BRclaim1".to_vec();
+    let mut claim = statement.to_vec();
     claim.extend([mode, bits]);
     claim.extend(scope);
     claim.extend(image);
@@ -136,7 +142,8 @@ fn main() {
     claim.extend(root);
     claim.extend(old.wire());
     claim.extend(fold(&peaks));
-    let (events, cuts) = interval::collected(r.field(), mode, bits, scope, index, &old, &rules);
+    let (events, cuts) =
+        interval::collected_kind(r.field(), mode, bits, scope, index, &old, &rules, grouped);
     let mut emitted = events.into_iter();
     for mut cut in cuts {
         let n = r.u32() as usize;
@@ -156,13 +163,18 @@ fn main() {
             external.insert(id, item);
         }
         let mut changed = BTreeMap::new();
+        let mut registrations = Vec::new();
         let mut fresh: Vec<Entry> = Vec::new();
         for number in old.events..cut.events {
             let (key, pos, leaf) = emitted.next().unwrap();
             assert!(old.size <= pos && pos < cut.size);
             let id = r.u64();
             let new = if id == u64::MAX {
-                births = birth::insert(&scope, births, &key, pos, r.field());
+                if joint {
+                    registrations.push((key, birth::leaf(&scope, &key, pos)));
+                } else {
+                    births = birth::insert(&scope, births, &key, pos, r.field());
+                }
                 Entry {
                     key,
                     rank: 1,
@@ -186,6 +198,13 @@ fn main() {
             fresh.push(new);
         }
         assert!(external.is_empty() && cut.events < rules.stride);
+        if joint {
+            births = ct_semantic_step::balance::birth_batch::insert(
+                births,
+                &mut registrations,
+                r.field(),
+            );
+        }
         let updates: Vec<_> = changed.into_values().rev().collect();
         let added: Vec<_> = fresh.into_iter().map(|v| v.tag(&scope)).collect();
         rows = forest::apply(&scope, rows, old.events, &updates, &added, r.field());

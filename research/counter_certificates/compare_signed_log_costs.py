@@ -13,12 +13,14 @@ import external_prefix_caps as caps
 from packed_digit_runs import require
 import registered_rows as registered
 import registered_window as windows
+import group_boundary_log as groups
 
 
 def compare(a):
     trust=Trust(*load(a.graph,'trust'))
     signed=load(a.graph,'signed-head')
-    gr=registered.verify_source(trust,a.registry_image.read_text().strip(),[a.registry_receipt],a.host,signed,a.sumdb)
+    gr=registered.verify_source(trust,a.registry_image.read_text().strip(),[a.registry_receipt],a.host,signed,a.sumdb,
+                                grouped=a.grouped,joint_births=a.joint_births)
     br=binary.verify_source(trust,a.binary_image.read_text().strip(),[a.binary_receipt],a.host,signed,a.sumdb)
     require(gr[2:]==br[2:] and (gr[1].cut.size,gr[1].cut.raw,gr[1].cut.continuation)==
             (br[1].state.size,br[1].state.raw,br[1].vm),'different final signed source')
@@ -43,7 +45,7 @@ def compare(a):
     for rq,sq,rwire,swire,gold in zip(gq,bq,gp,bp,golden,strict=True):
         require(rq[:-1]==sq[:-1],'different original query or raw pin')
         idx=rq[0]
-        r=windows.read(gr,latest,gv[idx],rq,rwire)
+        r=(groups if a.grouped else windows).read(gr,latest,gv[idx],rq,rwire)
         s=binary.read_best(br,idx,bv[idx],sq,swire)
         require(r==s and sha256(caps.encode(r)).digest()==gold,'different original answer')
         payload=sum(len(row) for _,row in r)
@@ -68,4 +70,6 @@ if __name__=='__main__':
     for v in ('graph','registered','ordinary','registry-image','binary-image','registry-receipt','binary-receipt','host'):
         cli.add_argument('--'+v,type=Path,required=True)
     cli.add_argument('--sumdb',type=Path)
+    cli.add_argument('--grouped',action='store_true')
+    cli.add_argument('--joint-births',action='store_true')
     print(json.dumps(compare(cli.parse_args())))

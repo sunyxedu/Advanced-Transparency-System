@@ -62,6 +62,23 @@ pub fn advance_with(
     peaks: &mut Vec<(u64, Hash)>,
     event: &mut impl FnMut(Hash, u64, Hash),
 ) -> Cut {
+    advance_format(
+        rules, number, old, next_vm, policy, journal, input, peaks, false, event,
+    )
+}
+
+pub fn advance_format(
+    rules: &Rules,
+    number: u64,
+    old: &Cut,
+    next_vm: Hash,
+    policy: &Hash,
+    journal: &[u8],
+    input: &mut Input<'_>,
+    peaks: &mut Vec<(u64, Hash)>,
+    grouped: bool,
+    event: &mut impl FnMut(Hash, u64, Hash),
+) -> Cut {
     let tree_catalog = match &journal[..8] {
         b"CPSRC001" => false,
         b"CPSRC002" => true,
@@ -111,6 +128,24 @@ pub fn advance_with(
     for _ in 0..group_count {
         let key = input.hash();
         assert!(seen.insert(key));
+        if grouped {
+            let child = History {
+                first: input.u64(),
+                last: input.u64(),
+                count: input.u64(),
+                root: input.hash(),
+            };
+            child.check();
+            assert!(base <= child.first && child.last < end);
+            let mut full = Vec::with_capacity(56);
+            child.full(&mut full);
+            let leaf = h(&[0], &[&full]);
+            event(key, child.first, leaf);
+            tape = emit(&tape, &key, child.first, &leaf);
+            groups.push((key, child));
+            cut.events = cut.events.checked_add(1).unwrap();
+            continue;
+        }
         let len = input.u32();
         assert!(len > 0 && u64::from(len) <= count);
         let mut history = Group::default();

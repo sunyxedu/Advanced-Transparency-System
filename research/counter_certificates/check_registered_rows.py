@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 from causal_graph_cells import Cut
+from checkpoint_buffer import compact_ref
 from check_causal_graph_log import fixture, original, reject
 from check_signed_projection import load, write
 import checkpoint_manifest as manifest
@@ -16,6 +17,7 @@ import external_prefix_caps as caps
 from packed_digit_runs import require
 import registered_rows as log
 import registered_window as query
+import group_boundary_log as groups
 from rank_page_cover import Directory
 from versioned_slot_log import SourceFrame
 
@@ -46,8 +48,46 @@ def geometric_control():
     return result
 
 
-def prepare(p,tree,raw,names,frames,ends,trust,graph=None,folder=None):
-    a=log.Archive(p,tree,raw)
+def overlapping_group_control():
+    p=fixture()[0]
+    key=b'target-group'
+    raw=[f'original-{i}'.encode() for i in range(16)]
+    names=[(key,) if i in (1,4,9,12) else () for i in range(len(raw))]
+    tree=Directory(TreeHash,True)
+    for x in raw:tree.append_leaf(TreeHash.leaf(x))
+    a=groups.Archive(p,tree,raw)
+    lo=0
+    for end in (10,16):
+        m,handles=manifest.make(p.policy,lo,raw[lo:end],names[lo:end],tree_catalogue=True)
+        frame=SourceFrame(a.states[-1].cut.continuation,sha256(m.statement()).digest(),m.statement())
+        a.ingest(frame,m,handles)
+        lo=end
+    source=(p,a.states[-1],None,None)
+    roots=a.roots[-1]
+    view=log.at(source,*a.issued(2))
+    req=[2,16,tree.at(16).root,key,5,10,False,view.root]
+    genuine=groups.query(a,2,16,key,5,10,False)
+    assert groups.read(source,roots,view,req,genuine)==((9,raw[9]),)
+    def unit(k,pos):
+        return a.group_nodes[k,pos].ref.encode()
+    native=query.query(a,2,16,key,5,10,False,payload=unit)
+    assert query.read(source,roots,view,req,native)==()
+    outer=caps.decode(native)
+    assert outer[1]%4==query.SUCCESSOR and not outer[7] and outer[6][0]==1
+    old=next(iter(a.group_nodes.values())).ref
+    outer[6][1]=None
+    outer[7]=None
+    reject(lambda:groups.read(source,roots,view,req,caps.encode([b'BGquery1',outer,[],compact_ref(old)])))
+    plausible=replace(old,last=4)
+    reject(lambda:groups.read(source,roots,view,req,caps.encode([b'BGquery1',outer,[],compact_ref(plausible)])))
+    req[5]=6
+    assert groups.read(source,roots,view,req,groups.query(a,2,16,key,5,6,False))==()
+    return True
+
+
+def prepare(p,tree,raw,names,frames,ends,trust,graph=None,folder=None,*,grouped=False,joint_births=False,reuse_queries=None):
+    engine=groups if grouped else query
+    a=(groups.Archive if grouped else log.Archive)(p,tree,raw,joint_births=joint_births)
     snapshots=[[]]
     for frame,end in zip(frames,ends,strict=True):
         a.append(frame,names[a.states[-1].cut.size:end])
@@ -66,7 +106,9 @@ def prepare(p,tree,raw,names,frames,ends,trust,graph=None,folder=None):
             require(old.wire()==wire,'different original registered occurrence')
             check.append([j,body,proof,sha256(wire).digest()])
         controls.append(check)
-    require(len(a.rows)==sum(len(set(group)) for group in names),'one occurrence per actual source key is required')
+    incidences=sum(len(set(group)) for group in names)
+    represented=sum(v.ref.count for v in a.group_nodes.values()) if grouped else len(a.rows)
+    require(represented==incidences,'different number of underlying original occurrences')
     if folder:
         for stop in range(1,len(a.states)):
             for first in sorted({0,stop-1}):
@@ -76,10 +118,19 @@ def prepare(p,tree,raw,names,frames,ends,trust,graph=None,folder=None):
         write(folder,'views',views)
         write(folder,'controls',controls)
     a.release_through(a.states[-1].index)
+    if reuse_queries:
+        require(caps.encode(views)==(reuse_queries/'views').read_bytes() and controls==load(reuse_queries,'controls'),
+                'new source jobs changed the original heads or native cells of the retained query workload')
+        return dict(occurrences=incidences,indexed_rows=len(a.rows),registrations=len(a.first),
+                    identical_published_states=len(views),old_cells=sum(map(len,controls)))
     if graph:
         cases,answers=load(graph,'requests'),load(graph,'answers')
         for s,v in zip(a.states,load(graph,'views'),strict=True):
-            require(replace(Cut.parse(v[2]),rows=s.cut.rows)==s.cut,'different raw source or original calendar')
+            old=Cut.parse(v[2])
+            require((old.size,old.raw,old.continuation,old.journal)==
+                    (s.cut.size,s.cut.raw,s.cut.continuation,s.cut.journal),'different raw source or original calendar')
+            if not grouped:
+                require(replace(old,rows=s.cut.rows)==s.cut,'different original emission tape')
     else:
         cases,answers=[],[]
         keys=sorted({k for group in names for k in group})+[b'never-registered']
@@ -97,16 +148,17 @@ def prepare(p,tree,raw,names,frames,ends,trust,graph=None,folder=None):
     for req,e in zip(cases,answers,strict=True):
         i,size,_,name,lo,hi,latest_only,_=req
         new=[*req[:-1],a.states[i].root]
-        wire=query.query(a,i,size,name,lo,hi,latest_only)
-        answer=query.read(source,latest,log.at(source,*views[i]),new,wire)
+        wire=engine.query(a,i,size,name,lo,hi,latest_only)
+        answer=engine.read(source,latest,log.at(source,*views[i]),new,wire)
         require(sha256(caps.encode(answer)).digest()==e,'different original raw answer')
         requests.append(new);packets.append(wire)
-        mode=caps.decode(wire)[1]
+        encoded=caps.decode(wire)
+        mode=encoded[1][1] if encoded[0] in (b'BGquery1',b'BGquery2') else encoded[1]
         modes[mode]=modes.get(mode,0)+1
     if folder:
         write(folder,'requests',requests)
         write(folder,'packets',packets)
-    return dict(cases=len(cases),occurrences=len(a.rows),registrations=len(a.first),roles=modes,
+    return dict(cases=len(cases),occurrences=incidences,indexed_rows=len(a.rows),registrations=len(a.first),roles=modes,
                 old_cells=sum(map(len,controls)),packet_bytes=sum(map(len,packets)))
 
 
@@ -114,7 +166,11 @@ def check(a):
     d,graph=a.directory,a.graph
     trust=Trust(*load(graph,'trust'))
     source=log.verify_source(trust,a.registry_image.read_text().strip(),a.receipts,a.receipt_host,
-                             load(graph,'signed-head'),a.sumdb)
+                             load(graph,'signed-head'),a.sumdb,grouped=a.grouped,joint_births=a.joint_births)
+    if a.grouped:
+        reject(lambda:log.verify_source(trust,a.registry_image.read_text().strip(),a.receipts,a.receipt_host,
+                                        load(graph,'signed-head'),a.sumdb))
+    engine=groups if a.grouped else query
     info=load(d,'views')
     views=[log.at(source,*v) for v in info]
     latest=tuple(info[-1][1:3])
@@ -130,20 +186,21 @@ def check(a):
     rejected=set()
     for req,wire,e,old,now in zip(requests,packets,answers,strict,current,strict=True):
         view=views[req[0]]
-        answer=query.read(source,latest,view,req,wire)
+        answer=engine.read(source,latest,view,req,wire)
         require(sha256(caps.encode(answer)).digest()==e,'unmatched checked raw answer')
         returned+=len(answer)
         if req[4]<req[5]:
             for j,size in enumerate((len(wire),len(old),len(now))):
                 totals[j]+=size
         bad=caps.decode(wire)
-        mode=bad[1]%4
+        body=bad[1] if bad[0] in (b'BGquery1',b'BGquery2') else bad
+        mode=body[1]%4
         if mode not in rejected:
-            proof_at=-2 if bad[1]//4==2 else -1
-            bad[proof_at]+=b'x'
-            reject(lambda:query.read(source,latest,view,req,caps.encode(bad)))
+            proof_at=-2 if (body[1]%12)//4==2 else -1
+            body[proof_at]+=b'x'
+            reject(lambda:engine.read(source,latest,view,req,caps.encode(bad)))
             rejected.add(mode)
-        if mode==query.TERMINAL_RANGE and len(bad[7])>=2 and 'short-prefix' not in rejected:
+        if not a.grouped and mode==query.TERMINAL_RANGE and len(bad[7])>=2 and 'short-prefix' not in rejected:
             bad=caps.decode(wire)
             bad[7]=bad[7][1:]
             reject(lambda:query.read(source,latest,view,req,caps.encode(bad)))
@@ -158,7 +215,8 @@ def check(a):
 if __name__=='__main__':
     cli=argparse.ArgumentParser()
     cli.add_argument('action',choices=('prepare','check','fixture'))
-    for name in ('directory','graph','corpus','verifier','wasm','reader','image','receipt-host','pause-host','sumdb','registry-image'):
+    for name in ('directory','graph','corpus','verifier','wasm','reader','image','receipt-host','pause-host','sumdb','registry-image',
+                 'reuse-queries'):
         cli.add_argument('--'+name,type=Path)
     cli.add_argument('--receipts',type=Path,nargs='+')
     cli.add_argument('--prefix-receipt',type=Path)
@@ -166,6 +224,8 @@ if __name__=='__main__':
     cli.add_argument('--cuts',type=int,nargs='+')
     cli.add_argument('--ct-log',choices=('sabre','argon'))
     cli.add_argument('--bits',type=int,default=6)
+    cli.add_argument('--grouped',action='store_true')
+    cli.add_argument('--joint-births',action='store_true')
     a=cli.parse_args()
     if a.action=='check':
         result=check(a)
@@ -175,7 +235,9 @@ if __name__=='__main__':
                         sha256(b'original program').digest(),p.bits,'00'*32,('00'*32,'00'*32,0))
         require(trust.rules().scope==p.scope,'different original registration policy')
         if a.directory:a.directory.mkdir(exist_ok=True,parents=True)
-        result=prepare(p,tree,raw,names,frames,ends,trust,a.graph,a.directory)
+        result=prepare(p,tree,raw,names,frames,ends,trust,a.graph,a.directory,grouped=a.grouped,joint_births=a.joint_births,
+                       reuse_queries=a.reuse_queries)
         if a.action=='fixture':
             result['intermediate_cover_bytes']=geometric_control()
+            if a.grouped:result['skipped_overlapping_group_rejected']=overlapping_group_control()
     print(json.dumps(result))
