@@ -5,7 +5,7 @@ from hashlib import sha256
 import json
 from random import Random
 
-from .sparse_word_chunks import Layout, Memory, branch, radix_order, verify
+from .sparse_word_chunks import BurstPlanner, Layout, Memory, WorkLimit, branch, radix_order, verify
 from .word_program import WordProgram
 from .word_sha256 import SHA256Program
 
@@ -24,6 +24,39 @@ def rejected(call, *args):
     except ValueError:
         return 1
     raise AssertionError('accepted incorrect memory evidence')
+
+
+def check_plans():
+    rng = Random(11347)
+    schedules = 0
+    def price(height, limit, seq):
+        cells = set(seq)
+        forks = {(1 << height | address) >> shift for address in cells for shift in range(1,height+1)}
+        return limit.price(len(seq), len(cells), len(forks))
+    for height in range(1, 7):
+        for n in range(1, 12):
+            for sample in range(4):
+                seq = [rng.randrange(1 << height) if sample else 0 for _ in range(n)]
+                limit = WorkLimit(17+7*sample, 1, 2, 2)
+                a, greedy = 0, []
+                planner = BurstPlanner(height, limit)
+                for i, address in enumerate(seq):
+                    if not planner.admit(address):
+                        assert planner.work == price(height, limit, seq[a:i])
+                        greedy.append(planner.work)
+                        a, planner = i, BurstPlanner(height, limit)
+                        assert planner.admit(address)
+                greedy.append(planner.work)
+                # Separate optima for the two objectives.
+                min_parts, min_work = [0], [0]
+                for end in range(1, n+1):
+                    feasible = [(j, price(height,limit,seq[j:end])) for j in range(end)]
+                    feasible = [(j, w) for j,w in feasible if w <= limit.maximum]
+                    min_parts.append(1+min(min_parts[j] for j,_ in feasible))
+                    min_work.append(min(min_work[j]+w for j,w in feasible))
+                assert len(greedy) == min_parts[-1] and sum(greedy) <= 2*min_work[-1]
+                schedules += 1
+    return schedules
 
 
 def main():
@@ -70,6 +103,18 @@ def main():
     assert verify(layout, old, proof, 9).a == 27 and len(bank.nodes) == 49
     huge_nodes = len(bank.nodes)
     assert proof.addresses == (0,maximum) and len(proof.siblings) == 94
+    for limit in (WorkLimit(110), WorkLimit(310,2,3,5)):
+        local = Memory(layout, ())
+        while local.state.pc != len(huge.program)-1:
+            previous = local.state
+            proof = local.advance(99, work_limit=limit)
+            assert verify(layout, previous, proof, 99, work_limit=limit) == local.state
+            low = WorkLimit(limit.price_opening(proof)-1,limit.instruction,limit.cell,limit.fork)
+            checks += rejected(lambda: verify(layout, previous, proof, 99, work_limit=low))
+    limited = Memory(layout, ())
+    state = limited.state
+    checks += rejected(lambda: limited.advance(99, work_limit=WorkLimit(2)))
+    assert limited.state == state
 
     hashes = []
     for raw in (b'', b'abc', bytes(range(65))):
@@ -89,7 +134,7 @@ def main():
     assert radix_order([maximum, 3, 1, 35, 0], 48) == (0,1,3,35,maximum)
     print(json.dumps(dict(dense_verified_chunks=chunks, invalid_openings_rejected=checks,
                           capacity_2_to_48_stored_nodes=huge_nodes,
-                          sha256=hashes), sort_keys=True))
+                          sha256=hashes, work_limited_calendar_optima=check_plans()), sort_keys=True))
 
 
 if __name__ == '__main__':

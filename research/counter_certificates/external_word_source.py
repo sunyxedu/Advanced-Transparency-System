@@ -16,7 +16,7 @@ from vindex_history import digest, uint
 
 # The same word ISA and SHA-256 program are used by the independent sparse circuit compiler.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from geometric_history.sparse_word_chunks import Layout, Memory, Opening, State, verify
+from geometric_history.sparse_word_chunks import Layout, Memory, Opening, State, WorkLimit, verify
 from geometric_history.word_sha256 import SHA256Program
 
 
@@ -52,10 +52,12 @@ def names_digest(names):
 
 
 class Source:
-    def __init__(self, context, policy, mode, native, project, budget, maximum):
-        require(uint(budget) and budget > 0 and uint(maximum) and maximum > 0, "invalid word-source profile")
+    def __init__(self, context, policy, mode, native, project, budget, maximum, work_limit=None):
+        require(uint(budget) and budget > 0 and type(maximum) is int and 0 < maximum < 1 << 31,
+                "invalid 32-bit word-source profile")
         self.context, self.policy, self.mode = context, policy, mode
         self.native, self.project, self.budget, self.maximum = native, project, budget, maximum
+        self.work_limit = WorkLimit(work_limit) if work_limit is not None else None
 
     def start(self, before):
         return [before.encode(), before.size, caps.hashed(b"CAPROWS0", self.context, before.encode())]
@@ -97,7 +99,7 @@ class Source:
             busy = [idle, size, value, names_digest(names), cpu_wire(memory.state)]
             push(self.busy_hash(busy), [1,idle,raw,value])
             while memory.state.pc != len(program.program.program)-1:
-                opening = memory.advance(self.budget)
+                opening = memory.advance(self.budget, work_limit=self.work_limit)
                 new = [*busy[:4],cpu_wire(memory.state)]
                 push(self.busy_hash(new), [2,busy,opening_wire(opening)])
                 busy = new
@@ -134,7 +136,7 @@ class Source:
             _, busy, fields = op
             prior = self.busy_hash(busy)
             program, layout = cpu_profile(busy[1])
-            state = verify(layout, cpu_read(busy[-1]), opening_read(fields), self.budget)
+            state = verify(layout, cpu_read(busy[-1]), opening_read(fields), self.budget, work_limit=self.work_limit)
             require(state.ticks <= program.step_bound(busy[1]), "excess SHA-machine steps")
             new = self.busy_hash([*busy[:4],cpu_wire(state)])
         elif code == 3:

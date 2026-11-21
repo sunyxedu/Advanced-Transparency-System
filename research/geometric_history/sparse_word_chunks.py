@@ -57,6 +57,50 @@ class Opening:
     slots: tuple
 
 
+@dataclass(frozen=True)
+class WorkLimit:
+    maximum: int
+    instruction: int = 1
+    cell: int = 2
+    fork: int = 2
+
+    def __post_init__(self):
+        values = self.maximum, self.instruction, self.cell, self.fork
+        require(all(type(v) is int and v > 0 for v in values), 'invalid memory work budget')
+
+    def price(self, steps, cells, forks):
+        return steps*self.instruction + cells*self.cell + forks*self.fork
+
+    def price_opening(self, proof):
+        cells = len(proof.addresses)
+        forks = cells+len(proof.siblings)-1
+        return self.price(len(proof.slots), cells, forks)
+
+
+class BurstPlanner:
+    """Keep the prefix closure of the selected memory addresses in this burst."""
+    def __init__(self, height, limit):
+        self.base = 1 << height
+        self.limit = limit
+        self.seen = set()
+        self.work = 0
+
+    def admit(self, address):
+        node = self.base+address
+        missing = []
+        while node and node not in self.seen:
+            missing.append(node)
+            node >>= 1
+        cost = self.limit.instruction
+        if missing:
+            cost += self.limit.cell + (len(missing)-1)*self.limit.fork
+        if self.work+cost > self.limit.maximum:
+            return False
+        self.seen.update(missing)
+        self.work += cost
+        return True
+
+
 def traverse(layout, addresses, outside, leaf, join):
     """Visit both sides of every selected fork in shared, canonical order."""
     cursor = 0
@@ -76,7 +120,7 @@ def traverse(layout, addresses, outside, leaf, join):
     return root
 
 
-def verify(layout, old, proof, budget):
+def verify(layout, old, proof, budget, *, work_limit=None):
     program = layout.program
     require(type(old) is State and type(old.root) is bytes and len(old.root) == 32
             and type(old.ticks) is int and old.ticks >= 0 and type(old.pc) is int and 0 <= old.pc < len(program.program)
@@ -88,6 +132,8 @@ def verify(layout, old, proof, budget):
     require(0 < len(addresses) == len(proof.old_values) <= len(proof.slots)
             and all(type(a) is int and 0 <= a < program.cells for a in addresses)
             and all(a < b for a,b in zip(addresses, addresses[1:])), 'invalid memory cut')
+    if work_limit is not None:
+        require(work_limit.price_opening(proof) <= work_limit.maximum, 'memory burst exceeds its verified work budget')
     values = list(proof.old_values)
     require(all(type(v) is int and 0 <= v <= program.mask for v in values), 'invalid old memory value')
     touched = bytearray(len(values))
@@ -131,16 +177,20 @@ class Memory:
                 current = {p: branch(current.get(2*p,empty), current.get(2*p+1,empty)) for p in parents}
         self.state = State(0, 0, 0, 0, self.nodes.get((layout.height,0), layout.default[-1]))
 
-    def advance(self, budget):
+    def advance(self, budget, *, work_limit=None):
         require(type(budget) is int and budget > 0, 'invalid instruction budget')
         layout, old = self.layout, self.state
         program = layout.program
         pc, a, b = old.pc, old.a, old.b
         initial, current, ordered = {}, {}, []
+        planner = BurstPlanner(layout.height, work_limit) if work_limit is not None else None
         for _ in range(budget):
             if program.program[pc][0] == 'HALT':
                 break
             op, arg, address = program.request(pc, b)
+            if planner is not None and not planner.admit(address):
+                require(ordered, 'one machine instruction exceeds the verified work budget')
+                break
             if address not in initial:
                 initial[address] = self.words.get(address, 0)
                 current[address] = initial[address]
@@ -162,6 +212,8 @@ class Memory:
         root = traverse(layout, addresses, outside, lambda i: save(0, i, layout.leaf(current[i])),
                         lambda h, i, l, r: save(h, i, branch(l,r)))
         proof = Opening(addresses, tuple(initial[a] for a in addresses), tuple(siblings), tuple(ranks[a] for a in ordered))
+        if planner is not None:
+            require(work_limit.price_opening(proof) == planner.work, 'different generated and verified burst prices')
         for loc, h in staged.items():
             if h == layout.default[loc[0]]:
                 self.nodes.pop(loc, None)
