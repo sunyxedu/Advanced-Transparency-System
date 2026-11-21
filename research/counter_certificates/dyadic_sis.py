@@ -47,9 +47,12 @@ class Parameters:
     q: int
     statistical_bits: int
     capacity: int
+    gadget_bits: int = 1
+    trapdoor_bits: int = 1
 
     def __post_init__(self):
-        require(all(type(v) is int for v in (self.dimension,self.q,self.statistical_bits,self.capacity)) and
+        require(all(type(v) is int for v in (self.dimension,self.q,self.statistical_bits,self.capacity,self.gadget_bits,
+                                             self.trapdoor_bits)) and 1 <= self.gadget_bits <= 30 and 1 <= self.trapdoor_bits <= 30 and
                 1 <= self.dimension and 8 <= self.statistical_bits and self.capacity >= 1 and
                 self.capacity.bit_count() == 1 and self.q > 2 and isPrime(self.q, false_positive_prob=2**-128),
                 "invalid SIS setup profile")
@@ -57,11 +60,16 @@ class Parameters:
 
     @property
     def w(self):
-        return self.dimension*self.q.bit_length()
+        return self.dimension*self.digits
+
+    @property
+    def digits(self):
+        return (self.q.bit_length()+self.gadget_bits-1)//self.gadget_bits
 
     @property
     def mbar(self):
-        return self.w + 2*self.statistical_bits + 2*self.w.bit_length()
+        entropy = self.dimension*self.q.bit_length() + 2*self.statistical_bits + 2*self.w.bit_length()
+        return (entropy+self.trapdoor_bits-1)//self.trapdoor_bits
 
     @property
     def m(self):
@@ -69,7 +77,11 @@ class Parameters:
 
     @property
     def bound(self):
-        return 2*self.m*self.w
+        return 2*self.m*self.correction
+
+    @property
+    def correction(self):
+        return ((1 << self.gadget_bits)-1)*self.w*((1 << self.trapdoor_bits)-1)
 
     def point_bound(self, size):
         return (size-1)*self.m*self.bound**2*32*255
@@ -83,12 +95,12 @@ class Parameters:
 class Trapdoor:
     def __init__(self, p):
         self.p = p
-        n, bits = p.dimension, p.q.bit_length()
+        n, bits = p.dimension, p.digits
         left = uniform(n, p.mbar, p.q)
-        self.r = random_box(p.mbar, p.w, 0, 1)
+        self.r = random_box(p.mbar, p.w, 0, (1 << p.trapdoor_bits)-1)
         g = np.zeros((n,p.w), dtype=object)
         for j in range(n):
-            g[j,j*bits:(j+1)*bits] = [1 << k for k in range(bits)]
+            g[j,j*bits:(j+1)*bits] = [1 << (k*p.gadget_bits) for k in range(bits)]
         self.a = np.concatenate((left,(g-left@self.r) % p.q), axis=1)
 
     def preimages(self, target):
@@ -96,13 +108,13 @@ class Trapdoor:
         cols = target.shape[1]
         result = np.empty((p.m,cols), dtype=np.int32)
         pending = np.arange(cols)
-        bits = p.q.bit_length()
+        bits = p.digits
         while len(pending):
-            x = random_box(p.m, len(pending), -p.bound, p.bound+p.w)
+            x = random_box(p.m, len(pending), -p.bound, p.bound+p.correction)
             syndrome = (self.a@x-target[:,pending]) % p.q
             digits = np.empty((p.dimension,bits,len(pending)), dtype=np.int64)
             for j in range(bits):
-                digits[:,j,:] = (syndrome >> j) & 1
+                digits[:,j,:] = (syndrome >> (j*p.gadget_bits)) & ((1 << p.gadget_bits)-1)
             digits = digits.reshape(p.w,len(pending))
             x[:p.mbar] -= self.r@digits
             x[p.mbar:] -= digits
@@ -222,7 +234,10 @@ class Vector:
 
     def write(self, path):
         p = self.parameters
-        header = caps.encode([p.dimension,p.q,p.statistical_bits,p.capacity])
+        fields = [p.dimension,p.q,p.statistical_bits,p.capacity]
+        if (p.gadget_bits,p.trapdoor_bits) != (1,1):
+            fields.extend([p.gadget_bits,p.trapdoor_bits])
+        header = caps.encode(fields)
         with path.open("xb") as f:
             f.write(self.MAGIC + pack(">I",len(header)) + header)
             for size, t in self.bases.items():
@@ -245,7 +260,7 @@ class Vector:
         extent = f.read(4)
         require(len(extent) == 4, "truncated SIS public header")
         header = caps.decode(f.read(unpack(">I",extent)[0]))
-        require(type(header) is list and len(header) == 4, "incorrect SIS public dimensions")
+        require(type(header) is list and len(header) in (4,6), "incorrect SIS public dimensions")
         p = Parameters(*header)
         w = (p.q.bit_length()+7)//8
 

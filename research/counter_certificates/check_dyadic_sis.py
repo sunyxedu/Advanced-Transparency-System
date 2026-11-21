@@ -93,7 +93,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("parameters",type=Path)
     parser.add_argument("--create",type=int,help="generate a finite one-dimensional arithmetic fixture into a new file")
+    parser.add_argument("--gadget-bits",type=int,default=1)
+    parser.add_argument("--trapdoor-bits",type=int,default=1)
     options = parser.parse_args()
     if options.create:
-        Vector.generate(Parameters(1,2**89-1,16,options.create)).write(options.parameters)
+        Vector.generate(Parameters(1,2**89-1,16,options.create,
+                                   options.gadget_bits,options.trapdoor_bits)).write(options.parameters)
     print(json.dumps(check(Vector.read(options.parameters),options.parameters.stat().st_size),indent=2))
