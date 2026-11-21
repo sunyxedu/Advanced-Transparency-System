@@ -47,7 +47,7 @@ def checked_frame(before,policy_id,base,stop,folder,check):
     return log.SourceFrame(before,root,journal),dict(segments=count,user_accelerator_cycles=cycles,bytes=witness_bytes)
 
 
-def run(a):
+def verified_source(a):
     corpus = a.corpus.read_bytes()
     sample = load(corpus,a.verifier,a.ct_log)
     head = json.loads(corpus)["SignedHead"]
@@ -66,6 +66,11 @@ def run(a):
             frames.append(f); source_work.append(work); prior=f.after
     origin = (a.ct_log or "sum.golang.org").encode()
     source_id = caps.hashed(b"SVRV3201",profile.proof_image,profile.abi,bytes([a.po2]))
+    return sample,signed_size,policy_id,profile,boot,boot_work,frames,source_work,origin,source_id
+
+
+def run(a):
+    sample,signed_size,policy_id,profile,boot,boot_work,frames,source_work,origin,source_id=verified_source(a)
     p = log.Profile(origin,policy_id,boot.root,bits=a.bits,depth=a.depth,capacity=a.capacity,source_identity=source_id)
     writer = log.Archive(p,sample.tree,sample.rows)
     frozen = [writer.cut]
