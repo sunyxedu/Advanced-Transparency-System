@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 from random import Random
+from struct import pack
 
 from check_ct_certified_service import policy
 import checkpoint_manifest as manifest
@@ -25,7 +26,9 @@ def prepare(a):
         for i, end in enumerate(a.cuts):
             before = writer.state
             raw = sample.slice(before.size,end)
-            names = project(raw)
+            names = []
+            for record in raw:
+                names.extend(project([record]))
             m, heads = manifest.make(policy_id,before.size,raw,names)
             source = m.statement()
             tape, change = writer.ingest(m, heads, source, stride=1)
@@ -47,6 +50,12 @@ def prepare(a):
             for i in range(len(records)):
                 base = (a.output/str(i)).resolve()
                 print(json.dumps([str(base/(role+".input")),str(base/(role+".journal"))]),file=stream)
+    if a.with_interpreter:
+        code = a.wasm.read_bytes()
+        (a.output/"boot.input").write_bytes(b"CPBOOT01"+pack("<I",len(code))+code)
+        (a.output/"boot.journal").write_bytes(b"CPWASM01"+policy_id)
+        boot = [str((a.output/f"boot.{ext}").resolve()) for ext in ("input","journal")]
+        (a.output/"interpreted.inputs").write_text(json.dumps(boot)+"\n"+(a.output/"source.inputs").read_text())
     print(len(records), writer.state.encode().hex())
 
 
@@ -57,4 +66,5 @@ if __name__ == "__main__":
     p.add_argument("--ct-log",choices=("sabre","argon"))
     p.add_argument("--mode",type=int,choices=(4,9),default=9)
     p.add_argument("--cuts",type=int,nargs="+",required=True)
+    p.add_argument("--with-interpreter",action="store_true")
     prepare(p.parse_args())

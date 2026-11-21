@@ -1,0 +1,18 @@
+[package]
+name = "log-policy-runtime"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[features]
+stack-sha = []
+
+[dependencies]
+risc0-zkvm = { version = "=3.1.0", default-features = false, features = ["std", "heap-embedded-alloc"] }
+wasmi = { version = "=0.46.0", default-features = false, features = ["prefer-btree-collections"] }
+
+[profile.release]
+opt-level = 3
+panic = "abort"
