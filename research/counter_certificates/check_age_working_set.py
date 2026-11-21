@@ -2,22 +2,29 @@
 
 import argparse
 from copy import copy
+from dataclasses import replace
 from hashlib import sha256
 import json
 from math import log2
 
 import age_hash_forest as forest
 import age_row_log as age
-from binary_historical_control import Archive as Ordinary
+import group_boundary_log as grouped_log
+import compact_checkpoint_query as compact
+from balance_radix import Head
+import registered_rows
+from binary_historical_control import Archive as Ordinary, read_best
 from causal_graph_cells import Rules
 import checkpoint_manifest as manifest
 from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
 from detached_graph_read import Trust
+import external_prefix_caps as caps
 from joint_binary_map import JointDirectory
 from nested_binary_control import head
+from nested_postings import atom
 from rank_page_cover import Directory
-from single_posting_merkle import Branch, direction
+from single_posting_merkle import Branch, Path as MapPath, direction
 from versioned_slot_log import SourceFrame
 
 
@@ -64,7 +71,23 @@ def age_nodes(chain):
     return branches,links
 
 
-def run(distinct, z, repetitions):
+def latest_header(history,raw):
+    value=TreeHash.leaf(raw)
+    return Head(history.last,history.count,sha256(b'WShot001'+history.posting+value).digest())
+
+
+def latest_packet(directory,k,history,data):
+    path=directory.open(k)
+    wire=caps.encode([history.last-1,data,history.count,history.posting,
+                      b''.join(bytes([i])+d for i,d in path.siblings)])
+    pos,raw,count,posting,branches=caps.decode(wire)
+    native=latest_header(Head(pos+1,count,posting),raw)
+    siblings=tuple((branches[i],branches[i+1:i+33]) for i in range(0,len(branches),33))
+    assert MapPath(k,native,siblings).open(directory.root,k)==native
+    return wire
+
+
+def run(distinct, z, repetitions, *, grouped=False):
     assert distinct >= z*4 and z >= 2 and z.bit_count()==1 and repetitions >= 2
     keys = [f'issuer-{i:08d}.example'.encode() for i in range(distinct)]
     # Choose among registered keys. No chosen hash prefix is inverted.
@@ -84,14 +107,19 @@ def run(distinct, z, repetitions):
     bits = (2*len(raw)+1).bit_length()
     trust = Trust('one-field-log',policy,h(b'MGstateless1'+raw_id),raw_id,bits,'00'*32,('00'*32,'00'*32,0))
     p = Rules(b'one-field-log',policy,trust.initial,raw_id,bits)
-    candidate, ordinary = age.Archive(p,tree,raw), Ordinary(p,trust,tree,raw)
+    candidate = grouped_log.Archive(p,tree,raw,joint_births=True) if grouped else age.Archive(p,tree,raw)
+    ordinary = Ordinary(p,trust,tree,raw)
     counter = Counter(p.scope)
     candidate.store.suite = counter
     overlay = JointDirectory()
+    dual_fixed,dual_shadow=JointDirectory(),JointDirectory()
     warm = None
     result = dict(fixed_native_forks=0, overlay_native_forks=0, age_builder_and_checker_hashes=0,
                   age_published_joins=0, age_published_links=0, age_native_batch_frontier_bytes=0,
                   latest_age_witness_bytes=0, latest_fixed_path_hashes=0)
+    if grouped:
+        result.update(latest_grouped_response_bytes=0,latest_fixed_response_bytes=0,latest_hot_overlay_response_bytes=0)
+        result.update(latest_augmented_fixed_bytes=0,latest_augmented_overlay_bytes=0)
     start = 0
     hot_ids = [route(k) for k in hot]
     for block,batch in enumerate(batches):
@@ -105,8 +133,17 @@ def run(distinct, z, repetitions):
             previous_branches, previous_links = age_nodes(candidate.store.head)
         issued = candidate.append(frame,names[start:end])
         calls = sum(counter.calls)
-        proof = candidate.witnesses[-1][2]
+        proof = candidate.steps[-1][-1] if grouped else candidate.witnesses[-1][2]
         ordinary.append(frame,raw[start:end],names[start:end])
+        if grouped:
+            latest_changes={}
+            for k,ref in m.rows:
+                header=head(ordinary.base.index.ends[k].top.item)
+                # Each synthetic source group has one true posting. Larger groups require a bound rightmost opening.
+                assert ref==atom(header.last-1,TreeHash.leaf(raw[header.last-1]))
+                latest_changes[k]=latest_header(header,raw[header.last-1])
+            dual_fixed.put_batch(latest_changes)
+            if block:dual_shadow.put_batch(latest_changes)
         if block:
             changes = {k:head(ordinary.base.index.ends[k].top.item) for k in hot_ids}
             overlay.put_batch(changes)
@@ -123,15 +160,41 @@ def run(distinct, z, repetitions):
                 result['age_published_joins'] += len(branches-previous_branches)
                 result['age_published_links'] += len(links-previous_links)
                 result['age_native_batch_frontier_bytes'] += len(proof)
-                for k in hot_ids:
+                if grouped:
+                    source=(p,issued,None,None)
+                    view=registered_rows.at(source,*candidate.issued(issued.index))
+                    overlay_service=copy(ordinary.base)
+                    overlay_service.state=replace(ordinary.base.state,mapping=overlay.root)
+                    overlay_service.index=copy(ordinary.base.index)
+                    overlay_service.index.joint=overlay
+                for name,k in zip(hot,hot_ids,strict=True):
                     idx = candidate.live[k]
                     assert issued.cut.rows-1-idx < z
                     tag, path = candidate.store.open(idx)
-                    counter.open(issued.root,issued.cut.rows,idx,tag,path)
+                    forest_root=candidate.roots[-1][0] if grouped else issued.root
+                    counter.open(forest_root,issued.cut.rows,idx,tag,path)
                     result['latest_age_witness_bytes'] += len(path)
                     ordinary_path = ordinary.base.index.joint.open(k)
                     assert ordinary_path.open(ordinary.base.state.mapping,k) == overlay.open(k).open(overlay.root,k)
                     result['latest_fixed_path_hashes'] += len(ordinary_path.siblings)
+                    if grouped:
+                        req=[issued.index,end,tree.at(end).root,name,start,end,True,issued.root]
+                        packet=grouped_log.query(candidate,issued.index,end,name,start,end,True)
+                        found=grouped_log.read(source,candidate.roots[-1],view,req,packet)
+                        control=ordinary.best(issued.index,end,name,start,end,True)
+                        map_state=ordinary.states[-1].state
+                        original=read_best((p,ordinary.states[-1],None,None),issued.index,map_state,
+                                            [*req[:-1],map_state.mapping],control)
+                        shadow=compact.encode(overlay_service,end,name,start,end,True)
+                        assert found==original==compact.read(overlay_service.p,4,overlay_service.state,end,
+                                                            tree.at(end).root,name,start,end,True,shadow)
+                        result['latest_grouped_response_bytes']+=len(packet)
+                        result['latest_fixed_response_bytes']+=len(control)
+                        result['latest_hot_overlay_response_bytes']+=len(shadow)
+                        position,data=found[0]
+                        assert position==changes[k].last-1
+                        result['latest_augmented_fixed_bytes']+=len(latest_packet(dual_fixed,k,changes[k],data))
+                        result['latest_augmented_overlay_bytes']+=len(latest_packet(dual_shadow,k,changes[k],data))
                 for k in (route(keys[-1]),route(b'not-in-any-cold-or-hot-tier')):
                     value = overlay.open(k).open(overlay.root,k)
                     if value is None:
@@ -154,5 +217,6 @@ if __name__=='__main__':
     cli.add_argument('--distinct',type=int,nargs='+',default=[256,1024,4096])
     cli.add_argument('--hot',type=int,default=8)
     cli.add_argument('--repetitions',type=int,default=24)
+    cli.add_argument('--grouped',action='store_true')
     a=cli.parse_args()
-    print(json.dumps([run(d,a.hot,a.repetitions) for d in a.distinct]))
+    print(json.dumps([run(d,a.hot,a.repetitions,grouped=a.grouped) for d in a.distinct]))
