@@ -30,7 +30,14 @@ def create(path, size):
 
 
 def read(path):
-    return StaticVector(**json.loads(path.read_text()))
+    public = json.loads(path.read_text())
+    group = public.pop("group", None)
+    if group == "signed-safe-blum-v1":
+        from signed_run_support import SignedVector
+        return SignedVector(**public)
+    if group is not None:
+        raise ValueError("unknown public RSA group")
+    return StaticVector(**public)
 
 
 def check(params):

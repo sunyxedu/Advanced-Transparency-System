@@ -61,7 +61,10 @@ class StaticVector:
             n *= 2
 
     def wire(self, x):
-        return x.to_bytes(self.width, "big")
+        return self.normalize(x).to_bytes(self.width, "big")
+
+    def normalize(self, x):
+        return x % self.modulus
 
     def unit(self, body):
         require(type(body) is bytes and len(body) == self.width, "incorrect group encoding")
@@ -111,7 +114,7 @@ class StaticVector:
         c, w = self.unit(commitment), self.unit(opening)
         message = int.from_bytes(value, "big")
         expected = pow(self.bases[size][index], message, self.modulus) * pow(w, self.primes[index], self.modulus)
-        require(c == expected % self.modulus, "different static cell")
+        require(c == self.normalize(expected), "different static cell")
 
     def change(self, size, commitment, differences):
         for j, delta in differences:

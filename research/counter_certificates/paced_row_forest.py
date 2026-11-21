@@ -33,6 +33,9 @@ class Profile(original.Profile):
             return self.empty(rank)
         return caps.hashed(b"PR-head1", self.context, pack(">BQQ", rank, base, count), self.backend.wire(commitment))
 
+    def make_job(self, rank, group, start, width, get_value):
+        return RunOpenings(self.backend, self.degree(rank), start, width, get_value)
+
 
 @dataclass(frozen=True, slots=True)
 class Edit:
@@ -167,8 +170,8 @@ class Archive:
                 if job is None:
                     group = (start // clock.b)*clock.b
                     values = self.children[level]
-                    job = RunOpenings(self.p.backend, clock.b, start-group, 1 << lane,
-                                      lambda i, data=values, base=group: data[base+i])
+                    job = self.p.make_job(level+1, group, start-group, 1 << lane,
+                                          lambda i, data=values, base=group: data[base+i])
                     self.jobs[level][key] = job
                 if not job.done:
                     job.step()
