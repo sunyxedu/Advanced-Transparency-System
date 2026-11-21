@@ -12,6 +12,7 @@ import checkpoint_manifest as manifest
 import checkpoint_service as service
 import compact_checkpoint_query as cold
 import external_prefix_caps as caps
+from external_prefix_cache import costs as cache_costs
 from packed_digit_runs import require
 from rfc_catalog_query import consistency_path, verify_consistency
 from source_public_sample import load
@@ -43,6 +44,15 @@ def existing_root(state, signed_size, signed_root, bridge):
     verify_consistency(state.size, signed_size, state.raw, signed_root, bridge)
 
 
+def original_step(directory, policy_id, raw, projected, stride):
+    before = directory.state
+    source, nodes = manifest.make(policy_id, before.size, raw, projected)
+    tape, _ = directory.ingest(source, nodes, source.statement(), stride=stride)
+    after = directory.state
+    data = caps.encode([before.encode(), after.encode(), list(raw), tape])
+    return before, after, data
+
+
 def run(a):
     sample = load(a.corpus.read_bytes(), a.verifier, a.ct_log)
     require(sample.base == 0 and a.cuts and a.cuts[-1] <= sample.end
@@ -51,27 +61,44 @@ def run(a):
     origin = (a.ct_log or "sum.golang.org").encode()
     context = caps.hashed(b"CAPLOG01", origin, policy_id, bytes([a.mode]),
                           sha256(a.native.read_bytes()).digest(), sha256(a.reader.read_bytes()).digest())
-    directory = service.Archive(a.mode, policy_id, Random(637), raw_view=(sample.tree, sample.rows))
+    def fresh_directory():
+        return service.Archive(a.mode, policy_id, Random(637), raw_view=(sample.tree, sample.rows))
+
+    def replay(begin, end):
+        copy = fresh_directory()
+        with policy(a.reader, a.wasm, policy_id) as project:
+            for i, stop in enumerate(a.cuts[:end]):
+                raw = sample.slice(copy.state.size, stop)
+                before, after, data = original_step(copy, policy_id, raw, project(raw), a.stride)
+                if i >= begin:
+                    yield caps.Span(i, i+1, state_digest(context, before), state_digest(context, after)), data
+
+    regenerated = replayed = replay_jobs = 0
+    def restore(begin, end):
+        nonlocal regenerated, replayed, replay_jobs
+        regenerated += end-begin
+        replayed += end
+        replay_jobs += 1
+        yield from replay(begin, end)
+
+    directory = fresh_directory()
     initial = state_digest(context, service.genesis(a.mode))
-    archive = caps.Archive(context, initial)
+    archive = caps.Archive(context, initial, cache_ratio=a.cache_ratio, restore=restore)
     labels = []
     retained = []
-    witnesses = []
     signed_root = sample.tree.at(sample.end).root
     with policy(a.reader, a.wasm, policy_id) as produce:
         for begin, end in zip([0]+a.cuts, a.cuts):
             raw = sample.slice(begin, end)
             names = produce(raw)
             labels.extend(names)
-            source, nodes = manifest.make(policy_id, begin, raw, names)
-            before = directory.state
-            tape, _ = directory.ingest(source, nodes, source.statement(), stride=a.stride)
-            after = directory.state
-            data = caps.encode([before.encode(), after.encode(), list(raw), tape])
-            witnesses.append(data)
+            _, after, data = original_step(directory, policy_id, raw, names, a.stride)
             archive.append(state_digest(context, after), data)
             retained.append((after, archive.publish(), consistency_path(sample.tree.at(sample.end), end)))
 
+    expected = cache_costs(len(retained), a.cache_ratio)
+    assert (regenerated, replayed, replay_jobs, len(archive.cached)) == (
+        expected.regenerated, expected.replayed, expected.replay_jobs, expected.retained)
     # The detached reader gets the public pin, its RFC bridge, the state opening
     # and the packet. Access to source rows in sample is reserved for the oracle.
     del archive
@@ -102,11 +129,13 @@ def run(a):
     # A newly committed false leaf receives genuine external challenges.
     # Changing the original body while retaining its legitimate directory tape
     # must fail independent source normalization or its RFC binding.
-    old, new, raw, tape = caps.decode(witnesses[-1])
-    raw[0] += b"\0"
     false = caps.Archive(context, initial)
-    for (state, _, _), data in zip(retained, [*witnesses[:-1], caps.encode([old, new, raw, tape])]):
-        false.append(state_digest(context, state), data)
+    for span, data in replay(0, len(retained)):
+        if span.hi == len(retained):
+            old, new, raw, tape = caps.decode(data)
+            raw[0] += b"\0"
+            data = caps.encode([old, new, raw, tape])
+        false.append(span.after, data)
     with policy(a.reader, a.wasm, policy_id) as again:
         try:
             caps.verify(context, initial, len(retained), false.publish(),
@@ -120,7 +149,9 @@ def run(a):
                   cuts=a.cuts, full_original_atom_checks=atom_checks, detached_key_queries=queries,
                   changed_original_rejected=True, final_raw=final.raw.hex(), directory=final.mapping.hex(),
                   final_full_disclosure_bytes=len(retained[-1][1]), proof_backend="full disclosure",
-                  policy_sha256=policy_id.hex(), context=context.hex())
+                  policy_sha256=policy_id.hex(), context=context.hex(), cache_ratio=a.cache_ratio,
+                  regenerated_words=regenerated, replayed_original_atoms=replayed, replay_jobs=replay_jobs,
+                  retained_leaf_words=expected.retained, final_packet_sha256=sha256(retained[-1][1]).hexdigest())
     a.output.write_text(json.dumps(result, indent=2)+"\n")
     print(json.dumps(result, sort_keys=True))
 
@@ -133,4 +164,5 @@ if __name__ == "__main__":
     parser.add_argument("--mode", type=int, choices=(4, 9), default=9)
     parser.add_argument("--cuts", type=int, nargs="+", required=True)
     parser.add_argument("--stride", type=int)
+    parser.add_argument("--cache-ratio", type=int, default=1)
     run(parser.parse_args())

@@ -224,30 +224,63 @@ def verify(context, before, atoms, packet, check_atom, *, oracle=coins):
 
 
 class Archive:
-    def __init__(self, context, initial, *, oracle=coins):
+    def __init__(self, context, initial, *, oracle=coins, cache_ratio=1, restore=None):
         require(digest(context) and digest(initial), "bad prefix context")
+        require(type(cache_ratio) is int and cache_ratio >= 1 and (cache_ratio == 1 or callable(restore)),
+                "an evicting archive needs a replay source")
         self.context = context
-        self.initial = initial
+        self.tip = initial
+        self.count = 0
         self.oracle = oracle
-        self.atoms = []
+        self.cache_ratio = cache_ratio
+        self.restore = restore
+        self.first_cached = 0
+        self.cached = {}
         self.groups = []
 
+    def _source(self, lo, keep, new):
+        if lo < keep:
+            restored = iter(self.restore(lo, keep))
+            absent = object()
+            for i in range(lo, keep):
+                row = next(restored, absent)
+                require(row is not absent and isinstance(row, (tuple, list)) and len(row) == 2,
+                        "missing restored atomic witness")
+                span, data = row
+                require(type(span) is Span and span.lo == i and span.hi == i+1 and type(data) is bytes,
+                        "wrong restored atom range")
+                yield Atom(span, FullWord.make(b"L", leaf_instance(self.context, span), data))
+            require(next(restored, absent) is absent, "extra restored atomic witness")
+        for i in range(max(lo, keep), self.count):
+            yield self.cached[i]
+        yield new
+
     def append(self, after, witness):
-        lo = len(self.atoms)
-        before = self.atoms[-1].span.after if lo else self.initial
-        span = Span(lo, lo+1, before, after)
-        word = FullWord.make(b"L", leaf_instance(self.context, span), witness)
-        self.atoms.append(Atom(span, word))
-        early = leaf_cap(self.context, span, word.root)
-        while self.groups and self.groups[-1].header.span.hi-self.groups[-1].header.span.lo == span.hi-span.lo:
-            old = self.groups.pop().header
+        require(type(witness) is bytes, "invalid atomic witness")
+        end = self.count+1
+        span = Span(self.count, end, self.tip, after)
+        new = Atom(span, FullWord.make(b"L", leaf_instance(self.context, span), witness))
+        early = leaf_cap(self.context, span, new.word.root)
+        cut = len(self.groups)
+        while cut and self.groups[cut-1].header.span.hi-self.groups[cut-1].header.span.lo == span.hi-span.lo:
+            cut -= 1
+            old = self.groups[cut].header
             span, early = merge_caps((old.span, old.early), (span, early))
         seed = self.oracle(b"CAPLOWR1", self.context, span.wire(), early)
-        rows = [[atom.span.wire(), atom.word.root, atom.word.open(selection(seed, atom.span.lo))]
-                for atom in self.atoms[span.lo:span.hi]]
+        keep = end - (end+self.cache_ratio-1)//self.cache_ratio
+        rows, parts = [], []
+        for atom in self._source(span.lo, keep, new):
+            rows.append([atom.span.wire(), atom.word.root, atom.word.open(selection(seed, atom.span.lo))])
+            parts.append((atom.span, leaf_cap(self.context, atom.span, atom.word.root)))
+        require(fold_complete(parts) == (span, early), "restored data differ from the committed prefix")
         public = middle_instance(self.context, span, early, seed)
         middle = FullWord.make(b"M", public, encode(rows))
-        self.groups.append(Group(Header(span, early, middle.root), middle))
+        # Publish the new cover only after all recovered commitments have matched.
+        self.groups[cut:] = [Group(Header(span, early, middle.root), middle)]
+        self.cached[self.count] = new
+        for i in range(self.first_cached, keep):
+            del self.cached[i]
+        self.count, self.tip, self.first_cached = end, after, keep
 
     def publish(self):
         headers = [group.header for group in self.groups]
