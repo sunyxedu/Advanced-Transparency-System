@@ -42,10 +42,11 @@ def prepare(a):
     summary = dict(policy=policy_id.hex(), origin=a.ct_log or "sum.golang.org", signed_size=sample.end,
                    mode=a.mode, frames=records)
     (a.output/"frames.json").write_text(json.dumps(summary,indent=2)+"\n")
-    with (a.output/"source.inputs").open("w") as source:
-        for i in range(len(records)):
-            base = (a.output/str(i)).resolve()
-            print(json.dumps([str(base/"source.input"),str(base/"source.journal")]),file=source)
+    for role in ("source","directory"):
+        with (a.output/(role+".inputs")).open("w") as stream:
+            for i in range(len(records)):
+                base = (a.output/str(i)).resolve()
+                print(json.dumps([str(base/(role+".input")),str(base/(role+".journal"))]),file=stream)
     print(len(records), writer.state.encode().hex())
 
 

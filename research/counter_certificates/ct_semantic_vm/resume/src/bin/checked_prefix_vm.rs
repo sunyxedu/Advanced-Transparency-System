@@ -1,0 +1,203 @@
+//! Independently replay bounded RV32 segments from canonical page openings and the permitted private input.
+use anyhow::{bail, ensure, Context, Result};
+use bincode::Options;
+use risc0_binfmt::{ExitCode, MemoryImage, ProgramBinary};
+use risc0_circuit_rv32im::{execute::{CycleLimit, Executor, PAGE_BYTES, RESERVED_CYCLES, USER_REGS_ADDR}, MAX_INSN_CYCLES};
+use risc0_zkvm::{sha::{Digest, Digestible}, MaybePruned, Output};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde_json::json;
+use std::{env, fs, io::{self, BufRead, Read, Write}, path::{Path, PathBuf}};
+
+#[path = "../vm_pages.rs"]
+mod pages;
+#[path = "../vm_io.rs"]
+mod ports;
+use pages::Cut;
+use ports::{PortState, Ports, Profile};
+
+#[derive(Serialize, Deserialize)]
+struct Burst {
+    pre: Digest,
+    port: PortState,
+    total: u64,
+    cycles: u32,
+    cut: Cut,
+    data: Vec<u8>,
+}
+
+#[derive(Serialize)]
+struct Statement {
+    pre: String,
+    post: String,
+    before: PortState,
+    after: PortState,
+    input_size: u64,
+    cycles: u32,
+    paging: u64,
+    pages: usize,
+    siblings: usize,
+    exit: &'static str,
+    output: Option<String>,
+}
+
+fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
+    Ok(bincode::DefaultOptions::new().with_fixint_encoding().with_limit(bytes.len() as u64)
+        .reject_trailing_bytes().deserialize(bytes)?)
+}
+
+fn journal_digest(bytes: &[u8]) -> Digest {
+    Output { journal: MaybePruned::Value(bytes.to_vec()), assumptions: MaybePruned::Pruned(Digest::ZERO) }.digest()
+}
+
+fn replay(profile: &Profile, po2: usize, burst: &Burst, witness: &[u8], check_all: bool) -> Result<Statement> {
+    ensure!((15..=20).contains(&po2) && burst.cycles > 0 && (burst.cycles as usize) <= 1 << po2,
+            "invalid RV32 burst budget");
+    ensure!(burst.cut.pages.len() <= 1 << po2 && burst.port.offset <= burst.total
+            && witness.len() as u64 <= burst.total-burst.port.offset, "invalid page count or private input");
+    let image = burst.cut.initial(burst.pre)?;
+    // The host ABI peeks at user registers only. These share the authenticated suspend page.
+    ensure!(burst.cut.pages.binary_search_by_key(&(USER_REGS_ADDR.0/(PAGE_BYTES as u32)), |p| p.0).is_ok(),
+            "missing host register page");
+    let host = Ports::new(profile, witness, burst.total, burst.port)?;
+    let mut actual = None;
+    let mut result = Executor::new(image, &host, None, vec![], None).run(
+        po2, MAX_INSN_CYCLES, CycleLimit::Soft(u64::from(burst.cycles)), |s| {
+            ensure!(actual.is_none(), "replay exceeded a single segment");
+            let indices = s.partial_image.get_page_indexes();
+            ensure!(indices.iter().copied().eq(burst.cut.pages.iter().map(|p| p.0)), "execution used a different page cut");
+            actual = Some(s.claim);
+            Ok(())
+        })?;
+    let actual = actual.context("missing replayed execution")?;
+    let claim = &result.claim;
+    ensure!(result.segments == 1 && result.user_cycles == u64::from(burst.cycles)
+            && result.user_cycles+result.paging_cycles <= 1 << po2
+            && claim.pre_state == burst.pre && claim.input == Digest::ZERO
+            && actual.pre_state == claim.pre_state && actual.post_state == claim.post_state
+            && actual.terminate_state == claim.terminate_state && actual.output == claim.output,
+            "incorrect execution extent or state");
+    let post = burst.cut.finish(&mut result.post_image)?;
+    ensure!(post == claim.post_state, "different verified ending image");
+    let after = host.state();
+    if check_all {
+        ensure!(after.offset-burst.port.offset == witness.len() as u64, "unused segment input bytes");
+    }
+    let exit = match claim.terminate_state {
+        None => {
+            // In the pinned ISA resume dirties the register page before the first instruction.
+            // Suspend and commit only store PC, mode and registers on that already-dirty page.
+            ensure!(claim.output.is_none() && result.user_cycles+result.paging_cycles+RESERVED_CYCLES as u64
+                    > ((1usize << po2)-MAX_INSN_CYCLES) as u64, "premature or noncanonical interior split");
+            "split"
+        }
+        Some(t) => {
+            ensure!(claim.output.is_some() && after.offset == burst.total, "incomplete terminal input or output");
+            match ExitCode::from_pair(t.a0.into(),t.a1.into())? {
+                ExitCode::Halted(0) => "halt",
+                ExitCode::Paused(0) => "pause",
+                _ => bail!("unsuccessful guest termination"),
+            }
+        }
+    };
+    Ok(Statement { pre: hex::encode(burst.pre), post: hex::encode(post), before: burst.port, after,
+        input_size: burst.total, cycles: burst.cycles, paging: result.paging_cycles, pages: burst.cut.pages.len(),
+        siblings: burst.cut.siblings.len(), exit, output: claim.output.map(hex::encode) })
+}
+
+fn read_frame<R: Read>(input: &mut R, limit: usize) -> Result<Option<Vec<u8>>> {
+    let mut len = [0; 4];
+    if input.read(&mut len[..1])? == 0 { return Ok(None); }
+    input.read_exact(&mut len[1..])?;
+    let n = u32::from_be_bytes(len) as usize;
+    ensure!(n > 0 && n <= limit, "invalid detached witness extent");
+    let mut buf = vec![0; n];
+    input.read_exact(&mut buf)?;
+    Ok(Some(buf))
+}
+
+fn cap(po2: usize) -> Result<usize> {
+    ensure!((15..=20).contains(&po2), "unsupported RV32 segment profile");
+    Ok((1 << po2)*(PAGE_BYTES + 32*22 + 64))
+}
+
+fn record(program: &Path, po2: usize, expected_exit: &str, out: &Path) -> Result<()> {
+    let limit = cap(po2)?;
+    ensure!(matches!(expected_exit, "pause" | "halt"), "invalid program role");
+    fs::create_dir_all(out)?;
+    let bytes = fs::read(program)?;
+    let binary = ProgramBinary::decode(&bytes)?;
+    let profile = Profile::from_binary(&binary)?;
+    fs::write(out.join("profile.bin"), bincode::serialize(&profile)?)?;
+    let initial = binary.to_image()?;
+    let mut previous: Option<MemoryImage> = None;
+    for (frame, line) in io::stdin().lock().lines().enumerate() {
+        let [input, expected]: [PathBuf; 2] = serde_json::from_str(&line?)?;
+        let data = fs::read(input)?;
+        let journal = fs::read(expected)?;
+        let total = data.len() as u64;
+        let mut image = previous.take().unwrap_or_else(||initial.clone());
+        let start = image.image_id();
+        let host = Ports::new(&profile, &data, total, PortState::default())?;
+        let dir = out.join(frame.to_string());
+        fs::create_dir_all(&dir)?;
+        let mut cursor = PortState::default();
+        let mut end = start;
+        let mut statements = Vec::new();
+        let result = Executor::new(image, &host, None, vec![], None).run(po2,MAX_INSN_CYCLES,CycleLimit::None,|mut s| {
+            ensure!(s.claim.pre_state == end && s.index == statements.len() as u64, "unlinked emitted segment");
+            let mut burst = Burst { pre: end, port: cursor, total, cycles: s.suspend_cycle,
+                cut: Cut::capture(&mut s.partial_image)?, data: Vec::new() };
+            let row = replay(&profile,po2,&burst,&data[cursor.offset as usize..],false)?;
+            ensure!(row.post == hex::encode(s.claim.post_state) && row.output == s.claim.output.map(hex::encode)
+                && row.paging == u64::from(s.paging_cycles), "independent sparse replay differs from original execution");
+            burst.data = data[cursor.offset as usize..row.after.offset as usize].to_vec();
+            cursor = row.after;
+            end = s.claim.post_state;
+            let packed = bincode::serialize(&burst)?;
+            ensure!(packed.len() <= limit, "encoded witness exceeds public profile");
+            fs::write(dir.join(format!("{}.part", statements.len())), packed)?;
+            statements.push(row);
+            Ok(())
+        })?;
+        let last = statements.last().context("empty frame")?;
+        ensure!(last.exit == expected_exit && last.output == Some(hex::encode(journal_digest(&journal)))
+            && result.claim.post_state == end && result.segments == statements.len() as u64
+            && host.state() == cursor && cursor.offset == total, "incorrect complete VM frame");
+        fs::write(dir.join("segments.json"),serde_json::to_vec(&statements)?)?;
+        fs::write(dir.join("journal"),&journal)?;
+        println!("{}",json!({"frame":frame,"segments":statements.len(),"cycles":result.user_cycles,"paging":result.paging_cycles,
+                             "pre":hex::encode(start),"post":hex::encode(end),"exit":last.exit}));
+        if expected_exit == "pause" { previous = Some(result.post_image); }
+    }
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    let args: Vec<_> = env::args().skip(1).collect();
+    match args.as_slice() {
+        [action, binary, out] if action == "profile" => {
+            let packed = fs::read(binary)?;
+            let p = Profile::from_binary(&ProgramBinary::decode(&packed)?)?;
+            fs::write(out,bincode::serialize(&p)?)?;
+            println!("{}",json!({"root":hex::encode(p.root),"image":hex::encode(p.image_id),"sites":p.sites}));
+        }
+        [action, program, size, role, dir] if action == "record" =>
+            record(Path::new(program),size.parse()?,role,Path::new(dir))?,
+        [action, file, size] if action == "check" => {
+            let po2 = size.parse()?;
+            let limit = cap(po2)?;
+            let profile: Profile = decode(&fs::read(file)?)?;
+            let mut input = io::stdin().lock();
+            let mut output = io::stdout().lock();
+            while let Some(payload) = read_frame(&mut input,limit)? {
+                let burst: Burst = decode(&payload)?;
+                let stmt = replay(&profile,po2,&burst,&burst.data,true)?;
+                serde_json::to_writer(&mut output,&stmt)?;
+                writeln!(output)?;
+                output.flush()?;
+            }
+        }
+        _ => bail!("expected profile PROGRAM OUT, record PROGRAM PO2 pause|halt OUT, or check PROFILE PO2"),
+    }
+    Ok(())
+}
