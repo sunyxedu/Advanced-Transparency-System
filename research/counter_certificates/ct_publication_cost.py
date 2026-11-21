@@ -4,17 +4,62 @@ from collections import deque
 
 from ct_cold_disclosure import TreeHash
 from rank_page_cover import Directory
+from rfc_consistency_budget import popcounts_through
+from vindex_history import uint
 
 
-def internal_hashes(cuts):
-    last = folds = 0
+def internal_hashes(cuts, *, start=0):
+    """Count additional internal hashes given the perfect frontier at start."""
+    if type(start) is not int or start < 0:
+        raise ValueError("invalid starting tree size")
+    last = start
+    folds = 0
     for stop in cuts:
         if type(stop) is not int or stop < last:
             raise ValueError("cuts must be nondecreasing nonnegative integers")
         if stop != last:
             folds += stop.bit_count()-1
             last = stop
-    return last-last.bit_count()+folds
+    return last-last.bit_count() - (start-start.bit_count()) + folds
+
+
+def publication_hash_bounds(start, stop, count, *, mandatory=()):
+    """Extremal internal hashes for count distinct new RFC heads including stop."""
+    if not uint(start) or not uint(stop) or start > stop or type(count) is not int:
+        raise ValueError("invalid RFC tree interval or publication count")
+    required = set()
+    for cut in mandatory:
+        if not uint(cut) or not start <= cut <= stop:
+            raise ValueError("mandatory head outside interval")
+        if cut != start:
+            required.add(cut)
+    if stop > start:
+        required.add(stop)
+    if not len(required) <= count <= stop-start:
+        raise ValueError("infeasible number of distinct new heads")
+
+    available = list(popcounts_through(stop))
+    for weight, multiplicity in enumerate(popcounts_through(start)):
+        available[weight] -= multiplicity
+    base_cost = stop-stop.bit_count() - (start-start.bit_count())
+    for cut in required:
+        weight = cut.bit_count()
+        available[weight] -= 1
+        base_cost += weight-1
+
+    def fill(weights):
+        cost = base_cost
+        left = count-len(required)
+        for weight in weights:
+            take = min(left, available[weight])
+            cost += take*(weight-1)
+            left -= take
+            if not left:
+                break
+        return cost
+
+    weights = range(1, len(available))
+    return fill(weights), fill(reversed(weights))
 
 
 def optimal_calendar(size, gap, mandatory=(), *, publication_cost=0):

@@ -9,7 +9,7 @@ import re
 from unittest import TestCase
 
 from ct_cold_disclosure import TreeHash
-from ct_publication_cost import Heads, internal_hashes, optimal_calendar
+from ct_publication_cost import Heads, internal_hashes, optimal_calendar, publication_hash_bounds
 
 
 class CountedHash:
@@ -135,11 +135,57 @@ def reference_vectors(path):
     return tested
 
 
+def fixed_counts():
+    schedules = extrema = 0
+    for start in range(9):
+        for length in range(1, 9):
+            stop = start+length
+            interior = range(start+1, stop)
+            old_nodes = expression_nodes(start)
+            new_nodes = {t: expression_nodes(t)-old_nodes for t in range(start+1, stop+1)}
+            costs = []
+            for count in range(length):
+                for chosen in combinations(interior, count):
+                    cuts = (*chosen, stop)
+                    work = len(set().union(*(new_nodes[t] for t in cuts)))
+                    assert internal_hashes((start, *cuts, stop), start=start) == work
+                    costs.append((set(cuts), work))
+                    schedules += 1
+            for fixed_count in range(length):
+                for fixed in combinations(interior, fixed_count):
+                    required = set(fixed)
+                    bounds = {}
+                    for cuts, work in costs:
+                        if required <= cuts:
+                            bounds.setdefault(len(cuts), []).append(work)
+                    for count, possible in bounds.items():
+                        # The already-known start and duplicate mandatory heads add no folds.
+                        actual = publication_hash_bounds(start, stop, count, mandatory=(start, *fixed, *fixed, stop))
+                        assert actual == (min(possible), max(possible))
+                        extrema += 1
+
+    upper = (1 << 64)-1
+    assert publication_hash_bounds(upper, upper, 0, mandatory=(upper,)) == (0, 0)
+    for h in (1, 7, 31, 63):
+        carry = 1 << h
+        assert publication_hash_bounds(carry-1, carry, 1) == (h, h)
+        if h > 1:
+            assert publication_hash_bounds(0, carry, carry) == (carry*h//2,)*2
+    assert publication_hash_bounds(upper-1, upper, 1) == (63, 63)
+    for start, stop, count, mandatory in ((0, 0, 1, ()), (0, 5, 0, ()), (7, 3, 0, ()),
+                                           (0, 5, 2, (1, 2)), (3, 6, 1, (2,)),
+                                           (0, 3, True, ()), (0, 1 << 64, 1, ())):
+        with TestCase().assertRaises(ValueError):
+            publication_hash_bounds(start, stop, count, mandatory=mandatory)
+    return dict(window_calendars=schedules, fixed_count_extrema=extrema)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--vectors", type=Path)
     args = parser.parse_args()
     result = calendars()
+    result.update(fixed_counts())
     if args.vectors:
         result["upstream_vector_calendars"] = reference_vectors(args.vectors)
     print(json.dumps(result, sort_keys=True))
