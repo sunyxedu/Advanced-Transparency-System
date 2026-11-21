@@ -54,7 +54,7 @@ class Layout:
         require(type(index) is int and 0 <= index < self.width, 'address outside graph')
 
 
-def _frontier(layout, addresses, visit_leaf, visit_missing, modified=None):
+def walk_frontier(layout, addresses, visit_leaf, visit_missing, visit_branch):
     pos = 0
 
     def visit(node, lo, height):
@@ -64,18 +64,28 @@ def _frontier(layout, addresses, visit_leaf, visit_missing, modified=None):
         if height == 0:
             require(addresses[pos] == lo, 'incorrect graph frontier ordering')
             pos += 1
-            old, new = visit_leaf(lo)
-        else:
-            mid = lo + (1 << (height-1))
-            a, b = visit(2*node, lo, height-1)
-            c, d = visit(2*node+1, mid, height-1)
-            old = layout.join(a, c)
-            new = old if a == b and c == d else layout.join(b, d)
+            return visit_leaf(node, lo)
+        mid = lo + (1 << (height-1))
+        left = visit(2*node, lo, height-1)
+        right = visit(2*node+1, mid, height-1)
+        return visit_branch(node, left, right)
+
+    return visit(1, 0, layout.height)
+
+
+def _frontier(layout, addresses, visit_leaf, visit_missing, modified=None):
+    def remember(node, old, new):
         if modified is not None and old != new:
             modified.append((node, new))
         return old, new
 
-    return visit(1, 0, layout.height)
+    def branch(node, left, right):
+        a, b = left
+        c, d = right
+        old = layout.join(a, c)
+        return remember(node, old, old if a == b and c == d else layout.join(b, d))
+
+    return walk_frontier(layout, addresses, lambda n,i:remember(n, *visit_leaf(i)), visit_missing, branch)
 
 
 def _evidence(layout, nodes, old, new, modified=None):
@@ -108,7 +118,7 @@ def _evidence(layout, nodes, old, new, modified=None):
     return *roots, b''.join(parts)
 
 
-def decode(layout, packet):
+def fields(layout, packet):
     r = Reader(packet)
     require(r.take(8) == b'MGpatch1', 'incorrect graph packet type')
     n = r.number(4)
@@ -132,6 +142,11 @@ def decode(layout, packet):
         require(i > previous, 'unordered opaque graph frontier')
         opaque[i], previous = r.take(32), i
     r.done()
+    return old, new, changes, opaque
+
+
+def decode(layout, packet):
+    old, new, changes, opaque = fields(layout, packet)
     count = 0
 
     def missing(_, height):
@@ -143,7 +158,7 @@ def decode(layout, packet):
         return root, root
 
     roots = _frontier(layout, list(new), lambda i: (layout.leaf(old[i]), layout.leaf(new[i])), missing)
-    require(previous < count, 'unused opaque graph sibling')
+    require(not opaque or next(reversed(opaque)) < count, 'unused opaque graph sibling')
     return *roots, old, new, changes
 
 
@@ -154,13 +169,17 @@ def _required(rules, changes, new):
     return wanted
 
 
-def verify(rules, old_root, new_root, packet):
-    before, after, old, new, changes = decode(rules.layout, packet)
-    require(before == old_root and after == new_root, 'graph patch differs from its pinned endpoints')
+def check_changes(rules, old, new, changes):
     require(_required(rules, changes, new) == new.keys(), 'missing or extra graph dependency')
     for i in changes:
         rules.extension(i, old[i], new[i])
         rules.check(i, new[i], new)
+
+
+def verify(rules, old_root, new_root, packet):
+    before, after, old, new, changes = decode(rules.layout, packet)
+    require(before == old_root and after == new_root, 'graph patch differs from its pinned endpoints')
+    check_changes(rules, old, new, changes)
     return len(changes)
 
 

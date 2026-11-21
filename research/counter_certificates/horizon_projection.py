@@ -3,9 +3,12 @@
 from dataclasses import dataclass, replace
 
 from causal_graph_cells import Cut, Event, Resource
+from causal_graph_receipt import Certificate
+from causal_graph_cells import Rules
 import causal_graph_log as graph
 import external_prefix_caps as caps
 import graph_issuances as issuances
+import graph_block_timelines as timelines
 import monotone_graph as merkle
 from packed_digit_runs import require
 from rfc_catalog_query import verify_consistency
@@ -86,6 +89,12 @@ class Source:
     def verify(cls, trust, image, receipts, host, signed, sumdb=None):
         return cls(issuances.checked_source(trust, image, receipts, host, signed, sumdb, sealed=True))
 
+    @classmethod
+    def verify_blocks(cls, trust, image, receipts, host, signed, sumdb=None):
+        def checked(p, receipt):
+            return timelines.verify_segment(p, trust, image, receipt, host)
+        return cls(issuances.checked_cover(trust, receipts, checked, signed, sumdb))
+
     def at(self, index, root, cut, path, *, issued=None):
         p, cert, _, _ = issuances.at(self.verified, index, root, cut, path, issued=issued)
         return View(p, self.verified[1].root, cert)
@@ -93,9 +102,9 @@ class Source:
 
 @dataclass(frozen=True)
 class View:
-    rules: object
+    rules: Rules
     current_root: bytes
-    certificate: object
+    certificate: Certificate
 
     @classmethod
     def from_legacy(cls, source, index, root, cut, path, native_cut_opening, *, issued=None):

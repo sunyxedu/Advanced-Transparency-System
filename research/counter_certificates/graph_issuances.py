@@ -67,11 +67,17 @@ def verify_segment(p, trust, image, receipt, host, *, sealed=False):
 
 
 def checked_source(trust, image, receipts, host, signed, sumdb=None, *, sealed=False):
+    def checked(p, proof):
+        return verify_segment(p, trust, image, proof, host, sealed=sealed)
+    return checked_cover(trust, receipts, checked, signed, sumdb)
+
+
+def checked_cover(trust, receipts, checked, signed, sumdb=None):
     p = trust.rules()
     current = start(p)
     require(receipts, 'missing original source cover')
     for proof in receipts:
-        a, b = verify_segment(p, trust, image, proof, host, sealed=sealed)
+        a, b = checked(p, proof)
         require(a == current, 'nonconsecutive original graph or issuance history')
         current = b
     n, root = signed_link(trust.origin, signed, current.cut, sumdb)

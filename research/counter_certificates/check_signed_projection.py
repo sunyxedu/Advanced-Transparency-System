@@ -99,7 +99,10 @@ def check(a):
     d = a.directory
     trust = Trust(*load(d, 'trust'))
     signed = load(d, 'signed-head')
-    source = Source.verify(trust, trust.image, a.catalogues, a.receipt_host, signed, a.sumdb)
+    if a.block_image:
+        source = Source.verify_blocks(trust, a.block_image.read_text().strip(), a.catalogues, a.receipt_host, signed, a.sumdb)
+    else:
+        source = Source.verify(trust, trust.image, a.catalogues, a.receipt_host, signed, a.sumdb)
     views = [source.at(i, root, cut, path) for i,root,cut,path,_ in load(d, 'views')]
     controls = load(d, 'point-controls')
     for view, (proof, golden) in zip(views, controls, strict=True):
@@ -140,7 +143,7 @@ if __name__ == '__main__':
     cli.add_argument('action', choices=('prepare','check'))
     cli.add_argument('--directory', type=Path, required=True)
     for arg in ('previous','corpus','wasm','reader','verifier','image','receipt-host','sumdb','pause-host',
-                'catalogue-image','legacy-image'):
+                'catalogue-image','legacy-image','block-image'):
         cli.add_argument('--'+arg, type=Path)
     cli.add_argument('--components', type=Path, nargs=2)
     cli.add_argument('--receipts', type=Path, nargs='+')
