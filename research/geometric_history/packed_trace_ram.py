@@ -46,19 +46,13 @@ def observed(program, inputs, maximum):
     return Tape(run.steps,tuple(hints)),run
 
 
-def compile_run(grid, program, maximum, tape, *, fixed_inputs=(), registers=(), outputs=()):
-    require(program.width == grid.width and type(maximum) is int and 0 <= tape.steps <= maximum,
+def run_wires(c, program, maximum, tape, inputs):
+    grid = c.grid
+    require(program.width == grid.width and type(maximum) is int and 0 <= tape.steps <= maximum
+            and len(inputs) == program.inputs and all(type(i) is int and 0 <= i < len(c.gates) for i in inputs),
             "invalid program or trace extent")
-    # The caller supplies the public program, resource bound, input pins and final claims.
-    profile = [program.width,program.cells,program.inputs,program.program,maximum,
-               fixed_inputs,registers,outputs,tape.wire()]
-    context = sha256(b"word-ram-profile-v1"+cbor2.dumps(profile,canonical=True)).digest()
-    c = Circuit(grid,context)
     zero = c.const(0)
-    slots = {i:c.input() for i in range(program.inputs)}
-    for i,value in fixed_inputs:
-        require(type(i) is int and 0 <= i < program.inputs, "unknown public input")
-        c.equal(slots[i],c.const(value))
+    slots = dict(enumerate(inputs))
     pc = 0
     a = b = zero
     hints = iter(tape.hints)
@@ -93,6 +87,21 @@ def compile_run(grid, program, maximum, tape, *, fixed_inputs=(), registers=(), 
         else:
             raise ValueError("unknown public instruction")
     require(program.program[pc][0] == "HALT" and next(hints,None) is None,"unfinished execution or surplus hints")
+    return a,b,slots
+
+
+def compile_run(grid, program, maximum, tape, *, fixed_inputs=(), registers=(), outputs=()):
+    # The caller supplies the public program, resource bound, input pins and final claims.
+    profile = [program.width,program.cells,program.inputs,program.program,maximum,
+               fixed_inputs,registers,outputs,tape.wire()]
+    context = sha256(b"word-ram-profile-v1"+cbor2.dumps(profile,canonical=True)).digest()
+    c = Circuit(grid,context)
+    zero = c.const(0)
+    inputs = [c.input() for _ in range(program.inputs)]
+    for i,value in fixed_inputs:
+        require(type(i) is int and 0 <= i < program.inputs, "unknown public input")
+        c.equal(inputs[i],c.const(value))
+    a,b,slots = run_wires(c,program,maximum,tape,inputs)
     for name,value in registers:
         require(name in ("a","b"),"unknown public output register")
         c.equal(a if name == "a" else b,c.const(value))
