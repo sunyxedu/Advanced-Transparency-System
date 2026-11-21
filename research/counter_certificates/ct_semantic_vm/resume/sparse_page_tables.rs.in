@@ -1,0 +1,54 @@
+#[derive(Debug)]
+pub(crate) struct PageStates {
+    size: usize,
+    states: BTreeMap<u32, PageState>,
+    indexes: Vec<u32>,
+}
+
+impl PageStates {
+    pub(crate) fn new(size: usize) -> Self {
+        Self { size, states: BTreeMap::new(), indexes: Vec::new() }
+    }
+
+    pub(crate) fn set(&mut self, index: u32, value: PageState) {
+        assert!((index as usize) < self.size && value != PageState::Unloaded);
+        if self.states.insert(index, value).is_none() { self.indexes.push(index); }
+    }
+
+    pub(crate) fn get(&self, index: u32) -> PageState {
+        assert!((index as usize) < self.size);
+        self.states.get(&index).copied().unwrap_or(PageState::Unloaded)
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (u32, PageState)> + '_ {
+        self.indexes.iter().map(|index| (*index, self.get(*index)))
+    }
+
+    pub(crate) fn keys(&self) -> impl Iterator<Item = u32> + '_ { self.indexes.iter().copied() }
+
+    pub(crate) fn clear(&mut self) {
+        self.states.clear();
+        self.indexes.clear();
+    }
+}
+
+#[derive(Default)]
+struct PageTable {
+    slots: BTreeMap<u32, usize>,
+}
+
+impl PageTable {
+    fn new() -> Self { Self::default() }
+
+    fn get(&self, index: u32) -> Option<usize> {
+        assert!((index as usize) < NUM_PAGES);
+        self.slots.get(&index).copied()
+    }
+
+    fn set(&mut self, index: u32, value: usize) {
+        assert!((index as usize) < NUM_PAGES);
+        self.slots.insert(index, value);
+    }
+
+    fn clear(&mut self) { self.slots.clear(); }
+}
