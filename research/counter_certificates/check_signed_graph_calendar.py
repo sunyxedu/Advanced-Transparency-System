@@ -1,6 +1,7 @@
-"""Certify the real first Go graph root and serve its cells from a table built after the next publication."""
+"""Certify an original graph root and serve its cells from a table built after the next publication."""
 
 import argparse
+from dataclasses import replace
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -11,22 +12,34 @@ from check_causal_graph_log import original, reject
 from detached_graph_read import Trust, open_source
 import external_prefix_caps as caps
 import graph_calendar as calendar
+import graph_issuances as issuances
+from ct_cold_disclosure import TreeHash
 from packed_digit_runs import require
-from rfc_catalog_query import consistency_path
+from rank_page_cover import Directory
+from rfc_catalog_query import consistency_path, inclusion_path
 
 
 def prepare(a):
     p, tree, raw, labels, frames, ends, info = original(a)
     trust = Trust(*caps.decode((a.source/'trust').read_bytes()))
+    if a.component_images:
+        graph_id, source_id, cap_id = (f.read_text().strip() for f in a.component_images)
+        trust = replace(trust, image=cap_id, parts=(graph_id, source_id, int(bool(a.paused))))
     require(trust.rules().scope == p.scope and trust.parts and len(frames) >= 2, 'wrong pinned source setup')
     arc = graph.Archive(p, tree, [])
     window = calendar.Window(p, arc.graph)
     requests, packets, expected = [], [], []
+    history = Directory(TreeHash, True)
+    states, steps, peaks = [issuances.start(p)], [], []
     for n, (end, frame) in enumerate(zip(ends, frames, strict=True), 1):
         start = arc.cuts[-1].size
         arc.records.extend(raw[start:end])
         cut = arc.append(frame, labels[start:end])
         pin = window.add(arc.graph, sorted(arc.deltas[-1]))
+        peaks.append([peak for peak in reversed(history.peaks) if peak is not None])
+        history.append_leaf(issuances.record(p, n, pin.root, cut))
+        states.append(issuances.State(n, pin.root, cut, history.root()))
+        steps.append((pin.root, arc.graph.opening([p.at(2, n)])))
         if n == 1:
             old, old_pin = cut, pin
             g, s, mode = trust.parts
@@ -51,6 +64,13 @@ def prepare(a):
     require(tables.head.last > old_pin.version and tables.head.after != old_pin.root, 'missing later publication')
     responses = [calendar.response(p, old_pin, tables, packet, link) for packet, link in packets]
     _, signed = caps.decode((a.source/'service').read_bytes())
+    (a.directory/'latest-head').write_bytes(caps.encode(signed))
+    first_proof = [1, old_pin.root, old.wire(), inclusion_path(history.at(history.count), 0)]
+    (a.directory/'original-issuance').write_bytes(caps.encode(first_proof))
+    for lo, hi, name in [(0,len(steps),'all'), *((i,i+1,str(i+1)) for i in range(len(steps)))]:
+        raw_job, public = issuances.segment(p, trust, states[lo], peaks[lo], steps[lo:hi], states[hi])
+        (a.directory/('issuances-'+name+'.input')).write_bytes(raw_job)
+        (a.directory/('issuances-'+name+'.expected')).write_bytes(public)
     signed[3] = consistency_path(tree.at(signed[1]), old.size)
     for name, value in (('trust', caps.encode([trust.origin, trust.policy, trust.initial, trust.raw_image,
                                                trust.bits, trust.image, trust.parts])),
@@ -65,8 +85,15 @@ def prepare(a):
 def check(a):
     d = a.directory
     trust = Trust(*caps.decode((d/'trust').read_bytes()))
-    service = caps.encode([(d/'source.receipt').read_bytes(), caps.decode((d/'head').read_bytes())])
-    source = open_source(trust, service, a.receipt_host, a.sumdb)
+    if a.issuance_image:
+        anchor = issuances.checked_source(trust, a.issuance_image.read_text().strip(), a.issuance_receipts,
+                                          a.receipt_host, caps.decode((d/'latest-head').read_bytes()), a.sumdb)
+        original = caps.decode((d/'original-issuance').read_bytes())
+        source = issuances.at(anchor, *original)
+        reject(lambda: issuances.at(anchor, original[0], anchor[1].root, original[2], original[3]))
+    else:
+        service = caps.encode([(d/'source.receipt').read_bytes(), caps.decode((d/'head').read_bytes())])
+        source = open_source(trust, service, a.receipt_host, a.sumdb)
     p, cert, n, _ = source
     head = calendar.verify(p, d/'calendar.receipt', a.receipt_host, a.calendar_image.read_text().strip())
     require(head.after != cert.root, 'reader requires an authentic older original graph')
@@ -83,19 +110,23 @@ def check(a):
     altered[5] = sha256(altered[5]).digest()
     reject(lambda: calendar.read(source, head, requests[-1], caps.encode(altered)))
     return dict(cases=len(requests), returned=count, original_issued_size=cert.terminal.size,
-                signed_size=n, source_receipt_bytes=(d/'source.receipt').stat().st_size,
+                signed_size=n, source_receipt_bytes=sum(f.stat().st_size for f in a.issuance_receipts)
+                    if a.issuance_image else (d/'source.receipt').stat().st_size,
                 calendar_receipt_bytes=(d/'calendar.receipt').stat().st_size, changed_cells=head.edits,
-                rejected_later_clock_and_different_row=True)
+                authenticated_from_latest_catalogue=bool(a.issuance_image), rejected_later_clock_and_different_row=True)
 
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('mode', choices=('prepare','check'))
     cli.add_argument('--directory', type=Path, required=True)
-    for name in ('source','corpus','wasm','reader','verifier','image','receipt-host','calendar-image','sumdb','pause-host'):
+    for name in ('source','corpus','wasm','reader','verifier','image','receipt-host','calendar-image','sumdb',
+                 'pause-host','issuance-image'):
         cli.add_argument('--'+name, type=Path)
     cli.add_argument('--receipts', type=Path, nargs='+')
     cli.add_argument('--paused', type=Path, nargs='+')
+    cli.add_argument('--issuance-receipts', type=Path, nargs='+')
+    cli.add_argument('--component-images', type=Path, nargs=3)
     cli.add_argument('--ct-log', choices=('sabre', 'argon'))
     cli.add_argument('--cuts', type=int, nargs='+')
     cli.add_argument('--bits', type=int, default=6)
