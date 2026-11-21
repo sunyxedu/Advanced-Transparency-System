@@ -2,8 +2,9 @@
 
 import argparse
 from base64 import b64decode
+from fractions import Fraction
 from hashlib import sha256
-from itertools import product
+from itertools import combinations, product
 import json
 from pathlib import Path
 from random import Random
@@ -14,7 +15,7 @@ from balance_radix import Head
 from check_ct_certified_service import policy
 from ct_balance_log import route
 import single_posting_merkle as merkle
-from trace_publication import PatriciaEvents,perfect,price,solve
+from trace_publication import PatriciaEvents,perfect,price,reverse_rank_batch_nodes,solve
 
 
 def materialized(records):
@@ -33,6 +34,33 @@ def materialized(records):
                 stack.extend((node.left,node.right))
         states.append(reached)
     return states
+
+
+def check_batch_nodes():
+    batches = snapshots = 0
+    rng = Random(271)
+    assert PatriciaEvents([]).expected_batch_nodes(0) == 0
+    for n in range(1, 9):
+        for keys in (list(range(n)), [1 << i for i in range(n)], rng.sample(range(256), n)):
+            index = PatriciaEvents([keys], 256)
+            for count in range(n+1):
+                total = cases = 0
+                for batch in combinations(keys, count):
+                    prior = [k for k in keys if k not in batch]
+                    states = materialized([(k,) for k in (*prior, *batch)])
+                    total += len(states[-1]-states[len(prior)])
+                    cases += 1
+                assert index.expected_batch_nodes(count) == Fraction(total, cases)
+                batches += cases
+    for h in range(1, 7):
+        n = 1 << h
+        keys = [int(f"{i:0{h}b}"[::-1], 2) << (256-h) for i in range(n)]
+        states = materialized([(k,) for k in keys])
+        for stop in range(n+1):
+            for start in range(stop+1):
+                assert reverse_rank_batch_nodes(start, stop) == len(states[stop]-states[start])
+                snapshots += 1
+    return dict(uniform_subsets=batches, rank_grid_intervals=snapshots)
 
 
 def check_small():
@@ -81,7 +109,7 @@ def check_small():
     cuts=tuple(range(g,len(pairs)+1,g))
     opt=solve(pairs,weights,g)
     assert price(pairs,weights,cuts)==2*opt.price
-    print(dict(traces=len(traces),calendars=calendars,optima=cases,edge_pairs=opt.price))
+    print(dict(traces=len(traces),calendars=calendars,optima=cases,edge_pairs=opt.price,**check_batch_nodes()))
 
 
 def public(a):

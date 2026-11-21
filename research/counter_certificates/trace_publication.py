@@ -1,6 +1,8 @@
 """Optimal bounded-gap calendars for weighted, shareable objects touched by actual append-only records."""
 
 from dataclasses import dataclass
+from fractions import Fraction
+from math import comb
 from types import SimpleNamespace
 
 from packed_digit_runs import require
@@ -68,6 +70,27 @@ class Plan:
 
 def perfect(n):
     return n-n.bit_count()
+
+
+def reverse_rank_batch_nodes(start, stop):
+    """New explicit Patricia nodes on a complete rank grid appended in bit-reversed order."""
+    if type(start) is not int or type(stop) is not int or not 0 <= start <= stop:
+        raise ValueError("invalid append interval")
+    count = stop-start
+    if not count:
+        return 0
+    work = count
+    period = 1
+    while period < stop:
+        # A residue r forks once ordinal r+period exists. Each residue
+        # touched in this batch appears in its last min(count, period) rows.
+        forks = min(period, stop-period)
+        begin = stop-min(count, period)
+        turns, tail = divmod(stop, period)
+        old_turns, old_tail = divmod(begin, period)
+        work += (turns-old_turns)*forks + min(tail, forks)-min(old_tail, forks)
+        period *= 2
+    return work
 
 
 def solve(events, weights, gap, *, start=0, per_cut=0, raw=0, floors=None):
@@ -199,3 +222,21 @@ class PatriciaEvents:
                     changed.append(at)
                 at=self.parent[at]
         return tuple(changed)
+
+    def expected_batch_nodes(self, count):
+        """New leaf and branch digests if a uniform subset of the final keys just arrived."""
+        size = len(self.leaves)
+        if type(count) is not int or not 0 <= count <= size:
+            raise ValueError("batch exceeds the number of distinct final keys")
+        if count == 0:
+            return Fraction(0)
+        subsets = comb(size, count)
+        hits = count*subsets
+        mass = [int(leaf) for leaf in self.is_leaf]
+        for node in reversed(range(len(mass))):
+            if not self.is_leaf[node]:
+                hits += subsets-comb(size-mass[node], count)
+            parent = self.parent[node]
+            if parent is not None:
+                mass[parent] += mass[node]
+        return Fraction(hits, subsets)
