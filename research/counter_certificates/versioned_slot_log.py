@@ -15,7 +15,7 @@ import nested_postings as posting
 import nested_terminal as terminal
 from packed_digit_runs import require
 from rank_page_cover import Directory
-from rfc_catalog_query import inclusion_path,verify_inclusion
+from rfc_catalog_query import inclusion_path,verify_consistency,verify_inclusion
 import rfc_source_batch as rfc
 from vindex_history import digest,uint
 from word_trie_locator import WordTrie
@@ -356,3 +356,9 @@ def query(p,cut,label,low,high,latest,packet):
     require(len(data)==len(matches) and all(TreeHash.leaf(raw)==h for (_,h),raw in zip(matches,data,strict=True)),
             "different original payloads")
     return tuple((pos,raw) for (pos,_),raw in zip(matches,data,strict=True))
+
+
+def read_original(p,cut,size,raw_root,bridge,label,low,high,latest,packet):
+    require(uint(size) and size <= cut.size and uint(high) and high <= size,"lookup exceeds the pinned original prefix")
+    verify_consistency(size,cut.size,raw_root,cut.raw,bridge)
+    return query(p,cut,label,low,high,latest,packet)

@@ -1,0 +1,120 @@
+"""Verify a real persistent WASM source from cold boot, then detached version rows and original-key queries."""
+
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+
+from check_ct_certified_service import policy
+import checkpoint_manifest as manifest
+import external_prefix_caps as caps
+import external_vm_prefix as vm
+from packed_digit_runs import require
+from rfc_catalog_query import consistency_path,verify_consistency
+from source_public_sample import load
+import versioned_slot_log as log
+
+
+def parts(folder):
+    paths = sorted(folder.glob("*.part"),key=lambda f:int(f.stem))
+    require(paths and [int(f.stem) for f in paths]==list(range(len(paths))),"missing or nonconsecutive execution segments")
+    return (f.read_bytes() for f in paths)
+
+
+def checked_frame(before,policy_id,base,stop,folder,check):
+    journal = (folder/"journal").read_bytes()
+    require(len(journal)==124 and journal[:40]==b"CPSRC002"+policy_id and
+            int.from_bytes(journal[40:48],"big")==base and int.from_bytes(journal[48:56],"big")==stop-base,
+            "wrong public source policy or original calendar")
+    root,port,total = before,bytes(16),None
+    closed = False
+    count = cycles = witness_bytes = 0
+    for part in parts(folder):
+        require(not closed,"extra source segments after publication")
+        info = check(part)
+        require(bytes.fromhex(info["pre"])==root and vm.port(info["before"])==port,"broken persistent source link")
+        if total is None: total = info["input_size"]
+        require(total == info["input_size"],"changed original input extent")
+        root,port = bytes.fromhex(info["post"]),vm.port(info["after"])
+        closed = info["exit"]=="pause"
+        require((closed and info["output"] == vm.output_digest(journal).hex() and info["after"]["offset"]==total)
+                or (info["exit"]=="split" and info["output"] is None),"unverified source frame")
+        cycles += info["cycles"]
+        witness_bytes += len(part)
+        count += 1
+    require(closed,"source did not finish this original interval")
+    return log.SourceFrame(before,root,journal),dict(segments=count,user_accelerator_cycles=cycles,bytes=witness_bytes)
+
+
+def run(a):
+    sample = load(a.corpus.read_bytes(),a.verifier,a.ct_log)
+    policy_id = sha256(a.wasm.read_bytes()).digest()
+    require(sample.base==0 and a.cuts and all(0 <= l < r <= sample.end for l,r in zip([0,*a.cuts[:-1]],a.cuts)),
+            "invalid original cutoff")
+    profile = vm.Profile.prepare(a.host,a.program,a.output.with_suffix(".profile"))
+    require(sha256((a.trace/"profile.bin").read_bytes()).digest()==profile.abi,"changed source ABI")
+    with vm.checker(a.host,profile,a.po2) as check:
+        boot,boot_work = vm.check_boot(profile,policy_id,parts(a.trace/"0"),check)
+        prior = boot.root
+        frames,source_work = [],[]
+        for j,(lo,hi) in enumerate(zip([0,*a.cuts[:-1]],a.cuts,strict=True),1):
+            f,work = checked_frame(prior,policy_id,lo,hi,a.trace/str(j),check)
+            frames.append(f); source_work.append(work); prior=f.after
+    origin = (a.ct_log or "sum.golang.org").encode()
+    source_id = caps.hashed(b"SVRV3201",profile.proof_image,profile.abi,bytes([a.po2]))
+    p = log.Profile(origin,policy_id,boot.root,bits=a.bits,depth=a.depth,capacity=a.capacity,source_identity=source_id)
+    writer = log.Archive(p,sample.tree,sample.rows)
+    frozen = [writer.cut]
+    packets,labels,costs = [],[],[]
+    with policy(a.reader,a.wasm,policy_id) as mapped:
+        for frame,hi in zip(frames,a.cuts,strict=True):
+            lo = writer.cut.size
+            raw = sample.slice(lo,hi)
+            names = [mapped([row])[0] for row in raw]
+            labels.extend(names)
+            src,heads = manifest.make(policy_id,lo,raw,names,tree_catalogue=True)
+            proof = writer.append(frame,src,heads)
+            fields = caps.decode(proof)
+            costs.append(dict(bytes=len(proof),distinct_keys=len(src.rows),old_slot_queries=len(fields[2]),
+                              old_slot_proof_bytes=len(fields[3]),old_wide_rows=len(fields[4]),
+                              opaque_old_row_digests=len(fields[5]),posting_extensions=len(fields[6]),
+                              emitted_rows=len(fields[8]),increment_proof_bytes=sum(map(len,fields[8]))))
+            frozen.append(writer.cut); packets.append(proof)
+    detached = p.genesis()
+    signed = sample.tree.at(sample.end)
+    for want,frame,packet in zip(frozen[1:],frames,packets,strict=True):
+        detached = log.verify(p,detached,frame,packet)
+        assert detached == want
+        verify_consistency(detached.size,sample.end,detached.raw,signed.root,consistency_path(signed,detached.size))
+    keys = sorted({k for group in labels for k in group})[:24]+[b"absent-verified-slot-log.example"]
+    checks = 0
+    for cut in frozen:
+        for requested in range(cut.size+1):
+            original = sample.tree.at(requested).root
+            bridge = consistency_path(sample.tree.at(cut.size),requested)
+            for key in keys:
+                for lo in {0,requested//2,requested}:
+                    truth = tuple((i,sample.rows[i]) for i in range(lo,requested) if key in labels[i])
+                    for latest in (False,True):
+                        packet = writer.query(cut,key,lo,requested,latest)
+                        assert log.read_original(p,cut,requested,original,bridge,key,lo,requested,latest,packet) == (
+                            truth[-1:] if latest else truth)
+                        checks += 1
+    result = dict(origin=origin.decode(),original_signed_size=sample.end,original_cuts=a.cuts,raw=frozen[-1].raw.hex(),
+                  saved_rows=frozen[-1].row_count,used_slots=frozen[-1].used,source_image=profile.proof_image.hex(),
+                  bootstrap=boot_work,source=source_work,directory=costs,detached_historical_queries=checks)
+    a.output.write_text(json.dumps(result,indent=2)+"\n")
+    print(json.dumps(result,sort_keys=True))
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    for name in ("corpus","verifier","reader","wasm","host","program","trace","output"):
+        parser.add_argument(name,type=Path)
+    parser.add_argument("--ct-log",choices=("sabre","argon"))
+    parser.add_argument("--cuts",type=int,nargs="+",required=True)
+    parser.add_argument("--po2",type=int,default=19)
+    parser.add_argument("--bits",type=int,default=3)
+    parser.add_argument("--depth",type=int,default=3)
+    parser.add_argument("--capacity",type=int,default=16)
+    run(parser.parse_args())
