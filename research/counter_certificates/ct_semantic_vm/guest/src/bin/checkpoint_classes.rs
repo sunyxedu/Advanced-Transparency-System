@@ -151,7 +151,7 @@ fn collect(input:&mut impl Read,base:u64,n:usize)->(Vec<Hash>,Vec<(Hash,History)
     (roots,entries)
 }
 
-#[cfg(not(feature="integrated-source"))]
+#[cfg(not(any(feature="integrated-source",feature="catalogued-source")))]
 fn block(input:&mut impl Read,base:u64,n:usize)->Vec<u8> {
     let (roots,entries)=collect(input,base,n);
     source::statement(POLICY,base,n as u64,&roots,&entries)
@@ -200,6 +200,8 @@ fn main() {
     let mut chain=hash(b"CPCHAIN0");
     #[cfg(feature="integrated-source")]
     let mut directory=integrated::Log::new();
+    #[cfg(feature="catalogued-source")]
+    let mut catalogue=ct_semantic_step::balance::checkpoint::catalogue::Catalogue::new();
     let mut frame=Vec::new();
     unsafe {ct_mapper_start();}
     loop {
@@ -219,12 +221,23 @@ fn main() {
         unsafe {std::ptr::write_volatile(&raw mut LOG_FRAME_ACTIVE,epoch);}
         #[cfg(not(feature="integrated-source"))]
         {
+            #[cfg(not(feature="catalogued-source"))]
             let journal=block(&mut private,base,count);
+            #[cfg(feature="catalogued-source")]
+            let (roots,entries)=collect(&mut private,base,count);
+            #[cfg(feature="catalogued-source")]
+            let journal=source::statement(POLICY,base,count as u64,&roots,&entries);
             let mut message=[0u8;164];
             message[..8].copy_from_slice(b"CPCHAIN1");
             message[8..40].copy_from_slice(&chain);
             message[40..].copy_from_slice(&journal);
             chain=hash(&message);
+            #[cfg(feature="catalogued-source")]
+            {
+                use ct_semantic_step::balance::checkpoint::History as Head;
+                let rows:Vec<_>=entries.iter().map(|(k,r)|(*k,Head{first:r.first,last:r.last,count:r.count,root:r.root})).collect();
+                catalogue.append(epoch,base,count as u64,&roots,&rows,chain);
+            }
         }
         #[cfg(feature="integrated-source")]
         {
@@ -239,11 +252,15 @@ fn main() {
             0=>{
                 #[cfg(not(feature="integrated-source"))]
                 {
+                    #[cfg(feature="catalogued-source")]
+                    env::commit_slice(b"CPSCAT01");
                     env::commit_slice(b"CPCARRY1");
                     env::commit_slice(&POLICY);
                     env::commit_slice(&next.to_be_bytes());
                     env::commit_slice(&epoch.to_be_bytes());
                     env::commit_slice(&chain);
+                    #[cfg(feature="catalogued-source")]
+                    env::commit_slice(&catalogue.journal(POLICY,next,epoch));
                 }
                 #[cfg(feature="integrated-source")]
                 env::commit_slice(&directory.journal(next,epoch));

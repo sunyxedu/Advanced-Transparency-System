@@ -9,6 +9,7 @@ checkpoint-source = []
 resumable-source = ["risc0-zkvm/heap-embedded-alloc"]
 forked-source = ["risc0-zkvm/heap-embedded-alloc"]
 stack-sha = []
+catalogued-source = ["forked-source", "dep:ct-semantic-step", "ct-semantic-step/stack-sha"]
 integrated-source = ["forked-source", "dep:ct-semantic-step", "ct-semantic-step/stack-sha"]
 
 [dependencies]

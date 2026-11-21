@@ -14,7 +14,9 @@ from packed_digit_runs import require
 def check(args):
     image=(args.images/("view.id" if args.view else "source.id")).read_text().strip()
     marker=(args.images/"marker").read_text().strip()
-    if args.view:
+    if args.catalogue:
+        role,name="catalogue","checkpoint-catalogue.compact.bin"
+    elif args.view:
         role,name="view","checkpoint_view.bin"
     elif args.integrated:
         role,name="live","checkpoint-integrated.compact.bin"
@@ -57,5 +59,6 @@ if __name__=="__main__":
     role=p.add_mutually_exclusive_group()
     role.add_argument("--integrated",action="store_true")
     role.add_argument("--view",action="store_true")
+    role.add_argument("--catalogue",action="store_true")
     p.add_argument("--skew",action="store_true")
     print(json.dumps(check(p.parse_args()),indent=2))

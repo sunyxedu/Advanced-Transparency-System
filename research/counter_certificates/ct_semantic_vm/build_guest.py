@@ -62,7 +62,7 @@ def compact_image(source, output):
             file.write(part)
 
 
-def build(snapshot, target, rustc, gcc, host, executable, *, checkpoint=False, resume=False, fork=False, integrated=False):
+def build(snapshot, target, rustc, gcc, host, executable, *, checkpoint=False, resume=False, fork=False, integrated=False, catalogued=False):
     target_name='riscv32im-risc0-zkvm-elf'
     libgcc=subprocess.check_output([gcc,'-march=rv32im','-mabi=ilp32','-print-libgcc-file-name'],text=True).strip()
     environment=dict(os.environ,RUSTC=str(rustc),CARGO_TARGET_DIR=str(target),
@@ -75,12 +75,12 @@ def build(snapshot, target, rustc, gcc, host, executable, *, checkpoint=False, r
     environment['VINDEX_POLICY_SHA256']=policy
     environment['CARGO_TARGET_RISCV32IM_RISC0_ZKVM_ELF_RUSTFLAGS']=(
         '-C passes=lower-atomic -C link-arg=-Ttext=0x00200800 -C panic=abort --cfg getrandom_backend="custom"')
-    feature=('integrated-source' if integrated else 'forked-source' if fork else 'resumable-source' if resume
+    feature=('catalogued-source' if catalogued else 'integrated-source' if integrated else 'forked-source' if fork else 'resumable-source' if resume
              else 'checkpoint-source' if checkpoint else None)
     features=['--features',feature] if feature else []
     subprocess.run(['cargo','build','--locked','--release','--target',target_name,'--manifest-path',HERE/'Cargo.toml',
                     '-p','ct-semantic-guest','--bin',executable,*features],env=environment,check=True)
-    artifact=('checkpoint-integrated' if integrated else 'checkpoint-fork' if fork else 'checkpoint-resume' if resume
+    artifact=('checkpoint-catalogue' if catalogued else 'checkpoint-integrated' if integrated else 'checkpoint-fork' if fork else 'checkpoint-resume' if resume
               else 'checkpoint-source' if checkpoint else executable)
     elf=snapshot/(artifact+'.elf')
     shutil.copyfile(target/target_name/'release'/executable,elf)
@@ -92,13 +92,13 @@ def build(snapshot, target, rustc, gcc, host, executable, *, checkpoint=False, r
         ids.append(subprocess.check_output([host,'pack',path,packed],text=True).strip())
     if ids[0]!=ids[1]:
         raise ValueError('compact ELF changed the true RISC Zero image ID')
-    if fork or integrated:
+    if fork or integrated or catalogued:
         symbols=subprocess.check_output(['nm','-n',elf],text=True).splitlines()
         addresses=[int(s.split()[0],16) for s in symbols if s.endswith(' LOG_FRAME_ACTIVE')]
         if len(addresses)!=1 or addresses[0]%4:
             raise ValueError('missing aligned checkpoint frame marker')
         (snapshot/'marker').write_text(str(addresses[0])+'\n')
-    if resume or fork or integrated or executable=='checkpoint_classes':
+    if resume or fork or integrated or catalogued or executable=='checkpoint_classes':
         (snapshot/'source.id').write_text(ids[0]+'\n')
     print(ids[0])
 
@@ -113,10 +113,11 @@ if __name__=='__main__':
     mode.add_argument('--resume-source',action='store_true')
     mode.add_argument('--fork-source',action='store_true')
     mode.add_argument('--integrated',action='store_true')
+    mode.add_argument('--catalogued',action='store_true')
     args=parser.parse_args()
-    specialized=args.resume_source or args.fork_source or args.integrated
+    specialized=args.resume_source or args.fork_source or args.integrated or args.catalogued
     executable=args.bin or ('checkpoint_classes' if specialized else 'ct-semantic-guest')
     if specialized and executable!='checkpoint_classes':
         parser.error('the streaming source uses the checkpoint_classes guest')
     build(*(getattr(args,name).resolve() for name in ('snapshot','target','rustc','gcc','host')),executable,
-          checkpoint=args.checkpoint_source,resume=args.resume_source,fork=args.fork_source,integrated=args.integrated)
+          checkpoint=args.checkpoint_source,resume=args.resume_source,fork=args.fork_source,integrated=args.integrated,catalogued=args.catalogued)

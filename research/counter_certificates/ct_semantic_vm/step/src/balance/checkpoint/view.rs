@@ -102,11 +102,12 @@ pub struct Stream {
     pub epochs:u32,
     chain:Hash,
     log:Log,
+    catalogue:Option<super::catalogue::Catalogue>,
 }
 
 impl Stream {
     pub fn new()->Self {
-        Self{policy:None,size:0,epochs:0,chain:hash(b"CPCHAIN0"),log:Log::new()}
+        Self{policy:None,size:0,epochs:0,chain:hash(b"CPCHAIN0"),log:Log::new(),catalogue:None}
     }
 
     pub fn advance(&mut self,mut frame:&[u8]) {
@@ -124,8 +125,15 @@ impl Stream {
         let rows:Vec<Row>=(0..k).map(|_|(read(&mut frame),read_compact(&mut frame))).collect();
         let public=source_statement(policy,base,n,&forest,&rows);
         let stride=u32::from_be_bytes(read(&mut frame));
-        self.log.apply(mode,base,n,&forest,&rows,&mut frame,(stride!=0).then_some(stride));
         self.chain=carry::add(self.chain,public.as_slice().try_into().unwrap(),hash);
+        if mode==11 {
+            assert!(self.log.mode.is_none() && stride==0 && frame.is_empty());
+            self.catalogue.get_or_insert_with(super::catalogue::Catalogue::new)
+                .append(self.epochs.checked_add(1).unwrap(),base,n,&forest,&rows,self.chain);
+        } else {
+            assert!(self.catalogue.is_none());
+            self.log.apply(mode,base,n,&forest,&rows,&mut frame,(stride!=0).then_some(stride));
+        }
         self.size=base.checked_add(n).unwrap();
         self.epochs=self.epochs.checked_add(1).unwrap();
     }
@@ -134,7 +142,11 @@ impl Stream {
         let policy=self.policy.unwrap();
         let mut out=b"CPVIEW01".to_vec();
         out.extend_from_slice(&carry::journal(policy,self.size,self.epochs,self.chain));
-        out.extend_from_slice(&self.log.journal(policy,self.size,self.epochs));
+        let inner=match &self.catalogue {
+            Some(c)=>c.journal(policy,self.size,self.epochs),
+            None=>self.log.journal(policy,self.size,self.epochs),
+        };
+        out.extend_from_slice(&inner);
         out
     }
 }

@@ -144,7 +144,9 @@ fn certify_split(p:&Proof,ctx:&VerifierContext,pre:Digest)->Result<Digest> {
 
 fn check_inner(wanted:&[u8],policy:Hash,size:u64,published:u32,refined:bool)->Result<()> {
     ensure!(wanted.len()>=117 && wanted[8..40]==policy && wanted[41..49]==size.to_be_bytes(),"wrong directory endpoint");
-    if &wanted[..8]==b"CPLIVE01" {
+    if refined && &wanted[..8]==b"CPCAT001" {
+        ensure!(wanted.len()==117 && wanted[40]==11 && wanted[113..117]==published.to_be_bytes(),"invalid block catalogue");
+    } else if &wanted[..8]==b"CPLIVE01" {
         ensure!(wanted.len()==117 && matches!(wanted[40],4..=7|9) && wanted[113..117]==published.to_be_bytes(),"invalid directory epoch");
     } else {
         ensure!(&wanted[..8]==b"MSQLIVE1" && wanted.len()>=121 && matches!(wanted[40],1|2),"wrong reference result");
@@ -156,14 +158,14 @@ fn check_inner(wanted:&[u8],policy:Hash,size:u64,published:u32,refined:bool)->Re
     Ok(())
 }
 
-fn check_view(wanted:&[u8],policy:Hash,size:u64,epoch:u32,chain:Hash)->Result<()> {
-    ensure!(wanted.len()>=92 && &wanted[..8]==b"CPVIEW01" &&
+fn check_view(wanted:&[u8],policy:Hash,size:u64,epoch:u32,chain:Hash,kind:u32)->Result<()> {
+    ensure!(wanted.len()>=100 && (if kind==4 {&wanted[..8]==b"CPSCAT01" && &wanted[92..100]==b"CPCAT001"} else {&wanted[..8]==b"CPVIEW01"}) &&
             wanted[8..92]==running_journal(&policy,size,epoch,&chain),"different declared source stream");
     check_inner(&wanted[92..],policy,size,epoch,true)
 }
 
 fn validate(cache:&mut Cache,runs:Option<&Runs<Proof>>,ctx:&VerifierContext,dir:&Path)->Result<()> {
-    ensure!((1..=3).contains(&cache.version) && cache.active<=cache.published && cache.pending.len()==(cache.published-cache.active) as usize,
+    ensure!((1..=4).contains(&cache.version) && cache.active<=cache.published && cache.pending.len()==(cache.published-cache.active) as usize,
             "inconsistent saved source state");
     if cache.proved {
         let mut pre=cache.image_id;
@@ -190,8 +192,8 @@ fn validate(cache:&mut Cache,runs:Option<&Runs<Proof>>,ctx:&VerifierContext,dir:
             r.verify(cache.image_id)?;
             if cache.version==1 {
                 ensure!(r.journal.bytes==running_journal(&cache.policy,cache.size,cache.published,&cache.chain),"wrong prior source publication");
-            } else if cache.version==3 {
-                check_view(&r.journal.bytes,cache.policy,cache.size,cache.published,cache.chain)?;
+            } else if cache.version>=3 {
+                check_view(&r.journal.bytes,cache.policy,cache.size,cache.published,cache.chain,cache.version)?;
             } else {
                 ensure!(sha(&r.journal.bytes)==cache.chain,"wrong prior integrated publication");
             }
@@ -209,7 +211,7 @@ pub fn run(program:&Path,marker:u32,po2:u32,dir:&Path,prove:bool,kind:u32,skew:b
     let image_id=compute_image_id(&binary)?;
     let state_file=dir.join("snapshot.bin");
     let ctx=VerifierContext::default();
-    ensure!((1..=3).contains(&kind),"unknown publication protocol");
+    ensure!((1..=4).contains(&kind),"unknown publication protocol");
     let restore_start=Instant::now();
     let mut runs=Runs::<Proof>::default();
     let mut cache:Cache=if state_file.exists() {
@@ -256,9 +258,9 @@ pub fn run(program:&Path,marker:u32,po2:u32,dir:&Path,prove:bool,kind:u32,skew:b
             (wanted,fingerprint)
         } else {
             let chain=sha(&message);
-            if kind==3 {
+            if kind>=3 {
                 let wanted=fs::read(&paths[2])?;
-                check_view(&wanted,policy,size,epoch,chain)?;
+                check_view(&wanted,policy,size,epoch,chain,kind)?;
                 (wanted,chain)
             } else {(running_journal(&policy,size,epoch,&chain),chain)}
         };

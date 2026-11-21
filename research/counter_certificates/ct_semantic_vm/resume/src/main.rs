@@ -99,9 +99,9 @@ fn run(program:&Path,out:&Path,action:&str)->Result<()> {
 fn main()->Result<()> {
     let args:Vec<String>=env::args().skip(1).collect();
     match args.as_slice() {
-        [action,program,marker,po2,out] if action.starts_with("fork-") || action.starts_with("live-") || action.starts_with("view-") => {
+        [action,program,marker,po2,out] if action.starts_with("fork-") || action.starts_with("live-") || action.starts_with("view-") || action.starts_with("catalogue-") => {
             let (mode,task)=action.split_once('-').unwrap();
-            let kind=match mode {"fork"=>1,"live"=>2,"view"=>3,_=>unreachable!()};
+            let kind=match mode {"fork"=>1,"live"=>2,"view"=>3,"catalogue"=>4,_=>unreachable!()};
             let (skew,task)=task.strip_prefix("skew-").map_or((false,task),|s|(true,s));
             ensure!(matches!(task,"prove"|"execute"),"unknown prefix action");
             fork::run(program.as_ref(),marker.parse()?,po2.parse()?,out.as_ref(),task=="prove",kind,skew)
