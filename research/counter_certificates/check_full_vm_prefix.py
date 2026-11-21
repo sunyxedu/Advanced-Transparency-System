@@ -142,7 +142,7 @@ def run(a):
                 names.extend(original([record]))
             labels.extend(names)
             m,rows = manifest.make(policy_id,base,raw,names,tree_catalogue=a.tree_catalogue)
-            reference.ingest(m,rows,m.statement(),stride=1)
+            reference.ingest(m,rows,m.statement(),stride=None if a.bulk_directory else 1)
             if a.check_reset and base:
                 reset = []
                 with policy(a.reader,a.wasm,policy_id) as restarted:
@@ -177,6 +177,8 @@ def run(a):
                   source_image=source.proof_image.hex(),directory_image=directory.proof_image.hex(),
                   proof_backend="full-disclosure sampled words with authenticated sparse RV32 execution",
                   interpreted_policy=a.interpreted,bootstrap=boot_cost,changed_source_statements_if_reset=reset_changes)
+    if a.bulk_directory:
+        result["joint_batch_directory"] = True
     if a.group_plan:
         result["group_schedule"] = dict(policy=a.group_plan,budget=a.group_limit,raw_sizes=a.original_cuts,
                                        block_work=weights,group_starts=[x[0] for x in work],
@@ -197,6 +199,7 @@ if __name__ == "__main__":
     p.add_argument("--interpreted",action="store_true")
     p.add_argument("--check-reset",action="store_true")
     p.add_argument("--tree-catalogue",action="store_true")
+    p.add_argument("--bulk-directory",action="store_true")
     p.add_argument("--group-plan",choices=("weighted","optimal","online"))
     p.add_argument("--group-limit",type=int,default=64)
     p.add_argument("--original-cuts",type=int,nargs="+")

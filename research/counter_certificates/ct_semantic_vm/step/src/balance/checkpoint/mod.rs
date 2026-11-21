@@ -103,28 +103,35 @@ fn compact_joint(input: &mut impl Read, root: Hash, rows: &[Row]) -> Hash {
 }
 
 pub fn transition(input: impl Read, verify_source: impl FnOnce(&[u8;124])) -> Vec<u8> {
-    checked_transition(input, verify_source, false, Some(MAPPER))
+    checked_transition(input, verify_source, Batching::Either, Some(MAPPER))
 }
 
 /// Produce the unique per-original-row update even when the private source block spans many rows.
 pub fn ordered_transition(input: impl Read, verify_source: impl FnOnce(&[u8;124])) -> Vec<u8> {
-    checked_transition(input, verify_source, true, Some(MAPPER))
+    checked_transition(input, verify_source, Batching::Ordered, Some(MAPPER))
 }
 
 /// The caller binds the whole published source statement, including the policy fingerprint.
 pub fn ordered_source_transition(input: impl Read, verify_source: impl FnOnce(&[u8;124])) -> Vec<u8> {
-    checked_transition(input, verify_source, true, None)
+    checked_transition(input, verify_source, Batching::Ordered, None)
 }
 
 pub fn bulk_source_transition(input: impl Read, verify_source: impl FnOnce(&[u8;124])) -> Vec<u8> {
-    checked_transition(input, verify_source, false, None)
+    checked_transition(input, verify_source, Batching::OneBatch, None)
 }
 
-fn checked_transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124]), ordered: bool, pin: Option<Hash>) -> Vec<u8> {
+enum Batching { Either, Ordered, OneBatch }
+
+fn checked_transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124]), batching: Batching, pin: Option<Hash>) -> Vec<u8> {
     let header=read::<8>(&mut input);
     let refined=header==*b"CPWIT002";
     assert!(refined || header==*b"CPWIT001");
-    assert!(!ordered || refined);
+    let ordered = matches!(batching, Batching::Ordered);
+    match batching {
+        Batching::Ordered => assert!(refined),
+        Batching::OneBatch => assert!(!refined),
+        Batching::Either => (),
+    }
     let mode = read::<1>(&mut input)[0];
     assert!(valid_mode(mode));
     let before = read::<72>(&mut input);

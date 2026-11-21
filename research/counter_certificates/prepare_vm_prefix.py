@@ -31,7 +31,7 @@ def prepare(a):
                 names.extend(project([record]))
             m, heads = manifest.make(policy_id,before.size,raw,names,tree_catalogue=a.tree_catalogue)
             source = m.statement()
-            tape, change = writer.ingest(m, heads, source, stride=1)
+            tape, change = writer.ingest(m, heads, source, stride=None if a.bulk_directory else 1)
             directory = a.output/str(i)
             directory.mkdir(exist_ok=True)
             for name, data in (("source.input",manifest.raw_input(before.size,raw,tree_catalogue=a.tree_catalogue)),("source.journal",source),
@@ -68,4 +68,5 @@ if __name__ == "__main__":
     p.add_argument("--cuts",type=int,nargs="+",required=True)
     p.add_argument("--with-interpreter",action="store_true")
     p.add_argument("--tree-catalogue",action="store_true")
+    p.add_argument("--bulk-directory",action="store_true")
     prepare(p.parse_args())

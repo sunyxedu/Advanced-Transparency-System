@@ -29,7 +29,9 @@ def check(native):
     policy = sha256(b"versioned catalog test").digest()
     tree,records = Directory(TreeHash,True),[]
     formats = [service.Archive(9,policy,Random(117),raw_view=(tree,records)) for _ in (False,True)]
+    bulk = service.Archive(4,policy,Random(117),raw_view=(tree,records))
     good = bad = 0
+    wrong_batch = 0
     for j,n in enumerate((0,1,3,2,7,8,9,16,17,31,32,33)):
         keys = [f"known-{k}".encode() for k in range(n)]
         raw = [f"record-{j}-0".encode(),f"record-{j}-1".encode()]
@@ -55,8 +57,13 @@ def check(native):
                 result = subprocess.run([native,"--ordered-source"],input=changed+changed_tape,capture_output=True)
                 assert result.returncode != 0
                 bad += 1
+                assert subprocess.run([native,"--bulk-source"],input=claim+tape,capture_output=True).returncode != 0
+                joint,public = bulk.ingest(src,nodes,claim)
+                assert subprocess.run([native,"--bulk-source"],input=claim+joint,capture_output=True,check=True).stdout == public
+                assert subprocess.run([native,"--ordered-source"],input=claim+joint,capture_output=True).returncode != 0
+                wrong_batch += 2
         assert formats[0].state == formats[1].state
-    print(good,"accepted source/old-tree combinations",bad,"changed catalog roots rejected")
+    print(good,"accepted source/old-tree combinations",bad,"changed catalog roots rejected",wrong_batch,"wrong update formats rejected")
 
 
 if __name__ == "__main__":

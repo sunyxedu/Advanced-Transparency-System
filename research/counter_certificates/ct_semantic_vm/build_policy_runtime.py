@@ -28,10 +28,16 @@ def build(a):
                               binary="checkpoint_portable",features=("stack-sha",))
     (out/"directory.id").write_text(directory+"\n")
     print(source,directory)
+    if a.bulk_directory:
+        bulk = compile_layer("step",None,None,(rustc,host),target,out,"00"*32,
+                             binary="checkpoint_portable_bulk",features=("stack-sha",))
+        (out/"directory-bulk.id").write_text(bulk+"\n")
+        print(bulk)
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     for field in ("target","rustc","host","output"):
         p.add_argument(field,type=Path)
+    p.add_argument("--bulk-directory",action="store_true")
     build(p.parse_args())
