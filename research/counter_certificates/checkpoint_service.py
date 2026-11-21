@@ -59,6 +59,16 @@ def statement(policy, mode, before, after):
     return b"CPSTEP01"+policy+bytes([mode])+before.encode()+after.encode()
 
 
+def refined_source_prefix(tape, m, rows, stride):
+    require(type(stride) is int and 1 <= stride < 1 << 32, "invalid source stride")
+    packets, openings = source_refinement.open_packets(m.base, m.count, stride, rows)
+    tape[:8] = b"CPWIT002"
+    tape.extend(pack(">I", stride))
+    for left, right in openings:
+        tape.extend(compact_ref(left)+compact_ref(right))
+    return packets
+
+
 def verified_steps(host, image, receipts, policy, mode):
     state = genesis(mode)
     for receipt in receipts:
@@ -178,14 +188,8 @@ class Archive:
         if stride is None:
             root=self._directory_packet(tape,rows)
         else:
-            require(type(stride) is int and 1<=stride<1<<32,"invalid source stride")
-            packets,openings=source_refinement.open_packets(m.base,m.count,stride,rows)
-            tape[:8]=b"CPWIT002"
-            tape.extend(pack(">I",stride))
-            for left,right in openings:
-                tape.extend(compact_ref(left)+compact_ref(right))
             root=before.mapping
-            for packet in packets:
+            for packet in refined_source_prefix(tape,m,rows,stride):
                 if packet:
                     root=self._directory_packet(tape,packet)
         if not self.shared_raw:

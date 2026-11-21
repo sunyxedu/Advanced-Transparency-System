@@ -61,7 +61,24 @@ def main():
     length = (1 << 64)-1
     assert sum(rfc.aligned_widths(0,length)) == length
     assert rfc.aligned_widths(length-1,length) == (1,)
-    return dict(verified_schedules=verified, false_intermediate_roots_rejected=rejected)
+    pairs = 0
+    for n in range(1, 24):
+        real = [canonical(i) for i in range(n+1)]
+        headers = headers_for(real, ctx)
+        left = boundary.check(ctx, headers, boundary.evidence(headers, real, tree))
+        assert boundary.first_divergence(left, left) is None
+        for i, group in enumerate(headers):
+            other = list(real)
+            for j in range(group.span.hi, n+1):
+                source = real[j]
+                other[j] = service.State(j, source.raw, caps.hashed(b"alternative mapping", source.mapping))
+            second = headers_for(other, ctx)
+            right = boundary.check(ctx, second, boundary.evidence(second, other, tree))
+            assert left[-1].raw == right[-1].raw and left[-1].mapping != right[-1].mapping
+            assert boundary.first_divergence(left, right) == i
+            assert left[i] == right[i] and left[i+1].raw == right[i+1].raw
+            pairs += 1
+    return dict(verified_schedules=verified, false_intermediate_roots_rejected=rejected, selected_fork_groups=pairs)
 
 
 if __name__ == "__main__":

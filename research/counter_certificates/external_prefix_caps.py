@@ -153,8 +153,15 @@ def fold_complete(parts):
     return parts[0]
 
 
-def cover_span(headers):
+def cover_span(headers, *, provisional=False):
     require(0 < len(headers) <= 64, "invalid current group count")
+    if provisional:
+        tail = headers[-1].span
+        require(tail.hi == tail.lo+1, "invalid provisional singleton")
+        if len(headers) == 1:
+            require(tail.lo == 0, "provisional prefix is missing its start")
+            return tail
+        return cover_span(headers[:-1]).then(tail)
     tip = headers[0].span.hi-headers[0].span.lo
     span = headers[0].span
     require(span.lo == 0 and tip.bit_count() == 1, "prefix must start at genesis")
@@ -172,18 +179,18 @@ def cover_witness(context, span, headers):
                   encode([[h.span.wire(), h.middle[:32]] for h in headers]))
 
 
-def list_root(context, span, values, headers):
+def list_root(context, span, values, headers, provisional=False):
     if len(headers[0].early) == 64:
         witness = cover_witness(context, span, headers)
-        return hashed(b"CAPLIST2", context, span.wire(), witness, encode(values))
-    return hashed(b"CAPLIST1", context, span.wire(), encode(values))
+        return hashed(b"CAPTAIL2" if provisional else b"CAPLIST2", context, span.wire(), witness, encode(values))
+    return hashed(b"CAPTAIL1" if provisional else b"CAPLIST1", context, span.wire(), encode(values))
 
 
-def public_cover(context, headers, oracle):
+def public_cover(context, headers, oracle, *, provisional=False):
     """Run the challenge oracle only on public data, outside the three relations."""
-    span = cover_span(headers)
+    span = cover_span(headers, provisional=provisional)
     values = [[h.wire(), oracle(b"CAPLOWR1", context, h.span.wire(), h.early)] for h in headers]
-    root = list_root(context, span, values, headers)
+    root = list_root(context, span, values, headers, provisional)
     if len(headers[0].early) == 64:
         # The witness commitment must be available at the first prover message.
         seed = oracle(b"CAPCOVR2", context, span.wire(), cover_witness(context, span, headers), root)
@@ -220,7 +227,7 @@ def check_middle(context, header, seed, answers, check_atom):
     require(fold_complete(parts) == (header.span, header.early), "wrong ordered atomic commitment")
 
 
-def check_terminal(context, span, root, seed, body, check_atom, check_boundaries=None):
+def check_terminal(context, span, root, seed, body, check_atom, check_boundaries=None, *, provisional=False):
     """Deterministic verifier for the terminal public statement (span, root, seed)."""
     value = decode(body)
     bound = check_boundaries is not None
@@ -232,9 +239,10 @@ def check_terminal(context, span, root, seed, body, check_atom, check_boundaries
     for claim in declarations:
         require(type(claim) is list and len(claim) == 2 and digest(claim[1]), "invalid group challenge")
         headers.append(Header.parse(claim[0]))
-    require(cover_span(headers) == span and all(len(h.early) == (64 if bound else 32) for h in headers),
+    require(cover_span(headers, provisional=provisional) == span
+            and all(len(h.early) == (64 if bound else 32) for h in headers),
             "incorrect terminal span or proof profile")
-    require(list_root(context, span, declarations, headers) == root, "unbound group challenges")
+    require(list_root(context, span, declarations, headers, provisional) == root, "unbound group challenges")
     if bound:
         require(type(value[2]) is bytes, "missing boundary openings")
         check_boundaries(headers, value[2])
@@ -244,7 +252,7 @@ def check_terminal(context, span, root, seed, body, check_atom, check_boundaries
         check_middle(context, header, lower, answers, check_atom)
 
 
-def verify(context, before, atoms, packet, check_atom, *, oracle=coins, check_boundaries=None):
+def verify(context, before, atoms, packet, check_atom, *, oracle=coins, check_boundaries=None, provisional=False):
     bound = check_boundaries is not None
     require(digest(context) and digest(before) and uint(atoms) and atoms > 0, "bad expected prefix")
     if bound:
@@ -255,12 +263,12 @@ def verify(context, before, atoms, packet, check_atom, *, oracle=coins, check_bo
             and type(outer[1]) is bytes and len(outer[1]) == (64 if bound else 32), "bad published prefix")
     headers = [Header.parse(data) for data in outer[0]]
     require(all(len(h.early) == len(outer[1]) for h in headers), "wrong published proof profile")
-    span, _, root, seed = public_cover(context, headers, oracle)
+    span, _, root, seed = public_cover(context, headers, oracle, provisional=provisional)
     require(span.before == before and span.hi == atoms, "wrong original prefix")
     public = hashed(b"CAPTINS1", context, span.wire(), root, seed)
     chosen = oracle(b"CAPDONE1", public, outer[1])[0] & 1
     body = read_word(b"T", public, outer[1], chosen, outer[2])
-    check_terminal(context, span, root, seed, body, check_atom, check_boundaries)
+    check_terminal(context, span, root, seed, body, check_atom, check_boundaries, provisional=provisional)
     return span.after
 
 
@@ -298,38 +306,56 @@ class Archive:
             yield self.cached[i]
         yield new
 
-    def append(self, after, witness):
+    def _next_atom(self, after, witness):
         require(type(witness) is bytes, "invalid atomic witness")
-        end = self.count+1
-        span = Span(self.count, end, self.tip, after)
-        new = Atom(span, FullWord.make(b"L", leaf_instance(self.context, span), witness, bound=self.witness_bound))
+        span = Span(self.count, self.count+1, self.tip, after)
+        return Atom(span, FullWord.make(b"L", leaf_instance(self.context, span), witness, bound=self.witness_bound))
+
+    def _middle(self, span, early, atoms):
+        seed = self.oracle(b"CAPLOWR1", self.context, span.wire(), early)
+        rows, parts = [], []
+        for atom in atoms:
+            rows.append([atom.span.wire(), atom.word.root, atom.word.open(selection(seed, atom.span.lo))])
+            parts.append((atom.span, leaf_cap(self.context, atom.span, atom.word.root)))
+        require(fold_complete(parts) == (span, early), "restored data differ from the committed prefix")
+        public = middle_instance(self.context, span, early, seed)
+        middle = FullWord.make(b"M", public, encode(rows), bound=self.witness_bound)
+        return Group(Header(span, early, middle.root), middle)
+
+    def tail_group(self, after, witness):
+        """Certify from the last full state without making a carry or consuming a cache slot."""
+        atom = self._next_atom(after, witness)
+        early = leaf_cap(self.context, atom.span, atom.word.root)
+        return self._middle(atom.span, early, (atom,))
+
+    def append(self, after, witness):
+        new = self._next_atom(after, witness)
+        span, end = new.span, new.span.hi
         early = leaf_cap(self.context, span, new.word.root)
         cut = len(self.groups)
         while cut and self.groups[cut-1].header.span.hi-self.groups[cut-1].header.span.lo == span.hi-span.lo:
             cut -= 1
             old = self.groups[cut].header
             span, early = merge_caps((old.span, old.early), (span, early))
-        seed = self.oracle(b"CAPLOWR1", self.context, span.wire(), early)
         keep = end - (end+self.cache_ratio-1)//self.cache_ratio
-        rows, parts = [], []
-        for atom in self._source(span.lo, keep, new):
-            rows.append([atom.span.wire(), atom.word.root, atom.word.open(selection(seed, atom.span.lo))])
-            parts.append((atom.span, leaf_cap(self.context, atom.span, atom.word.root)))
-        require(fold_complete(parts) == (span, early), "restored data differ from the committed prefix")
-        public = middle_instance(self.context, span, early, seed)
-        middle = FullWord.make(b"M", public, encode(rows), bound=self.witness_bound)
+        group = self._middle(span, early, self._source(span.lo, keep, new))
         # Publish the new cover only after all recovered commitments have matched.
-        self.groups[cut:] = [Group(Header(span, early, middle.root), middle)]
+        self.groups[cut:] = [group]
         self.cached[self.count] = new
         for i in range(self.first_cached, keep):
             del self.cached[i]
         self.count, self.tip, self.first_cached = end, after, keep
 
-    def publish(self, *, boundary=None):
+    def publish(self, *, boundary=None, tail=None):
         require((type(boundary) is bytes if self.witness_bound else boundary is None), "wrong boundary witness profile")
-        headers = [group.header for group in self.groups]
-        span, declarations, root, seed = public_cover(self.context, headers, self.oracle)
-        openings = [g.word.open(selection(seed, g.header.span.lo)) for g in self.groups]
+        groups = self.groups
+        if tail is not None:
+            require(type(tail) is Group and tail.header.span.lo == self.count and tail.header.span.before == self.tip
+                    and len(tail.header.early) == (64 if self.witness_bound else 32), "wrong provisional group")
+            groups = [*groups, tail]
+        headers = [group.header for group in groups]
+        span, declarations, root, seed = public_cover(self.context, headers, self.oracle, provisional=tail is not None)
+        openings = [g.word.open(selection(seed, g.header.span.lo)) for g in groups]
         public = hashed(b"CAPTINS1", self.context, span.wire(), root, seed)
         fields = [declarations, openings]
         if self.witness_bound:
