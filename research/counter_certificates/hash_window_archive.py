@@ -133,11 +133,11 @@ class ProofSuite:
         require(isinstance(pin,Pin) and uint(pin.version) and uint(index) and index < s.capacity and digest(value),
                 'invalid historical hash point')
         body = caps.decode(packet)
-        require(type(body) is list and len(body) == 2 and body[0] == b'MEpath01' and type(body[1]) is list
+        require(type(body) is list and len(body) == 2 and body[0] in (b'MEpath01', b'MEpath02') and type(body[1]) is list
                 and len(body[1]) == s.depth, 'invalid compiled native path')
         for level,entry in zip(range(s.depth,0,-1),body[1],strict=True):
             digit = (index>>((level-1)*s.shift)) % s.radix
-            if pin.version == 0:
+            if pin.version == 0 and body[0] == b'MEpath01':
                 require(entry is None and pin == s.defaults[level], 'wrong original empty page')
                 pin = s.defaults[level-1]
                 continue
@@ -145,9 +145,11 @@ class ProofSuite:
                     'unknown historical hash opening')
             if entry[0] == 0:
                 child = Pin(entry[1],entry[2]); tab.valid_child(level,child)
+                require(pin.version or child.version == 0, 'nonempty child of an untouched page')
                 require(s.local_root(digit,s.label(level,digit,child),entry[3]) == pin.root, 'different hot page')
                 pin = child
             else:
+                require(pin.version > 0, 'empty page cannot have a completed epoch')
                 d = tab.Descriptor.parse(entry[1]); page = index>>(level*s.shift)
                 require(d.start == ((pin.version-1)//s.radix)*s.radix, 'wrong native page epoch')
                 params = jobs.parameters(s,level,page,d.start)
@@ -184,13 +186,15 @@ class Archive:
                 'unknown original hash point')
         path = []
         for level in range(s.depth,0,-1):
+            digit = (index>>((level-1)*s.shift))%s.radix
             if pin.version == 0:
                 require(pin == s.defaults[level], 'incorrect empty history root')
-                path.append(None); pin = s.defaults[level-1]
+                empty = s.empty_pages[level]
+                pin = empty.cells[digit]
+                path.append([0, pin.version, pin.root, empty.opening(digit)])
             else:
                 page = index>>(level*s.shift)
-                digit = (index>>((level-1)*s.shift))%s.radix
                 require((level,page) in self.pages,'unknown published page')
                 pin,entry = self.pages[level,page].open(pin,digit)
                 path.append(entry)
-        return pin.root,caps.encode([b'MEpath01',path])
+        return pin.root,caps.encode([b'MEpath02',path])

@@ -48,14 +48,21 @@ def check(folder=None):
         states.append((raw.pin,data.copy()))
     checked = 0
     kinds = set()
+    cold = Suite(b'historical hash lookup epoch',8,2)
+    cold_reader = ProofSuite(cold,verifier.backend)
     for pin, values in states:
         for i in (0,1,4,8,12,17,63):
             got,packet = cache.open(pin,i)
             assert got == values[i]
             verifier.verify(pin,i,got,packet)
+            cold_reader.verify(pin,i,got,packet)
             kinds.update(entry[0] for entry in caps.decode(packet)[1] if entry is not None)
             checked += 1
     assert kinds == {0,1}
+    assert len(cold._defaults) == 1
+    legacy = caps.encode([b'MEpath01', [None, None]])
+    verifier.verify(states[0][0], 0, empty, legacy)
+    reject(lambda: verifier.verify(states[0][0], 0, empty, caps.encode([b'MEpath02', [None, None]])))
     pin,values = states[4]
     _, packet = cache.open(pin,0)
     reject(lambda:verifier.verify(pin,0,sha256(values[0]).digest(),packet))

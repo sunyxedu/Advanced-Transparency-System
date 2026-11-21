@@ -3,6 +3,7 @@
 from bisect import bisect_left, bisect_right
 from copy import copy
 from dataclasses import dataclass, replace
+from functools import cached_property
 from struct import pack
 
 import birth_predecessors as keys
@@ -21,6 +22,7 @@ from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as caps
 import hash_row_forest as hashes
+from hash_window_archive import ProofSuite as HashWindowProofSuite
 from historic_key_catalog import Catalogs, SampledRanks
 import historical_point_batch as joint_points
 import historical_point_vector as vector
@@ -109,8 +111,10 @@ class Profile:
         self.capacity = raw_capacity
         self.trace = hashes.Profile(None, caps.hashed(b'SR-trace1', self.context), raw_capacity + 1)
         self.sentinel = Row(0, 0, None, None, 0, None, None, caps.hashed(b'SR-sent1', self.semantic_id))
-        model = self.initial_vector()
-        self.genesis = State(0, TreeHash.empty, initial_vm, 1, 0, model.pin)
+
+    @cached_property
+    def genesis(self):
+        return State(0, TreeHash.empty, self.initial_vm, 1, 0, self.initial_vector().pin)
 
     def initial_vector(self):
         result = self.point_archive(self.points)
@@ -152,6 +156,7 @@ class Profile:
         """Retain the already authenticated genesis and small verifier parameters for CRT source replay."""
         require(isinstance(self.points, crt_vector.Suite), "detached CRT setup requested for a different suite")
         result = copy(self)
+        result.genesis = self.genesis
         result.points = self.points.detached()
         return result
 
@@ -394,7 +399,8 @@ def checked_row(p, state, opening, page_proofs=None):
     if page_proofs is None:
         p.points.evaluate(state.pin, row.ordinal, p.tag(row, death), proof)
     else:
-        require(isinstance(page_proofs, (PageProofSuite, CRTProofSuite)) and page_proofs.suite.context == p.points.context,
+        require(isinstance(page_proofs, (PageProofSuite, CRTProofSuite, HashWindowProofSuite))
+                and page_proofs.suite.context == p.points.context,
                 "different historical page proof suite")
         page_proofs.verify(state.pin, row.ordinal, p.tag(row, death), proof)
     return row, death
