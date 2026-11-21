@@ -40,9 +40,22 @@ class Circuit:
         return self._put("const",value)
 
     def xor(self, a, b):
+        if a == b:
+            return self.const(0)
+        if self.gates[a][0] == "const" and self.gates[b][0] == "const":
+            return self.const(self.gates[a][1] ^ self.gates[b][1])
+        if self.gates[a][:2] == ("const",0): return b
+        if self.gates[b][:2] == ("const",0): return a
         return self._put("xor",min(a,b),max(a,b))
 
     def bit_and(self, a, b):
+        if a == b:
+            return a
+        if self.gates[a][0] == "const" and self.gates[b][0] == "const":
+            return self.const(self.gates[a][1] & self.gates[b][1])
+        for x,y in ((a,b),(b,a)):
+            if self.gates[x][:2] == ("const",0): return x
+            if self.gates[x][:2] == ("const",self.mask): return y
         return self._put("and",min(a,b),max(a,b))
 
     def equal(self, a, b):
@@ -66,6 +79,9 @@ class Circuit:
 
     def shift_right(self, a, shift):
         return self.bit_and(self.rotate(a,shift),self.const(self.mask >> shift))
+
+    def shift_left(self, a, shift):
+        return self.bit_and(self.rotate(a,-shift),self.const((self.mask << shift) & self.mask))
 
     def add(self, a, b):
         carry = self._put("carry",min(a,b),max(a,b))
