@@ -37,7 +37,7 @@ def run(a):
     if bool(a.group_plan) != bool(a.original_cuts):
         raise ValueError("a planned cover needs its independently supplied original cut sizes")
     relation = vm.Relation((a.ct_log or "sum.golang.org").encode(),policy_id,a.mode,source,directory,a.po2,
-                           boot=boot,original_cuts=a.original_cuts)
+                           boot=boot,original_cuts=a.original_cuts,tree_catalogue=a.tree_catalogue)
     ctx = relation.context
     folders = [a.source_trace,a.directory_trace]
     for f,p in zip(folders,[source,directory],strict=True):
@@ -141,14 +141,14 @@ def run(a):
             for record in raw:
                 names.extend(original([record]))
             labels.extend(names)
-            m,rows = manifest.make(policy_id,base,raw,names)
+            m,rows = manifest.make(policy_id,base,raw,names,tree_catalogue=a.tree_catalogue)
             reference.ingest(m,rows,m.statement(),stride=1)
             if a.check_reset and base:
                 reset = []
                 with policy(a.reader,a.wasm,policy_id) as restarted:
                     for record in raw:
                         reset.extend(restarted([record]))
-                alt, _ = manifest.make(policy_id,base,raw,reset)
+                alt, _ = manifest.make(policy_id,base,raw,reset,tree_catalogue=a.tree_catalogue)
                 reset_changes += alt.statement() != m.statement()
     assert not a.check_reset or reset_changes
     final = states[-1].logical
@@ -196,6 +196,7 @@ if __name__ == "__main__":
     p.add_argument("--po2",type=int,default=17)
     p.add_argument("--interpreted",action="store_true")
     p.add_argument("--check-reset",action="store_true")
+    p.add_argument("--tree-catalogue",action="store_true")
     p.add_argument("--group-plan",choices=("weighted","optimal","online"))
     p.add_argument("--group-limit",type=int,default=64)
     p.add_argument("--original-cuts",type=int,nargs="+")

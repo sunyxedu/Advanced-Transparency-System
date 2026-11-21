@@ -13,7 +13,14 @@ pub fn word(r: &mut impl Read) -> u32 {
     u32::from_le_bytes(bytes)
 }
 
-pub fn frame(input: &mut impl Read, policy: Hash, base: u64, count: u32,
+pub fn count_and_catalogue(input: &mut impl Read) -> (u32, bool) {
+    let field = word(input);
+    let count = field & !(1 << 31);
+    assert!((1..=1 << 20).contains(&count));
+    (count, field >> 31 == 1)
+}
+
+pub fn frame(input: &mut impl Read, policy: Hash, base: u64, count: u32, tree_catalogue: bool,
              mut mapped: impl FnMut(&[u8], u64, Hash, &mut Vec<index::Occurrence>)) -> Vec<u8> {
     assert!((1..=1 << 20).contains(&count));
     let mut roots = Vec::new();
@@ -53,5 +60,5 @@ pub fn frame(input: &mut impl Read, policy: Hash, base: u64, count: u32,
         }
         groups.push((hash(&route), group.root()));
     }
-    core::statement(policy, base, u64::from(count), &roots, &groups)
+    core::catalog_statement(policy, base, u64::from(count), &roots, &groups, tree_catalogue)
 }

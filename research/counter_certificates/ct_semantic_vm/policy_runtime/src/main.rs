@@ -77,9 +77,9 @@ impl Policy {
         input.read_exact(&mut bytes).unwrap();
         let base = u64::from_be_bytes(bytes);
         assert_eq!(base,*expected_base);
-        let count = source::word(input);
+        let (count, tree_catalogue) = source::count_and_catalogue(input);
         *expected_base = base.checked_add(u64::from(count)).unwrap();
-        source::frame(input,self.id,base,count,|raw,pos,leaf,events| self.collect(raw,pos,leaf,events))
+        source::frame(input,self.id,base,count,tree_catalogue,|raw,pos,leaf,events| self.collect(raw,pos,leaf,events))
     }
 }
 

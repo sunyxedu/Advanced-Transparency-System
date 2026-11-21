@@ -96,11 +96,14 @@ def port(obj):
 
 
 class Relation:
-    def __init__(self, origin, policy, mode, source, directory, po2, *, boot=None, original_cuts=None):
+    def __init__(self, origin, policy, mode, source, directory, po2, *, boot=None, original_cuts=None,tree_catalogue=False):
         require(digest(policy) and mode in (4,9) and type(po2) is int and 15 <= po2 <= 20, "invalid log profile")
         self.policy, self.mode, self.source, self.directory, self.po2 = policy, mode, source, directory, po2
         self.context = caps.hashed(b"RVORIG01", origin,policy,bytes([mode,po2]),WorkAtoms.identifier,
                                    source.root,source.proof_image,source.abi,directory.root,directory.proof_image,directory.abi)
+        self.manifest_tag = b"CPSRC002" if tree_catalogue else b"CPSRC001"
+        if tree_catalogue:
+            self.context = caps.hashed(b"RVCTREE2",self.context)
         start = source.root
         if boot is not None:
             require(type(boot) is VerifiedBoot and boot.program == source.proof_image and boot.policy == policy,
@@ -155,7 +158,7 @@ class Relation:
         return prior, self.view(new), new
 
     def check_manifest(self, old, value):
-        require(type(value) is bytes and len(value) == 124 and value[:40] == b"CPSRC001"+self.policy
+        require(type(value) is bytes and len(value) == 124 and value[:40] == self.manifest_tag+self.policy
                 and int.from_bytes(value[40:48],"big") == old.size and int.from_bytes(value[48:56],"big") > 0,
                 "incorrect original source span or mapper")
 

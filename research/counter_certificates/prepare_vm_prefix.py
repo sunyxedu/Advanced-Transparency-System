@@ -29,12 +29,12 @@ def prepare(a):
             names = []
             for record in raw:
                 names.extend(project([record]))
-            m, heads = manifest.make(policy_id,before.size,raw,names)
+            m, heads = manifest.make(policy_id,before.size,raw,names,tree_catalogue=a.tree_catalogue)
             source = m.statement()
             tape, change = writer.ingest(m, heads, source, stride=1)
             directory = a.output/str(i)
             directory.mkdir(exist_ok=True)
-            for name, data in (("source.input",manifest.raw_input(before.size,raw)),("source.journal",source),
+            for name, data in (("source.input",manifest.raw_input(before.size,raw,tree_catalogue=a.tree_catalogue)),("source.journal",source),
                                ("directory.input",tape),("directory.journal",b"CPWORK01"+source+change)):
                 (directory/name).write_bytes(data)
             verify_consistency(end,sample.end,writer.state.raw,sample.tree.at(sample.end).root,
@@ -67,4 +67,5 @@ if __name__ == "__main__":
     p.add_argument("--mode",type=int,choices=(4,9),default=9)
     p.add_argument("--cuts",type=int,nargs="+",required=True)
     p.add_argument("--with-interpreter",action="store_true")
+    p.add_argument("--tree-catalogue",action="store_true")
     prepare(p.parse_args())
