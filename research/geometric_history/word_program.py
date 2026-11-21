@@ -47,6 +47,36 @@ class WordProgram:
         self.width, self.cells, self.inputs, self.program = width, cells, inputs, program
         self.mask = (1 << width) - 1
 
+    def request(self, pc, b):
+        op, arg = self.program[pc]
+        address = b if op in ('LOAD', 'LOAD_B', 'STORE') else 0
+        require(address < self.cells, 'execution memory address')
+        return op, arg, address
+
+    def registers(self, pc, a, b, op, arg, value):
+        next_pc = pc if op == 'HALT' else arg if op == 'JMP' or op == 'JZ' and a == 0 else pc + 1
+        if op == 'SET_A':
+            a = arg
+        elif op == 'SET_B':
+            b = arg
+        elif op == 'SWAP':
+            a, b = b, a
+        elif op == 'XOR':
+            a ^= b
+        elif op == 'AND':
+            a &= b
+        elif op == 'ADD':
+            a = (a + b) & self.mask
+        elif op == 'ROR':
+            a = ((a >> arg) | (a << (self.width - arg))) & self.mask
+        elif op == 'SHR':
+            a >>= arg
+        elif op == 'LOAD':
+            a = value
+        elif op == 'LOAD_B':
+            b = value
+        return next_pc, a, b
+
     def run(self, inputs, steps, *, capture=False, stop_at_halt=True):
         require(type(inputs) is tuple and len(inputs) == self.inputs
                 and all(type(v) is int and 0 <= v <= self.mask for v in inputs), 'input words')
@@ -63,39 +93,17 @@ class WordProgram:
             states.append((pc, a, b))
         counts = {}
         for _ in range(steps):
-            op, arg = self.program[pc]
-            if stop_at_halt and op == 'HALT':
+            if stop_at_halt and self.program[pc][0] == 'HALT':
                 break
-            address = b if op in ('LOAD', 'LOAD_B', 'STORE') else 0
-            require(address < self.cells, 'execution memory address')
+            op, arg, address = self.request(pc, b)
             write = int(op == 'STORE')
             value = a if write else memory[address]
             if capture:
                 accesses.append((address, write, (value,)))
             if write:
                 memory[address] = value
-            next_pc = pc if op == 'HALT' else arg if op == 'JMP' or op == 'JZ' and a == 0 else pc + 1
-            if op == 'SET_A':
-                a = arg
-            elif op == 'SET_B':
-                b = arg
-            elif op == 'SWAP':
-                a, b = b, a
-            elif op == 'XOR':
-                a ^= b
-            elif op == 'AND':
-                a &= b
-            elif op == 'ADD':
-                a = (a + b) & self.mask
-            elif op == 'ROR':
-                a = ((a >> arg) | (a << (self.width - arg))) & self.mask
-            elif op == 'SHR':
-                a >>= arg
-            elif op == 'LOAD':
-                a = value
-            elif op == 'LOAD_B':
-                b = value
-            pc, done = next_pc, done + 1
+            pc, a, b = self.registers(pc, a, b, op, arg, value)
+            done += 1
             counts[op] = counts.get(op, 0) + 1
             if capture:
                 states.append((pc, a, b))
