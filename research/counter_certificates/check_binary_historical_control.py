@@ -42,7 +42,7 @@ def prepare(a):
     write(a.directory, 'views', [archive.issuance(i) for i in range(len(archive.states))])
     graph_requests, answers = load(a.graph, 'requests'), load(a.graph,'answers')
     prior = load(a.graph,'views')
-    requests, strict, current = [], [], []
+    requests, strict, current, best = [], [], [], []
     for req, expected in zip(graph_requests, answers, strict=True):
         i, size, root, key, lo, hi, latest, _ = req
         state = archive.states[i].state
@@ -57,7 +57,8 @@ def prepare(a):
             values = ordinary.read((p,archive.states[-1],None,None),i,state,matched,wire,current=use_current)
             require(sha256(caps.encode(values)).digest() == expected, 'ordinary control returned different raw bytes')
             dst.append(wire)
-    for key, value in (('requests',requests), ('strict',strict), ('current',current)):
+        best.append(archive.best(i,size,key,lo,hi,latest))
+    for key, value in (('requests',requests), ('strict',strict), ('current',current), ('best',best)):
         write(a.directory,key,value)
     return dict(cases=len(requests), group_updates=sum(len(x[0]) for x in archive.versions.values()),
                 distinct_keys=len(archive.versions), historic_patricia_nodes=node_count(archive.native),
@@ -88,6 +89,12 @@ def check(a):
         out['returned'] = returned
         altered = [*requests[0][:-1], bytes(32)]
         reject(lambda: ordinary.read(result,altered[0],views[altered[0]],altered,packets[0],current=tag=='current'))
+    best=load(d,'best')
+    for req, packet, golden in zip(requests,best,answers,strict=True):
+        i=req[0]
+        answer=ordinary.read_best(result,i,views[i],req,packet)
+        require(sha256(caps.encode(answer)).digest()==golden,'different certified ordinary covering result')
+    out['best_bytes']=sum(map(len,best))
     return out
 
 
