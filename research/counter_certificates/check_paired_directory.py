@@ -68,7 +68,7 @@ def check(a):
                 assert (info["base"],info["count"])==(base,end-base)
                 common_seconds+=info["prove_seconds"]
             else:
-                assert a.work_only and not (a.prove or a.measure or a.live),"missing actual source receipt"
+                assert a.work_only or a.execute_live,"missing actual source receipt"
                 source_verified=False
             if a.stride:
                 groups,opened=source_refinement.open_packets(base,m.count,a.stride,rows)
@@ -97,22 +97,26 @@ def check(a):
             paths=[a.output/f"{epoch}.{s}" for s in ("frame","source","expected")]
             for path,value in zip(paths,(frames[-1],public,expected),strict=True):
                 path.write_bytes(value)
-            if epoch!=len(a.cuts) and not a.live:
+            if epoch!=len(a.cuts) and not (a.live or a.execute_live):
                 previous_source=source
                 continue
             receipt=None
             stats={}
-            if a.live:
-                runtime=a.output/f"runtime-{view_id}-{a.po2}-{a.schedule}"
-                receipt=runtime/str(epoch)/"source.receipt"
-                if not receipt.exists():
-                    command=[a.runner,"view-prove" if a.schedule=="binary" else "view-skew-prove",
-                             view_program,(a.view_images/"marker").read_text().strip(),str(a.po2),runtime]
+            if a.live or a.execute_live:
+                name=f"runtime-{view_id}-{a.po2}-{a.schedule}"+("-execute" if a.execute_live else "")
+                runtime=a.output/name
+                folder=runtime/str(epoch)
+                if not (folder/"step.json").exists():
+                    action="view-"+("skew-" if a.schedule=="skew" else "")+("execute" if a.execute_live else "prove")
+                    command=[a.runner,action,view_program,(a.view_images/"marker").read_text().strip(),str(a.po2),runtime]
                     proc=subprocess.run(command,input=json.dumps([str(p.resolve()) for p in paths])+"\n",text=True,capture_output=True)
                     if proc.returncode:
                         raise RuntimeError(proc.stderr[-2500:])
-                stats=json.loads((receipt.parent/"step.json").read_bytes())
+                assert (folder/"journal").read_bytes()==expected
+                stats=json.loads((folder/"step.json").read_bytes())
                 assert (stats["base"],stats["count"])==(base,end-base)
+                if a.live:
+                    receipt=folder/"source.receipt"
             else:
                 tape=a.output/"all.input"
                 tape.write_bytes(pair.session_input(frames))
@@ -143,7 +147,10 @@ def check(a):
             assert head.size==end and head.epochs==epoch and head.raw==sample.tree.at(end).root
             verify_consistency(end,sample.end,head.raw,sample.tree.at(sample.end).root,consistency_path(sample.tree.at(sample.end),end))
             pins=sorted({0,1,*a.cuts[:epoch],end,*(end*i//16 for i in range(17))})
-            keys=sorted({k for xs in labels for k in xs}|{b"paired-view.absent."})
+            keys=sorted({k for xs in labels for k in xs})
+            if a.sample_keys is not None and len(keys)>a.sample_keys:
+                keys=sorted(keys,key=lambda k:sha256(b"paired-cold-query-v1"+k).digest())[:a.sample_keys]
+            keys=sorted({*keys,b"paired-view.absent."})
             cases=[]
             positions=extensions=0
             for pin in pins:
@@ -171,7 +178,7 @@ def check(a):
             previous_source=source
     report=dict(corpus_sha256=sha256(data).hexdigest(),signed_end=sample.end,source_image=source_id,view_image=view_id,
                 source_prefixes_verified=source_verified,source_seconds_common=common_seconds,policy=mapper.hex(),mode=a.mode,
-                stride=a.stride,cuts=counts,checkpoints=results,
+                stride=a.stride,sample_keys=a.sample_keys,cuts=counts,checkpoints=results,
                 operations={f"{d}-{k}":v for (d,k),v in arc.index.counts.items()} if a.mode==9 else None)
     (a.output/"result.json").write_text(json.dumps(report,indent=2)+"\n")
     print(a.mode,a.cuts[-1],results[-1]["source_and_view_proved"],results[-1]["original_reads"],flush=True)
@@ -186,7 +193,7 @@ if __name__=="__main__":
     p.add_argument("--ct-log",choices=("argon","sabre"))
     p.add_argument("--mode",type=int,choices=(4,5,6,7,8,9,10),required=True)
     group=p.add_mutually_exclusive_group()
-    for f in ("prove","measure","live","work-only"):
+    for f in ("prove","measure","live","execute-live","work-only"):
         group.add_argument("--"+f,action="store_true")
     p.add_argument("--upstream",type=Path)
     p.add_argument("--go",type=Path,default=Path("/usr/local/go/bin/go"))
@@ -194,8 +201,10 @@ if __name__=="__main__":
     p.add_argument("--po2",type=int,default=19)
     p.add_argument("--schedule",choices=("binary","skew"),default="binary")
     p.add_argument("--sample-ms",type=int,default=500)
+    p.add_argument("--sample-keys",type=int)
     a=p.parse_args()
     if a.stride is not None and not 0<a.stride<1<<32: p.error("stride must be a positive 32-bit integer")
     if a.mode in (8,10) and a.upstream is None: p.error("missing original MerkleSquare checkout")
-    if a.live and a.runner is None: p.error("missing live prefix runner")
+    if a.sample_keys is not None and a.sample_keys<1: p.error("positive number of sampled keys required")
+    if (a.live or a.execute_live) and a.runner is None: p.error("missing live prefix runner")
     check(a)
