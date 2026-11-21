@@ -45,8 +45,33 @@ def decode(scope, key, proof):
 
 
 def first(scope, root, key, proof):
-    item = decode(scope,key,proof).open(root,key)
+    if type(proof) is list:
+        if not proof:
+            path=Path(None,None,())
+        else:
+            require(len(proof) in (2,3) and type(proof[-1]) is bytes and len(proof[-1])%33==0
+                    and len(proof[-1])<=33*256,'incorrect compact birth path')
+            other=key
+            if len(proof)==3:
+                require(type(proof[0]) is bytes and len(proof[0])==32,'incorrect compact birth occupant')
+                other=int.from_bytes(proof[0],'big')
+                require(other!=key,'redundant compact birth occupant')
+            data=proof[-1]
+            siblings=tuple((data[i],data[i+1:i+33]) for i in range(0,len(data),33))
+            path=Path(other,head(scope,other,proof[-2]),siblings)
+    else:
+        path=decode(scope,key,proof)
+    item = path.open(root,key)
     return None if item is None else item.last-1
+
+
+def compact(key,path):
+    """The verifier knows the queried full key; encode integers at their actual width."""
+    if path.occupant is None:
+        return []
+    data=b''.join(bytes([bit])+sibling for bit,sibling in path.siblings)
+    prefix=[] if path.occupant==key else [path.occupant.to_bytes(32,'big')]
+    return [*prefix,path.head.last-1,data]
 
 
 def insert(scope, root, key, pos, proof):

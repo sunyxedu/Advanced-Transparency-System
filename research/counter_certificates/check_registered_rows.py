@@ -9,11 +9,41 @@ from pathlib import Path
 from causal_graph_cells import Cut
 from check_causal_graph_log import fixture, original, reject
 from check_signed_projection import load, write
+import checkpoint_manifest as manifest
+from ct_cold_disclosure import TreeHash
 from detached_graph_read import Trust
 import external_prefix_caps as caps
 from packed_digit_runs import require
 import registered_rows as log
 import registered_window as query
+from rank_page_cover import Directory
+from versioned_slot_log import SourceFrame
+
+
+def geometric_control():
+    p = fixture()[0]
+    tree=Directory(TreeHash,True)
+    raw=[bytes([i]) for i in range(5)]
+    for row in raw: tree.append_leaf(TreeHash.leaf(row))
+    a=log.Archive(p,tree,raw)
+    for i,data in enumerate(raw):
+        name=f'key-{i}'.encode()
+        m,_=manifest.make(p.policy,i,[data],[(name,)],tree_catalogue=True)
+        previous=a.states[-1].cut
+        a.append(SourceFrame(previous.continuation,sha256(previous.continuation+data).digest(),m.statement()),[(name,)])
+    source=(p,a.states[-1],None,None)
+    result=[]
+    for name,wanted in ((b'no-such-key',()),(b'key-0',((0,raw[0]),))):
+        old=log.at(source,*a.issued(2))
+        packet=query.query(a,2,2,name,0,2,False,nearest=True)
+        body=caps.decode(packet)
+        assert body[1]//4==2 and body[-1][0]==3
+        request=[2,2,tree.at(2).root,name,0,2,False,old.root]
+        assert query.read(source,a.roots[-1],old,request,packet)==wanted
+        body[-1]=a.issued(1)
+        reject(lambda:query.read(source,a.roots[-1],old,request,caps.encode(body)))
+        result.append(len(packet))
+    return result
 
 
 def prepare(p,tree,raw,names,frames,ends,trust,graph=None,folder=None):
@@ -68,7 +98,7 @@ def prepare(p,tree,raw,names,frames,ends,trust,graph=None,folder=None):
         i,size,_,name,lo,hi,latest_only,_=req
         new=[*req[:-1],a.states[i].root]
         wire=query.query(a,i,size,name,lo,hi,latest_only)
-        answer=query.read(source,latest,a.states[i],new,wire)
+        answer=query.read(source,latest,log.at(source,*views[i]),new,wire)
         require(sha256(caps.encode(answer)).digest()==e,'different original raw answer')
         requests.append(new);packets.append(wire)
         mode=caps.decode(wire)[1]
@@ -107,9 +137,10 @@ def check(a):
             for j,size in enumerate((len(wire),len(old),len(now))):
                 totals[j]+=size
         bad=caps.decode(wire)
-        mode=bad[1]
+        mode=bad[1]%4
         if mode not in rejected:
-            bad[-1]+=b'x'
+            proof_at=-2 if bad[1]//4==2 else -1
+            bad[proof_at]+=b'x'
             reject(lambda:query.read(source,latest,view,req,caps.encode(bad)))
             rejected.add(mode)
         if mode==query.TERMINAL_RANGE and len(bad[7])>=2 and 'short-prefix' not in rejected:
@@ -144,4 +175,6 @@ if __name__=='__main__':
         require(trust.rules().scope==p.scope,'different original registration policy')
         if a.directory:a.directory.mkdir(exist_ok=True,parents=True)
         result=prepare(p,tree,raw,names,frames,ends,trust,a.graph,a.directory)
+        if a.action=='fixture':
+            result['intermediate_cover_bytes']=geometric_control()
     print(json.dumps(result))

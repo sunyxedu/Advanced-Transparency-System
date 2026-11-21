@@ -47,6 +47,15 @@ class Entry:
         return p.event(self.key,self.rank,self.pos,self.leaf,self.prior)[3]
 
 
+@dataclass(frozen=True, slots=True)
+class View:
+    index: int
+    root: bytes
+    cut: Cut
+    row_root: bytes
+    birth_root: bytes
+
+
 def combined(p, rows, births):
     require(digest(rows) and digest(births),'invalid native roots')
     return H(b'BRheads1',p.scope,rows,births)
@@ -104,6 +113,9 @@ class Archive:
         self.history=Directory(TreeHash,True)
         self.states=[genesis(p)]
         self.roots=[(self.store.root,self.births.root)]
+        self.birth_counts=[0]
+        self.saved_births={0:(0,copy(self.births))}
+        self.saved_rows={0:(0,copy(self.store))}
         self.rows,self.first,self.live=[],{},{}
         self.positions,self.ordinals={},{}
         self.frames,self.steps,self.pending_start=[],[],0
@@ -145,6 +157,9 @@ class Archive:
         self.history.append_leaf(issued_leaf(p,stamp.index,root,cut))
         self.states.append(State(stamp.index,root,cut,self.history.root()))
         self.roots.append((self.store.root,birth_root))
+        self.birth_counts.append(len(self.first))
+        self.saved_births[len(self.first).bit_length()] = stamp.index,copy(self.births)
+        self.saved_rows[self.store.count.bit_length()] = stamp.index,copy(self.store)
         self.frames.append((frame.journal,src,cut))
         self.steps.append((ids,external,insertions,proof))
         return self.states[-1]
@@ -189,6 +204,22 @@ class Archive:
         path=inclusion_path(self.history.at(self.history.count),i-1) if i else ()
         return [i,*self.roots[i],s.cut.wire(),path]
 
+    def anchors(self,i,birth):
+        """Each growth bin keeps its last native state. Complete copies across bins take linear space."""
+        current = self.states[-1].index
+        now = self.births if birth else self.store
+        yield 0,current,now
+        count = self.birth_counts[i] if birth else self.states[i].cut.events
+        saved = self.saved_births if birth else self.saved_rows
+        j,archive = saved[count.bit_length()]
+        component = 1 if birth else 0
+        if self.roots[i][component] == self.roots[j][component]:
+            if self.roots[i][component] != self.roots[current][component]:
+                yield 4,i,archive
+        elif j != current:
+            require(i < j, 'growth anchor precedes the original issuance')
+            yield 8,j,archive
+
 
 def verify_source(trust,image,receipts,host,signed,sumdb=None):
     p,mode=trust.rules(),trust.parts[2]
@@ -215,4 +246,4 @@ def at(source,i,rows,births,wire,path):
     else:
         g=genesis(p)
         require(root==g.root and cut==g.cut and not path,'different birth-map genesis')
-    return State(i,root,cut,b'')
+    return View(i,root,cut,rows,births)
