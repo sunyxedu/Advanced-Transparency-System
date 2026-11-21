@@ -216,7 +216,7 @@ def read(p,auth,pin,original,key,low,high,latest,packet):
 
 
 def open_available(archive,blocks,source_size,pin,key,low,high,latest,project):
-    """The unproved suffix is read against the requester's original checkpoint."""
+    """For a per-record projection, open only the queried raw residual against the signed checkpoint."""
     if pin<=source_size:
         return open_tail(archive,blocks,pin,key,low,high,latest)
     from ct_cold_disclosure import visit
@@ -241,6 +241,7 @@ def open_available(archive,blocks,source_size,pin,key,low,high,latest,project):
 
 
 def read_available(p,auth,pin,original,key,low,high,latest,packet,project):
+    """The trusted project function must map each raw record independently of skipped records."""
     if pin<=auth.size:
         return read(p,auth,pin,original,key,low,high,latest,packet)
     from ct_certified_service import OriginalRange,replay
@@ -267,3 +268,31 @@ def read_available(p,auth,pin,original,key,low,high,latest,packet,project):
         require(old is None,"unused stable history")
     answer=left+right
     return answer[-1:] if latest else answer
+
+
+def open_stateful(archive,blocks,source_size,pin,key,low,high,latest):
+    """Use the complete original dependency prefix for a policy with no certified local restart state."""
+    window(0,pin,low,high,latest)
+    if pin<=source_size or high<=source_size or low==high:
+        return open_available(archive,blocks,source_size,pin,key,low,high,latest,None)
+    from ct_cold_disclosure import visit
+    cut=archive.tree.at(pin)
+    siblings=[]
+    visit(pin,[(0,high)],lambda a,n:siblings.append(cut.subroot(a,n)),lambda _:None,lambda *_:None)
+    return cbor2.dumps([b"CPSTATE1",tuple(archive.records[0:high]),b"".join(siblings)],canonical=True)
+
+
+def read_stateful(p,auth,pin,original,key,low,high,latest,packet,project_from_genesis):
+    window(0,pin,low,high,latest)
+    if pin<=auth.size or high<=auth.size or low==high:
+        return read_available(p,auth,pin,original,key,low,high,latest,packet,None)
+    from ct_certified_service import OriginalRange,replay
+    require(type(packet) is bytes and key_bytes(key),"invalid stateful request")
+    stream=BytesIO(packet)
+    fields=cbor2.load(stream)
+    require(not stream.read(1) and type(fields) is list and len(fields)==3 and fields[0]==b"CPSTATE1"
+            and type(fields[1]) is list and len(fields[1])==high,"incomplete original dependency prefix")
+    raw=OriginalRange(0,tuple(fields[1]),cold.digests(fields[2]))
+    rows=replay(pin,original,key,0,high,raw,project_from_genesis)
+    result=tuple(pair for pair in rows if low<=pair[0])
+    return result[-1:] if latest else result
