@@ -8,42 +8,10 @@ from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as caps
 import hash_row_forest as hashes
+from lifetime_quotients import all_witnesses
 from packed_digit_runs import require
 from rfc_catalog_query import verify_consistency
 from vindex_history import digest, uint
-
-
-def all_witnesses(be, factors, selected=None):
-    """Spend one scan on nonrequested factors; batch only the distinct requested addresses."""
-    ids=sorted(factors) if selected is None else sorted(set(selected))
-    chosen=set(ids)
-    require(chosen <= factors.keys(),"unknown requested live token")
-    base=be.base
-    for i,p in factors.items():
-        if i not in chosen:
-            base=pow(base,p,be.modulus)
-    levels=[[(i,factors[i]) for i in ids]]
-    while len(levels[-1])>1:
-        nodes=levels[-1]
-        parent=[(nodes[j][0],nodes[j][1]*nodes[j+1][1]) for j in range(0,len(nodes)-1,2)]
-        if len(nodes)%2:
-            parent.append(nodes[-1])
-        levels.append(parent)
-    table={}
-    def visit(level,index,g):
-        if level==0:
-            table[levels[0][index][0]]=be.wire(g)
-            return
-        j=2*index
-        lower=levels[level-1]
-        if j+1==len(lower):
-            visit(level-1,j,g)
-        else:
-            visit(level-1,j,pow(g,lower[j+1][1],be.modulus))
-            visit(level-1,j+1,pow(g,lower[j][1],be.modulus))
-    if ids:
-        visit(len(levels)-1,0,base)
-    return table
 
 
 class Snapshot:

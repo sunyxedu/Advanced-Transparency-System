@@ -20,6 +20,38 @@ def product(values):
     return layer[0] if layer else 1
 
 
+def all_witnesses(group, factors, selected=None):
+    """Accumulate unrequested factors once, and prepare all selected roots with a product tree."""
+    ids = sorted(factors) if selected is None else sorted(set(selected))
+    chosen = set(ids)
+    require(chosen <= factors.keys(), "unknown requested live token")
+    base = group.base
+    for index, factor in factors.items():
+        if index not in chosen:
+            base = pow(base, factor, group.modulus)
+    levels = [[factors[i] for i in ids]]
+    while len(levels[-1]) > 1:
+        lower = levels[-1]
+        upper = [lower[i] * lower[i + 1] for i in range(0, len(lower) - 1, 2)]
+        if len(lower) % 2:
+            upper.append(lower[-1])
+        levels.append(upper)
+    result = {}
+    todo = [(len(levels) - 1, 0, base)] if ids else []
+    while todo:
+        level, index, value = todo.pop()
+        if not level:
+            result[ids[index]] = group.wire(value)
+            continue
+        child, lower = 2 * index, levels[level - 1]
+        if child + 1 == len(lower):
+            todo.append((level - 1, child, value))
+        else:
+            todo.extend(((level - 1, child, pow(value, lower[child + 1], group.modulus)),
+                         (level - 1, child + 1, pow(value, lower[child], group.modulus))))
+    return result
+
+
 @dataclass(frozen=True, slots=True)
 class Life:
     born: int
