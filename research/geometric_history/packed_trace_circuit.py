@@ -18,6 +18,7 @@ class Circuit:
         self.aux = []
         self.equalities = []
         self.known = {}
+        self.rotation_select = {}
         self.input_count = 0
 
     def _put(self, op, a=0, b=0):
@@ -66,6 +67,12 @@ class Circuit:
         x,y = divmod(lane,self.grid.ny)
         return self._put("fix_y",self._put("fix_x",a,x),y)
 
+    def xor_stride(self,a,stride):
+        require(type(stride) is int and 0 < stride < self.grid.width and stride.bit_count() == 1,
+                "invalid lane shuffle stride")
+        return (self._put("perm_y",a,stride) if stride < self.grid.ny
+                else self._put("perm_x",a,stride//self.grid.ny))
+
     def rotate(self, a, shift):
         nx,ny = self.grid.nx,self.grid.ny
         rows,cols = divmod(shift % self.grid.width,ny)
@@ -74,8 +81,10 @@ class Circuit:
         if not cols:
             return low
         high = self._put("rot_x",mid,(rows+1)%nx)
-        select = sum(1 << bit for bit in range(self.grid.width) if bit%ny >= ny-cols)
-        return self.xor(low,self.bit_and(self.xor(low,high),self.const(select)))
+        if cols not in self.rotation_select:
+            mask = sum(1 << bit for bit in range(self.grid.width) if bit%ny >= ny-cols)
+            self.rotation_select[cols] = self.const(mask)
+        return self.xor(low,self.bit_and(self.xor(low,high),self.rotation_select[cols]))
 
     def shift_right(self, a, shift):
         return self.bit_and(self.rotate(a,shift),self.const(self.mask >> shift))
@@ -119,6 +128,8 @@ class Circuit:
                     elif op == "rot_y": y = (y+b)%ny
                     elif op == "fix_x": x = b
                     elif op == "fix_y": y = b
+                    elif op == "perm_x": x ^= b
+                    elif op == "perm_y": y ^= b
                     else: raise ValueError("unknown word operation")
                     v |= ((vals[a] >> (x*ny+y)) & 1) << bit
             vals.append(v)
@@ -155,9 +166,11 @@ class Circuit:
                 require(point[i] == g.constant_at(u,a,b), "wrong constant")
             elif op == "xor":
                 require(point[i] == point[u] ^ point[v], "wrong XOR")
-            elif op in ("rot_x","fix_x","rot_y","fix_y"):
+            elif op in ("rot_x","fix_x","perm_x","rot_y","fix_y","perm_y"):
                 axis, size = (col,g.nx) if op.endswith("_x") else (row,g.ny)
-                src = (np.arange(size)+v)%size if op.startswith("rot_") else np.full(size,v)
+                if op.startswith("rot_"): src = (np.arange(size)+v)%size
+                elif op.startswith("perm_"): src = np.arange(size)^v
+                else: src = np.full(size,v)
                 require(np.array_equal(axis[:size,i],axis[src,u]), "wrong lane routing")
         for j,i in enumerate(self.aux,n):
             op,u,v = self.gates[i]
