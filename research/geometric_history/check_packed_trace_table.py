@@ -8,7 +8,7 @@ import cbor2
 import numpy as np
 
 from .packed_trace_circuit import Circuit
-from .packed_trace_opening import Word, extract, read
+from .packed_trace_opening import StreamingWord, Word, extract, read
 from .packed_trace_table import Grid
 
 
@@ -44,6 +44,9 @@ def main():
         word = Word(c,c.values([u,v]))
         seed = sha256(word.root+b"test seed").digest()
         packet = word.open(seed,3)
+        if width <= 16:
+            streamed = StreamingWord(c,c.values([u,v]),7)
+            assert streamed.root == word.root and streamed.open(seed,3) == packet
         assert read(c,word.root,seed,3,packet)[0] > g.q
         assert extract(c,word.data) == (u,v)
         blocks,sibs = cbor2.loads(packet)

@@ -60,6 +60,56 @@ class Word:
         return cbor2.dumps([data,siblings],canonical=True)
 
 
+class StreamingWord:
+    """Seal identical coordinate leaves a few gate tables at a time; rebuild only when opening."""
+
+    def __init__(self, circuit, vals, batch=96):
+        require(type(batch) is int and batch >= 1 and len(vals) == len(circuit.gates),
+                "invalid table generation batch")
+        self.circuit, self.values, self.batch = circuit, tuple(vals), batch
+        self.q = circuit.grid.q
+        size = self.q**2
+        ctx = circuit.profile()
+        states = [sha256(b"grid-cell-v1"+ctx+pack(">I",i)) for i in range(size)]
+        for group in self._groups():
+            for i,h in enumerate(states):
+                h.update(group[i])
+        self.tree = [None]*size+[h.digest() for h in states]
+        for i in reversed(range(1,size)):
+            self.tree[i] = fork(self.tree[2*i],self.tree[2*i+1])
+        self.root = self.tree[1]
+
+    def _groups(self):
+        c, g = self.circuit, self.circuit.grid
+        n = len(c.gates)
+        total = n+len(c.aux)
+        for start in range(0,total,self.batch):
+            count = min(self.batch,total-start)
+            data = np.empty((g.q,g.q,count),dtype=np.uint8)
+            for j in range(count):
+                i = start+j
+                if i < n:
+                    data[:,:,j] = g.word(self.values[i])
+                else:
+                    gate = c.aux[i-n]
+                    op,u,v = c.gates[gate]
+                    if op != "and":
+                        u = v = gate
+                    left = g.word(self.values[u])
+                    right = g.word(self.values[v]) if u != v else left
+                    data[:,:,j] = g.product_rows(left,right)
+            yield data.reshape(g.q**2,count)
+
+    def open(self, seed, repetitions):
+        _, slots = coordinates(self.q,seed,repetitions)
+        data = [bytearray() for _ in slots]
+        for group in self._groups():
+            for block,chunk in zip(data,group[slots],strict=True):
+                block.extend(chunk)
+        siblings = [self.tree[j] for j in frontier(self.q**2,slots)]
+        return cbor2.dumps([[bytes(v) for v in data],siblings],canonical=True)
+
+
 def read(circuit, root, seed, repetitions, packet):
     require(type(packet) is bytes and type(root) is bytes and len(root) == 32, "invalid table opening")
     wire = cbor2.loads(packet)
