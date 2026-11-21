@@ -15,6 +15,7 @@ import external_prefix_caps as caps
 import hash_row_forest as hashes
 import historical_point_batch as joint_points
 import historical_point_vector as vector
+from online_page_membership import ProofSuite as PageProofSuite
 from packed_digit_runs import require
 from rfc_catalog_query import verify_consistency
 import versioned_slot_log as mapped
@@ -287,15 +288,16 @@ class Archive:
         start, stop = self.cuts[earlier].history.count, self.cuts[later].history.count
         return caps.encode([self.history.consistency(start, stop), self.history.opening(stop, start-1)])
 
-    def opening(self, state, ordinal):
+    def opening(self, state, ordinal, point_index=None):
         row = self.rows[ordinal]
         actual = self.deaths[ordinal]
         death = actual if actual is not None and actual <= state.size else None
-        value, proof = self.points.open(state.pin, ordinal)
+        index = self.points if point_index is None else point_index
+        value, proof = index.open(state.pin, ordinal)
         require(value == self.p.tag(row, death), "different historical life annotation")
         return [row.wire(), death, proof]
 
-    def query(self, cut, label, low, high, latest, *, at=None):
+    def query(self, cut, label, low, high, latest, *, at=None, point_index=None):
         state = cut.state
         view = cut if at is None else at
         require(uint(low) and uint(high) and low <= high <= view.state.size <= state.size and type(latest) is bool,
@@ -304,7 +306,7 @@ class Archive:
         prior = keys.at(self.keys, key, view.state.size)
         versions = self.versions[prior]
         ordinal = versions[bisect_right(versions, (view.state.size, 1 << 64)) - 1][1]
-        identity = self.opening(state, ordinal)
+        identity = self.opening(state, ordinal, point_index)
         row = self.rows[ordinal]
         if prior != key:
             return caps.encode([identity, None, None, [], []])
@@ -312,23 +314,28 @@ class Archive:
         left = None if latest else bisect_left(positions, low, 0, row.count)
         right = bisect_left(positions, high, 0, row.count)
         ranks = [r for r in anchors(left, right, row.count) if r != row.count]
-        opened = [self.opening(state, self.rank_rows[key][r-1]) for r in ranks]
+        opened = [self.opening(state, self.rank_rows[key][r-1], point_index) for r in ranks]
         selected = ([right] if right and positions[right-1] >= low else []) if latest else range(left+1, right+1)
         values = [[positions[r-1], self.records[positions[r-1]]] for r in selected]
         return caps.encode([identity, left, right, opened, values])
 
 
-def checked_row(p, state, opening):
+def checked_row(p, state, opening, page_proofs=None):
     require(type(opening) is list and len(opening) == 3, "invalid original row opening")
     body, death, proof = opening
     row = Row.read(body, state.produced)
     require(row.born <= state.size and (death is None or uint(death) and death <= state.size),
             "row annotation beyond the verified original state")
-    p.points.evaluate(state.pin, row.ordinal, p.tag(row, death), proof)
+    if page_proofs is None:
+        p.points.evaluate(state.pin, row.ordinal, p.tag(row, death), proof)
+    else:
+        require(isinstance(page_proofs, PageProofSuite) and page_proofs.suite.context == p.points.context,
+                "different historical page proof suite")
+        page_proofs.verify(state.pin, row.ordinal, p.tag(row, death), proof)
     return row, death
 
 
-def read(p, cut, size, raw, bridge, label, low, high, latest, packet, *, at=None, issuance=None):
+def read(p, cut, size, raw, bridge, label, low, high, latest, packet, *, at=None, issuance=None, page_proofs=None):
     """The caller has authenticated the source cut. An earlier auxiliary view requires its issuance proof."""
     p.valid(cut.state)
     view = cut if at is None else at
@@ -342,7 +349,7 @@ def read(p, cut, size, raw, bridge, label, low, high, latest, packet, *, at=None
     require(type(fields) is list and len(fields) == 5, "malformed original history answer")
     identity, left, right, opened, values = fields
     require(type(opened) is list and type(values) is list, "malformed original boundary evidence")
-    row, death = checked_row(p, cut.state, identity)
+    row, death = checked_row(p, cut.state, identity, page_proofs)
     require(row.born <= view.state.size and (death is None or view.state.size < death), "row not live at issued cutoff")
     key = route(label)
     if row.key != key:
@@ -356,7 +363,7 @@ def read(p, cut, size, raw, bridge, label, low, high, latest, packet, *, at=None
     require(len(ranks) == len(opened), "incorrect number of historic occurrence anchors")
     events = {count: row.event()}
     for rank, opening in zip(ranks, opened, strict=True):
-        boundary, _ = checked_row(p, cut.state, opening)
+        boundary, _ = checked_row(p, cut.state, opening, page_proofs)
         require(boundary.key == key and boundary.count == rank and boundary.last < view.state.size,
                 "incorrect original rank anchor")
         events[rank] = boundary.event()

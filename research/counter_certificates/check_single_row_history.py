@@ -13,6 +13,7 @@ from check_versioned_original_source import verified_source
 import checkpoint_manifest as manifest
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as caps
+import online_page_membership as page_membership
 from packed_digit_runs import require
 from rank_page_cover import Directory
 from rfc_catalog_query import consistency_path, verify_consistency
@@ -20,9 +21,13 @@ import single_row_history as log
 import versioned_slot_log as mapped
 
 
-def exercise(p, raw, tree, labels, cuts, frames, dense, *, joint=False):
+def exercise(p, raw, tree, labels, cuts, frames, dense, *, joint=False, page_proofs=False):
     a = log.Archive(p, tree, [])
     individual = log.Archive(p, tree, []) if joint else None
+    reader = page_membership.ProofSuite(p.points) if page_proofs else None
+    fast = page_membership.Archive(a.points, reader) if page_proofs else None
+    if fast:
+        fast.advance()
     checked = p.initial_cut()
     assert checked == a.cuts[0]
     immediate = []
@@ -30,6 +35,8 @@ def exercise(p, raw, tree, labels, cuts, frames, dense, *, joint=False):
         start = checked.state.size
         a.records.extend(raw[start:stop])
         new = a.append(frame, labels[start:stop], joint=joint)
+        if fast:
+            fast.advance()
         if individual is not None:
             individual.records.extend(raw[start:stop])
             assert individual.append(frame, labels[start:stop]) == new
@@ -41,15 +48,22 @@ def exercise(p, raw, tree, labels, cuts, frames, dense, *, joint=False):
             assert individual.query(new, key, 0, stop, False) == answer
         want = tuple((i, raw[i]) for i in range(stop) if key in labels[i])
         assert log.read(p, new, stop, tree.at(stop).root, (), key, 0, stop, False, answer) == want
-        immediate.append((new, key, answer))
-    for cut, key, answer in immediate:
+        prepared = a.query(new, key, 0, stop, False, point_index=fast) if fast else None
+        if fast:
+            assert log.read(p, new, stop, new.state.raw, (), key, 0, stop, False, prepared, page_proofs=reader) == want
+        immediate.append((new, key, answer, prepared, want))
+    for cut, key, answer, prepared, want in immediate:
         assert a.query(cut, key, 0, cut.state.size, False) == answer
+        if fast:
+            assert log.read(p, cut, cut.state.size, cut.state.raw, (), key, 0, cut.state.size, False,
+                            prepared, page_proofs=reader) == want
     names = sorted({key for group in labels for key in group})[:24] + [b'absent-verified-slot-log.example']
     if not dense:
         names = names[:3] + names[-1:]
     head = a.cuts[-1]
     total = payload = greatest = rows_returned = 0
     sizes_on_wire = [0, 0, 0]
+    prepared_wire = [0, 0, 0]
     output = sha256()
     for i, cut in enumerate(a.cuts):
         past = a.past(i, len(a.cuts) - 1)
@@ -70,6 +84,11 @@ def exercise(p, raw, tree, labels, cuts, frames, dense, *, joint=False):
                             result = log.read(p, target, size, root, link, key, lo, size, latest, msg,
                                               at=view, issuance=past if view else None)
                             assert result == want
+                            if fast:
+                                alternate = a.query(target, key, lo, size, latest, at=view, point_index=fast)
+                                assert log.read(p, target, size, root, link, key, lo, size, latest, alternate,
+                                                at=view, issuance=past if view else None, page_proofs=reader) == want
+                                prepared_wire[k] += len(alternate)
                             sizes_on_wire[k] += len(msg)
                             greatest = max(greatest, len(caps.decode(msg)[3]))
                         output.update(caps.encode([i, size, key, lo, latest, want]))
@@ -114,7 +133,7 @@ def exercise(p, raw, tree, labels, cuts, frames, dense, *, joint=False):
     # The checked issuance, rather than a free earlier-state claim, authorizes the earlier lifetime.
     msg = a.query(head, names[-1], 0, 0, True, at=old)
     reject(lambda: log.read(p, head, 0, old.state.raw, (), names[-1], 0, 0, True, msg, at=old, issuance=b'\x80'))
-    return dict(cases_per_mode=total, original_payload_bytes=payload, returned_rows=rows_returned,
+    result = dict(cases_per_mode=total, original_payload_bytes=payload, returned_rows=rows_returned,
                 answer_digest=output.hexdigest(), original_query_bytes=sizes_on_wire[0],
                 clipped_later_query_bytes=sizes_on_wire[1], original_lifetime_under_later_bytes=sizes_on_wire[2],
                 maximum_extra_rank_rows=greatest, immediately_checked_batches=len(immediate),
@@ -125,6 +144,14 @@ def exercise(p, raw, tree, labels, cuts, frames, dense, *, joint=False):
                 historic_snapshots=sum(len(page.snapshots)-1 for page in a.points.pages.values()),
                 source_transition_bytes=sum(map(len, a.packets)), raw=head.state.raw.hex(), joint_source=joint,
                 matched_serial_source_bytes=sum(map(len, individual.packets)) if individual else None)
+    if fast:
+        message = a.query(head, names[-1], 0, head.state.size, True, point_index=fast)
+        reject(lambda: log.read(p, head, head.state.size, head.state.raw, (), names[-1], 0, head.state.size, True, message))
+        result['prepared_page_openings'] = dict(original_query_bytes=prepared_wire[0], clipped_bytes=prepared_wire[1],
+                                               earlier_lifetime_bytes=prepared_wire[2], compiled_jobs=fast.jobs,
+                                               compiled_local_versions=fast.compiled_versions,
+                                               compiled_initial_slots=fast.compiled_initial_slots)
+    return result
 
 
 def synthetic(args, group):
@@ -144,7 +171,7 @@ def synthetic(args, group):
         after = sha256(bytes([stop])).digest()
         frames.append(mapped.SourceFrame(state, after, src.statement()))
         state, start = after, stop
-    result = exercise(p, raw, tree, labels, cuts, frames, False, joint=args.joint)
+    result = exercise(p, raw, tree, labels, cuts, frames, False, joint=args.joint, page_proofs=args.page_proofs)
     assert result['rejected_spent_original_at_source']
     # A small initial vector fills during a multi-key batch. Rejection must preserve a usable writer.
     small = log.Profile(b'native-test', p.policy, p.initial_vm, sha256(b'source').digest(), 64, 2, 2,
@@ -169,6 +196,7 @@ def main():
     parser.add_argument('--depth', type=int, default=2)
     parser.add_argument('--prime-bits', type=int, default=128)
     parser.add_argument('--joint', action='store_true')
+    parser.add_argument('--page-proofs', action='store_true')
     for name in ('corpus', 'verifier', 'reader', 'wasm', 'host', 'program', 'trace', 'output'):
         parser.add_argument('--' + name, type=Path)
     parser.add_argument('--ct-log', choices=('sabre', 'argon'))
@@ -176,6 +204,7 @@ def main():
     parser.add_argument('--po2', type=int, default=19)
     args = parser.parse_args()
     group = read_group(args.group) if args.group else None
+    require(not args.page_proofs or group is not None, 'page proof suite requires a signed group')
     if group is not None:
         require(group.identity.hex() == args.setup_id, 'wrong signed setup')
     if args.corpus:
@@ -184,7 +213,8 @@ def main():
                         group, prime_bits=args.prime_bits)
         with policy(args.reader, args.wasm, policy_id) as mapper:
             labels = [mapper([row])[0] for row in sample.rows[:args.cuts[-1]]]
-        result = exercise(p, sample.rows, sample.tree, labels, args.cuts, frames, True, joint=args.joint)
+        result = exercise(p, sample.rows, sample.tree, labels, args.cuts, frames, True, joint=args.joint,
+                          page_proofs=args.page_proofs)
         for size in (0, *args.cuts):
             verify_consistency(size, sample.end, sample.tree.at(size).root, sample.tree.at(sample.end).root,
                                consistency_path(sample.tree.at(sample.end), size))
