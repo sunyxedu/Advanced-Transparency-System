@@ -124,6 +124,31 @@ def leaf_instance(context, span):
     return hashed(b"CAPLINS1", context, span.wire())
 
 
+class FullAtoms:
+    identifier = None
+
+    @staticmethod
+    def make(context, span, data, bound):
+        return FullWord.make(b"L", leaf_instance(context, span), data, bound=bound)
+
+    @staticmethod
+    def open(word, span, seed):
+        return word.open(selection(seed, span.lo))
+
+    @staticmethod
+    def check(context, span, root, seed, opening, check_atom):
+        body = read_word(b"L", leaf_instance(context, span), root, selection(seed, span.lo), opening)
+        check_atom(span, body)
+
+
+def proof_profile(context, bound, atom_codec):
+    ctx = hashed(b"CAPBOUND", context) if bound else context
+    if atom_codec.identifier is not None:
+        require(digest(atom_codec.identifier), "invalid atomic proof type")
+        ctx = hashed(b"CAPTYPE2", ctx, atom_codec.identifier)
+    return ctx
+
+
 def middle_instance(context, span, early, seed):
     return hashed(b"CAPMINS1", context, span.wire(), early, seed)
 
@@ -202,7 +227,7 @@ def public_cover(context, headers, oracle, *, provisional=False):
 @dataclass(frozen=True, slots=True)
 class Atom:
     span: Span
-    word: FullWord
+    word: object
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,7 +236,7 @@ class Group:
     word: FullWord
 
 
-def check_middle(context, header, seed, answers, check_atom):
+def check_middle(context, header, seed, answers, check_atom, atom_codec=FullAtoms):
     """Deterministic verification of the leaf responses with a supplied challenge."""
     rows = decode(answers)
     require(type(rows) is list and len(rows) == header.span.hi-header.span.lo, "bad atomic count")
@@ -221,13 +246,13 @@ def check_middle(context, header, seed, answers, check_atom):
         span = Span.parse(row[0])
         require(type(row[1]) is bytes and len(row[1]) == len(header.early), "wrong atomic proof profile")
         root = leaf_cap(context, span, row[1])
-        body = read_word(b"L", leaf_instance(context, span), row[1], selection(seed, span.lo), row[2])
-        check_atom(span, body)
+        atom_codec.check(context, span, row[1], seed, row[2], check_atom)
         parts.append((span, root))
     require(fold_complete(parts) == (header.span, header.early), "wrong ordered atomic commitment")
 
 
-def check_terminal(context, span, root, seed, body, check_atom, check_boundaries=None, *, provisional=False):
+def check_terminal(context, span, root, seed, body, check_atom, check_boundaries=None, *, provisional=False,
+                   atom_codec=FullAtoms):
     """Deterministic verifier for the terminal public statement (span, root, seed)."""
     value = decode(body)
     bound = check_boundaries is not None
@@ -249,15 +274,16 @@ def check_terminal(context, span, root, seed, body, check_atom, check_boundaries
     for header, (_, lower), opening in zip(headers, declarations, openings, strict=True):
         public = middle_instance(context, header.span, header.early, lower)
         answers = read_word(b"M", public, header.middle, selection(seed, header.span.lo), opening)
-        check_middle(context, header, lower, answers, check_atom)
+        check_middle(context, header, lower, answers, check_atom, atom_codec)
 
 
-def verify(context, before, atoms, packet, check_atom, *, oracle=coins, check_boundaries=None, provisional=False):
+def verify(context, before, atoms, packet, check_atom, *, oracle=coins, check_boundaries=None, provisional=False,
+           atom_codec=FullAtoms):
     bound = check_boundaries is not None
     require(digest(context) and digest(before) and uint(atoms) and atoms > 0, "bad expected prefix")
     if bound:
         require(callable(check_boundaries), "missing original boundary predicate")
-        context = hashed(b"CAPBOUND", context)
+    context = proof_profile(context, bound, atom_codec)
     outer = decode(packet)
     require(type(outer) is list and len(outer) == 3 and type(outer[0]) is list
             and type(outer[1]) is bytes and len(outer[1]) == (64 if bound else 32), "bad published prefix")
@@ -268,17 +294,20 @@ def verify(context, before, atoms, packet, check_atom, *, oracle=coins, check_bo
     public = hashed(b"CAPTINS1", context, span.wire(), root, seed)
     chosen = oracle(b"CAPDONE1", public, outer[1])[0] & 1
     body = read_word(b"T", public, outer[1], chosen, outer[2])
-    check_terminal(context, span, root, seed, body, check_atom, check_boundaries, provisional=provisional)
+    check_terminal(context, span, root, seed, body, check_atom, check_boundaries, provisional=provisional,
+                   atom_codec=atom_codec)
     return span.after
 
 
 class Archive:
-    def __init__(self, context, initial, *, oracle=coins, cache_ratio=1, restore=None, witness_bound=False):
+    def __init__(self, context, initial, *, oracle=coins, cache_ratio=1, restore=None, witness_bound=False,
+                 atom_codec=FullAtoms):
         require(digest(context) and digest(initial), "bad prefix context")
         require(type(cache_ratio) is int and cache_ratio >= 1 and (cache_ratio == 1 or callable(restore)),
                 "an evicting archive needs a replay source")
         require(type(witness_bound) is bool, "invalid proof profile")
-        self.context = hashed(b"CAPBOUND", context) if witness_bound else context
+        self.context = proof_profile(context, witness_bound, atom_codec)
+        self.atom_codec = atom_codec
         self.witness_bound = witness_bound
         self.tip = initial
         self.count = 0
@@ -300,7 +329,7 @@ class Archive:
                 span, data = row
                 require(type(span) is Span and span.lo == i and span.hi == i+1 and type(data) is bytes,
                         "wrong restored atom range")
-                yield Atom(span, FullWord.make(b"L", leaf_instance(self.context, span), data, bound=self.witness_bound))
+                yield Atom(span, self.atom_codec.make(self.context, span, data, self.witness_bound))
             require(next(restored, absent) is absent, "extra restored atomic witness")
         for i in range(max(lo, keep), self.count):
             yield self.cached[i]
@@ -309,13 +338,13 @@ class Archive:
     def _next_atom(self, after, witness):
         require(type(witness) is bytes, "invalid atomic witness")
         span = Span(self.count, self.count+1, self.tip, after)
-        return Atom(span, FullWord.make(b"L", leaf_instance(self.context, span), witness, bound=self.witness_bound))
+        return Atom(span, self.atom_codec.make(self.context, span, witness, self.witness_bound))
 
     def _middle(self, span, early, atoms):
         seed = self.oracle(b"CAPLOWR1", self.context, span.wire(), early)
         rows, parts = [], []
         for atom in atoms:
-            rows.append([atom.span.wire(), atom.word.root, atom.word.open(selection(seed, atom.span.lo))])
+            rows.append([atom.span.wire(), atom.word.root, self.atom_codec.open(atom.word, atom.span, seed)])
             parts.append((atom.span, leaf_cap(self.context, atom.span, atom.word.root)))
         require(fold_complete(parts) == (span, early), "restored data differ from the committed prefix")
         public = middle_instance(self.context, span, early, seed)
