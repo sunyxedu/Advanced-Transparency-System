@@ -140,12 +140,16 @@ class Circuit:
     def test_lines(self, a, b, row, col):
         g = self.grid
         n = len(self.gates)
-        require(row.shape == col.shape == (g.q,n+len(self.aux)) and np.array_equal(row[b],col[a]),
-                "missing or inconsistent crossing lines")
+        require(row.shape == col.shape == (g.q,n+len(self.aux)),"missing checked line")
         g.line(col,g.nx)
         g.line(row[:,:n],g.ny)
         g.line(row[:,n:],2*g.ny-1)
-        point = row[b]
+        self.test_values(a,b,row[:g.ny],col[:g.nx],row[b],col[a])
+
+    def test_values(self, a, b, row, col, point, other):
+        g = self.grid
+        n = len(self.gates)
+        require(np.array_equal(point,other),"inconsistent crossing evaluations")
         for i,(op,u,v) in enumerate(self.gates):
             if op == "const":
                 require(point[i] == g.constant_at(u,a,b), "wrong constant")

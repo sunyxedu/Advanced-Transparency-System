@@ -60,6 +60,28 @@ class Word:
         return cbor2.dumps([data,siblings],canonical=True)
 
 
+def table_groups(c, values, batch):
+    g = c.grid
+    n = len(c.gates)
+    total = n+len(c.aux)
+    for start in range(0,total,batch):
+        count = min(batch,total-start)
+        data = np.empty((g.q,g.q,count),dtype=np.uint8)
+        for j in range(count):
+            i = start+j
+            if i < n:
+                data[:,:,j] = g.word(values[i])
+            else:
+                gate = c.aux[i-n]
+                op,u,v = c.gates[gate]
+                if op != "and":
+                    u = v = gate
+                left = g.word(values[u])
+                right = g.word(values[v]) if u != v else left
+                data[:,:,j] = g.product_rows(left,right)
+        yield data.reshape(g.q**2,count)
+
+
 class StreamingWord:
     """Seal identical coordinate leaves a few gate tables at a time; rebuild only when opening."""
 
@@ -71,7 +93,7 @@ class StreamingWord:
         size = self.q**2
         ctx = circuit.profile()
         states = [sha256(b"grid-cell-v1"+ctx+pack(">I",i)) for i in range(size)]
-        for group in self._groups():
+        for group in table_groups(self.circuit,self.values,self.batch):
             for i,h in enumerate(states):
                 h.update(group[i])
         self.tree = [None]*size+[h.digest() for h in states]
@@ -79,31 +101,10 @@ class StreamingWord:
             self.tree[i] = fork(self.tree[2*i],self.tree[2*i+1])
         self.root = self.tree[1]
 
-    def _groups(self):
-        c, g = self.circuit, self.circuit.grid
-        n = len(c.gates)
-        total = n+len(c.aux)
-        for start in range(0,total,self.batch):
-            count = min(self.batch,total-start)
-            data = np.empty((g.q,g.q,count),dtype=np.uint8)
-            for j in range(count):
-                i = start+j
-                if i < n:
-                    data[:,:,j] = g.word(self.values[i])
-                else:
-                    gate = c.aux[i-n]
-                    op,u,v = c.gates[gate]
-                    if op != "and":
-                        u = v = gate
-                    left = g.word(self.values[u])
-                    right = g.word(self.values[v]) if u != v else left
-                    data[:,:,j] = g.product_rows(left,right)
-            yield data.reshape(g.q**2,count)
-
     def open(self, seed, repetitions):
         _, slots = coordinates(self.q,seed,repetitions)
         data = [bytearray() for _ in slots]
-        for group in self._groups():
+        for group in table_groups(self.circuit,self.values,self.batch):
             for block,chunk in zip(data,group[slots],strict=True):
                 block.extend(chunk)
         siblings = [self.tree[j] for j in frontier(self.q**2,slots)]
