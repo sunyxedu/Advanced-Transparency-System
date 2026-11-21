@@ -96,7 +96,8 @@ def run(a):
         import run_row_log
         backend = public_parameters(a.row_parameters)
         require(backend.identity.hex() == a.row_setup_id, "unexpected row setup")
-        row_profile = run_row_log.Profile(p,backend,a.row_horizon)
+        variant = run_row_log.PackedProfile if a.packed_versions else run_row_log.Profile
+        row_profile = variant(p,backend,a.row_horizon)
         other = run_row_log.Comparison(row_profile,writer,frozen,frames,packets)
     keys = sorted({k for group in labels for k in group})[:24]+[b"absent-verified-slot-log.example"]
     checks = 0
@@ -119,7 +120,7 @@ def run(a):
                   saved_rows=frozen[-1].row_count,used_slots=frozen[-1].used,source_image=profile.proof_image.hex(),
                   bootstrap=boot_work,source=source_work,directory=costs,detached_historical_queries=checks)
     if other:
-        result["immutable_run_rows"] = dict(suite=other.profile.suite.hex(),setup=a.row_setup_id,
+        result["immutable_run_rows"] = dict(suite=other.profile.suite.hex(),setup=a.row_setup_id,packed_versions=a.packed_versions,
                 directory=other.costs,detached_historical_queries=checks,
                 checkpoint=other.by_size[frozen[-1].size].wire(other.profile.suite).hex())
     a.output.write_text(json.dumps(result,indent=2)+"\n")
@@ -139,4 +140,8 @@ if __name__=="__main__":
     parser.add_argument("--row-parameters",type=Path)
     parser.add_argument("--row-setup-id")
     parser.add_argument("--row-horizon",type=int,default=256)
-    run(parser.parse_args())
+    parser.add_argument("--packed-versions",action="store_true")
+    args=parser.parse_args()
+    if args.packed_versions and not args.row_parameters:
+        parser.error("packed versions require the public static row parameters")
+    run(args)

@@ -115,6 +115,15 @@ class Profile:
     def read_row(self,cut,ordinal,leaf,path):
         verify_inclusion(cut.row_count,ordinal,leaf,cut.row_root,tuple(path))
 
+    def read_versions(self,pin,ids,packet):
+        return slots.read_many(self.directory,pin,ids,packet)
+
+    def read_version(self,pin,slot,packet):
+        return slots.read(self.directory,pin,slot,packet)
+
+    def change_version(self,pin,slot,packet):
+        return slots.transition(self.directory,pin,slot,1,packet)
+
     def valid(self,cp):
         require(type(cp) is Cut and uint(cp.size) and uint(cp.used) and 1 <= cp.used <= self.directory.limit
                 and uint(cp.row_count) and cp.used <= cp.row_count and cp.row_count == cp.index.updates
@@ -226,7 +235,7 @@ def verify(p,old,frame,packet):
     require(type(raw_peaks) is list and type(ids) is list and all(uint(i) and i<old.used for i in ids)
             and type(extensions) is list and type(changes) is list,"incorrect source/slot openings")
     raw = rfc.append(old.size,old.raw,tuple(raw_peaks),m.count,rfc.phase(old.size,m.count),m.roots)
-    versions = slots.read_many(p.directory,old.index,ids,map_proof)
+    versions = p.read_versions(old.index,ids,map_proof)
     known = check_immutable_rows(p,old,rows,opaque,versions)
     proofs = iter(extensions)
     def advance(_key,_slot,old_head,ref):
@@ -239,7 +248,7 @@ def verify(p,old,frame,packet):
     require(len(changes)==len(new) and next(proofs,exhausted) is exhausted,"incorrect directory update count")
     pin = old.index
     for row,evidence in zip(new,changes,strict=True):
-        pin = slots.transition(p.directory,pin,row.slot,1,evidence)
+        pin = p.change_version(pin,row.slot,evidence)
     result = Cut(old.size+m.count,raw,used,old.row_count+len(new),p.extend_rows(old,new,row_peaks),pin,frame.after)
     p.valid(result)
     return result
@@ -347,7 +356,7 @@ def query(p,cut,label,low,high,latest,packet):
     require(uint(slot) and slot < cut.used and uint(ordinal) and ordinal < cut.row_count
             and type(siblings) is list and type(posted) is list and type(data) is list and all(type(r) is bytes for r in data),
             "invalid slot query fields")
-    version = slots.read(p.directory,cut.index,slot,path)
+    version = p.read_version(cut.index,slot,path)
     p.read_row(cut,ordinal,p.row_leaf(body),siblings)
     row = Row.parse(body,cut)
     require(row.slot == slot and row.version == version,"wide row has another slot or version")

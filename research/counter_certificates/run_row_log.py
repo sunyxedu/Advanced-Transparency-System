@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import external_prefix_caps as caps
 import immutable_run_forest as forest
+import packed_page_store as pages
 from packed_digit_runs import require
 import versioned_slot_log as log
 
@@ -41,6 +42,29 @@ class Profile(log.Profile):
                                                ordinal, path[0]) == leaf, "different queried wide row")
 
 
+class PackedProfile(Profile):
+    def __init__(self, source, backend, horizon):
+        super().__init__(source, backend, horizon)
+        self.pages = pages.Profile(backend, self.ctx, horizon, self.directory.bits, self.directory.levels)
+        self.suite = caps.hashed(b"dualRun1", self.forest.context, self.pages.forest.context)
+
+    def genesis(self):
+        cp = super().genesis()
+        archive = pages.Archive(self.pages)
+        old = archive.pin
+        proof = archive.append(0)
+        return replace(cp, index=self.pages.advance(old, 0, proof))
+
+    def read_versions(self, pin, ids, packet):
+        return {slot: opened[0] for slot, opened in self.pages.read_paths(pin, ids, packet).items()}
+
+    def read_version(self, pin, slot, packet):
+        return self.pages.read_paths(pin, [slot], packet)[slot][0]
+
+    def change_version(self, pin, slot, packet):
+        return self.pages.advance(pin, slot, packet)
+
+
 class Comparison:
     """Replay identical checked source statements with just the immutable-row authentication changed."""
 
@@ -52,22 +76,36 @@ class Comparison:
         cp = p.genesis()
         require(first.root == cp.row_root, "different sentinel")
         self.by_size = {0: cp}
+        self.pages = pages.Archive(p.pages) if isinstance(p, PackedProfile) else None
+        if self.pages:
+            self.pages.append(0)
+            require(self.pages.pin == cp.index, "different numeric sentinel")
         self.costs = []
         self.packets = []
         for native, frame, packet in zip(old_cuts[1:], frames, hash_packets, strict=True):
             fields = caps.decode(packet)
             fields[5] = [self.archive.opening(cp.row_count, i) for i in sorted(e[0] for e in fields[4])]
-            tapes = []
+            tapes, changes = [], []
+            if self.pages:
+                _, fields[3] = self.pages.paths(cp.index, fields[2])
             for body in writer.bodies[cp.row_count:native.row_count]:
                 _, tape = self.archive.append(p.row_leaf(body))
                 tapes.append(tape)
+                if self.pages:
+                    changes.append(self.pages.append(log.Row.parse(body, native).slot))
             fields[7] = tapes
+            if self.pages:
+                fields[8] = changes
             proof = caps.encode(fields)
             new = log.verify(p, cp, frame, proof)
-            require(new == replace(native, row_root=self.archive.cuts[-1].root), "source or directory disagreement")
+            expected = replace(native, row_root=self.archive.cuts[-1].root, index=self.pages.pin if self.pages else native.index)
+            require(new == expected, "source or directory disagreement")
             self.by_size[new.size] = new
             self.costs.append(dict(old_rows=len(fields[5]), verified_appends=len(tapes),
                                    row_membership_bytes=sum(map(len, fields[5])), row_append_bytes=sum(map(len, tapes))))
+            if self.pages:
+                self.costs[-1].update(packed_page_bytes=p.pages.page_bytes, cumulative_pages=self.pages.p.inner(new.index).count,
+                                      version_opening_bytes=len(caps.encode(fields[3])), version_update_bytes=len(caps.encode(changes)))
             self.packets.append(proof)
             cp = new
 
@@ -75,5 +113,7 @@ class Comparison:
         cp = self.by_size[native.size]
         fields = caps.decode(hash_packet)
         fields[4] = [self.archive.opening(cp.row_count, fields[2])]
+        if self.pages:
+            _, fields[1] = self.pages.paths(cp.index, [fields[0]])
         return log.read_original(self.profile, cp, original_size, original, bridge, label, low, high,
                                  latest, caps.encode(fields))
