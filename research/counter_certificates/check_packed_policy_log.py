@@ -12,9 +12,10 @@ import compact_checkpoint_query as cold
 import external_prefix_boundaries as boundaries
 import external_prefix_caps as caps
 from external_vm_prefix import View
-from packed_policy_source import Codec
+from packed_policy_source import Codec,MeasuredCodec
 from rfc_catalog_query import consistency_path
 from source_public_sample import load
+import weighted_prefix_archive
 from geometric_history.packed_word_policy import Policy
 from geometric_history.word_program import WordProgram
 
@@ -73,39 +74,78 @@ def run(a):
     capacity = 1 << (max(1,maximum)-1).bit_length()
     p = fixture(a.width,capacity)
     origin = (a.ct_log or "sum.golang.org").encode()
-    codec = Codec(origin,p,a.mode,a.native,a.repetitions)
+    def make_codec():
+        args = (origin,p,a.mode,a.native,a.repetitions)
+        if a.weighted_cache is not None:
+            return MeasuredCodec(*args,cuts=a.cuts,lines=a.lines)
+        return Codec(*args,lines=a.lines)
+    codec = make_codec()
     ctx = codec.application
-    archive = caps.Archive(ctx,boundaries.state_digest(ctx,codec.genesis),atom_codec=codec,witness_bound=True)
-    directory = service.Archive(a.mode,p.identifier,Random(613),raw_view=(sample.tree,sample.rows))
+    def new_directory():
+        return service.Archive(a.mode,p.identifier,Random(613),raw_view=(sample.tree,sample.rows))
+    directory = new_directory()
     states,packets,counts,labels = [codec.genesis],[],[],[]
-    state = p.initial
-    for lo,hi in zip([0]+a.cuts,a.cuts):
+    sizes = (0,*a.cuts)
+    def build_atom(store,state,i):
+        lo,hi = sizes[i:i+2]
         before_state = state
         rows, raw = [],sample.slice(lo,hi)
-        for i,record in enumerate(raw,lo):
+        for pos,record in enumerate(raw,lo):
             state,keys,tape = p.derive(state,record)
-            expected = [bytes([65+(record[0]&15)])]+([b"!"] if i%2 == 0 else []) if record else []
+            expected = [bytes([65+(record[0]&15)])]+([b"!"] if pos%2 == 0 else []) if record else []
             assert keys == expected
-            labels.append(tuple(keys))
             rows.append([len(record),sha256(b"\x00"+record).digest(),keys,tape.wire()])
-        old,new,ordinary = original_step(directory,p.identifier,raw,[r[2] for r in rows],1)
-        assert states[-1].logical == old
+        old,new,ordinary = original_step(store,p.identifier,raw,[r[2] for r in rows],1)
+        before = View(old,p.state_root(before_state))
         end = View(new,p.state_root(state))
-        meta = caps.encode([states[-1].encode(),end.encode(),rows,caps.decode(ordinary)[3]])
-        archive.append(boundaries.state_digest(ctx,end),caps.encode([meta,before_state,raw]))
-        sealed = archive.cached[archive.count-1].word
-        counts.append(dict(native_compressions=sealed.compressions,verification_batches=sealed.batches,
-                           word_tables=len(sealed.word.circuit.gates)+len(sealed.word.circuit.aux),
-                           grid_side=codec.grid.q,meta_bytes=len(meta)))
+        meta = caps.encode([before.encode(),end.encode(),rows,caps.decode(ordinary)[3]])
+        span = caps.Span(i,i+1,boundaries.state_digest(ctx,before),boundaries.state_digest(ctx,end))
+        return span,caps.encode([meta,before_state,raw]),end,state,[tuple(r[2]) for r in rows],len(meta)
+
+    replayed = restored = 0
+    def restore(lo,stop):
+        nonlocal replayed,restored
+        copy = new_directory()
+        prior = p.initial
+        for j in range(stop):
+            span,body,_,prior,_,_ = build_atom(copy,prior,j)
+            replayed += 1
+            if j >= lo:
+                restored += 1
+                yield span,body
+    initial = boundaries.state_digest(ctx,codec.genesis)
+    if a.weighted_cache is None:
+        archive = caps.Archive(ctx,initial,atom_codec=codec,witness_bound=True)
+    else:
+        archive = weighted_prefix_archive.Archive(ctx,initial,
+                    lambda s,atoms:boundaries.fine_evidence(s,atoms,states,sample.tree),
+                    cache_ratio=a.weighted_cache,restore=restore,atom_codec=codec)
+    state = p.initial
+    for i in range(len(a.cuts)):
+        span,body,end,state,keys,meta_bytes = build_atom(directory,state,i)
+        assert span.before == boundaries.state_digest(ctx,states[-1])
+        labels.extend(keys)
         states.append(end)
+        archive.append(span.after,body)
+        if i in archive.cached:
+            sealed = archive.cached[i].word
+            counts.append(dict(native_compressions=sealed.compressions,verification_batches=sealed.batches,
+                               word_tables=len(sealed.word.circuit.gates)+len(sealed.word.circuit.aux),
+                               grid_side=codec.grid.q,meta_bytes=meta_bytes))
+        else:
+            mass = archive.prefix_mass[-1]-archive.prefix_mass[-2]
+            counts.append(dict(word_tables=mass,grid_side=codec.grid.q,meta_bytes=meta_bytes))
         heads = [g.header for g in archive.groups]
         packets.append(archive.publish(boundary=boundaries.evidence(heads,states,sample.tree)))
     del archive
-    reader = Codec(origin,p,a.mode,a.native,a.repetitions)
+    reader = make_codec()
     initial = boundaries.state_digest(ctx,reader.genesis)
     signed = sample.tree.at(sample.end).root
     for i,packet in enumerate(packets,1):
-        actual = caps.verify(ctx,initial,i,packet,reader.directory,atom_codec=reader,
+        extra = {}
+        if a.weighted_cache is not None:
+            extra["fine_check"] = lambda h,atoms,data:boundaries.fine_check(ctx,h,atoms,data,sizes.__getitem__,state_type=View)
+        actual = caps.verify(ctx,initial,i,packet,reader.directory,atom_codec=reader,**extra,
                              check_boundaries=lambda hs,data:boundaries.check(ctx,hs,data,state_type=View))
         assert actual == boundaries.state_digest(ctx,states[i])
         existing_root(states[i],sample.end,signed,consistency_path(sample.tree.at(sample.end),states[i].size))
@@ -122,9 +162,12 @@ def run(a):
                         want[-1:] if latest else want)
                     queries += 1
     result = dict(origin=origin.decode(),signed_size=sample.end,records=states[-1].size,mode=a.mode,
-                  original_cuts=a.cuts,word_width=a.width,repetitions=a.repetitions,atoms=counts,
+                  original_cuts=a.cuts,word_width=a.width,repetitions=a.repetitions,atoms=counts,two_line_layout=a.lines,
                   historical_queries=queries,receipts_bytes=list(map(len,packets)),raw=states[-1].raw.hex(),
                   policy=p.identifier.hex(),directory=states[-1].mapping.hex(),continuation=states[-1].continuation.hex())
+    if a.weighted_cache is not None:
+        result.update(cache_ratio=a.weighted_cache,from_genesis_replayed_blocks=replayed,
+                      rebuilt_packed_blocks=restored,packet_hashes=[sha256(packet).hexdigest() for packet in packets])
     a.output.write_text(json.dumps(result,indent=2)+"\n")
     print(json.dumps(result,sort_keys=True))
 
@@ -137,5 +180,7 @@ if __name__ == "__main__":
     cmd.add_argument("--mode",type=int,choices=(4,9),default=9)
     cmd.add_argument("--width",type=int,choices=(16,32),default=16)
     cmd.add_argument("--repetitions",type=int,default=1)
+    cmd.add_argument("--lines",action="store_true")
+    cmd.add_argument("--weighted-cache",type=int)
     cmd.add_argument("--cuts",nargs="+",type=int,required=True)
     run(cmd.parse_args())
