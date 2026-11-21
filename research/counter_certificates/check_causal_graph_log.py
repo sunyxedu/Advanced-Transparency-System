@@ -9,6 +9,7 @@ from pathlib import Path
 from causal_graph_cells import Rules, Resource
 import causal_graph_log as graph
 from causal_graph_source import Stamp, consume
+from causal_graph_receipt import Certificate
 from check_ct_certified_service import policy
 from check_versioned_original_source import verified_source
 import checkpoint_manifest as manifest
@@ -81,7 +82,7 @@ def original(a):
     return p, sample.tree, sample.rows, labels, frames, a.cuts, info
 
 
-def exercise(p, tree, raw, names, frames, cuts, save=None):
+def exercise(p, tree, raw, names, frames, cuts, save=None, certificate=None):
     archive = graph.Archive(p, tree, [])
     stamp = Stamp.from_cut(0,p.genesis)
     known = archive.roots[0]
@@ -101,11 +102,14 @@ def exercise(p, tree, raw, names, frames, cuts, save=None):
         direct.append((known,stamp,key,proof,want))
     joined = archive.since(0)
     verify(p, archive.roots[0], known, joined)
+    if certificate:
+        assert certificate.root == known and certificate.terminal == archive.cuts[certificate.last]
     for i in range(len(archive.roots)):
         verify(p, archive.roots[i], known, archive.since(i))
     for root, source, key, packet, want in direct:
         assert graph.read(p,root,source,source.size,source.raw,(),key,0,source.size,False,packet) == want
     cases = emitted = payload = wire = bridge_bytes = 0
+    cold_cases = 0
     answers = sha256()
     labels = sorted({key for group in names for key in group})[:24]+[b'absent-verified-slot-log.example']
     for i, (cut, src) in enumerate(zip(archive.cuts, archive.stamps, strict=True)):
@@ -120,6 +124,10 @@ def exercise(p, tree, raw, names, frames, cuts, save=None):
                         packet = archive.query(i,label,low,size,latest)
                         assert graph.read(p,known,src,size,raw_root,bridge,label,low,size,latest,packet,
                                           issued=graph.checkpoint(p,i,cut)) == want
+                        if certificate and i <= certificate.last:
+                            assert certificate.read(p,i,size,raw_root,bridge,label,low,size,latest,packet,
+                                                    issued=graph.checkpoint(p,i,cut)) == want
+                            cold_cases += 1
                         answers.update(caps.encode([i,size,label,low,latest,want]))
                         cases += 1
                         emitted += len(want)
@@ -153,12 +161,14 @@ def exercise(p, tree, raw, names, frames, cuts, save=None):
                 raw=last.raw.hex(), root=known.hex(), answers=answers.hexdigest(), graph_bits=p.bits,
                 total_changed_cells=sum(map(len,archive.deltas)), surviving_cells=len(archive.graph.cells),
                 live_accumulator_nodes=len(archive.graph.nodes), previous_patches=sum(map(len,archive.patches)),
-                from_genesis_patch=len(joined), source_adapter_bytes=sum(map(len,archive.sources)))
+                from_genesis_patch=len(joined), source_adapter_bytes=sum(map(len,archive.sources)),
+                cold_receipt_windows=cold_cases)
 
 
 def main():
     cli = argparse.ArgumentParser()
-    for arg in ('corpus', 'verifier', 'reader', 'wasm', 'host', 'program', 'trace', 'output', 'save', 'image', 'receipt-host'):
+    for arg in ('corpus', 'verifier', 'reader', 'wasm', 'host', 'program', 'trace', 'output', 'save', 'image',
+                'receipt-host', 'graph-id', 'graph-receipt'):
         cli.add_argument('--'+arg, type=Path)
     cli.add_argument('--receipts', nargs='+', type=Path)
     cli.add_argument('--cuts', nargs='+', type=int)
@@ -167,7 +177,11 @@ def main():
     cli.add_argument('--bits', type=int, default=6)
     a = cli.parse_args()
     p, tree, rows, names, frames, cuts, metadata = original(a) if a.corpus else fixture()
-    result = exercise(p, tree, rows, names, frames, cuts, a.save) | metadata
+    certificate = Certificate.verify(p,a.graph_receipt,a.receipt_host,a.graph_id.read_text().strip()) if a.graph_receipt else None
+    result = exercise(p, tree, rows, names, frames, cuts, a.save, certificate) | metadata
+    if certificate:
+        result.update(graph_receipt_bytes=a.graph_receipt.stat().st_size, graph_image=a.graph_id.read_text().strip(),
+                      certified_source_through=certificate.terminal.size)
     out = json.dumps(result, indent=2)+'\n'
     if a.output:
         a.output.write_text(out)

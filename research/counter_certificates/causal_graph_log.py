@@ -117,21 +117,28 @@ class Archive:
 
 def read(p, root, source, size, raw, bridge, label, low, high, latest, packet, *, issued=None):
     """Root must have a valid graph certificate and source must have independent original-policy provenance."""
-    require(isinstance(source, Stamp) and uint(size) and uint(low) and uint(high) and low <= high <= size <= source.size
-            and type(latest) is bool, 'incorrect graph raw extent')
-    verify_consistency(size, source.size, raw, source.raw, bridge)
+    require(isinstance(source, Stamp), 'expected an authentic original source statement')
+    return read_at(p, root, source.index, size, raw, bridge, label, low, high, latest, packet, issued=issued, source=source)
+
+
+def read_at(p, root, view, size, raw, bridge, label, low, high, latest, packet, *, issued=None, source=None):
+    """The caller establishes graph validity and authentic source coverage through view."""
+    require(uint(view) and uint(size) and uint(low) and uint(high) and low <= high <= size and type(latest) is bool,
+            'incorrect graph raw extent')
     v = caps.decode(packet)
     require(type(v) is list and len(v) == 6 and uint(v[0]) and type(v[3]) is list and len(v[3]) <= 3
             and all(map(uint,v[3])) and type(v[4]) is list, 'incorrect graph query format')
     index, left, right, ids, values, proof = v
-    ca = p.at(2, source.index)
+    ca = p.at(2, view)
     opened = merkle.read(p.layout, root, [ca, p.at(0,index), *(p.at(0,j) for j in ids)], proof)
     cut = Cut.parse(opened[ca])
-    require(Stamp.from_cut(source.index, cut) == source and (issued is None or issued == checkpoint(p,source.index,cut)),
+    require((source is None or Stamp.from_cut(view, cut) == source) and (issued is None or issued == checkpoint(p,view,cut)),
             'graph cut differs from the authenticated original source or issuance')
+    require(size <= cut.size, 'query beyond original graph seal')
+    verify_consistency(size, cut.size, raw, cut.raw, bridge)
     item = Resource.parse(opened[p.at(0,index)])
     row = item.row
-    require(row.ordinal == index < cut.rows and row.born <= source.size and (not item.spender or item.death > source.size),
+    require(row.ordinal == index < cut.rows and row.born <= cut.size and (not item.spender or item.death > cut.size),
             'row not live at the original cut')
     key = route(label)
     if row.key != key:
