@@ -159,6 +159,7 @@ class PageHistory:
         self.current = suite.empty_pages[level].copy()
         self.changes = []
         self.snapshots = [None]
+        self.heads = [self.current.root]
 
     def at(self, version):
         require(uint(version) and version <= len(self.changes), "unknown point page version")
@@ -176,6 +177,7 @@ class PageHistory:
     def replace(self, digit, value, tag, root):
         self.current.replace(digit, value, tag, root)
         self.changes.append((digit, value))
+        self.heads.append(root)
         if len(self.changes) % self.suite.radix == 0:
             self.snapshots.append(tuple(self.current.cells))
 
@@ -185,12 +187,14 @@ class Archive:
         self.suite = suite
         self.pages = {}
         self.pin = suite.defaults[-1]
+        self.edits = []
         self._undo = None
 
     @contextmanager
     def transaction(self):
         require(self._undo is None, "nested point vector transaction")
         original = self.pin
+        boundary = len(self.edits)
         self._undo = {}
         try:
             yield
@@ -202,8 +206,10 @@ class Archive:
                     page = self.pages[key]
                     page.current = page.at(version).copy()
                     del page.changes[version:]
+                    del page.heads[version+1:]
                     del page.snapshots[1 + version // self.suite.radix:]
             self.pin = original
+            del self.edits[boundary:]
             raise
         finally:
             self._undo = None
@@ -247,4 +253,5 @@ class Archive:
                 self.pages[key] = PageHistory(self.suite, level)
             self.pages[key].replace(digit, value, tag, root)
         self.pin = next_pin
+        self.edits.append(index)
         return caps.encode([[version, local] for _, _, _, version, local in walk])

@@ -65,7 +65,7 @@ def containing_node(width, first, stop, cut):
 
 
 class Archive:
-    def __init__(self, profile, points, lives):
+    def __init__(self, profile, points, lives, *, allow_disjoint_repetitions=False):
         self.profile = profile
         self.points = tuple(points)
         require(self.points and all(isinstance(p, Point) and uint(p.time) and digest(p.scope) for p in self.points),
@@ -77,18 +77,25 @@ class Archive:
         layers = self.width.bit_length()
         indexed = [dict() for _ in range(2 * self.width)]
         self.ranges, self.members = [], []
-        seen = set()
+        seen = {}
         for ordinal, life in enumerate(lives):
             require(uint(life.born) and (life.spent is None or uint(life.spent) and life.spent >= life.born)
                     and type(life.factor) is int and life.factor.bit_length() == profile.bits
-                    and life.factor % 2 == 1 and life.factor not in seen, "invalid or repeated temporal row")
-            seen.add(life.factor)
+                    and life.factor % 2 == 1 and (allow_disjoint_repetitions or life.factor not in seen),
+                    "invalid or repeated temporal row")
             first = bisect_left(times, life.born)
             stop = len(times) if life.spent is None else bisect_left(times, life.spent)
+            seen.setdefault(life.factor, []).append((first, stop))
             self.ranges.append((first, stop))
             self.members.append([None] * (2 * layers))
             for node in cover(self.width, first, stop):
                 indexed[node][ordinal] = life.factor
+
+        if allow_disjoint_repetitions:
+            for uses in seen.values():
+                occupied = sorted((a, b) for a, b in uses if a < b)
+                require(all(end <= start for (_, end), (start, _) in zip(occupied, occupied[1:])),
+                        "simultaneous duplicate temporal representative")
 
         factors = [product(members.values()) for members in indexed]
         roots = tree.roots(factors)
