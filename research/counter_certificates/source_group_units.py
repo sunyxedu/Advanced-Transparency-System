@@ -40,5 +40,3 @@ def segment(p,trust,start,prior,parts):
         for key,ref in summary.rows:
             pieces.extend((key.to_bytes(32,'big'),ref.encode()))
     return b''.join(pieces)
-
-
