@@ -62,6 +62,18 @@ def check(p, row, death, view_size, key, low, high, latest, mode, hint, values):
 
     require(len(values) <= upper and (not latest or len(values) <= 1), 'too many original occurrences')
     left = upper-len(values)
+    prior, chain, answer = extend(p,key,left,hint,values,low,high,latest)
+    if mode == SUCCESSOR:
+        require(prior < row.last, 'incorrect successor order')
+        chain = p.event(key,row.count,row.last,row.leaf,chain)[3]
+    else:
+        require(prior == row.last, 'wrong final original position')
+    require(chain == row.chain, 'original preimage or returned history differs from the authenticated boundary')
+    return tuple(answer)
+
+
+def extend(p,key,left,hint,values,low,high,latest):
+    """Recover the authenticated starting boundary and hash each supplied consecutive original record."""
     if not left:
         require(hint is None, 'noncanonical beginning of a key history')
         prior, chain = -1, p.start(key)
@@ -80,10 +92,4 @@ def check(p, row, death, view_size, key, low, high, latest, mode, hint, values):
         prior, data = item
         chain = p.event(key,rank,prior,TreeHash.leaf(data),chain)[3]
         answer.append((prior,data))
-    if mode == SUCCESSOR:
-        require(prior < row.last, 'incorrect successor order')
-        chain = p.event(key,row.count,row.last,row.leaf,chain)[3]
-    else:
-        require(prior == row.last, 'wrong final original position')
-    require(chain == row.chain, 'original preimage or returned history differs from the authenticated boundary')
-    return tuple(answer)
+    return prior, chain, answer

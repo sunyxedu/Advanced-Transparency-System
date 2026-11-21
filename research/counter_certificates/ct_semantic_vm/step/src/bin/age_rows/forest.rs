@@ -17,6 +17,11 @@ pub fn singleton(scope: &Hash, value: &Hash) -> Hash {
     root(scope, 1, &link(scope, 0, value, &empty(scope)))
 }
 
+#[allow(dead_code)]
+pub fn empty_root(scope: &Hash) -> Hash {
+    root(scope, 0, &empty(scope))
+}
+
 fn carry_prefix(mut n: u64, mut incoming: u64) -> usize {
     let mut count = 0;
     while incoming != 0 && n != 0 {

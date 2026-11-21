@@ -79,3 +79,39 @@ pub fn verify_with(
     journal.extend(current.wire());
     journal
 }
+
+#[allow(dead_code)]
+pub fn collected(
+    data: &[u8],
+    mode: u8,
+    bits: u8,
+    scope: wire::Hash,
+    index: u64,
+    old: &Cut,
+    rules: &Rules,
+) -> (Vec<(wire::Hash, u64, wire::Hash)>, Vec<Cut>) {
+    let mut events = Vec::new();
+    let mut cuts = Vec::new();
+    let raw = verify_with(
+        data,
+        |k, pos, v| events.push((k, pos, v)),
+        |cut| cuts.push(cut.clone()),
+    );
+    let last = index.checked_add(cuts.len() as u64).unwrap();
+    assert!(index < last && last < rules.stride);
+    let mut expected = b"MGsrc001".to_vec();
+    expected.extend([mode, bits]);
+    expected.extend(scope);
+    expected.extend(index.to_be_bytes());
+    expected.extend(last.to_be_bytes());
+    expected.extend(
+        Cut {
+            rows: 0,
+            ..old.clone()
+        }
+        .wire(),
+    );
+    expected.extend(cuts.last().unwrap().wire());
+    assert_eq!(raw, expected);
+    (events, cuts)
+}

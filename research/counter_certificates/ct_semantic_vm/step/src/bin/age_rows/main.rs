@@ -17,7 +17,7 @@ mod source;
 #[path = "../monotone_graph/wire.rs"]
 mod wire;
 
-use cells::{Body, Cut, Resource, Rules};
+use cells::{Body, Resource, Rules};
 use risc0_zkvm::guest::env;
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -70,29 +70,7 @@ fn main() {
     claim.extend(root);
     claim.extend(old.wire());
     claim.extend(fold(&peaks));
-    let mut events = Vec::new();
-    let mut cuts = Vec::new();
-    let raw = interval::verify_with(
-        r.field(),
-        |k, pos, v| events.push((k, pos, v)),
-        |cut| cuts.push(cut.clone()),
-    );
-    let last = index.checked_add(cuts.len() as u64).unwrap();
-    assert!(index < last && last < rules.stride);
-    let mut expected = b"MGsrc001".to_vec();
-    expected.extend([mode, bits]);
-    expected.extend(scope);
-    expected.extend(index.to_be_bytes());
-    expected.extend(last.to_be_bytes());
-    expected.extend(
-        Cut {
-            rows: 0,
-            ..old.clone()
-        }
-        .wire(),
-    );
-    expected.extend(cuts.last().unwrap().wire());
-    assert_eq!(raw, expected);
+    let (events, cuts) = interval::collected(r.field(), mode, bits, scope, index, &old, &rules);
     let mut emitted = events.into_iter();
     for mut cut in cuts {
         let ext = r.u32() as u64;
