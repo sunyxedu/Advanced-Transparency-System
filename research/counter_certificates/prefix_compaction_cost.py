@@ -1,5 +1,6 @@
 """Exact local opening work for immediate prefixes with a bounded number of groups."""
 
+from dataclasses import dataclass
 from math import comb
 
 
@@ -37,31 +38,44 @@ def uniform_cost(count, slots):
     return (d+1)*(count+1)-comb(d+slots+1, d)
 
 
-def uniform_schedule(count, slots):
-    """Return the start (inclusive) of the one group created at each publication."""
+def iter_uniform_schedule(count, slots):
+    """Yield one optimal start per publication for a known horizon with equal local weights."""
     _check_budget(count, slots)
-    starts = [0]*count
-    todo = [(0, count, slots)]
+    if count <= slots:
+        yield from range(count)
+        return
+    d = _left_limit(count, slots)
+    # C(d,j)+1 splits into the child binomials by Pascal's identity.
+    todo = [(0, count, slots, d, _capacity(d,slots)+1)]
     while todo:
-        lo, hi, free = todo.pop()
-        length = hi-lo
-        if not length:
-            continue
-        if length <= free:
-            for i in range(lo, hi):
-                starts[i] = i
+        lo, length, free, left_limit, paths = todo.pop()
+        if length == 1:
+            yield lo
             continue
         if free == 1:
-            for i in range(lo, hi):
-                starts[i] = lo
+            for _ in range(length):
+                yield lo
             continue
-        d = _left_limit(length, free)
+        if length <= free:
+            yield from range(lo,lo+length)
+            continue
+        denom = left_limit+free+1
+        left_paths = paths*(left_limit+1)//denom
+        right_paths = paths-left_paths
+        right_floor = left_paths*free//(denom-1)-1
         # Reserve every shallower path on the right before assigning ties to the left.
-        left = min(_capacity(d-1, free), length-1-_capacity(d-1, free-1))
-        root = lo+left
-        starts[root] = lo
-        todo.extend(((lo, root, free), (root+1, hi, free-1)))
-    return tuple(starts)
+        left = min(left_paths-1,length-1-right_floor)
+        right = length-1-left
+        if right:
+            todo.append((lo+left+1,right,free-1,left_limit,right_paths))
+        todo.append((lo,1,free,left_limit,paths))
+        if left:
+            todo.append((lo,left,free,left_limit-1,left_paths))
+
+
+def uniform_schedule(count, slots):
+    """Materialize the inclusive starts for an offline reference."""
+    return tuple(iter_uniform_schedule(count, slots))
 
 
 def weighted_optimum(weights, slots):
@@ -113,8 +127,7 @@ def weighted_optimum(weights, slots):
 
 def evaluate(weights, starts, slots):
     """Replay the declared suffix jobs, enforcing coverage and the reader budget at every cut."""
-    weights, starts = tuple(weights), tuple(starts)
-    _check_budget(len(weights), slots)
+    _check_budget(0, slots)
     stack = []
     work = peak = 0
     for i, (weight, lo) in enumerate(zip(weights, starts, strict=True)):
@@ -132,3 +145,41 @@ def evaluate(weights, starts, slots):
         peak = max(peak, len(stack))
         work += weight
     return work, peak
+
+
+@dataclass(slots=True)
+class Phase:
+    start: int
+    prior_mass: int
+    rent: int = 0
+
+
+class BalancedRentOrBuy:
+    """Online bounded Bigtable compaction (Mathieu et al., Theorem 1), in opening-work units."""
+
+    def __init__(self, slots):
+        _check_budget(0, slots)
+        self.slots = slots
+        self.total = 0
+        self.count = 0
+        self.phases = []
+
+    def append(self, weight):
+        if type(weight) is not int or weight < 1:
+            raise ValueError("expected positive local work")
+        if len(self.phases) < self.slots:
+            self.phases.append(Phase(self.count,self.total))
+        self.total += weight
+        self.count += 1
+        deepest = self.phases[-1]
+        start, cost = deepest.start, self.total-deepest.prior_mass
+        for level in reversed(range(len(self.phases)-1)):
+            phase = self.phases[level]
+            phase.rent += cost
+            available = self.slots-level
+            total = self.total-phase.prior_mass
+            if phase.rent >= (available-1)*total:
+                start, cost = phase.start, total
+                phase.rent = 0
+                del self.phases[level+1:]
+        return start, cost
