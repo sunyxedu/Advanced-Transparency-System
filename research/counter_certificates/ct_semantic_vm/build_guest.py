@@ -62,7 +62,7 @@ def compact_image(source, output):
             file.write(part)
 
 
-def build(snapshot, target, rustc, gcc, host, executable, *, checkpoint=False, resume=False, fork=False, integrated=False, catalogued=False):
+def build(snapshot, target, rustc, gcc, host, executable, *, checkpoint=False, resume=False, fork=False, integrated=False, catalogued=False, stream=False):
     target_name='riscv32im-risc0-zkvm-elf'
     libgcc=subprocess.check_output([gcc,'-march=rv32im','-mabi=ilp32','-print-libgcc-file-name'],text=True).strip()
     environment=dict(os.environ,RUSTC=str(rustc),CARGO_TARGET_DIR=str(target),
@@ -76,12 +76,12 @@ def build(snapshot, target, rustc, gcc, host, executable, *, checkpoint=False, r
     environment['CARGO_TARGET_RISCV32IM_RISC0_ZKVM_ELF_RUSTFLAGS']=(
         '-C passes=lower-atomic -C link-arg=-Ttext=0x00200800 -C panic=abort --cfg getrandom_backend="custom"')
     feature=('catalogued-source' if catalogued else 'integrated-source' if integrated else 'forked-source' if fork else 'resumable-source' if resume
-             else 'checkpoint-source' if checkpoint else None)
+             else 'stream-checkpoint' if stream else 'checkpoint-source' if checkpoint else None)
     features=['--features',feature] if feature else []
     subprocess.run(['cargo','build','--locked','--release','--target',target_name,'--manifest-path',HERE/'Cargo.toml',
                     '-p','ct-semantic-guest','--bin',executable,*features],env=environment,check=True)
     artifact=('checkpoint-catalogue' if catalogued else 'checkpoint-integrated' if integrated else 'checkpoint-fork' if fork else 'checkpoint-resume' if resume
-              else 'checkpoint-source' if checkpoint else executable)
+              else 'checkpoint-stream' if stream else 'checkpoint-source' if checkpoint else executable)
     elf=snapshot/(artifact+'.elf')
     shutil.copyfile(target/target_name/'release'/executable,elf)
     compact=snapshot/(artifact+'.compact.elf')
@@ -98,7 +98,7 @@ def build(snapshot, target, rustc, gcc, host, executable, *, checkpoint=False, r
         if len(addresses)!=1 or addresses[0]%4:
             raise ValueError('missing aligned checkpoint frame marker')
         (snapshot/'marker').write_text(str(addresses[0])+'\n')
-    if resume or fork or integrated or catalogued or executable=='checkpoint_classes':
+    if resume or fork or integrated or catalogued or stream or executable=='checkpoint_classes':
         (snapshot/'source.id').write_text(ids[0]+'\n')
     print(ids[0])
 
@@ -110,6 +110,7 @@ if __name__=='__main__':
     parser.add_argument('--bin')
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument('--checkpoint-source',action='store_true')
+    mode.add_argument('--stream-checkpoint',action='store_true')
     mode.add_argument('--resume-source',action='store_true')
     mode.add_argument('--fork-source',action='store_true')
     mode.add_argument('--integrated',action='store_true')
@@ -119,5 +120,8 @@ if __name__=='__main__':
     executable=args.bin or ('checkpoint_classes' if specialized else 'ct-semantic-guest')
     if specialized and executable!='checkpoint_classes':
         parser.error('the streaming source uses the checkpoint_classes guest')
+    if args.stream_checkpoint and executable!='ct-semantic-guest':
+        parser.error('the raw-only streaming mapper uses the ct-semantic-guest binary')
     build(*(getattr(args,name).resolve() for name in ('snapshot','target','rustc','gcc','host')),executable,
-          checkpoint=args.checkpoint_source,resume=args.resume_source,fork=args.fork_source,integrated=args.integrated,catalogued=args.catalogued)
+          checkpoint=args.checkpoint_source,resume=args.resume_source,fork=args.fork_source,integrated=args.integrated,
+          catalogued=args.catalogued,stream=args.stream_checkpoint)

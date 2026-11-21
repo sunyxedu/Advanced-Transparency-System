@@ -4,21 +4,15 @@ use std::io::Read;
 
 mod core { include!("../../checkpoint_hash.rs"); }
 
-pub fn run() {
-    let mut input = env::stdin();
-    let mut start = [0; 8];
-    input.read_exact(&mut start).unwrap();
-    let base = u64::from_be_bytes(start);
-    let count = word(&mut input);
+fn frame(input: &mut impl Read, base: u64, count: u32) -> Vec<u8> {
     assert!((1..=1 << 20).contains(&count));
     let mut roots = Vec::new();
     let mut at = base;
     let mut events = Vec::new();
-    unsafe { ct_mapper_start() }
     for size in core::widths(base, u64::from(count)) {
         let mut part = Frontier::default();
         for _ in 0..size {
-            let len = word(&mut input) as usize;
+            let len = word(input) as usize;
             assert!(len <= SLAB-12);
             let mut bytes = vec![0; len+1];
             input.read_exact(&mut bytes[1..]).unwrap();
@@ -49,5 +43,28 @@ pub fn run() {
         }
         groups.push((hash(&route), group.root()));
     }
-    env::commit_slice(&core::statement(MAPPER, base, u64::from(count), &roots, &groups));
+    core::statement(MAPPER, base, u64::from(count), &roots, &groups)
+}
+
+pub fn run() {
+    #[cfg(feature = "stream-checkpoint")]
+    let mut next = 0u64;
+    unsafe { ct_mapper_start() }
+    loop {
+        let mut input = env::stdin();
+        let mut start = [0; 8];
+        input.read_exact(&mut start).unwrap();
+        let base = u64::from_be_bytes(start);
+        let count = word(&mut input);
+        #[cfg(feature = "stream-checkpoint")]
+        {
+            assert_eq!(base, next);
+            next = base.checked_add(u64::from(count)).unwrap();
+        }
+        env::commit_slice(&frame(&mut input, base, count));
+        #[cfg(feature = "stream-checkpoint")]
+        env::pause(0);
+        #[cfg(not(feature = "stream-checkpoint"))]
+        break;
+    }
 }

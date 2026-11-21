@@ -6,6 +6,7 @@ publish = false
 
 [features]
 checkpoint-source = []
+stream-checkpoint = ["checkpoint-source", "risc0-zkvm/heap-embedded-alloc"]
 resumable-source = ["risc0-zkvm/heap-embedded-alloc"]
 forked-source = ["risc0-zkvm/heap-embedded-alloc"]
 stack-sha = []
