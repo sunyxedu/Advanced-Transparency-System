@@ -131,6 +131,14 @@ def read(p, root, source, size, raw, bridge, label, low, high, latest, packet, *
     return read_at(p, root, source.index, size, raw, bridge, label, low, high, latest, packet, issued=issued, source=source)
 
 
+def single_resource(p, cut, index, body, label, low, high, latest, mode, hint, values):
+    item = Resource.parse(body)
+    row = item.row
+    require(uint(index) and row.ordinal == index < cut.rows and row.born <= cut.size,
+            'row beyond original graph cutoff')
+    return one.check(p,row,item.death if item.spender else None,cut.size,route(label),low,high,latest,mode,hint,values)
+
+
 def read_at(p, root, view, size, raw, bridge, label, low, high, latest, packet, *, issued=None, source=None, known_cut=None):
     """The caller establishes graph validity and authentic source coverage through view."""
     require(uint(view) and uint(size) and uint(low) and uint(high) and low <= high <= size and type(latest) is bool,
@@ -158,12 +166,12 @@ def read_at(p, root, view, size, raw, bridge, label, low, high, latest, packet, 
             'graph cut differs from the authenticated original source or issuance')
     require(size <= cut.size, 'query beyond original graph seal')
     verify_consistency(size, cut.size, raw, cut.raw, bridge)
+    if single:
+        return single_resource(p,cut,index,opened[p.at(0,index)],label,low,high,latest,mode,hint,values)
     item = Resource.parse(opened[p.at(0,index)])
     row = item.row
     require(row.ordinal == index < cut.rows and row.born <= cut.size, 'row beyond original graph cutoff')
     key = route(label)
-    if single:
-        return one.check(p,row,item.death if item.spender else None,cut.size,key,low,high,latest,mode,hint,values)
     require(not item.spender or item.death > cut.size, 'row no longer live at the original cut')
     if row.key != key:
         require((row.key is None or row.key < key) and (row.successor is None or key < row.successor)
