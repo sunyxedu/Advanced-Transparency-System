@@ -1,13 +1,15 @@
 """Ordinary binary Patricia proofs for immutable first raw positions."""
 
 from hashlib import sha256
+from copy import copy
 from struct import pack
 
 from balance_radix import Head
+import joint_binary_map as joint
 from monotone_graph import Reader
-from nested_binary_control import replace_path
+from nested_binary_control import parse_cut, replace_path
 from packed_digit_runs import require
-from single_posting_merkle import Directory, Path
+from single_posting_merkle import EMPTY, Path, leaf
 from vindex_history import uint
 
 
@@ -80,12 +82,39 @@ def insert(scope, root, key, pos, proof):
     return replace_path(root,key,head(scope,key,pos),path)
 
 
-class Archive(Directory):
+def insert_batch(scope,root,updates,proof):
+    if not updates:
+        require(proof==b'','unused empty registration frontier')
+        return root
+    old,known=parse_cut(proof)
+    require((old.digest if old else EMPTY)==root and not (known.keys() & updates.keys()),
+            'different original birth root or repeated registration')
+    keys=sorted(updates)
+    values=[leaf(k,head(scope,k,updates[k])) for k in keys]
+    return joint.merge(old,keys,values,0,len(keys)).digest
+
+
+class Archive(joint.JointDirectory):
     def register(self, scope, key, pos):
         previous = self.root
         path = self.open(key)
         require(path.occupant != key,'repeated first occurrence')
         wire = encode(key,path)
-        self.put(key,head(scope,key,pos))
-        require(insert(scope,previous,key,pos,wire) == self.root,'different first-position map root')
+        updated=copy(self)
+        updated.put_batch({key:head(scope,key,pos)})
+        require(insert(scope,previous,key,pos,wire) == updated.root,'different first-position map root')
+        self.node=updated.node
         return wire
+
+    def register_batch(self,scope,updates):
+        if not updates:
+            return b''
+        previous=self.root
+        updated=copy(self)
+        cut=updated.put_batch({k:head(scope,k,pos) for k,pos in updates.items()})
+        wire=bytearray()
+        joint.encode_cut(cut,wire)
+        data=bytes(wire)
+        require(insert_batch(scope,previous,updates,data)==updated.root,'different native joint registration')
+        self.node=updated.node
+        return data

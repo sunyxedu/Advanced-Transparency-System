@@ -5,6 +5,7 @@ mod belt;
 mod compact;
 mod merkle;
 mod joint_binary;
+pub mod birth_batch;
 mod packet;
 mod replay;
 mod swept;

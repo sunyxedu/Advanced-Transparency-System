@@ -13,7 +13,7 @@ fn lift(key: &Hash, bit: u8, current: Hash, sibling: Hash) -> Hash {
     h(b"BMFORK01", &[&[bit], &a, &b])
 }
 
-fn leaf(scope: &Hash, key: &Hash, pos: u64) -> Hash {
+pub(super) fn leaf(scope: &Hash, key: &Hash, pos: u64) -> Hash {
     let value = h(b"BRborn01", &[scope, key, &pos.to_be_bytes()]);
     h(
         b"BMLEAF01",
