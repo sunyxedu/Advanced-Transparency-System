@@ -44,6 +44,46 @@ def distinct_peak_expectation(width, height):
     return 2 + width - Fraction(missed, choices)
 
 
+def fixed_count_minimax(horizon, publications, prices=None):
+    """Minimize the largest integer peak price over distinct positive cuts including horizon."""
+    if type(horizon) is not int or type(publications) is not int or horizon < 0:
+        raise ValueError("invalid horizon or publication count")
+    if horizon == 0 and publications == 0:
+        return 0
+    if not 1 <= publications <= horizon:
+        raise ValueError("infeasible number of distinct positive tree sizes")
+
+    height = horizon.bit_length()
+    prices = tuple(range(1, height+1)) if prices is None else prices[:height]
+    if len(prices) != height or any(type(price) is not int or price < 0 for price in prices):
+        raise ValueError("expected one nonnegative integer price for each peak height")
+    if publications == 1:
+        return sum(price for bit, price in enumerate(prices) if horizon & (1 << bit))
+
+    # Process binary prefixes already below horizon. A bit kept equal has
+    # just one prefix; its cost is tracked separately in exact_cost.
+    smaller = [0]*(sum(prices)+1)
+    exact_cost = 0
+    processed = 0
+    for bit in reversed(range(height)):
+        weight = prices[bit]
+        for cost in range(processed, -1, -1):
+            smaller[cost+weight] += smaller[cost]
+        if horizon & (1 << bit):
+            smaller[exact_cost] += 1
+            exact_cost += weight
+        processed += weight
+
+    # Drop the empty mask even if some positive sizes have zero total price.
+    smaller[0] -= 1
+    left = publications-1
+    for cost, multiplicity in enumerate(smaller):
+        left -= multiplicity
+        if left <= 0:
+            return max(cost, exact_cost)
+    raise AssertionError("missing positive size below the horizon")
+
+
 def cheapest_tail_mask(lower, prices):
     """Minimize the sum of set-bit prices over [lower, 2**len(prices))."""
     if not 0 <= lower < (1 << len(prices)) or any(price < 0 for price in prices):
