@@ -96,12 +96,18 @@ def port(obj):
 
 
 class Relation:
-    def __init__(self, origin, policy, mode, source, directory, po2):
+    def __init__(self, origin, policy, mode, source, directory, po2, *, boot=None):
         require(digest(policy) and mode in (4,9) and type(po2) is int and 15 <= po2 <= 20, "invalid log profile")
         self.policy, self.mode, self.source, self.directory, self.po2 = policy, mode, source, directory, po2
         self.context = caps.hashed(b"RVORIG01", origin,policy,bytes([mode,po2]),WorkAtoms.identifier,
                                    source.root,source.proof_image,source.abi,directory.root,directory.proof_image,directory.abi)
-        self.empty = View(service.genesis(mode),source.root)
+        start = source.root
+        if boot is not None:
+            require(type(boot) is VerifiedBoot and boot.program == source.proof_image and boot.policy == policy,
+                    "bootstrap belongs to another interpreter or source policy")
+            self.context = caps.hashed(b"RVWASM01",self.context,boot.root)
+            start = boot.root
+        self.empty = View(service.genesis(mode),start)
 
     def view(self, state):
         return boundaries.state_digest(self.context,state)
@@ -182,3 +188,34 @@ class Relation:
                     resume, manifest = bytes.fromhex(info["post"]), journal
         require(new is not None, "missing terminal directory state")
         return new, caps.encode(pieces)
+
+
+@dataclass(frozen=True,slots=True)
+class VerifiedBoot:
+    program: bytes
+    policy: bytes
+    root: bytes
+
+
+def check_boot(profile, policy, parts, check):
+    """A cold exact-disclosure bootstrap needs only the current part and these link fields."""
+    root, expected_port, total = profile.root, bytes(16), None
+    complete = False
+    segments = size = 0
+    for part in parts:
+        require(not complete, "extra interpreter initialization after its publication")
+        info = check(part)
+        require(bytes.fromhex(info["pre"]) == root and port(info["before"]) == expected_port,
+                "unlinked policy initialization")
+        if total is None:
+            total = info["input_size"]
+        require(info["input_size"] == total, "changed bytecode input length")
+        root, expected_port = bytes.fromhex(info["post"]), port(info["after"])
+        complete = info["exit"] == "pause"
+        require((complete and info["output"] == output_digest(b"CPWASM01"+policy).hex()
+                 and info["after"]["offset"] == total)
+                or (info["exit"] == "split" and info["output"] is None), "unauthenticated WASM bootstrap")
+        segments += 1
+        size += len(part)
+    require(complete, "missing successful interpreter initialization")
+    return VerifiedBoot(profile.proof_image,policy,root), dict(segments=segments,witness_bytes=size,input_bytes=total)

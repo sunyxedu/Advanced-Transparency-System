@@ -25,7 +25,14 @@ def run(a):
     policy_id = sha256(a.wasm.read_bytes()).digest()
     source = vm.Profile.prepare(a.host,a.source_program,a.output.with_suffix(".source-profile"))
     directory = vm.Profile.prepare(a.host,a.directory_program,a.output.with_suffix(".directory-profile"))
-    relation = vm.Relation((a.ct_log or "sum.golang.org").encode(),policy_id,a.mode,source,directory,a.po2)
+    boot = boot_cost = None
+    offset = int(a.interpreted)
+    if a.interpreted:
+        folder = a.source_trace/"0"
+        entries = sorted(folder.glob("*.part"),key=lambda f:int(f.stem))
+        with vm.checker(a.host,source,a.po2) as check:
+            boot, boot_cost = vm.check_boot(source,policy_id,(f.read_bytes() for f in entries),check)
+    relation = vm.Relation((a.ct_log or "sum.golang.org").encode(),policy_id,a.mode,source,directory,a.po2,boot=boot)
     ctx = relation.context
     folders = [a.source_trace,a.directory_trace]
     for f,p in zip(folders,[source,directory],strict=True):
@@ -33,8 +40,8 @@ def run(a):
     archive = caps.Archive(ctx,relation.view(relation.empty),witness_bound=True,atom_codec=WorkAtoms)
     states, packets, bodies = [relation.empty], [], []
     i = 0
-    while (folders[0]/str(i)).is_dir():
-        dirs = [f/str(i) for f in folders]
+    while (folders[0]/str(i+offset)).is_dir():
+        dirs = [folders[0]/str(i+offset),folders[1]/str(i)]
         end, body = relation.build(states[-1],dirs)
         archive.append(relation.view(end),body)
         states.append(end)
@@ -93,6 +100,7 @@ def run(a):
     # Independently compare exact historical answers to the original WASM host.
     reference = service.Archive(a.mode,policy_id,Random(637),raw_view=(sample.tree,sample.rows))
     labels = []
+    reset_changes = 0
     with policy(a.reader,a.wasm,policy_id) as original:
         for end in [s.size for s in states[1:]]:
             base = reference.state.size
@@ -103,6 +111,14 @@ def run(a):
             labels.extend(names)
             m,rows = manifest.make(policy_id,base,raw,names)
             reference.ingest(m,rows,m.statement(),stride=1)
+            if a.check_reset and base:
+                reset = []
+                with policy(a.reader,a.wasm,policy_id) as restarted:
+                    for record in raw:
+                        reset.extend(restarted([record]))
+                alt, _ = manifest.make(policy_id,base,raw,reset)
+                reset_changes += alt.statement() != m.statement()
+    assert not a.check_reset or reset_changes
     final = states[-1].logical
     assert final == reference.state
     keys = sorted({key for group in labels for key in group})[:24]+[b"absent-external-vm.example."]
@@ -117,8 +133,8 @@ def run(a):
                     assert cold.read(reference.p,a.mode,final,pin,original,key,low,pin,latest,data) == (truth[-1:] if latest else truth)
                     queries += 1
     stats = []
-    for folder in folders:
-        rows = [r for j in range(i) for r in json.loads((folder/str(j)/"segments.json").read_bytes())]
+    for folder, start in zip(folders,[offset,0],strict=True):
+        rows = [r for j in range(start,start+i) for r in json.loads((folder/str(j)/"segments.json").read_bytes())]
         stats.append(dict(segments=len(rows),instructions_and_accelerator_cycles=sum(r["cycles"] for r in rows),
                           paging_cycles=sum(r["paging"] for r in rows),opened_pages=sum(r["pages"] for r in rows),
                           siblings=sum(r["siblings"] for r in rows),max_metered_work=max(r["cycles"]+r["paging"] for r in rows)))
@@ -127,7 +143,8 @@ def run(a):
                   historical_original_queries=queries,recommitted_false_claims_rejected=failures,
                   final_root=final.raw.hex(),final_directory=final.mapping.hex(),final_packet_bytes=len(packets[-1]),
                   source_image=source.proof_image.hex(),directory_image=directory.proof_image.hex(),
-                  proof_backend="full-disclosure sampled words with authenticated sparse RV32 execution")
+                  proof_backend="full-disclosure sampled words with authenticated sparse RV32 execution",
+                  interpreted_policy=a.interpreted,bootstrap=boot_cost,changed_source_statements_if_reset=reset_changes)
     a.output.write_text(json.dumps(result,indent=2)+"\n")
     print(json.dumps(result,sort_keys=True))
 
@@ -140,4 +157,6 @@ if __name__ == "__main__":
     p.add_argument("--ct-log", choices=("argon","sabre"))
     p.add_argument("--mode",type=int,choices=(4,9),default=9)
     p.add_argument("--po2",type=int,default=17)
+    p.add_argument("--interpreted",action="store_true")
+    p.add_argument("--check-reset",action="store_true")
     run(p.parse_args())
