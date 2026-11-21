@@ -25,6 +25,7 @@ from historic_key_catalog import Catalogs, SampledRanks
 import historical_point_batch as joint_points
 import historical_point_vector as vector
 from online_page_membership import ProofSuite as PageProofSuite
+import one_boundary_window as one
 from packed_digit_runs import require
 from rfc_catalog_query import verify_consistency
 import versioned_slot_log as mapped
@@ -346,7 +347,7 @@ class Archive:
         require(value == self.p.tag(row, death), "different historical life annotation")
         return [row.wire(), death, proof]
 
-    def query(self, cut, label, low, high, latest, *, at=None, point_index=None):
+    def query(self, cut, label, low, high, latest, *, at=None, point_index=None, single=False):
         state = cut.state
         view = cut if at is None else at
         require(uint(low) and uint(high) and low <= high <= view.state.size <= state.size and type(latest) is bool,
@@ -358,9 +359,11 @@ class Archive:
         selected_version = (self.version_ranks[prior].floor(view.state.size) if self.catalogs is not None
                             else bisect_right(versions, (view.state.size, 1 << 64)) - 1)
         ordinal = versions[selected_version][1]
-        identity = self.opening(state, ordinal, point_index)
         row = self.rows[ordinal]
         if prior != key:
+            identity = self.opening(state, ordinal, point_index)
+            if single:
+                return caps.encode([b'SRone001', identity, one.GAP, None, []])
             return caps.encode([identity, None, None, [], []])
         positions = self.positions[key]
         if self.catalogs is not None:
@@ -370,6 +373,11 @@ class Archive:
         else:
             left = None if latest else bisect_left(positions, low, 0, row.count)
             right = bisect_left(positions, high, 0, row.count)
+        if single:
+            index, mode, hint, values = one.make(key,low,high,latest,row,left,right,self.rank_rows[key],positions,
+                                                 self.records,self.rows.__getitem__)
+            return caps.encode([b'SRone001', self.opening(state,index,point_index), mode, hint, values])
+        identity = self.opening(state, ordinal, point_index)
         ranks = [r for r in anchors(left, right, row.count) if r != row.count]
         opened = [self.opening(state, self.rank_rows[key][r-1], point_index) for r in ranks]
         selected = ([right] if right and positions[right-1] >= low else []) if latest else range(left+1, right+1)
@@ -404,6 +412,11 @@ def read(p, cut, size, raw, bridge, label, low, high, latest, packet, *, at=None
     verify_consistency(size, view.state.size, raw, view.state.raw, bridge)
     fields = caps.decode(packet)
     require(type(fields) is list and len(fields) == 5, "malformed original history answer")
+    if fields[0] == b'SRone001':
+        _, opening, mode, hint, values = fields
+        row, death = checked_row(p, cut.state, opening, page_proofs)
+        require(row.ordinal < view.state.produced, 'row outside requested historical high-water')
+        return one.check(p,row,death,view.state.size,route(label),low,high,latest,mode,hint,values)
     identity, left, right, opened, values = fields
     require(type(opened) is list and type(values) is list, "malformed original boundary evidence")
     row, death = checked_row(p, cut.state, identity, page_proofs)

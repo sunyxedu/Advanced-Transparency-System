@@ -25,7 +25,7 @@ import single_row_history as log
 import versioned_slot_log as mapped
 
 
-def exercise(p, raw, tree, labels, cuts, frames, dense, *, joint=False, page_proofs=False):
+def exercise(p, raw, tree, labels, cuts, frames, dense, *, joint=False, page_proofs=False, single=False):
     a = log.Archive(p, tree, [], indexed_discovery=True)
     individual = log.Archive(p, tree, []) if joint else None
     source_reader = p.detached() if isinstance(p.points, CRTVector) else p
@@ -75,6 +75,7 @@ def exercise(p, raw, tree, labels, cuts, frames, dense, *, joint=False, page_pro
     total = payload = greatest = rows_returned = 0
     sizes_on_wire = [0, 0, 0]
     prepared_wire = [0, 0, 0]
+    one_wire, one_prepared = [0, 0, 0], [0, 0, 0]
     output = sha256()
     for i, cut in enumerate(a.cuts):
         past = a.past(i, len(a.cuts) - 1)
@@ -95,11 +96,21 @@ def exercise(p, raw, tree, labels, cuts, frames, dense, *, joint=False, page_pro
                             result = log.read(p, target, size, root, link, key, lo, size, latest, msg,
                                               at=view, issuance=past if view else None)
                             assert result == want
+                            if single:
+                                short = a.query(target,key,lo,size,latest,at=view,single=True)
+                                assert log.read(p,target,size,root,link,key,lo,size,latest,short,
+                                                at=view,issuance=past if view else None) == want
+                                one_wire[k] += len(short)
                             if fast:
                                 alternate = a.query(target, key, lo, size, latest, at=view, point_index=fast)
                                 assert log.read(p, target, size, root, link, key, lo, size, latest, alternate,
                                                 at=view, issuance=past if view else None, page_proofs=reader) == want
                                 prepared_wire[k] += len(alternate)
+                                if single:
+                                    short = a.query(target,key,lo,size,latest,at=view,point_index=fast,single=True)
+                                    assert log.read(p,target,size,root,link,key,lo,size,latest,short,
+                                                    at=view,issuance=past if view else None,page_proofs=reader) == want
+                                    one_prepared[k] += len(short)
                             sizes_on_wire[k] += len(msg)
                             greatest = max(greatest, len(caps.decode(msg)[3]))
                         output.update(caps.encode([i, size, key, lo, latest, want]))
@@ -172,6 +183,8 @@ def exercise(p, raw, tree, labels, cuts, frames, dense, *, joint=False, page_pro
             if getattr(p.points, 'fixed', None) is not None:
                 result['crt_archive']['fixed_parameter_pin'] = p.points.fixed_reader.identity.hex()
                 result['crt_archive']['public_basis_entries'] = len(p.points.fixed.bases)
+    if single:
+        result['one_boundary'] = dict(direct_bytes=one_wire, prepared_bytes=one_prepared)
     return result
 
 
@@ -200,7 +213,7 @@ def synthetic(args, group, registry):
         after = sha256(bytes([stop])).digest()
         frames.append(mapped.SourceFrame(state, after, src.statement()))
         state, start = after, stop
-    result = exercise(p, raw, tree, labels, cuts, frames, False, joint=args.joint, page_proofs=args.page_proofs)
+    result = exercise(p, raw, tree, labels, cuts, frames, False, joint=args.joint, page_proofs=args.page_proofs, single=args.single)
     assert result['rejected_spent_original_at_source']
     # A small initial vector fills during a multi-key batch. Rejection must preserve a usable writer.
     small = log.Profile(b'native-test', p.policy, p.initial_vm, sha256(b'source').digest(), 64, 2, 2,
@@ -225,6 +238,7 @@ def main():
     parser.add_argument('--depth', type=int, default=2)
     parser.add_argument('--prime-bits', type=int, default=128)
     parser.add_argument('--joint', action='store_true')
+    parser.add_argument('--single', action='store_true')
     parser.add_argument('--page-proofs', action='store_true')
     basis = parser.add_mutually_exclusive_group()
     basis.add_argument('--crt', action='store_true')
@@ -247,7 +261,7 @@ def main():
         with policy(args.reader, args.wasm, policy_id) as mapper:
             labels = [mapper([row])[0] for row in sample.rows[:args.cuts[-1]]]
         result = exercise(p, sample.rows, sample.tree, labels, args.cuts, frames, True, joint=args.joint,
-                          page_proofs=args.page_proofs)
+                          page_proofs=args.page_proofs, single=args.single)
         for size in (0, *args.cuts):
             verify_consistency(size, sample.end, sample.tree.at(size).root, sample.tree.at(sample.end).root,
                                consistency_path(sample.tree.at(sample.end), size))
