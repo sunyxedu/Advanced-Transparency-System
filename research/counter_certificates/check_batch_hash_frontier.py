@@ -4,7 +4,7 @@ from hashlib import sha256
 from itertools import combinations
 import json
 
-from batch_hash_frontier import Tree, check, shape
+from batch_hash_frontier import Tree, check, shape, stream_check
 from check_causal_graph_log import reject
 
 
@@ -52,6 +52,11 @@ def main():
             assert Tree(leaves, join).nodes[1] == tree.nodes[1]
             reads = [(i, leaves[i], leaves[i]) for i in indices]
             assert check(join, size, reads, tree.witness(reads, read_only=True)) == (tree.nodes[1], tree.nodes[1])
+            ordered = tree.stream(reads, read_only=True)
+            assert stream_check(join, size, reads, ordered) == (tree.nodes[1], tree.nodes[1])
+            wrong = list(ordered)
+            wrong[2] = bytes(buckets)
+            reject(lambda: stream_check(join, size, reads, wrong))
             if q > 1:
                 reject(lambda: check(join, size, changes[::-1], w))
             cases += 1

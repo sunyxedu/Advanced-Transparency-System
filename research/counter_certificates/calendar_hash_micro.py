@@ -54,7 +54,7 @@ class Capture:
         edits = [(d, self.cells[d], final[d]) for d in ds]
         tags = [(d, s.label(self.level, d, a), s.label(self.level, d, b)) for d, a, b in edits]
         before = self.tree.nodes[1]
-        path = self.tree.witness(tags)
+        path = self.tree.stream(tags)
         first = self.clock
         self.clock += len(writes)
         for d in ds:
@@ -92,7 +92,7 @@ def make(domain, radix, published):
         ix = locators[i]
         tags = [(j, lookup.nodes[lookup.width+j], lookup.nodes[lookup.width+j]) for j in ix]
         group = groups.setdefault(c.count.bit_length()-1, [])
-        group.append((i, c, roots.path(i), edits, native, ix, lookup.witness(tags, read_only=True)))
+        group.append((i, c, roots.path(i), edits, native, ix, lookup.stream(tags, read_only=True)))
     return Micro(domain, columns, roots, changes, groups)
 
 
@@ -116,9 +116,9 @@ def check_group(suite, level, domain, inputs, size_class, group):
             actual.append((d, suite.label(level, d, old), suite.label(level, d, new)))
             leaf = tab.h(b'MEleaf01', tag, tab.edit(d, c.last, new))
             updates.append((j, leaf, leaf))
-        require(frontier.check(suite.join, suite.radix, actual, native) == (c.before, c.after),
+        require(frontier.stream_check(suite.join, suite.radix, actual, native) == (c.before, c.after),
                 'incorrect original published roots')
-        old_read, new_read = frontier.check(tab.pair, width, updates, multi)
+        old_read, new_read = frontier.stream_check(tab.pair, width, updates, multi)
         require(old_read == new_read and tab.h(b'MEroot01', tag, pack('>Q', nu), old_read) == changes,
                 'unbound published slot changes')
         seen += c.count

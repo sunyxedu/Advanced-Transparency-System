@@ -1,5 +1,8 @@
 """Open or replace q sorted leaves using a fixed q-sized top and short binary paths below it."""
 
+from hashlib import sha256
+from struct import pack
+
 from packed_digit_runs import require
 from vindex_history import digest, uint
 
@@ -46,6 +49,44 @@ def check(join, width, replacements, witness):
     return original, fold(join, after)
 
 
+def stream_check(join, width, replacements, witness):
+    """Check the bucket routing through two sequential scans, without indexing a witness array by a secret."""
+    buckets, depth = shape(width, len(replacements))
+    before, after, used, paths = witness
+    require(len(before) == len(after) == len(used) == buckets and all(map(digest, before)) and all(map(digest, after))
+            and type(used) is bytes and len(paths) == len(replacements), 'invalid streamed hash batch')
+
+    def add(state, digit, first, last):
+        return sha256(b'HCstream1'+state+pack('>Q', digit)+first+last).digest()
+
+    wanted = actual = sha256(b'HCstream0').digest()
+    selected = groups = 0
+    for d, (left, right, flag) in enumerate(zip(before, after, used, strict=True)):
+        require(flag in (0, 1) and (flag or left == right), 'unauthorized changed bucket')
+        if flag:
+            selected += 1
+            wanted = add(wanted, d, left, right)
+    previous = bucket = -1
+    first = last = None
+    for (index, old, new), path in zip(replacements, paths, strict=True):
+        require(uint(index) and previous < index < width and digest(old) and digest(new)
+                and len(path) == depth and all(map(digest, path)), 'invalid streamed native slot')
+        entering = path_root(join, index, old, path)
+        d = index >> depth
+        if d != bucket:
+            if bucket >= 0:
+                actual = add(actual, bucket, first, last)
+            first = entering
+            groups += 1
+        else:
+            require(entering == last, 'nonconsecutive changes in a bucket')
+        last = path_root(join, index, new, path)
+        previous, bucket = index, d
+    actual = add(actual, bucket, first, last)
+    require(selected == groups and wanted == actual, 'different selected native bucket stream')
+    return fold(join, before), fold(join, after)
+
+
 class Tree:
     def __init__(self, leaves, join):
         width = len(leaves)
@@ -82,3 +123,11 @@ class Tree:
             for pos in range(buckets-1, 0, -1):
                 self.nodes[pos] = self.join(self.nodes[2*pos], self.nodes[2*pos+1])
         return [before, paths]
+
+    def stream(self, replacements, *, read_only=False):
+        before, paths = self.witness(replacements, read_only=read_only)
+        buckets, depth = shape(self.width, len(replacements))
+        used = bytearray(buckets)
+        for index, _, _ in replacements:
+            used[index >> depth] = 1
+        return [before, self.nodes[buckets:2*buckets], bytes(used), paths]
