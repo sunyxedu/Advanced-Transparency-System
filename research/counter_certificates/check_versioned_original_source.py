@@ -97,7 +97,9 @@ def run(a):
         backend = public_parameters(a.row_parameters)
         require(backend.identity.hex() == a.row_setup_id, "unexpected row setup")
         variant = run_row_log.PackedProfile if a.packed_versions else run_row_log.Profile
-        if a.paced_rows:
+        if a.prefix_rows:
+            import prefix_run_forest as engine
+        elif a.paced_rows:
             import paced_row_forest as engine
         else:
             import immutable_run_forest as engine
@@ -125,9 +127,24 @@ def run(a):
                   bootstrap=boot_work,source=source_work,directory=costs,detached_historical_queries=checks)
     if other:
         result["immutable_run_rows"] = dict(suite=other.profile.suite.hex(),setup=a.row_setup_id,packed_versions=a.packed_versions,
-                paced=a.paced_rows,
+                paced=a.paced_rows or a.prefix_rows,
                 directory=other.costs,detached_historical_queries=checks,
                 checkpoint=other.by_size[frozen[-1].size].wire(other.profile.suite).hex())
+        if a.prefix_rows:
+            pairs = replays = 0
+            for j, later in enumerate(frozen):
+                for i, earlier in enumerate(frozen[:j+1]):
+                    first, last = other.by_size[earlier.size], other.by_size[later.size]
+                    proof = other.archive_prefix(sample.tree,first.size,last.size)
+                    run_row_log.check_archive_prefix(other.profile,first,last,proof)
+                    # The validated WASM frames are input to the separate deterministic semantic relation.
+                    reached = first
+                    for frame, packet in zip(frames[i:j],other.packets[i:j],strict=True):
+                        reached = log.verify(other.profile,reached,frame,packet)
+                        replays += 1
+                    assert reached == last
+                    pairs += 1
+            result["immutable_run_rows"].update(native_arbitrary_pairs=pairs, semantic_transitions_in_pair_replays=replays)
     a.output.write_text(json.dumps(result,indent=2)+"\n")
     print(json.dumps(result,sort_keys=True))
 
@@ -146,8 +163,10 @@ if __name__=="__main__":
     parser.add_argument("--row-setup-id")
     parser.add_argument("--row-horizon",type=int,default=256)
     parser.add_argument("--packed-versions",action="store_true")
-    parser.add_argument("--paced-rows",action="store_true")
+    algo=parser.add_mutually_exclusive_group()
+    algo.add_argument("--paced-rows",action="store_true")
+    algo.add_argument("--prefix-rows",action="store_true")
     args=parser.parse_args()
-    if (args.packed_versions or args.paced_rows) and not args.row_parameters:
+    if (args.packed_versions or args.paced_rows or args.prefix_rows) and not args.row_parameters:
         parser.error("the selected row archive requires public row parameters")
     run(args)

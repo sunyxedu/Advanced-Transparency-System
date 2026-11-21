@@ -6,6 +6,7 @@ import external_prefix_caps as caps
 import immutable_run_forest as forest
 import packed_page_store as pages
 from packed_digit_runs import require
+from rfc_catalog_query import consistency_path,verify_consistency
 import versioned_slot_log as log
 
 
@@ -118,3 +119,29 @@ class Comparison:
             _, fields[1] = self.pages.paths(cp.index, [fields[0]])
         return log.read_original(self.profile, cp, original_size, original, bridge, label, low, high,
                                  latest, caps.encode(fields))
+
+    def archive_prefix(self, source, old_size, new_size):
+        old, new = self.by_size[old_size], self.by_size[new_size]
+        rows = self.archive.consistency(old.row_count, new.row_count)
+        fields = [self.profile.suite, list(consistency_path(source.at(new_size), old_size)), rows]
+        if self.pages:
+            root = self.pages.p
+            fields.append(self.pages.store.consistency(root.inner(old.index).count, root.inner(new.index).count))
+        return caps.encode(fields)
+
+
+def check_archive_prefix(p, old, new, packet):
+    """Check preservation of the original RFC and immutable archives; caller also authenticates source semantics."""
+    p.valid(old)
+    p.valid(new)
+    require(old.size <= new.size and old.used <= new.used and old.row_count <= new.row_count and
+            (old.size != new.size or old == new), "invalid log extension endpoints")
+    wire = caps.decode(packet)
+    packed = isinstance(p, PackedProfile)
+    require(type(wire) is list and len(wire) == 3+int(packed) and wire[0] == p.suite and type(wire[1]) is list,
+            "invalid original/archive consistency packet")
+    verify_consistency(old.size, new.size, old.raw, new.raw, tuple(wire[1]))
+    p.engine.check_consistency(p.forest, p.engine.Pin(old.row_count,old.row_root),
+                               p.engine.Pin(new.row_count,new.row_root), wire[2])
+    if packed:
+        p.engine.check_consistency(p.pages.forest, p.pages.inner(old.index), p.pages.inner(new.index), wire[3])
