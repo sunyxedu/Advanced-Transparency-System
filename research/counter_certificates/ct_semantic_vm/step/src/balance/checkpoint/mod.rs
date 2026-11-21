@@ -103,15 +103,20 @@ fn compact_joint(input: &mut impl Read, root: Hash, rows: &[Row]) -> Hash {
 }
 
 pub fn transition(input: impl Read, verify_source: impl FnOnce(&[u8;124])) -> Vec<u8> {
-    checked_transition(input, verify_source, false)
+    checked_transition(input, verify_source, false, Some(MAPPER))
 }
 
 /// Produce the unique per-original-row update even when the private source block spans many rows.
 pub fn ordered_transition(input: impl Read, verify_source: impl FnOnce(&[u8;124])) -> Vec<u8> {
-    checked_transition(input, verify_source, true)
+    checked_transition(input, verify_source, true, Some(MAPPER))
 }
 
-fn checked_transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124]), ordered: bool) -> Vec<u8> {
+/// The caller binds the whole published source statement, including the policy fingerprint.
+pub fn ordered_source_transition(input: impl Read, verify_source: impl FnOnce(&[u8;124])) -> Vec<u8> {
+    checked_transition(input, verify_source, true, None)
+}
+
+fn checked_transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124]), ordered: bool, pin: Option<Hash>) -> Vec<u8> {
     let header=read::<8>(&mut input);
     let refined=header==*b"CPWIT002";
     assert!(refined || header==*b"CPWIT001");
@@ -128,7 +133,8 @@ fn checked_transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124]
     }
     let source = read::<124>(&mut input);
     assert_eq!(&source[..8],b"CPSRC001");
-    assert_eq!(source[8..40],MAPPER);
+    let policy: Hash=source[8..40].try_into().unwrap();
+    if let Some(expected)=pin {assert_eq!(policy,expected);}
     assert_eq!(source[40..48],before[..8]);
     let n = u64::from_be_bytes(source[48..56].try_into().unwrap());
     let keys = u32::from_be_bytes(source[56..60].try_into().unwrap()) as usize;
@@ -158,11 +164,11 @@ fn checked_transition(mut input: impl Read, verify_source: impl FnOnce(&[u8;124]
     for _ in 0..keys {
         rows.push((read(&mut input),history::read_compact(&mut input)));
     }
-    assert_eq!(core::statement(MAPPER,base,n,&forest,&rows), source);
+    assert_eq!(core::statement(policy,base,n,&forest,&rows), source);
     let root=if refined {checked_refinements(&mut input,mode,root,base,n,&rows,ordered)}
              else {directory(&mut input,mode,root,&rows)};
     let mut journal = b"CPSTEP01".to_vec();
-    journal.extend_from_slice(&MAPPER);
+    journal.extend_from_slice(&policy);
     journal.push(mode);
     journal.extend_from_slice(&before);
     journal.extend_from_slice(&end.to_be_bytes());
