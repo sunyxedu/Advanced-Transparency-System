@@ -26,11 +26,7 @@ fn main() {
     assert_eq!(input.take(8), b"MGcapin1");
     let mode = input.byte();
     let (bits, scope, _, initial, image) = input.profile();
-    match mode {
-        0 => assert_eq!(initial, h(b"MGstateless1", &[&image])),
-        1 => assert_eq!(initial, image),
-        _ => panic!("unknown source ABI"),
-    };
+    wire::source_initial(mode, initial, image);
     let rules = Rules::new(scope, initial, bits);
     // The public verifier pins both receipt families in addition to this cap's own image.
     let graph_image = input.hash();

@@ -17,6 +17,7 @@ def prepare(a):
     require((folder/'scope.bin').read_bytes() == p.scope, 'different original scope')
     a.out.mkdir(parents=True, exist_ok=True)
     cuts = [p.genesis] + [Cut.parse((folder/f'cut-{i}.bin').read_bytes()) for i in range(1,len(meta['cuts'])+1)]
+    mode = 2 if meta.get('source_mode') == 'verified original cumulative halt receipt' else int(a.paused)
     roots = [(folder/'initial-root.bin').read_bytes()] + [(folder/f'root-{i}.bin').read_bytes() for i in range(1,len(cuts))]
 
     def put(label, pair):
@@ -31,13 +32,13 @@ def prepare(a):
         require(first < last < len(cuts), 'unknown source boundary')
         parts = [((folder/f'journal-{i}.bin').read_bytes(),(folder/f'source-{i}.cbor').read_bytes(),cuts[i])
                  for i in range(first+1,last+1)]
-        put(f'source-{first}-{last}', source_segment(p,oid,image,int(a.paused),first,cuts[first],parts))
+        put(f'source-{first}-{last}', source_segment(p,oid,image,mode,first,cuts[first],parts))
         segments.append((last,cuts[last]))
         first = last
     require(segments, 'empty covered source')
     graph_id = bytes.fromhex(a.graph_id.read_text().strip())
     source_id = bytes.fromhex(a.source_id.read_text().strip())
-    put('cap', cap_input(p,oid,image,int(a.paused),graph_id,source_id,roots[1:],segments,cuts[first],
+    put('cap', cap_input(p,oid,image,mode,graph_id,source_id,roots[1:],segments,cuts[first],
                          (folder/f'selected-{first}.bin').read_bytes()))
 
 

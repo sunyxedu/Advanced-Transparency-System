@@ -252,7 +252,7 @@ def main():
         graph_id = a.graph_id.read_text().strip()
         if a.cap_id:
             certificate = Certificate.verify_cap(p,a.graph_receipt,a.receipt_host,a.cap_id.read_text().strip(),graph_id,
-                                                 a.source_part_id.read_text().strip(),int(bool(a.paused)))
+                                                 a.source_part_id.read_text().strip(),2 if a.prefix_receipt else int(bool(a.paused)))
         else:
             certificate = Certificate.verify(p,a.graph_receipt,a.receipt_host,graph_id)
     result = exercise(p, tree, rows, names, frames, cuts, a.save, certificate, a.single) | metadata

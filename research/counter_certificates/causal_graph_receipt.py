@@ -63,7 +63,7 @@ def source_segment(p, origin, image, mode, start, prior, parts):
 
 
 def cap_input(p, origin, image, mode, graph_id, source_id, graph_roots, segments, last, opening):
-    require(graph_roots and segments and mode in (0,1) and all(map(digest,(graph_id,source_id))), 'invalid graph assembly')
+    require(graph_roots and segments and mode in (0,1,2) and all(map(digest,(graph_id,source_id))), 'invalid graph assembly')
     body = [b'MGcapin1',bytes([mode]),profile_wire(p,origin,image),graph_id,source_id,pack('>I',len(graph_roots)),*graph_roots,
             pack('>I',len(segments))]
     for end, cut in segments:
@@ -96,7 +96,7 @@ class Certificate:
     @classmethod
     def verify_cap(cls, p, receipt, verifier, cap_id, graph_id, source_id, mode):
         r = Reader(verified_journal(verifier,cap_id,receipt))
-        require(mode in (0,1) and r.take(8) == b'MGcap001' and r.number(1) == mode and r.number(1) == p.bits
+        require(mode in (0,1,2) and r.take(8) == b'MGcap001' and r.number(1) == mode and r.number(1) == p.bits
                 and r.take(32) == p.scope and r.take(32) == bytes.fromhex(graph_id) and r.take(32) == bytes.fromhex(source_id),
                 'unapproved source or graph verifier in the cap')
         root, last = r.take(32), r.number(8)
