@@ -133,6 +133,7 @@ def run(a):
             sealed = archive.cached[i].word
             counts.append(dict(native_compressions=sealed.compressions,verification_batches=sealed.batches,
                                word_tables=len(sealed.word.circuit.gates)+len(sealed.word.circuit.aux),
+                               ordinary_tables=len(sealed.word.circuit.gates),product_tables=len(sealed.word.circuit.aux),
                                grid_side=codec.grid.q,meta_bytes=meta_bytes))
         else:
             mass = archive.prefix_mass[-1]-archive.prefix_mass[-2]
