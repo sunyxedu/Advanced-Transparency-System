@@ -1,6 +1,7 @@
 """Bind every group endpoint to one raw RFC history and localize a directory disagreement."""
 
 import checkpoint_service as service
+from checkpoint_manifest import starting_peaks
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as caps
 from packed_digit_runs import require
@@ -12,6 +13,23 @@ def state_digest(context, state):
     return caps.hashed(b"CAPLOGS1", context, state.encode())
 
 
+def raw_pieces(tree, start, stop):
+    pieces = []
+    for width in rfc.aligned_widths(start, stop):
+        pieces.append(tree.subroot(start, width))
+        start += width
+    return pieces
+
+
+def append_pieces(stack, old, new, pieces):
+    widths = rfc.aligned_widths(old.size, new.size)
+    require(type(pieces) is list and len(pieces) == len(widths) and all(map(digest, pieces)),
+            "incorrect raw boundary frontier")
+    for width, node in zip(widths, pieces, strict=True):
+        rfc.push_aligned(stack, width, node)
+    require(rfc.fold(tuple(h for _,h in stack)) == new.raw, "incompatible intermediate raw root")
+
+
 def evidence(headers, states, tree, *, provisional=False):
     span = caps.cover_span(headers, provisional=provisional)
     old = states[span.lo]
@@ -19,12 +37,7 @@ def evidence(headers, states, tree, *, provisional=False):
     rows = []
     for header in headers:
         new = states[header.span.hi]
-        start = old.size
-        pieces = []
-        for width in rfc.aligned_widths(start, new.size):
-            pieces.append(cut.subroot(start, width))
-            start += width
-        rows.append([new.encode(), pieces])
+        rows.append([new.encode(), raw_pieces(cut, old.size, new.size)])
         old = new
     return caps.encode([states[0].encode(), rows])
 
@@ -50,13 +63,51 @@ def check(context, headers, packet, *, provisional=False, atom_rows=None, state_
                 require(0 < new.size-old.size < atom_rows, "wrong unfinished raw block")
             else:
                 require(new.size == header.span.hi*atom_rows, "wrong complete raw block")
-        widths = rfc.aligned_widths(old.size, new.size)
-        require(len(row[1]) == len(widths) and all(map(digest, row[1])), "incorrect raw boundary frontier")
-        for width, node in zip(widths, row[1], strict=True):
-            rfc.push_aligned(stack, width, node)
-        require(rfc.fold(tuple(h for _,h in stack)) == new.raw, "incompatible intermediate raw root")
+        append_pieces(stack, old, new, row[1])
         states.append(new)
         old = new
+    return tuple(states)
+
+
+def fine_evidence(span, atoms, states, tree):
+    old = states[span.lo]
+    peaks = starting_peaks(tree, old.size)
+    cut = tree.at(states[span.hi].size)
+    rows = []
+    for atom in atoms:
+        new = states[atom.hi]
+        rows.append([new.encode(), raw_pieces(cut, old.size, new.size)])
+        old = new
+    return caps.encode([states[span.lo].encode(), peaks, rows])
+
+
+def fine_check(context, header, atoms, packet, size_at, *, state_type=service.State):
+    """Authenticate the original block boundaries even if two proof covers group them differently."""
+    span = header.span
+    data = caps.decode(packet)
+    require(callable(size_at) and type(data) is list and len(data) == 3 and type(data[1]) is list
+            and type(data[2]) is list and len(data[2]) == len(atoms) == span.hi-span.lo,
+            "incomplete fine boundary evidence")
+    old = state_type.decode(data[0])
+    before = state_digest(context, old)
+    require(old.size == size_at(span.lo) and before == span.before, "incorrect original group start")
+    peaks = data[1]
+    require(len(peaks) == old.size.bit_count() and all(map(digest, peaks)) and rfc.fold(peaks) == old.raw,
+            "wrong starting raw peaks")
+    widths = rfc.aligned_widths(0, old.size)
+    stack = list(zip(widths, peaks, strict=True))
+    states = [old]
+    for i, (atom, row) in enumerate(zip(atoms, data[2], strict=True), span.lo):
+        require(atom.lo == i and atom.hi == i+1 and atom.before == before, "unlinked fine boundary")
+        require(type(row) is list and len(row) == 2, "malformed original block opening")
+        new = state_type.decode(row[0])
+        before = state_digest(context, new)
+        require(new.size == size_at(i+1) and new.size > old.size and before == atom.after,
+                "different original calendar or end state")
+        append_pieces(stack, old, new, row[1])
+        states.append(new)
+        old = new
+    require(before == span.after, "wrong final block opening")
     return tuple(states)
 
 

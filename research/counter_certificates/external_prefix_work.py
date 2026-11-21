@@ -56,6 +56,15 @@ class WorkAtoms:
         return [[s.wire(), w.root, caps.FullAtoms.open(w, s, seed)] for s,w in word.words]
 
     @staticmethod
+    def open_mass(openings):
+        require(type(openings) is list and openings, "missing private work")
+        return len(openings)
+
+    @staticmethod
+    def word_mass(word):
+        return len(word.words)
+
+    @staticmethod
     def check(context, macro, root, seed, openings, check_step):
         ctx = subcontext(context, macro)
         require(type(openings) is list and openings, "missing sampled private machine steps")

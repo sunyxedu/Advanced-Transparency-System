@@ -65,15 +65,25 @@ class Header:
     span: Span
     early: bytes
     middle: bytes
+    mass: int | None = None
 
     def wire(self):
         require(type(self.early) is bytes and type(self.middle) is bytes and len(self.early) in (32,64)
                 and len(self.early) == len(self.middle), "invalid group commitment")
-        return self.span.wire()+self.early+self.middle
+        result = self.span.wire()+self.early+self.middle
+        if self.mass is not None:
+            require(len(self.early) == 64 and uint(self.mass) and self.mass >= self.span.hi-self.span.lo,
+                    "invalid private work mass")
+            result += pack(">Q",self.mass)
+        return result
 
     @classmethod
     def parse(cls, data):
-        require(type(data) is bytes and len(data) in (144,208), "invalid group header")
+        require(type(data) is bytes and len(data) in (144,208,216), "invalid group header")
+        if len(data) == 216:
+            result = cls(Span.parse(data[:80]),data[80:144],data[144:208],int.from_bytes(data[208:],"big"))
+            result.wire()
+            return result
         mid = (len(data)+80)//2
         return cls(Span.parse(data[:80]), data[80:mid], data[mid:])
 
@@ -136,6 +146,14 @@ class FullAtoms:
         return word.open(selection(seed, span.lo))
 
     @staticmethod
+    def open_mass(_opening):
+        return 1
+
+    @staticmethod
+    def word_mass(_word):
+        return 1
+
+    @staticmethod
     def check(context, span, root, seed, opening, check_atom):
         body = read_word(b"L", leaf_instance(context, span), root, selection(seed, span.lo), opening)
         check_atom(span, body)
@@ -149,8 +167,16 @@ def proof_profile(context, bound, atom_codec):
     return ctx
 
 
-def middle_instance(context, span, early, seed):
+def middle_instance(context, span, early, seed, mass=None):
+    if mass is not None:
+        return hashed(b"CAPMINM1",context,span.wire(),early,pack(">Q",mass),seed)
     return hashed(b"CAPMINS1", context, span.wire(), early, seed)
+
+
+def lower_seed(context, span, early, mass, oracle):
+    if mass is not None:
+        return oracle(b"CAPLOWM1",context,span.wire(),early,pack(">Q",mass))
+    return oracle(b"CAPLOWR1",context,span.wire(),early)
 
 
 def leaf_cap(context, span, root):
@@ -178,8 +204,57 @@ def fold_complete(parts):
     return parts[0]
 
 
+def weighted_leaf(context, span, root, mass):
+    require(uint(mass) and mass > 0 and type(root) is bytes and len(root) == 64, "invalid weighted atom")
+    first = leaf_cap(context, span, root)
+    w = pack(">Q", mass)
+    return span, mass, hashed(b"CAPWALF1", span.wire(), w, first[:32])+hashed(b"CAPWALF2", span.wire(), w, first)
+
+
+def weighted_join(left, right):
+    a, am, ac = left
+    b, bm, bc = right
+    span = a.then(b)
+    width = a.hi-a.lo
+    require(uint(am+bm) and width == b.hi-b.lo and a.lo % (2*width) == 0 and width.bit_count() == 1,
+            "invalid aligned work commitment")
+    weights = pack(">QQ", am, bm)
+    witness = hashed(b"CAPWAMG1", span.wire(), weights, ac[:32], bc[:32])
+    return span, am+bm, witness+hashed(b"CAPWAMG2", span.wire(), weights, ac, bc)
+
+
+def weighted_frontier(frontier):
+    require(frontier, "empty work commitment")
+    span, mass, _ = frontier[0]
+    for other, weight, _ in frontier[1:]:
+        span = span.then(other)
+        mass += weight
+    require(uint(mass), "unbounded work commitment")
+    witnesses = [[s.wire(), w, cap[:32]] for s,w,cap in frontier]
+    roots = [[s.wire(), w, cap] for s,w,cap in frontier]
+    return span, mass, hashed(b"CAPWFRT1", span.wire(), encode(witnesses))+hashed(b"CAPAFRT1", span.wire(), encode(roots))
+
+
+def weighted_group(parts):
+    frontier = []
+    for item in parts:
+        width = item[0].hi-item[0].lo
+        while frontier and item[0].lo % (2*width) == width and frontier[-1][0].hi-frontier[-1][0].lo == width:
+            item = weighted_join(frontier.pop(), item)
+            width *= 2
+        frontier.append(item)
+    return weighted_frontier(frontier)
+
+
 def cover_span(headers, *, provisional=False):
-    require(0 < len(headers) <= 64, "invalid current group count")
+    require(headers, "missing current groups")
+    weighted = headers[0].mass is not None
+    require(all((h.mass is not None) == weighted for h in headers), "mixed grouping rules")
+    if weighted:
+        require(all(uint(h.mass) and h.mass >= h.span.hi-h.span.lo for h in headers) and uint(sum(h.mass for h in headers)),
+                "unbounded group mass")
+    else:
+        require(len(headers) <= 64+int(provisional), "invalid dyadic group count")
     if provisional:
         tail = headers[-1].span
         require(tail.hi == tail.lo+1, "invalid provisional singleton")
@@ -187,6 +262,12 @@ def cover_span(headers, *, provisional=False):
             require(tail.lo == 0, "provisional prefix is missing its start")
             return tail
         return cover_span(headers[:-1]).then(tail)
+    if weighted:
+        span = headers[0].span
+        require(span.lo == 0, "missing genesis work")
+        for following in headers[1:]:
+            span = span.then(following.span)
+        return span
     tip = headers[0].span.hi-headers[0].span.lo
     span = headers[0].span
     require(span.lo == 0 and tip.bit_count() == 1, "prefix must start at genesis")
@@ -214,7 +295,7 @@ def list_root(context, span, values, headers, provisional=False):
 def public_cover(context, headers, oracle, *, provisional=False):
     """Run the challenge oracle only on public data, outside the three relations."""
     span = cover_span(headers, provisional=provisional)
-    values = [[h.wire(), oracle(b"CAPLOWR1", context, h.span.wire(), h.early)] for h in headers]
+    values = [[h.wire(), lower_seed(context,h.span,h.early,h.mass,oracle)] for h in headers]
     root = list_root(context, span, values, headers, provisional)
     if len(headers[0].early) == 64:
         # The witness commitment must be available at the first prover message.
@@ -236,66 +317,85 @@ class Group:
     word: FullWord
 
 
-def check_middle(context, header, seed, answers, check_atom, atom_codec=FullAtoms):
+def check_middle(context, header, seed, answers, check_atom, atom_codec=FullAtoms, fine_check=None):
     """Deterministic verification of the leaf responses with a supplied challenge."""
     rows = decode(answers)
+    weighted = header.mass is not None
+    if weighted:
+        require(callable(fine_check) and type(rows) is list and len(rows) == 2 and type(rows[1]) is bytes,
+                "missing fine raw boundary evidence")
+        rows, boundary = rows
     require(type(rows) is list and len(rows) == header.span.hi-header.span.lo, "bad atomic count")
     parts = []
     for row in rows:
         require(type(row) is list and len(row) == 3, "bad atomic answer")
         span = Span.parse(row[0])
         require(type(row[1]) is bytes and len(row[1]) == len(header.early), "wrong atomic proof profile")
-        root = leaf_cap(context, span, row[1])
         atom_codec.check(context, span, row[1], seed, row[2], check_atom)
-        parts.append((span, root))
-    require(fold_complete(parts) == (header.span, header.early), "wrong ordered atomic commitment")
+        if weighted:
+            parts.append(weighted_leaf(context, span, row[1], atom_codec.open_mass(row[2])))
+        else:
+            parts.append((span, leaf_cap(context, span, row[1])))
+    if weighted:
+        require(weighted_group(parts) == (header.span,header.mass,header.early), "incorrect weighted atomic coverage")
+        fine_check(header,[part[0] for part in parts],boundary)
+    else:
+        require(fold_complete(parts) == (header.span, header.early), "wrong ordered atomic commitment")
 
 
 def check_terminal(context, span, root, seed, body, check_atom, check_boundaries=None, *, provisional=False,
-                   atom_codec=FullAtoms):
+                   atom_codec=FullAtoms, fine_check=None, group_limit=64):
     """Deterministic verifier for the terminal public statement (span, root, seed)."""
     value = decode(body)
     bound = check_boundaries is not None
     require(type(value) is list and len(value) == (3 if bound else 2), "bad terminal witness")
     declarations, openings = value[:2]
-    require(type(declarations) is list and type(openings) is list and len(declarations) == len(openings),
+    require(type(declarations) is list and type(openings) is list and len(declarations) == len(openings)
+            and len(declarations) <= group_limit+int(provisional),
             "incomplete middle declarations")
     headers = []
     for claim in declarations:
         require(type(claim) is list and len(claim) == 2 and digest(claim[1]), "invalid group challenge")
         headers.append(Header.parse(claim[0]))
     require(cover_span(headers, provisional=provisional) == span
-            and all(len(h.early) == (64 if bound else 32) for h in headers),
+            and all(len(h.early) == (64 if bound else 32) and (h.mass is not None) == (fine_check is not None)
+                    for h in headers),
             "incorrect terminal span or proof profile")
     require(list_root(context, span, declarations, headers, provisional) == root, "unbound group challenges")
     if bound:
         require(type(value[2]) is bytes, "missing boundary openings")
         check_boundaries(headers, value[2])
     for header, (_, lower), opening in zip(headers, declarations, openings, strict=True):
-        public = middle_instance(context, header.span, header.early, lower)
+        public = middle_instance(context, header.span, header.early, lower,header.mass)
         answers = read_word(b"M", public, header.middle, selection(seed, header.span.lo), opening)
-        check_middle(context, header, lower, answers, check_atom, atom_codec)
+        check_middle(context, header, lower, answers, check_atom, atom_codec,fine_check)
 
 
 def verify(context, before, atoms, packet, check_atom, *, oracle=coins, check_boundaries=None, provisional=False,
-           atom_codec=FullAtoms):
+           atom_codec=FullAtoms, fine_check=None, group_limit=64):
     bound = check_boundaries is not None
     require(digest(context) and digest(before) and uint(atoms) and atoms > 0, "bad expected prefix")
     if bound:
         require(callable(check_boundaries), "missing original boundary predicate")
     context = proof_profile(context, bound, atom_codec)
+    require(uint(group_limit) and group_limit > 0, "invalid reader group budget")
+    if fine_check is not None:
+        require(bound and callable(fine_check), "work-weighted profile requires raw state openings")
+        context = hashed(b"CAPMASS1", context, pack(">Q", group_limit))
     outer = decode(packet)
     require(type(outer) is list and len(outer) == 3 and type(outer[0]) is list
             and type(outer[1]) is bytes and len(outer[1]) == (64 if bound else 32), "bad published prefix")
+    require(len(outer[0]) <= group_limit+int(provisional), "reader group budget exceeded")
     headers = [Header.parse(data) for data in outer[0]]
-    require(all(len(h.early) == len(outer[1]) for h in headers), "wrong published proof profile")
+    require(all(len(h.early) == len(outer[1]) and (h.mass is not None) == (fine_check is not None) for h in headers),
+            "wrong published proof profile")
     span, _, root, seed = public_cover(context, headers, oracle, provisional=provisional)
     require(span.before == before and span.hi == atoms, "wrong original prefix")
     public = hashed(b"CAPTINS1", context, span.wire(), root, seed)
     chosen = oracle(b"CAPDONE1", public, outer[1])[0] & 1
     body = read_word(b"T", public, outer[1], chosen, outer[2])
     check_terminal(context, span, root, seed, body, check_atom, check_boundaries, provisional=provisional,
-                   atom_codec=atom_codec)
+                   atom_codec=atom_codec, fine_check=fine_check, group_limit=group_limit)
     return span.after
 
 
