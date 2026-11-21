@@ -9,10 +9,11 @@ from .counted_history import require
 
 
 class Circuit:
-    def __init__(self, grid, context=b""):
+    def __init__(self, grid, context=b"", *, mix_first=False):
         self.grid = grid
         require(type(context) is bytes, "invalid public circuit context")
         self.context = context
+        self.mix_first = mix_first
         self.mask = (1 << grid.width)-1
         self.gates = []
         self.aux = []
@@ -82,10 +83,14 @@ class Circuit:
         if not cols:
             return low
         high = self._put("rot_x",mid,(rows+1)%nx)
+        if self.mix_first:
+            difference = self.xor(low,high)
         if cols not in self.rotation_select:
             mask = sum(1 << bit for bit in range(self.grid.width) if bit%ny >= ny-cols)
             self.rotation_select[cols] = self.const(mask)
-        return self.xor(low,self.bit_and(self.xor(low,high),self.rotation_select[cols]))
+        if not self.mix_first:
+            difference = self.xor(low,high)
+        return self.xor(low,self.bit_and(difference,self.rotation_select[cols]))
 
     def shift_right(self, a, shift):
         return self.bit_and(self.rotate(a,shift),self.const(self.mask >> shift))

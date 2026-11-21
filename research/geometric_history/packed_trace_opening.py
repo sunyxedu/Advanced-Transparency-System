@@ -9,6 +9,10 @@ import numpy as np
 from .counted_history import require
 
 
+class TableRootMismatch(ValueError):
+    """The supplied cells do not open to this circuit's domain-separated root."""
+
+
 def coordinates(q, seed, repetitions):
     require(type(seed) is bytes and len(seed) == 32 and type(repetitions) is int and repetitions > 0,
             "invalid external challenge or repeat count")
@@ -131,7 +135,8 @@ def read(circuit, root, seed, repetitions, packet):
     while 1 not in active:
         parents = {i//2 for i in active}
         active = {p:fork(active.get(2*p) or opaque[2*p],active.get(2*p+1) or opaque[2*p+1]) for p in parents}
-    require(active[1] == root, "incorrect table commitment")
+    if active[1] != root:
+        raise TableRootMismatch("incorrect table commitment")
     cells = {i:np.frombuffer(blob,dtype=np.uint8) for i,blob in opened.items()}
     for a,b in pairs:
         row = np.stack([cells[a*q+y] for y in range(q)])

@@ -7,7 +7,7 @@ import cbor2
 import numpy as np
 
 from .counted_history import require
-from .packed_trace_opening import fork, frontier, table_groups
+from .packed_trace_opening import TableRootMismatch, fork, frontier, table_groups
 
 
 def dual_context(circuit):
@@ -101,7 +101,8 @@ def read(circuit,root,seed,repetitions,packet):
     while 1 not in active:
         parents = {i//2 for i in active}
         active = {p:fork(active.get(2*p) or opaque[2*p],active.get(2*p+1) or opaque[2*p+1]) for p in parents}
-    require(active[1] == root,"wrong two-line commitment")
+    if active[1] != root:
+        raise TableRootMismatch("wrong two-line commitment")
     lines = {}
     for i,blob in zip(slots,data,strict=True):
         samples = np.frombuffer(blob,dtype=np.uint8)

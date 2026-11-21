@@ -19,7 +19,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from geometric_history.packed_sha_calls import Blob,SHA
 from geometric_history import packed_line_opening as dual
 from geometric_history.packed_trace_circuit import Circuit
-from geometric_history.packed_trace_opening import StreamingWord,read
+from geometric_history.packed_trace_opening import StreamingWord,TableRootMismatch,read
 from geometric_history.packed_trace_ram import Tape
 from geometric_history.packed_trace_table import Grid
 
@@ -63,10 +63,10 @@ class Codec:
                     and type(row[3]) is bytes,"invalid mapped row")
         return old,new,rows,directory
 
-    def graph(self, context, span, meta, witness=None):
+    def graph(self, context, span, meta, witness=None, *, mix_first=False):
         old,new,rows,_ = self.metadata(span,meta)
         scope = caps.hashed(b"PWDATAG1",context,span.wire(),caps.hashed(b"PWMETA01",meta))
-        c = Circuit(self.grid,scope)
+        c = Circuit(self.grid,scope,mix_first=mix_first)
         capture = witness is not None
         s = SHA(c,capture=capture)
         state = raws = None
@@ -110,7 +110,13 @@ class Codec:
                 "different source witness or table root")
         c,_,_,_ = self.graph(context,span,meta)
         check = dual.read if self.lines else read
-        check(c,cap,seed,self.repetitions,packet)
+        try:
+            check(c,cap,seed,self.repetitions,packet)
+        except TableRootMismatch:
+            # The original wire format allocated XOR before its public rotation mask. Its signed
+            # statement and all equations are identical; its committed column ordinals differ.
+            c,_,_,_ = self.graph(context,span,meta,mix_first=True)
+            check(c,cap,seed,self.repetitions,packet)
         check_directory(span,meta)
         return len(c.gates)+len(c.aux)
 
