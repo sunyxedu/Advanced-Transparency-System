@@ -67,7 +67,19 @@ def check():
     verify(g.rules, saved, saved, g.certify_since(saved, {}))
     reject(lambda: read(g.layout, saved, [4], g.opening([4, 5])))
     reject(lambda: read(g.layout, saved, [4], g.opening([4])+b'\0'))
-    return dict(updates=len(records), checked_merged_intervals=joins, checked_point_positions=points)
+    rules = Rules()
+    rules.layout = Layout(sha256(b'dense native graph batch').digest(), 8)
+    batch = Archive(rules)
+    calls = 0
+    def counted(left, right):
+        nonlocal calls
+        calls += 1
+        return Layout.join(left, right)
+    batch.layout.join = counted
+    batch.update({i:bytes([0,i,0]) for i in reversed(range(256))})
+    assert calls == 4*(256-1)
+    return dict(updates=len(records), checked_merged_intervals=joins, checked_point_positions=points,
+                dense_batch_checked_hashes=calls)
 
 
 if __name__ == '__main__':

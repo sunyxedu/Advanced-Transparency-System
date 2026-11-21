@@ -3,6 +3,7 @@
 from hashlib import sha256
 from struct import pack
 
+from batch_hash_frontier import order
 from packed_digit_runs import require
 from vindex_history import digest
 
@@ -53,7 +54,7 @@ class Layout:
         require(type(index) is int and 0 <= index < self.width, 'address outside graph')
 
 
-def _frontier(layout, addresses, visit_leaf, visit_missing):
+def _frontier(layout, addresses, visit_leaf, visit_missing, modified=None):
     pos = 0
 
     def visit(node, lo, height):
@@ -63,19 +64,23 @@ def _frontier(layout, addresses, visit_leaf, visit_missing):
         if height == 0:
             require(addresses[pos] == lo, 'incorrect graph frontier ordering')
             pos += 1
-            return visit_leaf(lo)
-        mid = lo + (1 << (height-1))
-        a, b = visit(2*node, lo, height-1)
-        c, d = visit(2*node+1, mid, height-1)
-        old = layout.join(a, c)
-        return old, old if a == b and c == d else layout.join(b, d)
+            old, new = visit_leaf(lo)
+        else:
+            mid = lo + (1 << (height-1))
+            a, b = visit(2*node, lo, height-1)
+            c, d = visit(2*node+1, mid, height-1)
+            old = layout.join(a, c)
+            new = old if a == b and c == d else layout.join(b, d)
+        if modified is not None and old != new:
+            modified.append((node, new))
+        return old, new
 
     return visit(1, 0, layout.height)
 
 
-def _evidence(layout, nodes, old, new):
+def _evidence(layout, nodes, old, new, modified=None):
     """Unchanged frontier subtrees can be fetched from either endpoint."""
-    addresses = sorted(new)
+    addresses = order(list(new), layout.width)
     parts = [b'MGpatch1', pack('>I', len(addresses))]
     for i in addresses:
         layout.address(i)
@@ -94,7 +99,11 @@ def _evidence(layout, nodes, old, new):
         visited += 1
         return value, value
 
-    roots = _frontier(layout, addresses, lambda i: (layout.leaf(old[i]), layout.leaf(new[i])), missing)
+    def hashes(i):
+        first = layout.leaf(old[i])
+        return first, first if old[i] == new[i] else layout.leaf(new[i])
+
+    roots = _frontier(layout, addresses, hashes, missing, modified)
     parts.extend((pack('>I', len(opaque)//36), opaque))
     return *roots, b''.join(parts)
 
@@ -170,15 +179,6 @@ class Archive:
     def root(self):
         return self.nodes.get(1, self.layout.empty[-1])
 
-    def _put(self, i, body):
-        self.cells[i] = body
-        node = self.layout.width + i
-        self.nodes[node] = self.layout.leaf(body)
-        for height in range(self.layout.height):
-            node //= 2
-            self.nodes[node] = self.layout.join(self.nodes.get(2*node, self.layout.empty[height]),
-                                                self.nodes.get(2*node+1, self.layout.empty[height]))
-
     def update(self, writes):
         """Validate the entire patch before publishing; return previous values for flat interval merges."""
         changed = {i: body for i, body in writes.items() if body != self.cells.get(i)}
@@ -188,11 +188,12 @@ class Archive:
         needed = _required(self.rules, changed, changed)
         old = {i: self.cells.get(i) for i in needed}
         new = old | changed
-        before, after, packet = _evidence(self.layout, self.nodes, old, new)
+        modified = []
+        before, after, packet = _evidence(self.layout, self.nodes, old, new, modified)
         require(before == self.root, 'wrong original graph root')
         verify(self.rules, before, after, packet)
-        for i, body in changed.items():
-            self._put(i, body)
+        self.nodes.update(modified)
+        self.cells.update(changed)
         return {i: old[i] for i in changed}, packet
 
     def certify_since(self, original, previous):

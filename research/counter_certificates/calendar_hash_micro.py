@@ -4,23 +4,10 @@ from dataclasses import dataclass
 from struct import pack
 
 import batch_hash_frontier as frontier
+from batch_hash_frontier import order
 import hash_epoch_tables as tab
 from packed_digit_runs import require
 from vindex_history import uint
-
-
-def order(keys, width):
-    """Sort distinct nonnegative word-sized digits with at most q counters per pass."""
-    if len(keys) < 2:
-        return keys
-    bits = len(keys).bit_length()-1
-    radix = 1 << bits
-    for shift in range(0, (width-1).bit_length(), bits):
-        buckets = [[] for _ in range(radix)]
-        for k in keys:
-            buckets[(k >> shift) & (radix-1)].append(k)
-        keys = [k for bucket in buckets for k in bucket]
-    return keys
 
 
 @dataclass(frozen=True)

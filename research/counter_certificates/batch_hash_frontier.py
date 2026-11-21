@@ -7,6 +7,20 @@ from packed_digit_runs import require
 from vindex_history import digest, uint
 
 
+def order(keys, width):
+    """LSD radix sort of distinct nonnegative word-sized digits with at most q counters per pass."""
+    if len(keys) < 2:
+        return keys
+    bits = len(keys).bit_length()-1
+    radix = 1 << bits
+    for shift in range(0, (width-1).bit_length(), bits):
+        buckets = [[] for _ in range(radix)]
+        for key in keys:
+            buckets[(key >> shift) & (radix-1)].append(key)
+        keys = [key for bucket in buckets for key in bucket]
+    return keys
+
+
 def shape(width, count):
     require(uint(width) and width.bit_count() == 1 and uint(count) and 0 < count <= width,
             'invalid hash batch shape')
