@@ -29,7 +29,17 @@ def reject(operation):
     raise AssertionError("incorrect causal evidence accepted")
 
 
-def exercise(p,raw,tree,labels,cuts,frames,*,dense=True):
+def check_shared_query(snapshot, direct, size, root, bridge, key, low, latest, want):
+    packet = snapshot.query(key, low, size, latest)
+    actual, reference = caps.decode(packet), caps.decode(direct)
+    assert actual[0][0] == reference[0][0] and actual[1:] == reference[1:]
+    result = lookup.read_original(snapshot.p, snapshot.cut, snapshot.seal, size, root, bridge,
+                                  key, low, size, latest, packet, temporal_openings=True)
+    assert result == want
+    return len(packet)
+
+
+def exercise(p,raw,tree,labels,cuts,frames,*,dense=True,temporal_openings=False):
     a=inv.Archive(p,tree,raw)
     for frame,stop in zip(frames,cuts,strict=True):
         a.append(frame,labels[a.state.size:stop])
@@ -41,6 +51,9 @@ def exercise(p,raw,tree,labels,cuts,frames,*,dense=True):
     worker=lifetime.Batch(p.seal,[c.anchor(p) for c in a.cuts],a.lives())
     seals=worker.prepare()
     snapshots=[lookup.Snapshot(a,c,s) for c,s in zip(a.cuts,seals,strict=True)]
+    shared = lookup.HistoricalSnapshots(a, a.cuts, seals) if temporal_openings else None
+    history = [shared.snapshot(i) for i in range(len(a.cuts))] if shared else []
+    shared_original = shared_later = 0
     for cp,seal in zip(a.cuts,seals,strict=True):
         rows=a.live_at(cp.state.size)
         assert lifetime.direct(p.seal,cp.anchor(p),(a.factors[r.ordinal] for r in rows.values()))==seal
@@ -49,7 +62,7 @@ def exercise(p,raw,tree,labels,cuts,frames,*,dense=True):
     cases=returned=payload=original_bytes=later_bytes=original_bridge=later_bridge=0
     max_proofs=0
     head=snapshots[-1]
-    for snapshot in snapshots:
+    for cut_index, snapshot in enumerate(snapshots):
         cp=snapshot.cut
         sizes=range(cp.state.size+1) if dense else sorted({0,cp.state.size//2,cp.state.size})
         for size in sizes:
@@ -65,6 +78,11 @@ def exercise(p,raw,tree,labels,cuts,frames,*,dense=True):
                         second=head.query(key,low,size,latest)
                         assert lookup.read_original(p,cp,snapshot.seal,size,root,old_bridge,key,low,size,latest,first)==want
                         assert lookup.read_original(p,head.cut,head.seal,size,root,future_bridge,key,low,size,latest,second)==want
+                        if shared:
+                            shared_original += check_shared_query(history[cut_index], first, size, root, old_bridge,
+                                                                  key, low, latest, want)
+                            shared_later += check_shared_query(history[-1], second, size, root, future_bridge,
+                                                               key, low, latest, want)
                         cases+=1; returned+=len(want); payload+=sum(len(v) for _,v in want)
                         original_bytes+=len(first); later_bytes+=len(second)
                         original_bridge+=32*len(old_bridge); later_bridge+=32*len(future_bridge)
@@ -83,16 +101,28 @@ def exercise(p,raw,tree,labels,cuts,frames,*,dense=True):
         reject(lambda:lookup.query(p,last.state,head.z,keys[-1],0,last.state.size,False,caps.encode(v)))
     selective=lookup.Snapshot(a,head.cut,head.seal,labels=keys[:1])
     assert selective.query(keys[0],0,last.state.size,True)==head.query(keys[0],0,last.state.size,True)
-    return a,dict(created=last.state.produced,spent=last.state.consumed,live=len(head.live),issuances=len(a.cuts),
+    result = dict(created=last.state.produced,spent=last.state.consumed,live=len(head.live),issuances=len(a.cuts),
                   checked_original_windows=cases,checked_later_anchor_windows=cases,returned_records=returned,
                   returned_payload_bytes=payload,most_perkey_anchors=max_proofs,original_query_bytes=original_bytes,
                   later_query_bytes=later_bytes,original_bridge_hash_bytes=original_bridge,later_bridge_hash_bytes=later_bridge,
                   seal_bytes=len(head.seal),all_seal_bytes=sum(map(len,seals)),local_transition_bytes=sum(map(len,a.trace_packets)),
                   verified_issuance_pairs=pairs,batch=worker.work,interval_factors=worker.attachments,
                   setup=p.seal.be.identity.hex(),raw=last.state.raw.hex())
+    if shared:
+        # Verification modes are selected by the client. Both readers reject packets from the other mode.
+        for candidate, mode in ((head, True), (history[-1], False)):
+            packet = candidate.query(keys[0], 0, last.state.size, True)
+            reject(lambda: lookup.query(p, last.state, head.z, keys[0], 0, last.state.size, True,
+                                        packet, temporal_openings=mode))
+        result['temporal'] = dict(original_query_bytes=shared_original, later_query_bytes=shared_later,
+                                  checked_original_windows=cases, checked_later_anchor_windows=cases,
+                                  stored_members=shared.members.attachments,
+                                  stored_bridges=sum(v is not None for layer in shared.members.bridges for v in layer),
+                                  path_exponent_bits=shared.members.path_exponent_bits)
+    return a, result
 
 
-def synthetic(group):
+def synthetic(group, *, temporal_openings=False):
     key=b"repeating"
     labels=[[],[key],[b"second",key,key],[],[b"middle"],[key],[b"second"],[b"third"],[key],[]]
     raw=[caps.encode([i,ls]) for i,ls in enumerate(labels)]
@@ -106,7 +136,7 @@ def synthetic(group):
         src,_=manifest.make(p.policy,base,raw[base:stop],labels[base:stop],tree_catalogue=True)
         after=sha256(bytes([stop])).digest()
         frames.append(log.SourceFrame(prior,after,src.statement()));prior,base=after,stop
-    a,result=exercise(p,raw,tree,labels,cuts,frames,dense=False)
+    a,result=exercise(p,raw,tree,labels,cuts,frames,dense=False,temporal_openings=temporal_openings)
     # Construct a locally well-typed alternative last update from a genuinely created but already consumed row.
     i=cuts.index(9)
     v=caps.decode(a.packets[i])
@@ -137,6 +167,7 @@ def main():
     parser.add_argument("--ct-log",choices=("sabre","argon"))
     parser.add_argument("--cuts",nargs="+",type=int)
     parser.add_argument("--po2",type=int,default=19)
+    parser.add_argument("--temporal-openings", action='store_true')
     args=parser.parse_args()
     group=public_group(args.parameters)
     require(group.identity.hex()==args.setup_id,"wrong signed inventory group")
@@ -146,14 +177,14 @@ def main():
         p=inv.Profile(origin,policy_id,boot.root,source_id,group,max(64,args.cuts[-1]))
         with policy(args.reader,args.wasm,policy_id) as mapper:
             labels=[mapper([row])[0] for row in sample.rows[:args.cuts[-1]]]
-        a,result=exercise(p,sample.rows,sample.tree,labels,args.cuts,frames)
+        a,result=exercise(p,sample.rows,sample.tree,labels,args.cuts,frames,temporal_openings=args.temporal_openings)
         full=sample.tree.at(sample.end)
         for state in a.states:
             verify_consistency(state.size,sample.end,state.raw,full.root,consistency_path(full,state.size))
         result.update(origin=origin.decode(),original_signed_size=signed_size,authenticated_sample_size=sample.end,
                       original_cuts=args.cuts,source=work,bootstrap=initial,source_image=profile.proof_image.hex())
     else:
-        result=synthetic(group)
+        result=synthetic(group,temporal_openings=args.temporal_openings)
     encoded=json.dumps(result,indent=2)
     if args.output: args.output.write_text(encoded+"\n")
     print(encoded)

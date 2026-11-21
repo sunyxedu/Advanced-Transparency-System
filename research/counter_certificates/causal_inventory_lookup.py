@@ -11,6 +11,7 @@ import hash_row_forest as hashes
 from lifetime_quotients import all_witnesses
 from packed_digit_runs import require
 from rfc_catalog_query import verify_consistency
+import temporal_membership as temporal
 from vindex_history import digest, uint
 
 
@@ -28,12 +29,15 @@ class Snapshot:
         i=bisect_right(self.keys,key)
         return self.live[self.keys[i-1] if i else None]
 
+    def member(self, ordinal):
+        require(ordinal in self.witnesses, "uncached live-row witness")
+        return self.witnesses[ordinal]
+
     def query(self,label,low,high,latest):
         require(uint(low) and uint(high) and low<=high<=self.state.size and type(latest) is bool,"invalid raw window")
         key=route(label)
         row=self.row(key)
-        require(row.ordinal in self.witnesses,"uncached live-row witness")
-        identity=[row.wire(),self.witnesses[row.ordinal]]
+        identity=[row.wire(),self.member(row.ordinal)]
         if row.key!=key:
             return caps.encode([identity,None,None,[],[]])
         a=self.archive
@@ -47,7 +51,71 @@ class Snapshot:
         return caps.encode([identity,left,right,opened,values])
 
 
-def query(p,state,z,label,low,high,latest,packet):
+def temporal_point(p, state, root):
+    return temporal.Point(state.size, caps.hashed(b'LTSource1', state.wire(p)), root)
+
+
+class HistoricalRows:
+    """Locate the last key at or below a target that already existed at an original cut."""
+
+    def __init__(self, archive):
+        self.archive = archive
+        self.keys = sorted(k for k in archive.per_key if k is not None)
+        self.width = 1 << (max(1, len(self.keys)) - 1).bit_length()
+        self.birth = [1 << 64] * (2 * self.width)
+        for i, key in enumerate(self.keys, self.width):
+            self.birth[i] = archive.per_key[key][0][0]
+        for i in range(self.width - 1, 0, -1):
+            self.birth[i] = min(self.birth[2*i], self.birth[2*i+1])
+
+    def at(self, time, key):
+        right = bisect_right(self.keys, key)
+        prior = None
+        while right:
+            width = right & -right
+            node = (self.width + right - width) // width
+            if self.birth[node] <= time:
+                while node < self.width:
+                    node *= 2
+                    if self.birth[node + 1] <= time:
+                        node += 1
+                prior = self.keys[node - self.width]
+                break
+            right -= width
+        versions = self.archive.per_key[prior]
+        rank = bisect_right(versions, (time, 1 << 64))
+        require(rank > 0, "no original predecessor version")
+        return self.archive.rows[versions[rank - 1][1]]
+
+
+class HistoricalSnapshots:
+    def __init__(self, archive, cuts, seals):
+        self.archive, self.cuts, self.seals = archive, tuple(cuts), tuple(seals)
+        p = archive.p
+        points = [temporal_point(p, c.state, p.seal.verify(c.anchor(p), seal))
+                  for c, seal in zip(self.cuts, self.seals, strict=True)]
+        self.members = temporal.Archive(p.seal, points, archive.lives())
+        self.rows = HistoricalRows(archive)
+
+    def snapshot(self, index):
+        require(type(index) is int and 0 <= index < len(self.cuts), "unknown original issuance")
+        return HistoricalSnapshot(self, index)
+
+
+class HistoricalSnapshot(Snapshot):
+    def __init__(self, history, index):
+        self.history, self.index, self.archive = history, index, history.archive
+        self.p, self.cut, self.seal = self.archive.p, history.cuts[index], history.seals[index]
+        self.state, self.z = self.cut.state, history.members.points[index].root
+
+    def row(self, key):
+        return self.history.rows.at(self.state.size, key)
+
+    def member(self, ordinal):
+        return self.history.members.opening(self.index, ordinal)
+
+
+def query(p,state,z,label,low,high,latest,packet,*,temporal_openings=False):
     p.valid(state)
     require(uint(low) and uint(high) and low<=high<=state.size and type(latest) is bool,"invalid original extent")
     v=caps.decode(packet)
@@ -55,9 +123,13 @@ def query(p,state,z,label,low,high,latest,packet):
             type(v[3]) is list and type(v[4]) is list,"incorrect inventory query")
     identity,left,right,opened,values=v
     row=inv.Row.parse(identity[0],state.produced)
-    be=p.seal.be
-    witness=be.unit(identity[1])
-    require(be.normalize(pow(witness,p.factor(row),be.modulus))==be.unit(z),"row missing from the certified live inventory")
+    require(type(temporal_openings) is bool, "unknown inventory verification mode")
+    if temporal_openings:
+        temporal.verify(p.seal, temporal_point(p, state, z), p.factor(row), identity[1])
+    else:
+        be=p.seal.be
+        witness=be.unit(identity[1])
+        require(be.normalize(pow(witness,p.factor(row),be.modulus))==be.unit(z),"row missing from the certified live inventory")
     key=route(label)
     if row.key!=key:
         require((row.key is None or row.key<key) and (row.successor is None or key<row.successor) and left is None
@@ -103,9 +175,9 @@ def query(p,state,z,label,low,high,latest,packet):
     return tuple(answer)
 
 
-def read_original(p,cut,seal,size,raw,bridge,label,low,high,latest,packet):
+def read_original(p,cut,seal,size,raw,bridge,label,low,high,latest,packet,*,temporal_openings=False):
     state=cut.state
     require(uint(size) and size<=state.size and uint(high) and high<=size,"query beyond the pinned original")
     verify_consistency(size,state.size,raw,state.raw,bridge)
     z=p.seal.verify(cut.anchor(p),seal)
-    return query(p,state,z,label,low,high,latest,packet)
+    return query(p,state,z,label,low,high,latest,packet,temporal_openings=temporal_openings)
