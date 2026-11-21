@@ -11,6 +11,10 @@ from check_ct_certified_service import policy
 from check_static_rsa_vector import read as read_group
 from check_versioned_original_source import verified_source
 import checkpoint_manifest as manifest
+from clocked_crt_openings import ProofSuite as CRTProofSuite
+from clocked_crt_vector import Suite as CRTVector
+from crt_epoch_registry import PublicSchedule, Registry
+from crt_fixed_basis import Table as FixedTable
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as caps
 import online_page_membership as page_membership
@@ -22,13 +26,20 @@ import versioned_slot_log as mapped
 
 
 def exercise(p, raw, tree, labels, cuts, frames, dense, *, joint=False, page_proofs=False):
-    a = log.Archive(p, tree, [])
+    a = log.Archive(p, tree, [], indexed_discovery=True)
     individual = log.Archive(p, tree, []) if joint else None
-    reader = page_membership.ProofSuite(p.points) if page_proofs else None
-    fast = page_membership.Archive(a.points, reader) if page_proofs else None
+    source_reader = p.detached() if isinstance(p.points, CRTVector) else p
+    reader = fast = None
+    if page_proofs:
+        if isinstance(p.points, CRTVector):
+            publisher = CRTProofSuite(p.points)
+            reader = CRTProofSuite(p.points.detached())
+        else:
+            publisher = reader = page_membership.ProofSuite(p.points)
+        fast = page_membership.Archive(a.points, publisher)
     if fast:
         fast.advance()
-    checked = p.initial_cut()
+    checked = source_reader.initial_cut()
     assert checked == a.cuts[0]
     immediate = []
     for frame, stop in zip(frames, cuts, strict=True):
@@ -40,7 +51,7 @@ def exercise(p, raw, tree, labels, cuts, frames, dense, *, joint=False, page_pro
         if individual is not None:
             individual.records.extend(raw[start:stop])
             assert individual.append(frame, labels[start:stop]) == new
-        checked = log.verify_trace(p, checked, frame, a.packets[-1])
+        checked = log.verify_trace(source_reader, checked, frame, a.packets[-1])
         assert checked == new and checked.state.raw == tree.at(stop).root
         key = next((k for group in labels[start:stop] for k in group), b'not-in-this-source')
         answer = a.query(new, key, 0, stop, False)
@@ -151,10 +162,27 @@ def exercise(p, raw, tree, labels, cuts, frames, dense, *, joint=False, page_pro
                                                earlier_lifetime_bytes=prepared_wire[2], compiled_jobs=fast.jobs,
                                                compiled_local_versions=fast.compiled_versions,
                                                compiled_initial_slots=fast.compiled_initial_slots)
+        if isinstance(p.points, CRTVector):
+            epochs = [epoch for group in fast.pages.values() for epoch in group]
+            result['crt_archive'] = dict(detached_reader=reader.suite.registry is None,
+                                         table_entries=len(p.points.registry.values), table_root=p.points.reader.root.hex(),
+                                         retained_columns=sum(len(e.window.columns) for e in epochs),
+                                         retained_lifetimes=sum(len(e.window.intervals) for e in epochs),
+                                         retained_epochs=len(epochs))
+            if getattr(p.points, 'fixed', None) is not None:
+                result['crt_archive']['fixed_parameter_pin'] = p.points.fixed_reader.identity.hex()
+                result['crt_archive']['public_basis_entries'] = len(p.points.fixed.bases)
     return result
 
 
-def synthetic(args, group):
+def setup(args, group, radix):
+    if not (args.crt or args.fixed_crt):
+        return None
+    registry = Registry(PublicSchedule(group, radix))
+    return FixedTable(registry) if args.fixed_crt else registry
+
+
+def synthetic(args, group, registry):
     key = b'repeated'
     labels = [[], [key], [b'second', key, key], [], [b'middle'], [key], [b'second'], [b'third'], [key], []]
     raw = [caps.encode([i, names]) for i, names in enumerate(labels)]
@@ -162,7 +190,8 @@ def synthetic(args, group):
     for row in raw:
         tree.append_leaf(TreeHash.leaf(row))
     p = log.Profile(b'native-test', sha256(b'policy').digest(), sha256(b'initial').digest(),
-                    sha256(b'source').digest(), 64, args.radix, args.depth, group, prime_bits=args.prime_bits)
+                    sha256(b'source').digest(), 64, args.radix, args.depth, group, prime_bits=args.prime_bits,
+                    crt_registry=registry)
     cuts = [1, 3, 5, 7, 8, 9, 10]
     frames = []
     state, start = p.initial_vm, 0
@@ -175,7 +204,7 @@ def synthetic(args, group):
     assert result['rejected_spent_original_at_source']
     # A small initial vector fills during a multi-key batch. Rejection must preserve a usable writer.
     small = log.Profile(b'native-test', p.policy, p.initial_vm, sha256(b'source').digest(), 64, 2, 2,
-                        group, prime_bits=args.prime_bits)
+                        group, prime_bits=args.prime_bits, crt_registry=setup(args, group, 2))
     writer = log.Archive(small, tree, raw)
     writer.append(frames[0], labels[:1], joint=args.joint)
     before, physical = writer.cuts[-1], len(writer.points.pages)
@@ -197,6 +226,9 @@ def main():
     parser.add_argument('--prime-bits', type=int, default=128)
     parser.add_argument('--joint', action='store_true')
     parser.add_argument('--page-proofs', action='store_true')
+    basis = parser.add_mutually_exclusive_group()
+    basis.add_argument('--crt', action='store_true')
+    basis.add_argument('--fixed-crt', action='store_true')
     for name in ('corpus', 'verifier', 'reader', 'wasm', 'host', 'program', 'trace', 'output'):
         parser.add_argument('--' + name, type=Path)
     parser.add_argument('--ct-log', choices=('sabre', 'argon'))
@@ -204,13 +236,14 @@ def main():
     parser.add_argument('--po2', type=int, default=19)
     args = parser.parse_args()
     group = read_group(args.group) if args.group else None
-    require(not args.page_proofs or group is not None, 'page proof suite requires a signed group')
+    require(not (args.page_proofs or args.crt or args.fixed_crt) or group is not None, 'page proof suite requires a signed group')
     if group is not None:
         require(group.identity.hex() == args.setup_id, 'wrong signed setup')
+    registry = setup(args, group, args.radix)
     if args.corpus:
         sample, signed_size, policy_id, profile, boot, initial, frames, work, origin, source_id = verified_source(args)
         p = log.Profile(origin, policy_id, boot.root, source_id, max(64, args.cuts[-1]), args.radix, args.depth,
-                        group, prime_bits=args.prime_bits)
+                        group, prime_bits=args.prime_bits, crt_registry=registry)
         with policy(args.reader, args.wasm, policy_id) as mapper:
             labels = [mapper([row])[0] for row in sample.rows[:args.cuts[-1]]]
         result = exercise(p, sample.rows, sample.tree, labels, args.cuts, frames, True, joint=args.joint,
@@ -221,9 +254,12 @@ def main():
         result.update(origin=origin.decode(), original_signed_size=signed_size, authenticated_sample_size=sample.end,
                       original_cuts=args.cuts, source=work, bootstrap=initial, source_image=profile.proof_image.hex())
     else:
-        result = synthetic(args, group)
-    result.update(suite='signed-rsa' if group else 'hash', radix=args.radix, depth=args.depth,
-                  representative_bits=args.prime_bits if group else None)
+        result = synthetic(args, group, registry)
+    mode = 'signed-rsa' if group else 'hash'
+    if registry is not None:
+        mode = 'fixed-crt' if args.fixed_crt else 'rotating-crt'
+    result.update(suite=mode,
+                  radix=args.radix, depth=args.depth, representative_bits=257 if registry else (args.prime_bits if group else None))
     encoded = json.dumps(result, indent=2)
     if args.output:
         args.output.write_text(encoded + '\n')

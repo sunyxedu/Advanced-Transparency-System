@@ -1,6 +1,7 @@
 """Bind live key gaps and retained occurrence ranks to one immediately updated point array."""
 
 from bisect import bisect_left, bisect_right
+from copy import copy
 from dataclasses import dataclass, replace
 from struct import pack
 
@@ -8,11 +9,19 @@ import birth_predecessors as keys
 import causal_inventory as causal
 from causal_inventory_lookup import checked_values
 import checkpoint_manifest as manifest
+import clocked_crt_batch as crt_batch
+import clocked_crt_vector as crt_vector
+from clocked_crt_openings import ProofSuite as CRTProofSuite
+from crt_epoch_registry import Registry as ProductTable
+from crt_fixed_basis import Reader as FixedReader, Table as FixedTable
+import fixed_crt_batch as fixed_batch
+import fixed_crt_vector as fixed_vector
 from counted_occurrence_log import anchors
 from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as caps
 import hash_row_forest as hashes
+from historic_key_catalog import Catalogs, SampledRanks
 import historical_point_batch as joint_points
 import historical_point_vector as vector
 from online_page_membership import ProofSuite as PageProofSuite
@@ -70,11 +79,26 @@ class State:
 
 class Profile:
     def __init__(self, origin, policy, initial_vm, source_identity, raw_capacity, radix, depth, group=None,
-                 *, prime_bits=128):
+                 *, prime_bits=128, crt_registry=None):
         require(type(origin) is bytes and all(map(digest, (policy, initial_vm, source_identity))) and
                 uint(raw_capacity) and 0 < raw_capacity < (1 << 31) - 1, "invalid original source profile")
         scope = caps.hashed(b'SR-source1', origin, policy, initial_vm, source_identity, pack('>Q', raw_capacity))
-        self.points = vector.Suite(scope, radix, depth, group, prime_bits=prime_bits)
+        if crt_registry is None:
+            self.points = vector.Suite(scope, radix, depth, group, prime_bits=prime_bits)
+            self.point_archive, self.batcher = vector.Archive, joint_points
+        elif isinstance(crt_registry, (FixedReader, FixedTable)):
+            if isinstance(crt_registry, FixedReader):
+                generated = FixedTable(ProductTable(crt_registry.products.schedule))
+                require(generated.reader.identity == crt_registry.identity, "different deterministic CRT genesis setup")
+                crt_registry = generated
+            self.points = fixed_vector.Suite(scope, depth, crt_registry)
+            self.point_archive, self.batcher = fixed_vector.Archive, fixed_batch
+        else:
+            self.points = crt_vector.Suite(scope, depth, crt_registry)
+            self.point_archive, self.batcher = crt_vector.Archive, crt_batch
+        if crt_registry is not None:
+            require(radix == self.points.radix and (group is None or group.identity == self.points.group.identity),
+                    "different registered CRT vector or group")
         self.context, self.policy, self.initial_vm = self.points.context, policy, initial_vm
         self.capacity = raw_capacity
         self.trace = hashes.Profile(None, caps.hashed(b'SR-trace1', self.context), raw_capacity + 1)
@@ -83,7 +107,7 @@ class Profile:
         self.genesis = State(0, TreeHash.empty, initial_vm, 1, 0, model.pin)
 
     def initial_vector(self):
-        result = vector.Archive(self.points)
+        result = self.point_archive(self.points)
         result.write(0, self.points.defaults[0].root, self.tag(self.sentinel, None))
         return result
 
@@ -117,6 +141,13 @@ class Profile:
         history = hashes.Archive(self.trace)
         pin, _ = history.append(self.state_leaf(self.genesis))
         return causal.Cut(self.genesis, pin)
+
+    def detached(self):
+        """Retain the already authenticated genesis and small verifier parameters for CRT source replay."""
+        require(isinstance(self.points, crt_vector.Suite), "detached CRT setup requested for a different suite")
+        result = copy(self)
+        result.points = self.points.detached()
+        return result
 
 
 def replacements(p, row, key, pos, leaf, ordinal, end):
@@ -171,7 +202,7 @@ def verify(p, old, frame, packet):
     if type(fields) is list and len(fields) == 4 and fields[0] == b'SRbatch1':
         _, source, external, proof = fields
         size, raw, ordinal, consumed, changes = batch_changes(p, old, frame, source, external)
-        pin = joint_points.verify(p.points, old.pin, old.produced, changes, proof)
+        pin = p.batcher.verify(p.points, old.pin, old.produced, changes, proof)
         state = State(size, raw, frame.after, ordinal, consumed, pin)
         p.valid(state)
         return state
@@ -202,7 +233,7 @@ def verify_trace(p, old, frame, packet):
 
 
 class Archive:
-    def __init__(self, profile, tree, records):
+    def __init__(self, profile, tree, records, *, indexed_discovery=False):
         self.p, self.tree, self.records = profile, tree, records
         self.points = profile.initial_vector()
         self.history = hashes.Archive(profile.trace)
@@ -214,6 +245,10 @@ class Archive:
         self.versions = {None: [(0, 0)]}
         self.positions, self.rank_rows = {}, {}
         self.keys = None
+        self.time_bits = (profile.capacity+2).bit_length()
+        self.catalogs = Catalogs(profile.points.radix, 256, self.time_bits) if indexed_discovery else None
+        self.version_ranks = {None: SampledRanks(self.time_bits, [0])} if indexed_discovery else {}
+        self.position_ranks = {}
 
     def append(self, frame, labels, *, joint=False):
         p, old = self.p, self.cuts[-1].state
@@ -259,7 +294,7 @@ class Archive:
             if joint:
                 bodies = [external[i] for i in sorted(external)]
                 *_, changes = batch_changes(p, old, frame, source_fields, bodies)
-                calculated, proof = joint_points.prove(self.points, old.pin, old.produced, changes)
+                calculated, proof = p.batcher.prove(self.points, old.pin, old.produced, changes)
                 require(calculated == self.points.pin, "joint and individual source updates diverged")
                 packet = caps.encode([b'SRbatch1', source_fields, bodies, proof])
             else:
@@ -274,10 +309,19 @@ class Archive:
         for ordinal in deaths:
             self.deaths[ordinal] = end
         for key, row in heads.items():
+            if self.catalogs is not None:
+                if key not in self.versions:
+                    self.catalogs.add(key, end)
+                    self.version_ranks[key] = SampledRanks(self.time_bits)
+                self.version_ranks[key].append(end)
             self.versions.setdefault(key, []).append((end, row.ordinal))
         for key, position, ordinal in occurrences:
             self.positions.setdefault(key, []).append(position)
             self.rank_rows.setdefault(key, []).append(ordinal)
+            if self.catalogs is not None:
+                if key not in self.position_ranks:
+                    self.position_ranks[key] = SampledRanks(self.time_bits)
+                self.position_ranks[key].append(position)
         self.keys = key_tree
         self.cuts.append(causal.Cut(new, pin))
         self.packets.append(caps.encode([packet, issuance]))
@@ -303,16 +347,24 @@ class Archive:
         require(uint(low) and uint(high) and low <= high <= view.state.size <= state.size and type(latest) is bool,
                 "invalid original query window")
         key = route(label)
-        prior = keys.at(self.keys, key, view.state.size)
+        prior = (self.catalogs.find(key, view.state.size) if self.catalogs is not None
+                 else keys.at(self.keys, key, view.state.size))
         versions = self.versions[prior]
-        ordinal = versions[bisect_right(versions, (view.state.size, 1 << 64)) - 1][1]
+        selected_version = (self.version_ranks[prior].floor(view.state.size) if self.catalogs is not None
+                            else bisect_right(versions, (view.state.size, 1 << 64)) - 1)
+        ordinal = versions[selected_version][1]
         identity = self.opening(state, ordinal, point_index)
         row = self.rows[ordinal]
         if prior != key:
             return caps.encode([identity, None, None, [], []])
         positions = self.positions[key]
-        left = None if latest else bisect_left(positions, low, 0, row.count)
-        right = bisect_left(positions, high, 0, row.count)
+        if self.catalogs is not None:
+            ranks_by_time = self.position_ranks[key]
+            left = None if latest else min(row.count, ranks_by_time.floor(low-1)+1)
+            right = min(row.count, ranks_by_time.floor(high-1)+1)
+        else:
+            left = None if latest else bisect_left(positions, low, 0, row.count)
+            right = bisect_left(positions, high, 0, row.count)
         ranks = [r for r in anchors(left, right, row.count) if r != row.count]
         opened = [self.opening(state, self.rank_rows[key][r-1], point_index) for r in ranks]
         selected = ([right] if right and positions[right-1] >= low else []) if latest else range(left+1, right+1)
@@ -329,7 +381,7 @@ def checked_row(p, state, opening, page_proofs=None):
     if page_proofs is None:
         p.points.evaluate(state.pin, row.ordinal, p.tag(row, death), proof)
     else:
-        require(isinstance(page_proofs, PageProofSuite) and page_proofs.suite.context == p.points.context,
+        require(isinstance(page_proofs, (PageProofSuite, CRTProofSuite)) and page_proofs.suite.context == p.points.context,
                 "different historical page proof suite")
         page_proofs.verify(state.pin, row.ordinal, p.tag(row, death), proof)
     return row, death

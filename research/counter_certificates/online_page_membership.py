@@ -5,7 +5,7 @@ from struct import pack
 
 import external_prefix_caps as caps
 import containment_membership as containment
-from historical_point_vector import Pin
+from historical_point_vector import Pin, Suite as ProductPages
 import lifetime_quotients as life
 from packed_digit_runs import require
 import temporal_membership as temporal
@@ -16,7 +16,8 @@ class ProofSuite:
     path_tag = b'HPV-pathT1'
 
     def __init__(self, suite, *, challenge_bits=128, layout='dyadic'):
-        require(suite.group is not None, "temporal page proofs require a signed hidden-order suite")
+        require(isinstance(suite, ProductPages) and suite.group is not None,
+                "temporal product proofs require signed accumulator pages")
         require(layout in ('dyadic', 'containment'), "unknown temporal page layout")
         self.suite = suite
         self.layout = containment if layout == 'containment' else temporal
