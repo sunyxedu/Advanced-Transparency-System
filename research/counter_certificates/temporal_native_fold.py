@@ -128,12 +128,13 @@ class RowHistory:
 def collect(groups,epochs,counts,policy,keep_row,*,ordinary=True,grouped=True):
     """groups is ordered by (route, epoch); epoch and absolute row ID refer to the original frame order."""
     bi=PatriciaHistory();birth=PatriciaHistory();total_groups=0
+    require(counts is not None or not grouped,'chronological row counts required for BG2')
     limit=epochs[-1]
     for key,records in groupby(groups,key=lambda v:v[0]):
         end=Frontier() if ordinary else None
         heads=[];previous=None;last_epoch=0;rank=0
         for _,epoch,ordinal,ref in records:
-            require(last_epoch<epoch<=limit and 0<=ordinal<counts[-1],'invalid ordered original group')
+            require(last_epoch<epoch<=limit and (counts is None or 0<=ordinal<counts[-1]),'invalid ordered original group')
             last_epoch=epoch;at=bisect_left(epochs,epoch);total_groups+=1;rank+=1
             if ordinary:
                 item=end.append_leaf(ref)
@@ -155,7 +156,7 @@ def collect(groups,epochs,counts,policy,keep_row,*,ordinary=True,grouped=True):
             t,item=previous;heads.append((t,patricia.leaf(key,posting_head(item)).digest))
             bi.add(key,heads)
         if grouped:keep_row(Row(old_ord,old_at,body.tag(policy),None,None))
-    require(total_groups==counts[-1],'incomplete native group stream')
+    require(counts is None or total_groups==counts[-1],'incomplete native group stream')
     roots=bi.finish(len(epochs)) if ordinary else []
     registry=birth.finish(len(epochs)) if grouped else []
     return roots,registry,dict(groups=total_groups,bi_forks=bi.forks,bi_leaf_versions=bi.leaves,

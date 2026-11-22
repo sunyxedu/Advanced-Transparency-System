@@ -20,6 +20,8 @@ from shared_window_service import merged
 from temporal_native_fold import collect,finish_rows
 from temporal_replay_storage import Store
 from temporal_replay_tape import inflated,Tape
+from output_conditioned_replay import Covered
+from temporal_deferred_control import Deferred
 
 
 class Raw:
@@ -104,19 +106,23 @@ class Queries:
         return output
 
 
-def read(trust,kind,calendar,requests,file,reader,wasm,go,*,transport_batch=256):
+def read(trust,kind,calendar,requests,file,reader,wasm,go,*,transport_batch=256,conditioned=False,residual_limit=4096,chronological=None):
     require(kind in ('ordinary','grouped') and transport_batch>=1,'invalid native replay mode')
     pins,issued,n=public_request(calendar,requests)
     epochs=sorted(issued)
     if not epochs:epochs=[0]
     grouped=kind=='grouped'
+    require(chronological in (None,'immediate','deferred') and not (conditioned and chronological),'conflicting replay schedules')
     with TemporaryDirectory() as path:
-        home=Path(path);source=Store(home,epochs[-1],grouped=grouped)
+        home=Path(path)
+        source=(None if conditioned else Deferred(epochs,trust.rules(),grouped,immediate=chronological=='immediate')
+                if chronological else Store(home,epochs[-1],grouped=grouped))
+        covered=Covered(requests,home,residual_limit) if conditioned else None
         try:
             with inflated(file) as (layout,stream):
                 tape=Tape(stream,layout,n,home)
                 _,anchors=signed.public_roots(trust.origin,tape.evidence[0],go)
-                raw=Raw(n,pins,anchors);requests_state=Queries(requests)
+                raw=Raw(n,pins,anchors);requests_state=None if conditioned else Queries(requests)
                 values=iter(tape)
                 if wasm is None:
                     from struct import pack,unpack
@@ -145,23 +151,38 @@ def read(trust,kind,calendar,requests,file,reader,wasm,go,*,transport_batch=256)
                                     h=TreeHash.leaf(value);raw.add(h)
                                     require(all(key_bytes(k) for k in labels),'invalid original key')
                                     for k in set(labels):
-                                        requests_state.witness(k,pos+j,value)
-                                        yield k,pos+j,h
-                            source.add(epoch,emitted());pos+=len(batch)
+                                        if conditioned:covered.record(k,epoch,pos+j,h,value)
+                                        else:
+                                            requests_state.witness(k,pos+j,value)
+                                            yield k,pos+j,h
+                            if conditioned:
+                                for _ in emitted():raise RuntimeError('unexpected output to group spool')
+                            else:source.add(epoch,emitted())
+                            pos+=len(batch)
+                        if chronological:source.end(epoch)
                 require(next(values,None) is None and pos==n,'extra rows beyond original release')
                 if not fetched:
                     module=tape.finish()
                     require(module is None or sha256(module).digest()==trust.policy,'different transmitted policy')
                 signed_size,siblings,_=signed.read(trust.origin,raw,tape.evidence,go)
-            source.order();counts=[source.counts[e] for e in epochs];rules=trust.rules()
-            bi,birth,cost=collect(source.by_key(),epochs,counts,rules,source.row,ordinary=not grouped,grouped=grouped)
-            if grouped:roots,extra=finish_rows(source.by_row(),counts,rules,birth);cost.update(extra)
-            else:roots=bi
+            rules=trust.rules()
+            if conditioned:
+                covered.closed(n);roots,cost=covered.evaluate(epochs,rules,grouped=grouped)
+            elif chronological:
+                roots,cost=source.result(epochs)
+            else:
+                source.order();counts=[source.counts[e] for e in epochs]
+                roots,birth,cost=collect(source.by_key(),epochs,counts,rules,source.row,ordinary=not grouped,grouped=grouped)
+                if grouped:roots,extra=finish_rows(source.by_row(),counts,rules,birth);cost.update(extra)
+                source.db.commit()
+                cost.update(occurrences=source.occurrences,spill_file_bytes=source.file.stat().st_size)
             require(all(roots[j]==issued[e] for j,e in enumerate(epochs) if e in issued),'incorrect original auxiliary pin')
-            answers=requests_state.finish(n)
-            source.db.commit()
-            size=source.file.stat().st_size
-            return answers,dict(**cost,epochs=epochs,signed_size=signed_size,raw_count=n,occurrences=source.occurrences,
-                compressed_bytes=Path(file).stat().st_size,sqlite_main_file_bytes=size,raw_frontier=len(raw.peaks),
-                signed_native_cells=len(raw.saved),output_records=len(requests_state.raw),output_occurrences=sum(map(len,requests_state.posts.values())))
-        finally:source.close()
+            if conditioned:answers=covered.answers()
+            else:
+                answers=requests_state.finish(n)
+                cost.update(output_records=len(requests_state.raw),output_occurrences=sum(map(len,requests_state.posts.values())))
+            return answers,dict(**cost,epochs=epochs,signed_size=signed_size,raw_count=n,
+                compressed_bytes=Path(file).stat().st_size,raw_frontier=len(raw.peaks),signed_native_cells=len(raw.saved))
+        finally:
+            if source is not None and not chronological:source.close()
+            if covered is not None:covered.residual.close()
