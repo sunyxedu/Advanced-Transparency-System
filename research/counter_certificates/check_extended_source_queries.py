@@ -67,12 +67,16 @@ def cold(data,kind,qs,value):
 
 def checked(data,kind,qs,value,truth):
     tag,certificate,signed,body=value
-    payload,_=codec.encode([tag,certificate,caps.encode(signed),body])
+    fields=[tag,certificate,caps.encode(signed),body]
+    standard,_=codec.encode(fields)
+    brotli=b"QXbr"+brotli_bytes(caps.encode(fields),compress=True)
+    payload=min((standard,brotli),key=len)
     t=perf_counter()
-    tag,certificate,encoded,body=codec.decode(payload)
+    tag,certificate,encoded,body=(caps.decode(brotli_bytes(payload[4:],compress=False)) if payload[:4]==b"QXbr"
+                                  else codec.decode(payload))
     actual=cold(data,kind,qs,[tag,certificate,caps.decode(encoded),body])
     assert tuple(actual)==truth
-    return dict(response_bytes=len(payload),stock_receipt_bytes=len(value[1]),
+    return dict(response_bytes=len(payload),standard_bytes=len(standard),brotli_bytes=len(brotli),stock_receipt_bytes=len(value[1]),
                 decoded_bytes=len(caps.encode(value)),checked_seconds=perf_counter()-t,
                 sha256=sha256(payload).hexdigest())
 
