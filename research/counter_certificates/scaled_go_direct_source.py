@@ -33,16 +33,32 @@ REFERENCE=Path('tmp/checkpoint-boundaries-2026-11-19/msq-final-go49152/reference
 
 
 NATIVE_DRIVER='''package main
-import ("bytes"; "unsafe"; "os"; "encoding/json"; "golang.org/x/mod/module"; "golang.org/x/mod/semver")
-func main() {
-    var data struct { Texts [][]byte }
-    if err := json.NewDecoder(os.Stdin).Decode(&data); err != nil { panic(err) }
-    labels := make([][]string,len(data.Texts))
-    for i,raw := range data.Texts {
+import ("bytes"; "crypto/sha256"; "encoding/hex"; "encoding/json"; "io"; "os"; "unsafe"; "golang.org/x/mod/module"; "golang.org/x/mod/semver")
+func labelsFor(records [][]byte) [][]string {
+    labels := make([][]string,len(records))
+    for i,raw := range records {
         labels[i]=[]string{}
         MapSumDBLeaf(raw,func(key []byte){ labels[i]=append(labels[i],string(key)) })
     }
-    if err := json.NewEncoder(os.Stdout).Encode(labels); err != nil { panic(err) }
+    return labels
+}
+func main() {
+    input,output:=json.NewDecoder(os.Stdin),json.NewEncoder(os.Stdout)
+    if len(os.Args)==4 && os.Args[1]=="project" {
+        data,err:=os.ReadFile(os.Args[2]); if err!=nil { panic(err) }
+        pin:=sha256.Sum256(data)
+        if hex.EncodeToString(pin[:])!=os.Args[3] || os.Args[3]!="2c76dc5b91c0abd769bca876d224aaf7eb8d675873246787819bdba47bae2423" {
+            panic("different approved source policy")
+        }
+        for {
+            var rows [][]byte
+            if err:=input.Decode(&rows); err==io.EOF { return } else if err!=nil { panic(err) }
+            if err:=output.Encode(labelsFor(rows)); err!=nil { panic(err) }
+        }
+    }
+    var data struct { Texts [][]byte }
+    if err := input.Decode(&data); err != nil { panic(err) }
+    if err := output.Encode(labelsFor(data.Texts)); err != nil { panic(err) }
 }
 '''
 
