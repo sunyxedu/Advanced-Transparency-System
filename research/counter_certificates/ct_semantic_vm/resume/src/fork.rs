@@ -3,6 +3,8 @@
 pub mod extension;
 #[path = "source_hybrid.rs"]
 pub mod hybrid;
+#[path = "source_language_handoff.rs"]
+pub mod language;
 use anyhow::{ensure,Context,Result};
 use crate::epoch_forest::Runs;
 use risc0_binfmt::{ByteAddr,MemoryImage,ProgramBinary};

@@ -182,8 +182,7 @@ pub fn compact_prefix(image:Digest,dir:&Path)->Result<()> {
     Ok(())
 }
 
-pub fn check(program:&Path,pinned:Digest,po2:u32,limit:u64,dir:&Path,single:bool)->Result<()> {
-    let start=Instant::now();
+pub(super) fn checked_seed(program:&Path,pinned:Digest,dir:&Path,single:bool)->Result<(MemoryImage,Digest)> {
     let program=fs::read(program)?;
     let image=compute_image_id(&program)?;
     ensure!(image==pinned,"different locally approved original source image");
@@ -203,7 +202,13 @@ pub fn check(program:&Path,pinned:Digest,po2:u32,limit:u64,dir:&Path,single:bool
     ensure!(bound==SystemState{pc:0,merkle_root:root}.digest(),"incorrect actual original SystemSplit state");
     // Stock host syscalls may peek at names/registers outside the circuit's paged-in address set.
     // Reconstruct a complete image, including these host-visible bytes and implicit zero subtrees.
-    let memory=completed(original,patch)?;
+    Ok((completed(original,patch)?,root))
+}
+
+pub fn check(program:&Path,pinned:Digest,po2:u32,limit:u64,dir:&Path,single:bool)->Result<()> {
+    let start=Instant::now();
+    let (memory,root)=checked_seed(program,pinned,dir,single)?;
+    let image=pinned;
     let verified=start.elapsed().as_secs_f64();
     let raw=fs::read(dir.join("private.tape"))?;
     let expected=fs::read(dir.join("expected.journal"))?;
