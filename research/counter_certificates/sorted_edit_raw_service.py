@@ -24,8 +24,13 @@ def job(step_image,edit_claim,raw_image,mapper_claim):
 
 def state(trust,base,step,claim,signed,notes):
     r=Reader(claim)
-    require(r.take(8)==b'EBraw001' and (r.take(32),r.take(32),r.take(32))==(base,step,trust.raw_image)
-            and r.take(32)==trust.policy and trust.parts[2]==2,'wrong raw source authorities')
+    require(r.take(8)==b'EBraw001' and (r.take(32),r.take(32),r.take(32))==(base,step,trust.raw_image),
+            'wrong raw source authorities')
+    return projection(trust,r,signed,notes)
+
+
+def projection(trust,r,signed,notes):
+    require(r.take(32)==trust.policy and trust.parts[2]==2,'wrong cumulative mapper policy')
     end=flat.Cut.parse(r)
     catalogue=r.take(32)
     r.done()
