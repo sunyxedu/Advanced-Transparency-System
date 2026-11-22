@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 from packed_digit_runs import require
-from prefix_moment_archive import P, ROOT, stride, transform
+from prefix_moment_archive import LIB as READER_LIB, P, ROOT, build as build_reader, stride, transform
 
 LIB = ROOT / 'paced-prefix-moments.so'
 HEADER = struct.Struct('>8sIBB')
@@ -21,6 +21,8 @@ PROFILES = ('dense', 'critical', 'linear')
 
 def build():
     ROOT.mkdir(parents=True, exist_ok=True)
+    if not READER_LIB.is_file():
+        build_reader()
     tmp = LIB.with_name(f'{LIB.name}.{os.getpid()}.building')
     try:
         subprocess.run(['c++', '-std=c++17', '-O3', '-fPIC', '-shared',
@@ -58,8 +60,10 @@ def read_words(fd, start, count):
 def geometry(capacity, profile):
     require(type(capacity) is int and 0 < capacity <= 1 << 31 and profile in PROFILES,
             'invalid fixed moment capacity or stride')
-    return [((1 << k) - 1, min(1 << k, capacity + 1 - (1 << k)), stride(k, profile))
-            for k in range(capacity.bit_length())]
+    specs = [((1 << k) - 1, min(1 << k, capacity + 1 - (1 << k)), stride(k, profile))
+             for k in range(capacity.bit_length())]
+    require(all(w + d - 1 <= 1 << 32 for _, d, w in specs), 'required transform exceeds field roots')
+    return specs
 
 
 class Reader:
@@ -124,26 +128,34 @@ class Writer:
         self.failed = False
         self.handles = []
         lib = native()
-        with ExitStack() as opened:
-            self.raw = opened.enter_context((self.root / 'raw').open('xb', buffering=0)).fileno()
+        self._add = lib.paced_moment_add
+        with ExitStack() as cleanup, ExitStack() as opened:
+            def create(name):
+                path = self.root / name
+                handle = opened.enter_context(path.open('xb', buffering=0))
+                cleanup.callback(path.unlink, missing_ok=True)
+                return handle
+
+            self.raw = create('raw').fileno()
             for k, (low, count, width) in enumerate(self.specs):
-                fd = opened.enter_context((self.root / f'band{k}').open('xb', buffering=0)).fileno()
+                fd = create(f'band{k}').fileno()
                 handle = lib.paced_moment_new(width, low, count, fd, eager)
                 if not handle:
                     raise ValueError('unsupported or unallocatable native NTT plan')
                 opened.callback(lib.paced_moment_free, handle)
                 self.handles.append(handle)
-            with (self.root / 'format').open('xb') as config:
-                config.write(HEADER.pack(b'TLpace01', max_degree, PROFILES.index(profile), int(not eager)))
+            config = create('format')
+            config.write(HEADER.pack(b'TLpace01', max_degree, PROFILES.index(profile), int(not eager)))
             self.reader = opened.enter_context(Reader(self.root))
             self._files = opened.pop_all()
+            cleanup.pop_all()
 
     def append(self, value):
         require(not self.failed and type(value) is int and 0 <= value < P and self.size < P - 2,
                 'invalid paced writer or source field element')
         try:
             for handle in self.handles:
-                require(native().paced_moment_add(handle, self.size, value) == 0, 'native moment job failed')
+                require(self._add(handle, self.size, value) == 0, 'native moment job failed')
             # Every promised prefix in every band is available before increasing
             # raw length, the single-writer publication marker.
             require(os.pwrite(self.raw, WORD.pack(value), self.size * 8) == 8, 'short original word write')
