@@ -240,12 +240,17 @@ def _prepare(forests, requests, claimed, pins, n, extra_cuts=()):
     return cuts,keys,demands,wanted
 
 
-def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source="mixed", prebound=(), derive_roots=False, extra_cuts=()):
+def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source="mixed", prebound=(), derive_roots=False, extra_cuts=(), bulk=False, rounded=False):
+    import rank_bulk_codec as codec
     cuts,keys,demands,wanted = _prepare(forests,requests,claimed,pins,n,extra_cuts)
+    width=codec.size(n) if bulk else 8
+    def stamp_size(ref):
+        return len(codec.opaque(ref,width)) if bulk else len(_stamp(ref))
     model = Closure()
     raw,post,options = {},{}, {p:[] for p in wanted}
     parents={}
     forced=set()
+    bonuses={}
     fixed_cost = 0
 
     def hidden(start,width):
@@ -284,11 +289,11 @@ def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source
                     continue
                 if node.children:
                     a,b=node.children
-                    delta=len(_stamp(a.ref))+len(_stamp(b.ref))+(0 if at_root else 1-len(_stamp(r)))
+                    delta=stamp_size(a.ref)+stamp_size(b.ref)+(0 if at_root else 1-stamp_size(r))
                 else:
                     if r.first not in options:
                         continue
-                    delta=0 if at_root else 9-len(_stamp(r))
+                    delta=0 if at_root else 1+width-stamp_size(r)
                 price=tariff.byte*delta+tariff.hash
                 fixed_cost += price
                 idx=model.node(-price)
@@ -304,13 +309,27 @@ def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source
                     todo.extend(((b,idx,False),(a,idx,False)))
                 else:
                     options[r.first].append(idx)
+            if bulk:
+                def slot(node):
+                    return key,id(root),id(node)
+                complete={}
+                for node,rebate in codec.reductions(root,lambda v:slot(v) in post,width,not derive_roots):
+                    flag=model.node(rebate*tariff.byte)
+                    fixed_cost-=rebate*tariff.byte
+                    for child in node.children:
+                        source=complete[id(child)] if child.children else post[slot(child)]
+                        model.arcs.append((source,flag))
+                    complete[id(node)]=flag
+                    if rebate:
+                        bonuses[(*slot(node),"bulk")]=flag
 
     for p,owners in options.items():
         # A leaf with a compulsory parent and minimum marginal cost is a safe designated owner.
         # Other owners may still open profitably. No other position requires this same atom.
         if len(owners)>1:
             cheapest=min(-model.costs[v] for v in owners)
-            available=next((v for v in owners if -model.costs[v]==cheapest and
+            available=next((v for v in owners if (cheapest<=0 or not bulk or not tariff.byte)
+                            and -model.costs[v]==cheapest and
                             (v not in parents or parents[v] in forced)),None)
             if available is not None:
                 owners[:]=[available]
@@ -326,6 +345,17 @@ def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source
         elif not owners:
             model.fixed.append((raw[p,1],True))
     require(payload_source in ("raw","posting","mixed"),"unknown payload source")
+    common_bytes=8+(len(wanted)+7)//8+sum(stamp_size(node.ref) if derive_roots else 1
+                                       for roots in forests.values() for node in roots)
+    common_hashes=len(wanted)+sum(t.bit_count()-1 for t in pins if 0<t<n)
+    constant=fixed_cost+common_bytes*tariff.byte+common_hashes*tariff.hash
+    if rounded:
+        require(not bulk,"rounding guarantee applies to the literal frontier tariff")
+        from rank_owner_rounding import approximate
+        value,selection,stats=approximate(model,raw,post,options,wanted,prebound,constant)
+        return (tuple(p for p in wanted if selection[raw[p,1]]),
+                {a for a,i in post.items() if not selection[i]},
+                dict(stats,score=value+constant,cuts=0,variables=len(model.costs)))
     multiple=sorted((p for p in wanted if p not in prebound and len(options[p])>1),key=lambda p:len(options[p]))
     best=choice=None
     calls=0
@@ -357,10 +387,8 @@ def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source
     assert choice is not None
     raw_positions=tuple(p for p in wanted if choice[raw[p,1]])
     opened={a for a,i in post.items() if not choice[i]}
-    common_bytes=8+(len(wanted)+7)//8+sum(len(_stamp(node.ref)) if derive_roots else 1
-                                       for roots in forests.values() for node in roots)
-    common_hashes=len(wanted)+sum(t.bit_count()-1 for t in pins if 0<t<n)
-    return raw_positions,opened,dict(score=best+fixed_cost+common_bytes*tariff.byte+common_hashes*tariff.hash,
+    opened.update(a for a,i in bonuses.items() if not choice[i])
+    return raw_positions,opened,dict(score=best+constant,
                                      cuts=calls,variables=len(model.costs))
 
 
@@ -455,18 +483,22 @@ def encode(cut,forests,requests,claimed,pins,records,tariff=Tariff(),*,choice=No
     return bytes(out),stats
 
 
-def _post_packet(forests,keys,opened,out,*,derive_roots=False):
+def _post_packet(forests,keys,opened,out,*,derive_roots=False,bulk_width=0):
+    if bulk_width:
+        import rank_bulk_codec as codec
     for k in keys:
         for root in forests[k]:
             stack=[(root,not derive_roots)]
             while stack:
                 node,top=stack.pop()
                 if (k,id(root),id(node)) not in opened:
-                    out.extend(b"\x00" if top else _stamp(node.ref))
+                    out.extend(b"\x00" if top else codec.opaque(node.ref,bulk_width) if bulk_width else _stamp(node.ref))
+                elif bulk_width and (k,id(root),id(node),"bulk") in opened:
+                    out.extend(codec.bulk_wire(node,bulk_width,top))
                 elif node.children is None:
                     out.append(2)
                     if not top:
-                        out.extend(pack(">Q",node.ref.first))
+                        out.extend(node.ref.first.to_bytes(bulk_width or 8,"big"))
                 else:
                     out.append(3)
                     left,right=node.children

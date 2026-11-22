@@ -6,18 +6,19 @@ from ct_cold_disclosure import TreeHash
 from monotone_graph import Reader
 import nested_postings as hist
 from packed_digit_runs import require
+import rank_bulk_codec as codec
 import rank_envelope_batch as joint
 from vindex_history import uint
 
 
-def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,strategy="best",derive_roots=False,extra_cuts=()):
+def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,strategy="best",derive_roots=False,extra_cuts=(),bulk=False,rounded=False):
     cuts,keys,_,wanted=joint._prepare(forests,requests,claimed,pins,cut.n,extra_cuts)
     modes=("mixed","raw","posting") if strategy=="best" else (strategy,)
     best=None
     solves=0
     for mode in modes:
         selected,opened,stats=joint.plan(forests,requests,claimed,pins,cut.n,tariff,payload_source=mode,
-                                         derive_roots=derive_roots,extra_cuts=extra_cuts)
+                                         derive_roots=derive_roots,extra_cuts=extra_cuts,bulk=bulk,rounded=rounded)
         uniform=not selected or len(selected)==len(wanted)
         cost=stats["score"] + (1-((len(wanted)+7)//8 if uniform else 0))*tariff.byte
         solves+=stats["cuts"]
@@ -26,8 +27,9 @@ def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,str
         if mode=="mixed" and uniform:
             break
     cost,selected,opened=best
-    out=bytearray(b"RBroots1" if derive_roots else b"RBinfer1")
-    joint._post_packet(forests,keys,opened,out,derive_roots=derive_roots)
+    out=bytearray((b"RBroots2" if derive_roots else b"RBinfer2") if bulk else
+                  (b"RBroots1" if derive_roots else b"RBinfer1"))
+    joint._post_packet(forests,keys,opened,out,derive_roots=derive_roots,bulk_width=codec.size(cut.n) if bulk else 0)
     start=len(out)
     for p in wanted:
         data=records[p]
@@ -49,7 +51,7 @@ def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,str
     return bytes(out),dict(cost=cost,cuts=solves,bytes=len(out),table_bytes=table_bytes,raw_openings=len(selected))
 
 
-def _sketch(reader,expected,n,certain,ambiguous):
+def _sketch(reader,expected,n,certain,ambiguous,bulk_width):
     # Record a postfix reconstruction; digest comparisons are deferred until the payload pool is known.
     postfix = []
     geometry = []
@@ -67,8 +69,17 @@ def _sketch(reader,expected,n,certain,ambiguous):
         if tag==3:
             todo.extend((None,False,False))
             continue
+        if bulk_width and tag in (4,5,6):
+            positions=codec.full_positions(reader,tag,bulk_width,expected if top else None,n)
+            if tag==4:
+                certain.append((positions[0],positions[-1]+1))
+            else:
+                certain.extend((p,p+1) for p in positions)
+            geometry.append((positions[0],positions[-1],len(positions)))
+            postfix.append(positions)
+            continue
         if tag==2:
-            p=expected.first if top else reader.number(8)
+            p=expected.first if top else reader.number(bulk_width or 8)
             item=p
             first=last=p
             count=1
@@ -76,8 +87,13 @@ def _sketch(reader,expected,n,certain,ambiguous):
             require(tag==0,"invalid certified root marker")
             item=expected
         elif tag==0:
-            p=reader.number(8)
+            p=reader.number(bulk_width or 8)
             item=hist.Ref(p,p,1,reader.take(32))
+        elif bulk_width:
+            require(tag in (1,7,8),"unknown compact history descriptor")
+            a,b,c=codec.numbers(reader,bulk_width,tag)
+            item=hist.Ref(a,b,c,reader.take(32))
+            require(tag=={4:7,5:8,6:1}[codec.layout(item)],"noncanonical opaque history class")
         else:
             require(tag==1,"invalid fragment marker")
             item=hist.Ref(reader.number(8),reader.number(8),reader.number(8),reader.take(32))
@@ -127,7 +143,10 @@ def read(n,forests,requests,pins,packet,*,bind_roots=None,extra_cuts=(),observe_
     keys=sorted(requests)
     require(set(keys)==set(forests) and all(type(k) is bytes for k in keys),"different authenticated keys")
     r=Reader(packet)
-    require(r.take(8)==(b"RBroots1" if bind_roots is not None else b"RBinfer1"),"wrong inferred historical batch")
+    tag=r.take(8)
+    require(tag in ((b"RBroots1",b"RBroots2") if bind_roots is not None else (b"RBinfer1",b"RBinfer2")),
+            "wrong inferred historical batch")
+    width=codec.size(n) if tag[-1:]==b"2" else 0
     all_spans=[]
     programs=[]
     by_key={}
@@ -139,7 +158,7 @@ def read(n,forests,requests,pins,packet,*,bind_roots=None,extra_cuts=(),observe_
                 root.encode()
             else:
                 require(root is None,"unexpected fixed posting root in derived-root packet")
-            prog,(first,last,_)=_sketch(r,root,n,certain,ambiguous)
+            prog,(first,last,_)=_sketch(r,root,n,certain,ambiguous,width)
             require(previous<first and last<n,"overlapping or unissued posting roots")
             previous=last
             programs.append((key,root,prog))
@@ -179,8 +198,16 @@ def read(n,forests,requests,pins,packet,*,bind_roots=None,extra_cuts=(),observe_
                 stack.append(hist.atom(step,leaves[step]))
                 hashes+=1
                 certified.add(step)
-            else:
+            elif type(step) is hist.Ref:
                 stack.append(step)
+            else:
+                peaks=[]
+                for i,p in enumerate(step):
+                    require(p in leaves,"bulk group contains an unreturned raw payload")
+                    hist.carry(i,peaks,hist.atom(p,leaves[p]),hist.join)
+                    certified.add(p)
+                stack.append(hist.fold(peaks,hist.join))
+                hashes+=2*len(step)-1
         require(len(stack)==1 and (root is None or stack[0]==root),"posting does not match original certified key")
         actual_roots[key].append(stack[0])
     if bind_roots is not None:
