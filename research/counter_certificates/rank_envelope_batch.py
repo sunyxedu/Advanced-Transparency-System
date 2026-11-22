@@ -304,13 +304,13 @@ def _prepare(forests, requests, claimed, pins, n, extra_cuts=()):
     return cuts,keys,demands,wanted
 
 
-def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source="mixed", prebound=(), derive_roots=False, extra_cuts=(), bulk=False, rounded=False):
+def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source="mixed", prebound=(), derive_roots=False, extra_cuts=(), bulk=False, rounded=False, closure=Closure):
     import rank_bulk_codec as codec
     cuts,keys,demands,wanted = _prepare(forests,requests,claimed,pins,n,extra_cuts)
     width=codec.size(n) if bulk else 8
     def stamp_size(ref):
         return len(codec.opaque(ref,width)) if bulk else len(_stamp(ref))
-    model = Closure()
+    model = closure()
     raw,post,options = {},{}, {p:[] for p in wanted}
     parents={}
     forced=set()

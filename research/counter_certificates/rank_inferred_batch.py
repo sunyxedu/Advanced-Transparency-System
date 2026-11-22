@@ -11,7 +11,7 @@ import rank_envelope_batch as joint
 from vindex_history import uint
 
 
-def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,strategy="best",derive_roots=False,extra_cuts=(),bulk=False,rounded=False,alternate_heads=()):
+def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,strategy="best",derive_roots=False,extra_cuts=(),bulk=False,rounded=False,alternate_heads=(),closure=joint.Closure):
     alternate_heads=tuple(alternate_heads)
     extra_hashes=joint.layout_hashes(pins,alternate_heads)
     extra_cuts=(*extra_cuts,*joint.layout_splits(cut.n,alternate_heads))
@@ -22,7 +22,7 @@ def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,str
     bounds=[]
     for mode in modes:
         selected,opened,stats=joint.plan(forests,requests,claimed,pins,cut.n,tariff,payload_source=mode,
-                                         derive_roots=derive_roots,extra_cuts=extra_cuts,bulk=bulk,rounded=rounded)
+                                         derive_roots=derive_roots,extra_cuts=extra_cuts,bulk=bulk,rounded=rounded,closure=closure)
         uniform=not selected or len(selected)==len(wanted)
         cost=stats["score"] + (1-((len(wanted)+7)//8 if uniform else 0))*tariff.byte
         solves+=stats["cuts"]
