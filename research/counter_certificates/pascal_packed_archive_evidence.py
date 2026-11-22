@@ -24,13 +24,18 @@ from sorted_batch_edit import generate,verify
 
 
 def prices(view,head,qs,raw):
+    if hasattr(view,'resolve'):
+        view=type(view)(view.archive,head)
     plain=view.prove(qs,raw)
     packed=compact(head,qs,plain)
     wire,_=codec.encode(packed)
     result=read(head,qs,codec.decode(wire))
-    return result,dict(hidden=sum(isinstance(t,list) and t[0]==0 for t in plain[1]),
+    cost=dict(hidden=sum(isinstance(t,list) and t[0]==0 for t in plain[1]),
                        joins=sum(t==2 for t in plain[1]),wire=len(wire),
                        metadata_and_hashes=len(packed[1])+len(packed[2]))
+    if hasattr(view,'reconstruction_joins'):
+        cost['cold_prover_internal_joins']=view.reconstruction_joins
+    return result,cost
 
 
 def statistics(rows):
@@ -42,15 +47,19 @@ def statistics(rows):
     return out
 
 
-def packed_modes():
+def packed_modes(chunk=False):
+    if chunk:
+        from pascal_chunk_archive import ChunkArchive
+        return {'residual':ChunkArchive(),'residual-eager':ChunkArchive(eager=True)}
     return {'range':PackedArchive(), 'adjacent':PackedArchive('adjacent'),
             'range-4':PackedArchive(groups=4),'range-16':PackedArchive(groups=16)}
 
 
-def geometry(root):
+def geometry(root,resolve=lambda n:n):
     worst_range=prefix=0
     def visit(n,l,r):
         nonlocal worst_range,prefix
+        n=resolve(n)
         if n.left is None:
             prefix=max(prefix,r)
             worst_range=max(worst_range,prefix+l)
@@ -63,6 +72,8 @@ def geometry(root):
 
 
 def live_history(archive):
+    if hasattr(archive,'storage'):
+        return archive.storage()
     seen=set()
     internal=0
     todo=[h.page for h in archive.heads if h.page is not None]
@@ -78,7 +89,7 @@ def live_history(archive):
                 latest_slot_capacity=archive.capacity)
 
 
-def native_source(case,end,folder):
+def native_source(case,end,folder,chunk=False):
     s=build_case(case,end)
     base=Archive()
     material=authority.Material(s,base)
@@ -102,7 +113,7 @@ def native_source(case,end,folder):
         groups[q[0]].append((k,*q[4:7]))
     gold=small.load(s.graph,'answers')
     expected={((q[0],route(q[3]),*q[4:7])):g for q,g in zip(s.requests['ordinary'],gold,strict=True)}
-    modes=packed_modes()
+    modes=packed_modes(chunk)
     output={}
     contents=[]
     for i,values in enumerate(material.records,1):
@@ -130,9 +141,11 @@ def native_source(case,end,folder):
             assert verify(signed[j],native.size,delta,migrant)==actual
             (folder/f'{name}-{i}.source').write_bytes(same)
             peers[name]=(fresh,head)
-            metric=geometry(head.page)
+            metric=geometry(head.page,getattr(fresh,'resolve',lambda n:n))
             if name=='range':
                 assert metric['worst_interval_hidden']<=sum(parameters(a.capacity))
+            if chunk:
+                assert metric['worst_interval_hidden']<=a.phase.height
             output.setdefault(i,dict(raw_size=native.size,postings=native.count,issuance={}))[name]=dict(
                 original_rebracket_bytes=len(same),two_edit_bytes=72*len(delta)+len(primary)+len(migrant),
                 native_source_sha256=sha256(same).hexdigest(),**metric)
@@ -146,13 +159,15 @@ def native_source(case,end,folder):
                 assert sha256(caps.encode(got[0])).digest()==expected[(i,*q)]
                 results.append(cost)
             output[i]['issuance'][name]=dict(queries=len(which),prices=statistics(results))
+    if chunk:
+        assert [h.digest for h in modes['residual'].heads]==[h.digest for h in modes['residual-eager'].heads]
     return dict(case=case,raw_size=end,approved_flat_sha256=sha256(file.read_bytes()).hexdigest(),
                 approved_issuer_roles=['ordinary','grouped'],cuts=output,
                 writers={k:dict(releases=a.work,storage=live_history(a)) for k,a in modes.items()},
                 old_bplus=base.work,full_rebuild_native_joins=sum(max(0,h.count-1) for h in base.heads))
 
 
-def large():
+def large(chunk=False):
     import check_scaled_go_trace as source
     from check_snapshot_hash_archive import source_frames
     from scaled_go_direct_source import CALENDAR
@@ -161,7 +176,7 @@ def large():
     raw,tree,labels,bank,views,_,_=source.build(folder,save=False)
     frames=source_frames(raw,labels,CALENDAR)
     del bank
-    archives={'old-bplus':Archive(),**packed_modes()}
+    archives={'old-bplus':Archive(),**packed_modes(chunk)}
     for size,items in zip(CALENDAR,frames,strict=True):
         for a in archives.values():
             a.publish(size,items)
@@ -186,11 +201,13 @@ def large():
                 found,cost=prices(v,h,normalized,raw)
                 assert [sha256(caps.encode(ans)).digest() for ans in found]==gold
                 metrics[k]=cost
-            row[where]=dict(raw_size=ends[i],postings=archives['range'].heads[i].count,prices=metrics)
+            row[where]=dict(raw_size=ends[i],postings=archives['old-bplus'].heads[i].count,prices=metrics)
         workloads[name]=row
+    if chunk:
+        assert [h.digest for h in archives['residual'].heads]==[h.digest for h in archives['residual-eager'].heads]
     return dict(case='go49152',raw_size=len(raw),signed_raw_records=len(tree.rows) if hasattr(tree,'rows') else len(raw),
                 historically_approved_original_raw_sizes=[0,16,20,128],replayed_release_count=len(CALENDAR),
-                full_rebuild_native_joins=sum(max(0,h.count-1) for h in archives['range'].heads),
+                full_rebuild_native_joins=sum(max(0,h.count-1) for h in archives['old-bplus'].heads),
                 workloads=workloads,writers={k:dict(releases=a.work,storage=live_history(a) if k!='old-bplus'
                                                       else a.storage()) for k,a in archives.items()})
 
@@ -199,10 +216,11 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('case',choices=('go','sabre','large'))
     p.add_argument('end',type=int,nargs='?')
+    p.add_argument('--chunk',action='store_true')
     p.add_argument('--output',type=Path,default=Path('tmp/pascal-packed-archive-2026-11-22'))
     args=p.parse_args()
-    folder=args.output/(args.case+str(args.end or ''))
+    folder=args.output/(args.case+str(args.end or '')+('-residual' if args.chunk else ''))
     folder.mkdir(parents=True,exist_ok=True)
-    result=large() if args.case=='large' else native_source(args.case,args.end,folder)
+    result=large(args.chunk) if args.case=='large' else native_source(args.case,args.end,folder,args.chunk)
     (folder/'checked.json').write_text(json.dumps(result,sort_keys=True)+'\n')
     print(folder/'checked.json')
