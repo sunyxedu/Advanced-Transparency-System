@@ -172,7 +172,9 @@ def run(case,count,arms,out,dataset,*,negatives=True):
             qfile=where/'request'
             put(qfile,qwire)
             assert windows.read_questions(codec.decode(qfile.read_bytes()))==q
-            truth=caps.encode(controls.wanted(s,q))
+            wanted=controls.wanted(s,q)
+            truth=caps.encode(wanted)
+            distinct={p:v for response in wanted for p,v in response}
             put(where/'records.cbor',truth)
             seen={}
             prices={}
@@ -235,9 +237,18 @@ def run(case,count,arms,out,dataset,*,negatives=True):
                                   extra_minus_best_original=derived[won]-incumbent)
             result[role][mode]=dict(comparison=comparison,request_bytes=len(qwire),request_sha256=sha256(qwire).hexdigest(),queries=len(q),
                 held_original_epochs=sorted({r[0] for r in q}),expected_original_record_bytes=len(truth),
+                returned_occurrences=sum(len(row) for row in wanted),distinct_returned_positions=len(distinct),
+                distinct_raw_body_bytes=sum(len(body) for body in distinct.values()),
                 expected_sha256=sha256(truth).hexdigest(),matched=prices,asserted_rejections=rejected)
             print(case,count,role,mode,{k:v.get('response_bytes',v.get('br11',{}).get('bytes')) for k,v in prices.items()},flush=True)
+    installed=public_config(case,'ordinary')
+    certs={k:dict(bytes=len(material[k][0]),sha256=sha256(material[k][0]).hexdigest())
+           for k in ('range','flat') if k in material}
     report=dict(case=case,end=count,calendar=calendars,signed=s.sources['ordinary'][2],
+                raw_prefix=s.tree.at(count).root.hex(),
+                approved=dict(policy=s.trust.policy.hex(),raw_image=s.trust.raw_image.hex(),original=s.images,
+                              range_source=installed.interval,resumed=installed.fused,previous=installed.prefix,
+                              sorted_source=installed.flat),certificates=certs,
                 selected_arms=sorted(arms),native_original_pins='Every original request carries every specified BI or BG2 release pin.',
                 policies='Installed public verifier programs and policy. No per-log historical resolver state in the reader.',
                 response_transport='Entire message SWbytes1 raw/shared/zstd3 or QXbr Brotli-11, matching check_extended_source_queries.',
