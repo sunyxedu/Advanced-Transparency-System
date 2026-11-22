@@ -72,12 +72,97 @@ func (p *plan) hierarchical(start, width, rank, budget int) int {
 	return end
 }
 
-func makePlan(name string, width int) plan {
+// An internal split charges precisely the full-phase heads at which both
+// operands are present and the newly completed peak falls in the younger one.
+func splitToll(width, start, cut, end int) uint64 {
+	changes := (uint64(1) << (width - 1 - start)) - (uint64(1) << (width - 1 - cut))
+	if end < width {
+		changes -= changes >> (end - cut)
+	}
+	return changes
+}
+
+// Count carries into [start,cut) while [cut,end) is nonempty, up to an inclusive prefix.
+// Each full 2^end period consists of one excluded low block and identical surviving blocks.
+func carriesThrough(last uint64, start, cut, end int) uint64 {
+	perBlock := (uint64(1) << (cut - start)) - 1
+	blocks := (uint64(1) << (end - cut)) - 1
+	fullPeriod := last >> end
+	tail := last & ((uint64(1) << end) - 1)
+	activeBlock := tail >> cut
+	events := fullPeriod * perBlock * blocks
+	if activeBlock > 0 {
+		residual := (tail & ((uint64(1) << cut) - 1)) >> start
+		events += (activeBlock-1)*perBlock + residual
+	}
+	return events
+}
+
+type phaseCell struct {
+	cost uint64
+	cut  int
+}
+
+// Equal prices choose the smallest height split, matching the published layout.
+func (p *plan) optimal(width, rank int, last uint64) {
+	const infinity = ^uint64(0)
+	key := func(r, a, e int) int { return (r*(width+1)+a)*(width+1) + e }
+	table := make([]phaseCell, (rank+1)*(width+1)*(width+1))
+	for a := 0; a < width; a++ {
+		for e := a + 2; e <= width; e++ {
+			table[key(0, a, e)].cost = infinity
+		}
+	}
+	for r := 1; r <= rank; r++ {
+		for span := 2; span <= width; span++ {
+			for a := 0; a+span <= width; a++ {
+				e := a + span
+				best := phaseCell{cost: infinity}
+				for b := a + 1; b < e; b++ {
+					older := table[key(r-1, b, e)].cost
+					younger := table[key(r, a, b)].cost
+					toll := splitToll(width, a, b, e)
+					if last != 0 {
+						toll = carriesThrough(last, a, b, e) - carriesThrough((uint64(1)<<(width-1))-1, a, b, e)
+					}
+					if infinity-older < younger || infinity-older-younger < toll {
+						continue
+					}
+					value := older + younger + toll
+					if value < best.cost {
+						best = phaseCell{value, b}
+					}
+				}
+				table[key(r, a, e)] = best
+			}
+		}
+	}
+	var build func(r, a, e int) int
+	build = func(r, a, e int) int {
+		if e-a == 1 {
+			return p.band(a, e, nil)
+		}
+		split := table[key(r, a, e)].cut
+		if split <= a || split >= e {
+			panic("no representable finite height layout")
+		}
+		younger := build(r, a, split)
+		older := build(r-1, split, e)
+		return p.band(a, e, []int{younger, older})
+	}
+	build(rank, 0, width)
+	p.rank = rank
+}
+
+func makePlan(name string, width int, last uint64) plan {
+	if name == "peak_left" {
+		return plan{}
+	}
 	p := plan{atHeight: make([]int, width), rank: 1}
 	switch name {
 	case "rfc":
 		p.band(0, width, nil)
-	case "right", "left":
+	case "right", "left", "left_archive":
 		var children []int
 		start, end := 0, 4
 		for start < width {
@@ -101,16 +186,23 @@ func makePlan(name string, width int) plan {
 			}
 			p.rank++
 		}
+	case "phase2", "phase3", "phase4", "cutoff2", "cutoff3", "cutoff4":
+		p.optimal(width, int(name[len(name)-1]-'0'), last)
 	default:
 		panic("unknown profile")
 	}
 	return p
 }
 
-func makePlans(name string, width int) []plan {
+func makePlans(name string, extent int) []plan {
+	width := bits.Len(uint(extent))
 	plans := make([]plan, width+1)
 	for h := 1; h <= width; h++ {
-		plans[h] = makePlan(name, h)
+		var last uint64
+		if h == width && len(name) >= 6 && name[:6] == "cutoff" {
+			last = uint64(extent)
+		}
+		plans[h] = makePlan(name, h, last)
 	}
 	return plans
 }
@@ -154,12 +246,33 @@ func (w *workspace) combine(p *plan, node int, n uint64) digest {
 	return result
 }
 
-func (w *workspace) publish(plans []plan, left bool, leaves []digest) {
+type foldMode int
+
+const (
+	cachedTree foldMode = iota
+	cachedLeft
+	archivedLeft
+	peakLeft
+)
+
+func mode(name string) foldMode {
+	switch name {
+	case "left":
+		return cachedLeft
+	case "left_archive":
+		return archivedLeft
+	case "peak_left":
+		return peakLeft
+	default:
+		return cachedTree
+	}
+}
+
+func (w *workspace) publish(plans []plan, folding foldMode, leaves []digest) {
 	w.joins = 0
 	saved := 0
 	for i, leaf := range leaves {
 		n := uint64(i + 1)
-		p := &plans[bits.Len64(n)]
 		h := bits.TrailingZeros64(n)
 		node := leaf
 		w.archive[saved] = node
@@ -170,10 +283,25 @@ func (w *workspace) publish(plans []plan, left bool, leaves []digest) {
 			saved++
 		}
 		w.peaks[h] = node
+		if folding == peakLeft {
+			if older := n & (n - 1); older != 0 {
+				node = w.join(w.heads[older-1], node)
+			}
+			w.heads[i] = node
+			continue
+		}
+		p := &plans[bits.Len64(n)]
 		index := p.atHeight[h]
 		current := w.combine(p, index, n)
+		if folding == archivedLeft {
+			if older := n >> p.bands[index].end << p.bands[index].end; older != 0 {
+				current = w.join(w.heads[older-1], current)
+			}
+			w.heads[i] = current
+			continue
+		}
 		w.cached[index] = current
-		if left {
+		if folding == cachedLeft {
 			if n>>p.bands[index].end != 0 {
 				current = w.join(w.prefixes[index+1], current)
 			}
@@ -231,6 +359,7 @@ type result struct {
 func main() {
 	corpus := flag.String("corpus", "", "original Go sumdb JSON with Texts")
 	rounds := flag.Int("rounds", 9, "individually measured rounds in shuffled order")
+	seed := flag.Int64("seed", 65137, "seed for the per-round profile order")
 	flag.Parse()
 	if *rounds < 1 {
 		panic("positive number of measured rounds required")
@@ -263,16 +392,18 @@ func main() {
 			leaves[i] = sha256.Sum256(scratch[:len(r)+1])
 		}
 	}
-	names := []string{"rfc", "right", "left", "b24", "b32"}
+	names := []string{"rfc", "right", "left", "b24", "b32", "phase2", "phase3", "phase4", "cutoff2", "cutoff3", "cutoff4", "left_archive", "peak_left"}
 	plans := make(map[string][]plan)
 	reports := make(map[string]*result)
 	maxNodes := 0
 	for _, name := range names {
-		table := makePlans(name, h)
+		table := makePlans(name, n)
 		plans[name] = table
 		r := &result{PeakSlots: h, PlanRepetitions: 64}
 		for _, p := range table {
-			r.MaxCacheSlots = max(r.MaxCacheSlots, len(p.bands))
+			if name != "left_archive" {
+				r.MaxCacheSlots = max(r.MaxCacheSlots, len(p.bands))
+			}
 			r.PhasePlanNodes += len(p.bands)
 			r.PhaseHeightSlots += len(p.atHeight)
 			if name == "left" && len(p.bands) > 0 {
@@ -282,7 +413,7 @@ func main() {
 		maxNodes = max(maxNodes, r.MaxCacheSlots)
 		r.PlanBuilds = measure(func() {
 			for j := 0; j < r.PlanRepetitions; j++ {
-				last := makePlans(name, h)
+				last := makePlans(name, n)
 				if len(last[h].bands) != len(table[h].bands) {
 					panic("unstable public plan")
 				}
@@ -296,16 +427,16 @@ func main() {
 	debug.SetGCPercent(-1)
 	leafHashes()
 	for _, name := range names {
-		w.publish(plans[name], name == "left", leaves)
+		w.publish(plans[name], mode(name), leaves)
 	}
-	random := rand.New(rand.NewSource(65137))
+	random := rand.New(rand.NewSource(*seed))
 	var leafTimes []duration
 	for round := 0; round < *rounds; round++ {
 		leafTimes = append(leafTimes, measure(leafHashes))
 		for _, id := range random.Perm(len(names)) {
 			name := names[id]
 			r := reports[name]
-			r.Publication = append(r.Publication, measure(func() { w.publish(plans[name], name == "left", leaves) }))
+			r.Publication = append(r.Publication, measure(func() { w.publish(plans[name], mode(name), leaves) }))
 			stream := sha256.New()
 			for _, root := range w.heads {
 				stream.Write(root[:])
@@ -321,7 +452,7 @@ func main() {
 	}
 	whole := map[string]any{"originals": n, "raw_record_bytes": payload, "leaf_hashing": leafTimes, "profiles": reports,
 		"perfect_archive_digests": len(w.archive), "all_head_digests": len(w.heads), "runtime": runtime.Version(),
-		"shuffle_seed": 65137, "rounds": *rounds, "worker_threads": 1}
+		"shuffle_seed": *seed, "rounds": *rounds, "worker_threads": 1}
 	if err := json.NewEncoder(os.Stdout).Encode(whole); err != nil {
 		panic(err)
 	}

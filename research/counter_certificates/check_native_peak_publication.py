@@ -1,6 +1,9 @@
 """Cross-check compiled peak publication against authenticated Go records and independent Python logs."""
 
 import argparse
+from copy import deepcopy
+from dataclasses import dataclass
+from functools import lru_cache
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -10,7 +13,9 @@ from time import monotonic_ns, process_time_ns
 
 from ackermann_peak_log import Layout as Hierarchy, Log as HierarchicalLog
 from banded_peak_log import Layout, Log, verify_batch, verify_link
+from binary_batch_cost import peak_batch_witness
 from ct_cold_disclosure import TreeHash
+from optimal_peak_phase import BoundedLayout, OptimalLayout, compile_phase
 from source_public_sample import load
 
 
@@ -23,11 +28,61 @@ class Meter(TreeHash):
         return TreeHash.join(left, right)
 
 
+@dataclass(frozen=True)
+class PredeterminedCutoff(BoundedLayout):
+    """The terminal partial phase is optimized knowing the originally declared endpoint."""
+    last: int
+
+    @lru_cache(maxsize=8)
+    def schedule(self, width):
+        cutoff = self.last if width == self.last.bit_length() else None
+        return compile_phase(width, self.rank, through=cutoff)
+
+
+def worst_batch(layout, last):
+    # In a fixed phase adding peak slots preserves existing left turns after unary
+    # contraction. Only inclusion-maximal bitmasks under the last size are needed.
+    width = last.bit_length()
+    candidates = {(1 << h) - 1 for h in range(1, width)}
+    candidates.add(last)
+    for b in range(width - 1):
+        if last & (1 << b):
+            candidates.add((last >> (b + 1) << (b + 1)) + (1 << b) - 1)
+    witnesses = [(peak_batch_witness(layout.tree(n)), n) for n in sorted(candidates)]
+    witness, head = max(witnesses, key=lambda pair: pair[0].extra)
+    return dict(extra=witness.extra, head=head, batch=witness.batch,
+                original_optimum=witness.optimal_internal, worst_internal=witness.worst_internal)
+
+
 def timings(rows):
     wall = [r["WallNS"] / 1_000_000 for r in rows]
     cpu = [r["ThreadUS"] / 1_000 for r in rows]
     return dict(wall_ms=[min(wall), median(wall), max(wall)],
                 thread_ms=[min(cpu), median(cpu), max(cpu)])
+
+
+def pool(reports):
+    """Pool raw timings only after checking that every run used identical inputs, shapes and outputs."""
+    combined = deepcopy(reports[0])
+    for report in reports[1:]:
+        for key in ("originals", "raw_record_bytes", "perfect_archive_digests", "all_head_digests",
+                    "runtime", "worker_threads"):
+            assert combined[key] == report[key]
+        assert combined["profiles"].keys() == report["profiles"].keys()
+        assert len(report["leaf_hashing"]) == report["rounds"]
+        combined["rounds"] += report["rounds"]
+        combined["leaf_hashing"].extend(report["leaf_hashing"])
+        for name, actual in report["profiles"].items():
+            merged = combined["profiles"][name]
+            assert len(actual["Publication"]) == report["rounds"]
+            assert merged.keys() == actual.keys()
+            assert all(merged[k] == actual[k] for k in merged
+                       if k not in ("Publication", "PlanBuilds", "PlanRepetitions"))
+            merged["Publication"].extend(actual["Publication"])
+            merged["PlanRepetitions"] += actual["PlanRepetitions"]
+            for k in merged["PlanBuilds"]:
+                merged["PlanBuilds"][k] += actual["PlanBuilds"][k]
+    return combined
 
 
 def check(corpus, verifier, native):
@@ -52,6 +107,18 @@ def check(corpus, verifier, native):
     layouts = {"rfc": (Log, reference), "right": (Log, Layout.growing()),
                "left": (Log, Layout.growing(forward=True)), "b24": (HierarchicalLog, Hierarchy(24)),
                "b32": (HierarchicalLog, Hierarchy(32))}
+    if "phase2" in native["profiles"]:
+        layouts["left_archive"] = (Log, Layout.growing(forward=True))
+        layouts["peak_left"] = (Log, Layout(tuple(range(64)), forward=True))
+        for rank in (2, 3, 4):
+            layouts[f"phase{rank}"] = (HierarchicalLog, BoundedLayout(rank))
+            if "cutoff2" in native["profiles"]:
+                layouts[f"cutoff{rank}"] = (HierarchicalLog, PredeterminedCutoff(rank, n))
+        adaptive = OptimalLayout()
+        matches = all(adaptive.schedule(h).bands == layouts["phase3"][1].schedule(h).bands
+                      for h in range(1, n.bit_length() + 1))
+    else:
+        matches = None
     assert set(layouts) == set(native["profiles"])
     parsed = {}
     for name, (log_type, layout) in layouts.items():
@@ -81,9 +148,15 @@ def check(corpus, verifier, native):
             proof = log.link(size, n, new_layout=reference)
             verify_link(layout, size, wanted[size], reference, n, sample.tree.at(n).root, proof)
             link_ct += 1
+        # The Go compiler keeps one native (uint64 price, int split) cell per
+        # rectangle entry at each rank while choosing the current public topology.
+        optimizer_cells = ((int(name[-1]) + 1) * (n.bit_length() + 1) ** 2
+                           if name.startswith(("phase", "cutoff")) else 0)
         parsed[name] = {
+            "maximum_native_transient_optimizer_cells": optimizer_cells,
             "all_head_sha256": stream.hexdigest(),
             "hashes": results["Hashes"],
+            "worst_historical_batch": worst_batch(layout, n),
             "publication": timings(results["Publication"]),
             "plan_wall_ms_mean": results["PlanBuilds"]["WallNS"] / results["PlanRepetitions"] / 1_000_000,
             "current_plan_cache_digest_slots": results["MaxCacheSlots"],
@@ -110,6 +183,14 @@ def check(corpus, verifier, native):
         "leaf_hashing": timings(native["leaf_hashing"]),
         "native_compiler": native["runtime"],
         "native_rounds": native["rounds"],
+        "paired_wall_ratios": {
+            f"{candidate}/{control}": median(
+                a["WallNS"] / b["WallNS"] for a, b in zip(native["profiles"][candidate]["Publication"],
+                                                          native["profiles"][control]["Publication"], strict=True))
+            for candidate, control in (("phase2", "right"), ("phase3", "left_archive"))
+            if candidate in native["profiles"]
+        },
+        "default_optimal_layout_matches_phase3_at_every_sample_width": matches,
         "profiles": parsed,
     }
 
@@ -118,6 +199,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("corpus", type=Path)
     parser.add_argument("verifier", type=Path, help="existing sum.golang.org note and prefix verifier")
-    parser.add_argument("native", type=Path, help="output JSON from peak_publication_bench/main.go")
+    parser.add_argument("native", type=Path, nargs="+", help="replicate JSON outputs from peak_publication_bench/main.go")
     args = parser.parse_args()
-    print(json.dumps(check(args.corpus, args.verifier, json.loads(args.native.read_bytes())), sort_keys=True))
+    native = pool([json.loads(path.read_bytes()) for path in args.native])
+    print(json.dumps(check(args.corpus, args.verifier, native), sort_keys=True))
