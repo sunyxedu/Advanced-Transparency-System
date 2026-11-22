@@ -1,19 +1,23 @@
 """Open both the bare original cumulative mapper and historical windows from the same native frontiers."""
 
 from collections import defaultdict
+from hashlib import sha256
 from pathlib import Path
+from struct import pack
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 import checkpoint_manifest as manifest
 from compact_manifest_projection import Pool, get_keys, natural, put_keys
 from ct_balance_log import route
 from ct_semantic_index import varint
 import external_prefix_caps as caps
+from detached_graph_read import signed_link
 from monotone_graph import Reader
 from packed_digit_runs import require
 import rank_envelope_batch as joint
 import rank_inferred_batch as inferred
-from rfc_source_batch import aligned_widths
+from rfc_source_batch import aligned_widths,fold,push_aligned
 import shared_manifest_source as source
 from shared_window_service import checked_requests
 from vindex_history import digest, uint
@@ -38,7 +42,7 @@ def tiles(frames):
     return result
 
 
-def build(archive,requests,tariff=joint.Tariff(),*,strategy="best"):
+def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,early=True):
     states=archive.views["ordinary"]
     n=states[-1].size
     qs,pins=original_queries(requests,n,states[-1].raw)
@@ -46,12 +50,18 @@ def build(archive,requests,tariff=joint.Tariff(),*,strategy="best"):
     pool=Pool(public,{}, {})
     rows,forests=[],defaultdict(list)
     header=bytearray()
-    for a,b in zip(states,states[1:]):
+    through=max((r[0] for r in requests),default=0) if early else len(states)-1
+    for epoch,(a,b) in enumerate(zip(states,states[1:]),1):
         lo,hi=a.size,b.size
         m,handles=manifest.make(archive.trust.policy,lo,archive.raw[lo:hi],archive.labels[lo:hi])
         order=[k for k,_ in m.rows]
         rows.append((lo,hi,order))
-        header.extend(varint(hi-lo)+varint(len(order))+put_keys(pool,order))
+        header.extend(varint(hi-lo)+varint(len(order)))
+        if epoch>through:
+            if order:
+                header.extend(m.statement()[-32:])
+            continue
+        header.extend(put_keys(pool,order))
         for key,node in handles:
             wire=key.to_bytes(32,"big")
             forests[wire].append(node)
@@ -70,15 +80,16 @@ def build(archive,requests,tariff=joint.Tariff(),*,strategy="best"):
         forests.setdefault(key,[])
     ends=tuple(a+w for a,w in tiles(rows))
     proof,stats=inferred.encode(archive.tree.at(n),forests,qs,claimed,pins,archive.raw,tariff,
-                                 derive_roots=True,extra_cuts=ends,strategy=strategy)
+                                 derive_roots=True,extra_cuts=ends,strategy=strategy,bulk=bulk)
     need_cover=not any(r[1]==n for r in requests)
-    return [b"RBcarry1", bytes(header), states[-1].raw if need_cover else None, proof], dict(stats,layout=len(header))
+    return [b"RBcarry2" if early else b"RBcarry1",bytes(header),states[-1].raw if need_cover else None,proof],dict(
+        stats,layout=len(header),expanded_epochs=through)
 
 
 def read(kind,carry,signed,requests,packet,notes=None):
-    require(kind in ("ordinary","grouped") and type(packet) is list and len(packet)==4 and packet[0]==b"RBcarry1",
+    require(kind in ("ordinary","grouped") and type(packet) is list and len(packet)==4 and packet[0] in (b"RBcarry1",b"RBcarry2"),
             "wrong original cumulative window certificate")
-    _,header,cover,proof=packet
+    tag,header,cover,proof=packet
     trust,n=carry.trust,carry.size
     if any(r[1]==n for r in requests):
         require(cover is None,"redundant original pin")
@@ -88,12 +99,21 @@ def read(kind,carry,signed,requests,packet,notes=None):
     reader=Reader(header)
     counts=defaultdict(int)
     frames=[]
+    through=max((r[0] for r in requests),default=0) if tag==b"RBcarry2" else carry.epochs
+    require(uint(through) and through<=carry.epochs,"unknown original release")
+    suffix=[]
     base=total=0
-    for _ in range(carry.epochs):
+    for epoch in range(1,carry.epochs+1):
         length,terms=natural(reader),natural(reader)
-        total+=terms
-        require(0<length<=1<<20 and base+length<=n and total<=len(proof),"wrong cumulative frame geometry")
-        keys=get_keys(pool,terms,reader)
+        require(0<length<=1<<20 and base+length<=n and terms<1<<32,"wrong cumulative frame geometry")
+        if epoch>through:
+            names=reader.take(32) if terms else sha256(b"CPGRPS01"+bytes(4)).digest()
+            suffix.append((terms,names))
+            keys=[]
+        else:
+            total+=terms
+            require(total<=len(proof),"oversized group list")
+            keys=get_keys(pool,terms,reader)
         require(len(keys)==len(set(keys)),"repeated original frame key")
         frames.append((base,base+length,keys))
         base+=length
@@ -113,25 +133,42 @@ def read(kind,carry,signed,requests,packet,notes=None):
         require(actual_hashes.keys()==needed,"missing aligned original subtree")
         cursor=defaultdict(int)
         manifests=[]
-        for start,stop,keys in frames:
+        peaks=[]
+        chain=carry.trust.rules().initial_vm
+        for epoch,(start,stop,keys) in enumerate(frames):
             pos=start
             roots=[]
             for width in aligned_widths(start,stop):
                 roots.append(actual_hashes[pos,width])
+                push_aligned(peaks,width,roots[-1])
                 pos+=width
-            rows=[]
-            for key in keys:
-                wire=key.to_bytes(32,"big")
-                ref=derived[wire][cursor[key]]
-                cursor[key]+=1
-                require(start<=ref.first<=ref.last<stop,"occurrence outside original application release")
-                rows.append((key,ref))
-            manifests.append(manifest.Manifest(trust.policy,start,stop-start,tuple(roots),tuple(rows)))
-        checked=source.open_frames(carry,manifests,signed,notes)
-        original=checked.binary if kind=="ordinary" else checked.grouped
-        views=checked.binary_views if kind=="ordinary" else checked.grouped_views
-        require(checked.binary_views[-1].raw==cover,"raw proof covers a different cumulative prefix")
-        checked_requests(kind,requests,original,dict(enumerate(views)))
+            if epoch<through:
+                rows=[]
+                for key in keys:
+                    wire=key.to_bytes(32,"big")
+                    ref=derived[wire][cursor[key]]
+                    cursor[key]+=1
+                    require(start<=ref.first<=ref.last<stop,"occurrence outside original application release")
+                    rows.append((key,ref))
+                m=manifest.Manifest(trust.policy,start,stop-start,tuple(roots),tuple(rows))
+                manifests.append(m)
+                statement=m.statement()
+            else:
+                count,names=suffix[epoch-through]
+                forest=sha256(b"CPRAWS01"+pack(">I",len(roots))+b"".join(roots)).digest()
+                statement=b"CPSRC001"+trust.policy+pack(">QQI",start,stop-start,count)+forest+names
+            chain=sha256(b"CPCHAIN1"+chain+statement).digest()
+        require(chain==carry.target and fold(tuple(h for _,h in peaks))==cover,
+                "unbound cumulative original group or raw forest")
+        signed_size,signed_root=signed_link(trust.origin,signed,SimpleNamespace(size=n,raw=cover),notes)
+        _,endpoints,last,grouped=source._histories(trust,manifests)
+        if kind=="ordinary":
+            context=(trust.rules(),endpoints[-1],signed_size,signed_root)
+            views=[v.state for v in endpoints]
+        else:
+            context=source.groups.VerifiedGroupSource(trust.rules(),last,signed_size,signed_root)
+            views=grouped
+        checked_requests(kind,requests,context,dict(enumerate(views)))
     answers,stats=inferred.read(n,{key:[None]*counts[key] for key in qs},qs,pins,proof,bind_roots=bind,
                                 extra_cuts=tuple(a+w for a,w in required),observe_raw=observe)
     return tuple(answers[route(k).to_bytes(32,"big"),size,lo,hi,last] for _,size,_,k,lo,hi,last,_ in requests),stats

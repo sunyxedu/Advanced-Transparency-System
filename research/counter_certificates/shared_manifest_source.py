@@ -151,7 +151,7 @@ def verify(trust, receipt, host, signed, packet, sumdb=None):
     return disclose(authenticate(trust, receipt, host), signed, packet, sumdb)
 
 
-def _rebuild(trust, manifests, signed, sumdb):
+def _histories(trust, manifests):
     p = trust.rules()
     ordinary = nested_binary_control.Archive(joint_only=True)
     binary_history = Directory(TreeHash, True)
@@ -180,7 +180,12 @@ def _rebuild(trust, manifests, signed, sumdb):
         for key, ref in m.rows:
             by_key.setdefault(key, []).append((i, ref))
         chain = after
-    n, root = signed_link(trust.origin, signed, registered.states[-1].cut, sumdb)
-    return Projection(manifests, by_key, (p,endpoints[-1],n,root),
-                      groups.VerifiedGroupSource(p,registered.states[-1],n,root),
-                      tuple(s.state for s in endpoints), tuple(grouped_views))
+    return by_key,endpoints,registered.states[-1],tuple(grouped_views)
+
+
+def _rebuild(trust, manifests, signed, sumdb):
+    p=trust.rules()
+    by_key,endpoints,last,grouped_views=_histories(trust,manifests)
+    n,root=signed_link(trust.origin,signed,last.cut,sumdb)
+    return Projection(manifests,by_key,(p,endpoints[-1],n,root),groups.VerifiedGroupSource(p,last,n,root),
+                      tuple(s.state for s in endpoints),grouped_views)

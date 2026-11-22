@@ -20,7 +20,10 @@ def run(s,case,root,folder):
     context=caps.encode([original,s.signature])
     gold=load(s.graph,"answers")
     result={}
-    for name,(ids,extra) in workloads(s,case).items():
+    sessions=workloads(s,case)
+    for i in range(len(s.views["ordinary"])-1):
+        sessions["through-"+str(i)]=([j for j,r in enumerate(s.requests["ordinary"]) if r[0]<=i],None)
+    for name,(ids,extra) in sessions.items():
         q=([s.requests["ordinary"][i] for i in ids] if ids is not None else
            [[*r[:-1],s.views["ordinary"][r[0]].mapping] for r in extra])
         truth=tuple(wanted(s,q))
@@ -46,7 +49,13 @@ def run(s,case,root,folder):
                 else:
                     raise AssertionError("truncated original projection accepted")
         (folder/(name+".wire")).write_bytes(wire)
-        result[name]=dict(**counts,requests=len(q),hashes=stats["hashes"],proof_wire=len(wire),
+        original_size=None
+        if name.startswith("through-"):
+            full,_=windows.build(s,q,early=False)
+            full_wire,_=transport.encode(full)
+            assert windows.read("ordinary",cover,s.signature,q,transport.decode(full_wire),s.notes)[0]==truth
+            original_size=len(full_wire)+len(context)
+        result[name]=dict(**counts,requests=len(q),hashes=stats["hashes"],proof_wire=len(wire),full_prefix_cold=original_size,
                           total_cold=len(wire)+len(context),indexed=cover.size,signed_size=s.sources["ordinary"][2])
         print(name,result[name],flush=True)
     (folder/"results.json").write_text(json.dumps(result,sort_keys=True)+"\n")
