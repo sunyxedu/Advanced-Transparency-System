@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 #include <sys/mman.h>
@@ -28,6 +29,8 @@ W power_tri(W n, bool inverse) {
 unsigned ilog(W n) {return 63u-unsigned(__builtin_clzll(n));}
 enum Mode {chirp=0,qpascal=1,pascal=2};
 
+#include "diagonal_moment_rns.hpp"
+
 // Invert the next 64 nonzero factors while consuming the current 64. Each
 // appended word receives exactly three lookahead slots. No boundary copying.
 class Factors {
@@ -39,6 +42,9 @@ class Factors {
     unsigned current_=0, at_=0, slot_=0;
     W next_denominator() {
         ++position_;
+        // A speculative lookahead block may straddle the field period. Its
+        // unused padding must not make earlier valid inverses vanish.
+        if (position_>=P-1) return 1;
         if (mode_==pascal) return position_;
         qpower_=mul(qpower_,q_);
         return sub(1,qpower_);
@@ -72,20 +78,23 @@ public:
     }
 };
 
-class Array {
-    W *ptr_;
+template<class T> class Mapped {
+    T *ptr_;
     W size_;
 public:
-    explicit Array(W n) : ptr_(nullptr), size_(n) {
-        void* p=mmap(nullptr,8*n,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    explicit Mapped(W n) : ptr_(nullptr), size_(n) {
+        if(n>std::numeric_limits<std::size_t>::max()/sizeof(T)) throw std::bad_alloc();
+        void* p=mmap(nullptr,sizeof(T)*n,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
         if (p==MAP_FAILED) throw std::bad_alloc();
-        ptr_=static_cast<W*>(p);
+        ptr_=static_cast<T*>(p);
     }
-    ~Array() {if (ptr_) munmap(ptr_,8*size_);}
-    Array(const Array&)=delete;
-    W& operator[](W i) {return ptr_[i];}
-    const W& operator[](W i) const {return ptr_[i];}
+    ~Mapped() {if (ptr_) munmap(ptr_,sizeof(T)*size_);}
+    Mapped(const Mapped&)=delete;
+    T& operator[](W i) {return ptr_[i];}
+    const T& operator[](W i) const {return ptr_[i];}
 };
+
+using Array=Mapped<W>;
 
 class Source {
     // Segment h covers input indices [2^h-1,2^(h+1)-1). Never moves old rows.
@@ -99,24 +108,35 @@ public:
     W at(W i) const {unsigned h=ilog(i+1); return (*data_[h])[i+1-(W(1)<<h)];}
 };
 
-template<class Data,class Table>
+template<class Ring,class Data,class Table>
 void butterfly(Data& v, const Table& tw, W l, W width, W i, bool inv) {
     W half=width/2, j=i&(half-1), at=(i/half)*width+j, angle=(l/width)*j;
-    W x=v[at], y=mul(v[at+half],tw[inv ? (-angle&(l-1)):angle]);
-    v[at]=add(x,y); v[at+half]=sub(x,y);
+    auto x=v[at], y=Ring::times(v[at+half],tw[inv ? (-angle&(l-1)):angle]);
+    v[at]=Ring::plus(x,y); v[at+half]=Ring::minus(x,y);
 }
 
-class Band {
+class ScheduledBand {
+public:
+    W total=0, jobs=0, reserved=0;
+    virtual ~ScheduledBand()=default;
+    virtual W advance(W,const Source&,W&,W&)=0;
+};
+
+template<class Ring> class Band final : public ScheduledBand {
+    using V=typename Ring::Value;
     enum Phase {plan, invert_factor, fill_factor, kernel_fft, load, forward, product, backward, scatter, idle};
     Phase phase_=plan;
-    W i_=0, span_=2, start_=0, tw_next_=1, inverse_tri_, inverse_ratio_;
-    const W root_, ginv_;
+    W i_=0, span_=2, start_=0, inverse_tri_, inverse_ratio_;
+    V tw_next_=Ring::lift(1);
+    const V root_,scale_;
+    const W ginv_;
     const Mode mode_;
-    W factorial_=1, qpower_=1, ifactor_=1, scale_;
-    Array rev_, tw_, kernel_, a_, v_, pending_;
+    W factorial_=1, qpower_=1, ifactor_=1;
+    Array rev_,pending_;
+    Mapped<V> tw_,kernel_,a_,v_;
 
-    void fft_step(Array& data,bool inv,Phase next) {
-        butterfly(data,tw_,l,span_,i_,inv);
+    void fft_step(Mapped<V>& data,bool inv,Phase next) {
+        butterfly<Ring>(data,tw_,l,span_,i_,inv);
         if (++i_==l/2) {
             i_=0;
             if (span_==l) {phase_=next; span_=2;}
@@ -128,12 +148,12 @@ class Band {
         case plan:
             if (!i_) rev_[i_]=0;
             else rev_[i_]=(rev_[i_>>1]>>1)|((i_&1)<<(height-1));
-            tw_[i_]=tw_next_; tw_next_=mul(tw_next_,root_);
+            tw_[i_]=tw_next_; tw_next_=Ring::times(tw_next_,root_);
             if (mode_==chirp && i_<2*b) {
-                kernel_[rev_[i_]]=inverse_tri_;
+                kernel_[rev_[i_]]=Ring::times(Ring::lift(inverse_tri_),scale_);
                 inverse_tri_=mul(inverse_tri_,inverse_ratio_);
                 inverse_ratio_=mul(inverse_ratio_,ginv_);
-            } else if (mode_==chirp) kernel_[rev_[i_]]=0;
+            } else if (mode_==chirp) kernel_[rev_[i_]]=Ring::lift(0);
             else if (i_ && i_<l-1) {
                 if (mode_==qpascal) qpower_=mul(qpower_,ginv_);
                 factorial_=mul(factorial_,mode_==qpascal ? sub(1,qpower_) : i_);
@@ -147,7 +167,7 @@ class Band {
             break;
         case fill_factor: {
             W lag=l-1-i_;
-            kernel_[rev_[lag-2*b]]=mul(ifactor_,scale_);
+            kernel_[rev_[lag-2*b]]=Ring::times(Ring::lift(ifactor_),scale_);
             ifactor_=mul(ifactor_,mode_==qpascal ? sub(1,qpower_) : lag-1);
             if (mode_==qpascal) qpower_=mul(qpower_,G);
             if (++i_==2*b) {i_=0;phase_=kernel_fft;}
@@ -155,18 +175,18 @@ class Band {
         }
         case kernel_fft: fft_step(kernel_,false,load);break;
         case load:
-            a_[rev_[i_]]=i_<b ? raw.at(start_+i_) : 0;
+            a_[rev_[i_]]=Ring::lift(i_<b ? raw.at(start_+i_) : 0);
             if (++i_==l) {i_=0;phase_=forward;}
             break;
         case forward: fft_step(a_,false,product);break;
         case product:
-            v_[rev_[i_]]=mul(a_[i_],kernel_[i_]);
+            v_[rev_[i_]]=Ring::times(a_[i_],kernel_[i_]);
             if (++i_==l) {i_=0;phase_=backward;}
             break;
         case backward: fft_step(v_,true,scatter);break;
         case scatter: {
             W target=(start_+2*b+i_)&(l-1);
-            pending_[target]=add(pending_[target],v_[i_]);
+            pending_[target]=add(pending_[target],Ring::lower(v_[i_]));
             if (++i_==3*b-1) {i_=0;phase_=idle;}
             break;
         }
@@ -177,15 +197,13 @@ public:
     // Initialization expressions use the constructor parameter, independent
     // of member declaration order.
     const W b,l,height,setup,job,first_quota,quota;
-    W total=0, jobs=0;
     explicit Band(W size,Mode mode) :
-        inverse_tri_(mode==chirp ? mul(power_tri(2*size,true),power(4*size,P-2)) : 1),
+        inverse_tri_(mode==chirp ? power_tri(2*size,true) : 1),
         inverse_ratio_(mode==chirp ? power(G,invert_exp(2*size)) : 1),
-        root_(power(G,(P-1)/(4*size))),ginv_(power(G,P-2)),
-        mode_(mode),scale_(power(4*size,P-2)),
-        rev_(4*size),tw_(4*size),kernel_(4*size),a_(4*size),v_(4*size),pending_(4*size),
+        root_(Ring::omega(4*size)),scale_(Ring::normalize(4*size)),ginv_(power(G,P-2)),mode_(mode),
+        rev_(4*size),pending_(4*size),tw_(4*size),kernel_(4*size),a_(4*size),v_(4*size),
         b(size),l(4*size),height(ilog(l)),setup(l+l/2*height+(mode==chirp ? 0 : 64+2*b)),job(2*l+l*height+3*b-1),
-        first_quota((setup+job+b-1)/b),quota((job+b-1)/b) {}
+        first_quota((setup+job+b-1)/b),quota((job+b-1)/b) {reserved=l*(2+4*(sizeof(V)/sizeof(W)));}
     W advance(W n,const Source& raw,W& used,W& cap) {
         if (n==b) return 0; // First complete input block is already addressable.
         W limit=jobs ? quota : first_quota;
@@ -205,14 +223,15 @@ public:
 
 class Online {
     Source source_;
-    std::array<std::unique_ptr<Band>,64> bands_;
+    std::array<std::unique_ptr<ScheduledBand>,64> bands_;
+    const W small_limit_;
     W tri_=1, ratio_=1,fact_=1,ifact_=1;
     const Mode mode_;
     std::unique_ptr<Factors> factors_;
 public:
     W n=0,count=0,slots=0,limit=0,total=0,maximum=0;
     bool failed=false;
-    explicit Online(Mode mode):mode_(mode) {
+    explicit Online(Mode mode,W limit=MAX_NTT):small_limit_(limit),mode_(mode) {
         if (mode!=chirp) factors_=std::make_unique<Factors>(mode);
     }
     W append(W x) {
@@ -226,7 +245,12 @@ public:
             factors_->advance(fact_,ifact_);
         }
         source_.append(row,weighted);
-        if (!(n&(n-1))) {bands_[count]=std::make_unique<Band>(n,mode_);++count;}
+        if (!(n&(n-1))) {
+            if (n>std::numeric_limits<std::size_t>::max()/1024) throw std::bad_alloc();
+            if (4*n<=small_limit_) bands_[count]=std::make_unique<Band<GoldNTT>>(n,mode_);
+            else bands_[count]=std::make_unique<Band<TripleNTT>>(n,mode_);
+            ++count;
+        }
         slots=limit=0;
         W sum=weighted; // lag one, k[1]=1.
         for (W h=0;h<count;++h) sum=add(sum,bands_[h]->advance(n,source_,slots,limit));
@@ -234,57 +258,50 @@ public:
         return mul(output_scale,sum);
     }
     void metrics(W* out) const {
-        W accounted=0,jobs=0;
-        for (W i=0;i<count;++i) {accounted+=bands_[i]->total;jobs+=bands_[i]->jobs;}
-        W geometric=n ? (W(2)<<ilog(n))-1 : 0;
+        W accounted=0,jobs=0,reserved=0;
+        for (W i=0;i<count;++i) {accounted+=bands_[i]->total;jobs+=bands_[i]->jobs;reserved+=bands_[i]->reserved;}
         W source=n ? (W(2)<<ilog(n))-1 : 0;
         out[0]=n;out[1]=count;out[2]=slots;out[3]=limit;out[4]=total;out[5]=maximum;
-        out[6]=geometric*24+source;out[7]=jobs;out[8]=accounted;
+        out[6]=reserved+source;out[7]=jobs;out[8]=accounted;
         out[9]=mode_==chirp ? 0 : 3*n;
         out[10]=mode_==chirp ? 0 : 5*64;
     }
 };
 
-void plain_fft(std::vector<W>& a,bool inv) {
+template<class Ring> void plain_fft(std::vector<typename Ring::Value>& a,bool inv) {
     W n=a.size();
     for (W i=1,j=0;i<n;++i) {
         W bit=n>>1;while (j&bit){j^=bit;bit>>=1;}j^=bit;
         if (i<j) std::swap(a[i],a[j]);
     }
     for (W width=2;width<=n;width*=2) {
-        W step=power(G,inv ? invert_exp((P-1)/width) : (P-1)/width);
+        auto step=Ring::omega(width,inv);
         for (W start=0;start<n;start+=width) {
-            W tw=1;
+            auto tw=Ring::lift(1);
             for (W j=0;j<width/2;++j) {
-                W x=a[start+j],y=mul(a[start+j+width/2],tw);
-                a[start+j]=add(x,y);a[start+j+width/2]=sub(x,y);tw=mul(tw,step);
+                auto x=a[start+j],y=Ring::times(a[start+j+width/2],tw);
+                a[start+j]=Ring::plus(x,y);a[start+j+width/2]=Ring::minus(x,y);tw=Ring::times(tw,step);
             }
         }
     }
-    if (inv) {W s=power(n,P-2);for (W& x:a)x=mul(x,s);}
+    if (inv) {auto s=Ring::normalize(n);for (auto& x:a)x=Ring::times(x,s);}
 }
-void all_diagonals(const W* raw,W n,W* out) {
-    if (!n) return;
-    W l=1;while (l<2*n) l*=2;
-    if (l>MAX_NTT) throw std::invalid_argument("offline transform dimension");
-    std::vector<W> a(l),b(l);
+template<class Ring> void all_chirp(const W* raw,W n,W* out,W l) {
+    std::vector<typename Ring::Value> a(l),b(l);
     W tri=1,ratio=1,neg=1,nratio=1,ginv=power(G,P-2);
     for (W i=0;i<=n;++i) {
-        if (i) b[i]=neg;
+        if (i) b[i]=Ring::lift(neg);
         neg=mul(neg,nratio);nratio=mul(nratio,ginv);
-        if (i<n) {tri=mul(tri,ratio);ratio=mul(ratio,G);a[i]=mul(raw[i],tri);}
+        if (i<n) {tri=mul(tri,ratio);ratio=mul(ratio,G);a[i]=Ring::lift(mul(raw[i],tri));}
     }
-    plain_fft(a,false);plain_fft(b,false);
-    for (W i=0;i<l;++i) a[i]=mul(a[i],b[i]);
-    plain_fft(a,true);tri=ratio=1;
-    for (W i=0;i<n;++i) {tri=mul(tri,ratio);ratio=mul(ratio,G);out[i]=mul(a[i+1],tri);}
+    plain_fft<Ring>(a,false);plain_fft<Ring>(b,false);
+    for (W i=0;i<l;++i) a[i]=Ring::times(a[i],b[i]);
+    plain_fft<Ring>(a,true);tri=ratio=1;
+    for (W i=0;i<n;++i) {tri=mul(tri,ratio);ratio=mul(ratio,G);out[i]=mul(Ring::lower(a[i+1]),tri);}
 }
 
-void all_pascal(const W* raw,W n,W* out,Mode mode) {
-    if (!n) return;
-    W l=1;while (l<2*n-1) l*=2;
-    if (l>MAX_NTT) throw std::invalid_argument("offline Pascal dimension");
-    std::vector<W> a(l),b(l);
+template<class Ring> void all_pascal(const W* raw,W n,W* out,Mode mode,W l) {
+    std::vector<typename Ring::Value> a(l),b(l);
     W q=power(G,P-2), qpower=1;
     out[0]=1;
     for (W i=1;i<n;++i) {
@@ -293,16 +310,31 @@ void all_pascal(const W* raw,W n,W* out,Mode mode) {
     }
     W inv=power(out[n-1],P-2);
     for (W i=n;i--;) {
-        b[i]=inv;a[i]=mul(raw[i],inv);
+        b[i]=Ring::lift(inv);a[i]=Ring::lift(mul(raw[i],inv));
         if (i) {
             inv=mul(inv,mode==qpascal ? sub(1,qpower) : i);
             if (mode==qpascal) qpower=mul(qpower,G);
         }
     }
-    plain_fft(a,false);plain_fft(b,false);
-    for (W i=0;i<l;++i) a[i]=mul(a[i],b[i]);
-    plain_fft(a,true);
-    for (W i=0;i<n;++i) out[i]=mul(out[i],a[i]);
+    plain_fft<Ring>(a,false);plain_fft<Ring>(b,false);
+    for (W i=0;i<l;++i) a[i]=Ring::times(a[i],b[i]);
+    plain_fft<Ring>(a,true);
+    for (W i=0;i<n;++i) out[i]=mul(out[i],Ring::lower(a[i]));
+}
+
+void all_diagonals(const W* raw,W n,W* out,Mode mode=chirp,W small_limit=MAX_NTT) {
+    if (!n) return;
+    if (n>std::numeric_limits<std::size_t>::max()/16) throw std::bad_alloc();
+    W needed=mode==chirp ? 2*n : 2*n-1;
+    W l=1;while(l<needed)l*=2;
+    if(l<=small_limit) {
+        if(mode==chirp) all_chirp<GoldNTT>(raw,n,out,l);
+        else all_pascal<GoldNTT>(raw,n,out,mode,l);
+    } else {
+        if (l>std::numeric_limits<std::size_t>::max()/(2*sizeof(TripleNTT::Value))) throw std::bad_alloc();
+        if(mode==chirp) all_chirp<TripleNTT>(raw,n,out,l);
+        else all_pascal<TripleNTT>(raw,n,out,mode,l);
+    }
 }
 }
 
@@ -310,21 +342,25 @@ extern "C" void* diagonal_new(int mode) {
     if (mode<chirp||mode>pascal) return nullptr;
     try {return new Online(Mode(mode));} catch (...) {return nullptr;}
 }
+extern "C" void* diagonal_test_new(int mode,W max_small) {
+    if (mode<chirp||mode>pascal||max_small>MAX_NTT) return nullptr;
+    try {return new Online(Mode(mode),max_small);} catch (...) {return nullptr;}
+}
 extern "C" void diagonal_free(void* v) {delete static_cast<Online*>(v);}
 extern "C" int diagonal_append(void* v,W old,W input,W* out) {
     auto* a=static_cast<Online*>(v);
-    if (!a || a->failed || old!=a->n || input>=P || old>=MAX_NTT/2-1) return -1;
+    if (!a || a->failed || old!=a->n || input>=P || old>=P-1) return -1;
     // A new band first activates when n reaches the next power of two.
     try {*out=a->append(input);return 0;} catch (...) {a->failed=true;return -1;}
 }
 extern "C" void diagonal_metrics(void* v,W* results) {static_cast<Online*>(v)->metrics(results);}
 extern "C" int diagonal_offline(const W* raw,W n,W* out,int mode) {
-    if (n>MAX_NTT/2||mode<chirp||mode>pascal) return -1;
-    try {
-        if (mode==chirp) all_diagonals(raw,n,out);
-        else all_pascal(raw,n,out,Mode(mode));
-        return 0;
-    } catch (...) {return -1;}
+    if (n>=P-1||mode<chirp||mode>pascal) return -1;
+    try {all_diagonals(raw,n,out,Mode(mode));return 0;} catch (...) {return -1;}
+}
+extern "C" int diagonal_test_offline(const W* raw,W n,W* out,int mode,W max_small) {
+    if (n>=P-1||mode<chirp||mode>pascal||max_small>MAX_NTT) return -1;
+    try {all_diagonals(raw,n,out,Mode(mode),max_small);return 0;} catch (...) {return -1;}
 }
 extern "C" int diagonal_naive(const W* raw,W n,W* out,int mode) {
     if (n>=P-1 || mode<chirp||mode>pascal) return -1;
@@ -354,7 +390,7 @@ extern "C" int diagonal_naive(const W* raw,W n,W* out,int mode) {
     } catch (...) {return -1;}
 }
 extern "C" int diagonal_read(W n,W r,const W* ds,const W* reversed_rows,W* out) {
-    if (n>=P-1 || r>n || r>MAX_NTT/2) return -1;
+    if (n>=P-1 || r>n || r>std::numeric_limits<std::size_t>::max()/16) return -1;
     if (!r) return 0;
     try {
         out[0]=ds[0];

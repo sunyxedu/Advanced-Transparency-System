@@ -2,9 +2,11 @@
 
 import argparse
 from array import array
+import ctypes as C
 from hashlib import sha256
 from itertools import combinations, product
 import json
+from math import gcd
 from pathlib import Path
 from random import Random
 from statistics import median
@@ -13,7 +15,7 @@ from time import perf_counter_ns
 from unittest.mock import patch
 
 from ct_cold_disclosure import TreeHash
-from diagonal_moment_archive import MODES, Reader, Writer, build, offline
+from diagonal_moment_archive import MODES, Reader, Writer, build, library, offline, pointer
 from prefix_moment_archive import G, P, transform
 
 
@@ -72,6 +74,39 @@ def moment_matches():
     return examples,minor_checks
 
 
+def alternative_rings(data):
+    # Pocklington certificates: 2^64 is a fully factored divisor of p−1,
+    # exceeds sqrt(p), and the witness has maximal 2-part order.
+    moduli=[]
+    for k,witness in ((12,5),(25,3),(27,5)):
+        p=(k<<64)+1
+        assert 1<<128>p and pow(witness,p-1,p)==1 and gcd(pow(witness,(p-1)//2,p)-1,p)==1
+        moduli.append(p)
+    assert moduli[0]*moduli[1]*moduli[2]>(1<<64)*(P-1)**2
+    api=library()
+    ptr=C.POINTER(C.c_uint64)
+    api.diagonal_test_new.argtypes=[C.c_int,C.c_uint64]
+    api.diagonal_test_new.restype=C.c_void_p
+    api.diagonal_test_offline.argtypes=[ptr,C.c_uint64,ptr,C.c_int,C.c_uint64]
+    api.diagonal_test_offline.restype=C.c_int
+    checked=0
+    for mode,name in enumerate(MODES):
+        reference=offline(data,name,naive=True)
+        for limit in (0,16,128):
+            got=array('Q',[0])*len(data)
+            assert api.diagonal_test_offline(pointer(data),len(data),pointer(got),mode,limit)==0 and got==reference
+            handle=api.diagonal_test_new(mode,limit)
+            assert handle
+            try:
+                for i,x in enumerate(data):
+                    value=C.c_uint64()
+                    assert api.diagonal_append(handle,i,x,C.byref(value))==0 and value.value==reference[i]
+                    checked+=1
+            finally:
+                api.diagonal_free(handle)
+    return checked
+
+
 def check(root):
     examples,minors=moment_matches()
     rng=Random(12313)
@@ -117,7 +152,9 @@ def check(root):
         assert (p/'raw').is_file()==(mode=='chirp')
         with Reader(p) as detached:
             assert detached.prefix(len(data),1)[0][0]==reference[-1]
+    wide=alternative_rings(data[:257])
     return dict(independent_small_streams=examples,exhaustive_erasure_submatrices=minors,
+                forced_wide_or_mixed_coefficients=wide,
                 streamed_coefficients=records,checked_band_deadlines=deadlines,checked_historical_queries=cuts)
 
 
