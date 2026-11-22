@@ -83,7 +83,7 @@ def source_oracle(trust,rows,labels,ends):
 
 def run(source,workdir):
     workdir.mkdir(parents=True,exist_ok=True)
-    rows,tree,labels,bank,views,positions,raw_summary=controls.build(source)
+    rows,tree,labels,bank,views,positions,raw_summary=controls.build(source,save=False)
     trust,wasm,reader,_,signed_rows,_,_=original()
     assert signed_rows==rows
     observed=[]

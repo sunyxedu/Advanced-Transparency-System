@@ -36,7 +36,7 @@ def held_history():
     return {i:binary.at(actual,*wire) for i,wire in enumerate(load(store/'ordinary','views'))}
 
 
-def build(output):
+def build(output,*,save=True):
     trust,_,_,_,rows,tree,_=original()
     labels=caps.decode((output/'native-labels.cbor').read_bytes())
     check=json.loads((output/'source.json').read_bytes())
@@ -61,8 +61,9 @@ def build(output):
     server_seconds=perf_counter()-start
     views={r.index:r.state for r in bank.states}
     require(views[0]==held[0],'wrong BI genesis')
-    (output/'views.cbor').write_bytes(caps.encode([v.encode() for v in views.values()]))
-    (output/'certified-views.cbor').write_bytes(caps.encode([v.encode() for v in held.values()]))
+    if save:
+        (output/'views.cbor').write_bytes(caps.encode([v.encode() for v in views.values()]))
+        (output/'certified-views.cbor').write_bytes(caps.encode([v.encode() for v in held.values()]))
     positions=defaultdict(list)
     for p,group in enumerate(labels):
         for k in set(group): positions[k].append(p)
