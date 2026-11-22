@@ -20,6 +20,41 @@ from source_key_classes import partition,source_input
 from source_public_sample import load
 
 
+def cost(case,n,folder,root):
+    from check_source_extension import verified
+    d=folder/case/str(n)
+    receipt=verified(case,n,"seal",folder,root)
+    planned=json.loads((d/"capture.json").read_text())
+    final=json.loads((d/"final.json").read_text())
+    m,r=planned["segments"],planned["old_forest_roots"]
+    leaves=[json.loads(row) for file in d.glob("worker-*.jsonl") for row in file.read_text().splitlines() if row.strip()]
+    measured=[v for v in leaves if "prove_and_lift_seconds" in v]
+    assert sorted(v["index"] for v in measured)==list(range(m))
+    ranges={}
+    for file in d.glob("*range-*-*.json"):
+        if file.stat().st_size:
+            v=json.loads(file.read_text())
+            if "join_seconds" in v:
+                key=v["start"],v["width"]
+                assert key not in ranges or ranges[key]==v
+                ranges[key]=v
+    required=m+r-1
+    assert len(ranges)==final["prejoined_hash_proofs"] and len(ranges)+final["joins"]==required==final["total_new_joins"]
+    pub=d/"published"/str(final["epoch"])/"source.receipt"
+    bytes_in=lambda pattern:sum(file.stat().st_size for file in d.glob(pattern))
+    times=[(d/f"{i:05}.lock").stat().st_mtime for i in range(m)]
+    return dict(case=case,end=n,stock_receipt_sha256=receipt["receipt_sha256"],stock_receipt_bytes=pub.stat().st_size,
+                retained_snapshot_bytes=(d/"published/snapshot.bin").stat().st_size,prior_segments=planned["certified_prior_segments"],
+                prior_peaks=r,new_native_proofs=m,persistent_new_segments=planned["retained"],required_new_joins=required,
+                user_cycles=planned["cycles"],paging_cycles=planned["paging_cycles"],published_epochs=final["epoch"],
+                detached_signed_size=receipt["original_signed_size"],new_segment_input_bytes=bytes_in("[0-9]*.segment"),
+                intermediate_leaf_proof_bytes=bytes_in("[0-9]*.lifted"),intermediate_range_proof_bytes=bytes_in("range-*.lifted"),
+                restore_seconds=planned["restore_verify_seconds"],execute_and_replay_seconds=planned["execute_and_replay_seconds"],
+                sum_worker_wall_seconds=sum(v["prove_and_lift_seconds"] for v in measured),
+                sum_range_wall_seconds=sum(v["join_seconds"] for v in ranges.values()),final_verify_and_join_seconds=final["join_and_verify_seconds"],
+                first_worker_to_publication_seconds=pub.stat().st_mtime-min(times))
+
+
 def restart(case,n,folder,root):
     trust,program,host,notes=pinned(case,root)
     dest=folder/case/str(n)
@@ -171,11 +206,12 @@ def large_go(folder,root):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action",choices=("restart","negative","large-go"))
+    p.add_argument("action",choices=("restart","negative","cost","large-go"))
     p.add_argument("case",choices=("sabre","go"))
     p.add_argument("end",type=int)
     p.add_argument("--folder",type=Path,default=Path("tmp/large-original-source-2026-11-22"))
     p.add_argument("--root",type=Path,default=Path("tmp"))
     a=p.parse_args()
-    result=large_go(a.folder,a.root) if a.action=="large-go" else (restart if a.action=="restart" else negative)(a.case,a.end,a.folder,a.root)
+    regular={"restart":restart,"negative":negative,"cost":cost}
+    result=large_go(a.folder,a.root) if a.action=="large-go" else regular[a.action](a.case,a.end,a.folder,a.root)
     print(json.dumps(result,sort_keys=True))
