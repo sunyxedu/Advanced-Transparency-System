@@ -3,7 +3,7 @@
 from itertools import product
 from random import Random
 
-from immutable_range_ledger import Frame, Tariff, Plan, bounded, price, blocks
+from immutable_range_ledger import Frame, Tariff, Plan, bounded, price, blocks, unlimited
 from immutable_range_lws import two_range_frontier, two_ranges
 
 
@@ -79,6 +79,8 @@ def check():
             if 2 in ds:
                 assert ordinary.cost==ds[2].cost
             if n<=6:
+                assert unlimited(c,q).cost==brute(c,q,n)
+                assert unlimited(c).cost==price(c,tuple(range(n)))
                 assert fast.cost==brute(c,q,2,mandatory)
                 for d,p in ds.items():
                     assert p.cost==brute(c,q,d)

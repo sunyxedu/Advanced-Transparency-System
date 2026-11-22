@@ -161,54 +161,79 @@ def price(tariff, parents, weights=None):
     return sum(tariff.interval(a, b) + q[b-1]*depths[b-1] for b,a in enumerate(parents,1))
 
 
+def _table(tariff):
+    n=tariff.epochs
+    rows=[[0]*(n+1) for _ in range(n+1)]
+    for a in range(n):
+        for b in range(a+1,n+1):
+            rows[a][b]=tariff.interval(a,b)
+    return rows
+
+
+def _solve_level(edges,q,previous):
+    n=len(edges)-1
+    opt=[[0]*(n+1) for _ in range(n+1)]
+    split=[[0]*(n+1) for _ in range(n+1)]
+    # Without a depth cap, all right subproblems are strictly shorter and already known.
+    right=opt if previous is None else previous
+    for a in reversed(range(n)):
+        start=[0]*(n+1)
+        for j in range(a+1,n+1):
+            # Q(j) is common to all alternatives; every chosen range covers endpoints s..j.
+            start[j]=opt[a][j-1]+edges[a][j]-q[j-1]
+            best,arg=start[j],j
+            for s in range(a+1,j):
+                cand=start[s]+right[s][j]
+                if cand<best or (cand==best and s<arg):
+                    best,arg=cand,s
+            opt[a][j],split[a][j]=best+q[j],arg
+    return opt,split
+
+
+def _recover(decisions,level,n):
+    parents=[-1]*n
+    todo=[(level,0,n)]
+    while todo:
+        d,a,j=todo.pop()
+        if a==j:
+            continue
+        if d==1:
+            parents[a:j]=[a]*(j-a)
+        else:
+            s=decisions[d][a][j]
+            parents[s-1]=a
+            todo.extend(((d,a,s-1),(None if d is None else d-1,s,j)))
+    return tuple(parents)
+
+
 def bounded(tariff, levels, weights=None):
     """Exact all-level DP with O(J E^3) arithmetic and O(J E^2) reconstruction storage."""
     if type(levels) is not int or levels < 1:
         raise ValueError("positive permitted width required")
-    n = tariff.epochs
-    weights = as_weights(tariff, weights)
-    q = prefix(weights)
-    rows = [[0]*(n+1) for _ in range(n+1)]
-    for a in range(n):
-        for b in range(a+1,n+1):
-            rows[a][b] = tariff.interval(a,b)
-    # A level-one solution attaches all destinations directly to the subproblem root.
-    prev = [[0]*(n+1) for _ in range(n+1)]
+    n=tariff.epochs
+    weights=as_weights(tariff,weights)
+    q=prefix(weights)
+    edges=_table(tariff)
+    prev=[[0]*(n+1) for _ in range(n+1)]
     for a in range(n):
         for j in range(a+1,n+1):
-            prev[a][j] = prev[a][j-1] + rows[a][j] + weights[j-1]
-    result = {1: Plan((0,)*n, prev[0][n])}
-    decisions = [None,None]
+            prev[a][j]=prev[a][j-1]+edges[a][j]+weights[j-1]
+    result={1:Plan((0,)*n,prev[0][n])}
+    decisions={}
     for level in range(2,levels+1):
-        opt = [[0]*(n+1) for _ in range(n+1)]
-        split = [[0]*(n+1) for _ in range(n+1)]
-        for a in reversed(range(n)):
-            start = [0]*(n+1)
-            for j in range(a+1,n+1):
-                # Drop Q(j) from every alternative; all valid intervals include s through j.
-                start[j] = opt[a][j-1] + rows[a][j] - q[j-1]
-                best = start[j]
-                arg = j
-                for s in range(a+1,j):
-                    cand = start[s] + prev[s][j]
-                    if cand <= best and (cand < best or s < arg):
-                        best, arg = cand, s
-                opt[a][j],split[a][j] = best + q[j],arg
-        decisions.append(split)
-        parents = [-1]*n
-        todo = [(level,0,n)]
-        while todo:
-            d,a,j = todo.pop()
-            if a == j:
-                continue
-            if d == 1:
-                parents[a:j] = [a]*(j-a)
-            else:
-                s = decisions[d][a][j]
-                parents[s-1] = a
-                todo.extend(((d,a,s-1),(d-1,s,j)))
-        plan = Plan(tuple(parents), opt[0][n])
-        assert price(tariff,plan.parents,weights) == plan.cost and max(plan.depths(),default=0) <= level
-        result[level] = plan
-        prev = opt
+        prev,decisions[level]=_solve_level(edges,q,prev)
+        parents=_recover(decisions,level,n)
+        plan=Plan(parents,prev[0][n])
+        assert price(tariff,parents,weights)==plan.cost and max(plan.depths(),default=0)<=level
+        result[level]=plan
+    return result
+
+
+def unlimited(tariff, weights=None):
+    """With no depth cap, a single chronological DP is sufficient for arbitrary read weights."""
+    q=prefix(as_weights(tariff,weights))
+    opt,split=_solve_level(_table(tariff),q,None)
+    p=_recover({None:split},None,tariff.epochs)
+    result=Plan(p,opt[0][-1])
+    assert result.cost==price(tariff,p,weights)
     return result
