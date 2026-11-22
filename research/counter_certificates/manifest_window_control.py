@@ -83,7 +83,7 @@ def produce(kind, requests, frames, records, labels, tree, source, views):
             table,raw.produce(tree,pins,certified,payloads)]
 
 
-def verify(kind, carry, signed, requests, packet, sumdb=None):
+def verify(kind, carry, signed, requests, packet, sumdb=None,*,observed=None):
     require(type(packet) is list and len(packet)==5 and packet[0]==b"SWsource",
             "incorrect full-source window transcript")
     _, blobs, hashes, table, bridge = packet
@@ -108,4 +108,5 @@ def verify(kind, carry, signed, requests, packet, sumdb=None):
         results.append(tuple((p,payloads[p]) for p in matches))
         used.update(matches)
     require(used==set(payloads),"unreturned raw payloads in the source control")
+    if observed is not None:observed['projection']=projection
     return results

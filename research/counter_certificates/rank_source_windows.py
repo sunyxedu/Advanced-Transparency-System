@@ -43,14 +43,14 @@ def tiles(frames):
 
 
 def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,early=True,cover_index=None,alternate_heads=(),frame_ids=None,
-          frame_source=source.stored_frame):
+          frame_source=source.stored_frame,known_names=()):
     states=archive.views["ordinary"]
     if cover_index is not None:
         require(uint(cover_index) and cover_index<len(states),"unknown source cover")
         states=states[:cover_index+1]
     n=states[-1].size
     qs,pins=original_queries(requests,n,states[-1].raw)
-    public=[route(k) for k in sorted({r[3] for r in requests})]
+    public=[route(k) for k in sorted({r[3] for r in requests}|set(known_names))]
     pool=Pool(public,{}, {})
     rows,forests=[],defaultdict(list)
     header=bytearray()
@@ -90,13 +90,13 @@ def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,ear
         stats,layout=len(header),expanded_epochs=len(selected))
 
 
-def read(kind,carry,signed,requests,packet,notes=None,*,alternate_heads=()):
+def read(kind,carry,signed,requests,packet,notes=None,*,alternate_heads=(),known_names=(),observed=None):
     def raw_link(n,cover):
         return signed_link(carry.trust.origin,signed,SimpleNamespace(size=n,raw=cover),notes)
-    return _read(kind,carry,requests,packet,raw_link,alternate_heads=alternate_heads)
+    return _read(kind,carry,requests,packet,raw_link,alternate_heads=alternate_heads,known_names=known_names,observed=observed)
 
 
-def _read(kind,carry,requests,packet,raw_link,*,alternate_heads=()):
+def _read(kind,carry,requests,packet,raw_link,*,alternate_heads=(),known_names=(),observed=None):
     tags=(b"RBmask01",) if kind=="raw" else (b"RBcarry1",b"RBcarry2")
     require(kind in ("ordinary","grouped","raw") and type(packet) is list and len(packet)==4 and packet[0] in tags,
             "wrong original cumulative window certificate")
@@ -106,7 +106,7 @@ def _read(kind,carry,requests,packet,raw_link,*,alternate_heads=()):
         require(cover is None,"redundant original pin")
         cover=next(r[2] for r in requests if r[1]==n)
     qs,pins=original_queries(requests,n,cover)
-    pool=Pool([route(k) for k in sorted({r[3] for r in requests})],{}, {})
+    pool=Pool([route(k) for k in sorted({r[3] for r in requests}|set(known_names))],{}, {})
     reader=Reader(header)
     counts=defaultdict(int)
     frames=[]
@@ -181,7 +181,7 @@ def _read(kind,carry,requests,packet,raw_link,*,alternate_heads=()):
         signed_size,signed_root=raw_link(n,cover)
         if kind=="raw":
             return
-        _,endpoints,last,grouped=source._histories(trust,manifests)
+        by_key,endpoints,last,grouped=source._histories(trust,manifests)
         if kind=="ordinary":
             context=(trust.rules(),endpoints[-1],signed_size,signed_root)
             views=[v.state for v in endpoints]
@@ -189,6 +189,10 @@ def _read(kind,carry,requests,packet,raw_link,*,alternate_heads=()):
             context=source.groups.VerifiedGroupSource(trust.rules(),last,signed_size,signed_root)
             views=grouped
         checked_requests(kind,requests,context,dict(enumerate(views)))
+        if observed is not None:
+            require(kind=="ordinary" and len(manifests)==carry.epochs,"incomplete original history for continuation")
+            observed['projection']=source.Projection(tuple(manifests),by_key,context,source.groups.VerifiedGroupSource(trust.rules(),last,signed_size,signed_root),
+                                                     tuple(v.state for v in endpoints),tuple(grouped))
     answers,stats=inferred.read(n,{key:[None]*counts[key] for key in qs},qs,pins,proof,bind_roots=bind,
                                 extra_cuts=tuple(a+w for a,w in required),observe_raw=observe,alternate_heads=alternate_heads)
     results=tuple(answers[route(k).to_bytes(32,"big"),size,lo,hi,last] for _,size,_,k,lo,hi,last,_ in requests)
