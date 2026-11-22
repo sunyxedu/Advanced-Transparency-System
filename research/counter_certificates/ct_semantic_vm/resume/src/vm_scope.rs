@@ -10,6 +10,9 @@ mod engine;
 #[path = "vm_flat.rs"]
 mod flat_file;
 pub use flat_file::flat;
+#[path = "vm_scope_record.rs"]
+mod recorder;
+pub use recorder::direct;
 
 const TAG: [u8; 8] = *b"RVscop01";
 

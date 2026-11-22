@@ -104,6 +104,16 @@ pub struct AnchorCost {
     pub changed_forks: usize,
 }
 
+pub fn image_frontier(image: &mut MemoryImage, indices: &BTreeSet<u32>) -> Result<Vec<Digest>> {
+    if indices.is_empty() { return Ok(Vec::new()); }
+    let keys: Vec<_> = indices.iter().map(|&i| (i, ())).collect();
+    let mut siblings = Vec::new();
+    for op in schedule(&keys)? {
+        if let Position::Opaque(i) = op { siblings.push(*image.get_digest(i)?); }
+    }
+    Ok(siblings)
+}
+
 pub fn verify_anchor(pre: Digest, post: Digest, rows: &[(u32, (Digest, Digest))], siblings: &[Digest])
     -> Result<AnchorCost> {
     ensure!(canonical(&pre) && canonical(&post) && siblings.iter().all(canonical)

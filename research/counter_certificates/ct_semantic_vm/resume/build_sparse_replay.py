@@ -46,9 +46,13 @@ def build(out, target, scoped=False):
         if scoped:
             pager = pager.replace("pub(crate) struct PagedMemory {", """pub(crate) struct PagedMemory {
     pub(crate) scope_stamp: u32,
+    pub(crate) scope_discover: bool,
+    pub(crate) scope_dirty: BTreeSet<u32>,
     pub(crate) scope_times: BTreeMap<u32, (u32, Option<u32>)>,""")
             pager = pager.replace("page_table: PageTable::new(),", """page_table: PageTable::new(),
             scope_stamp: u32::MAX,
+            scope_discover: false,
+            scope_dirty: BTreeSet::new(),
             scope_times: BTreeMap::new(),""")
             pager = pager.replace("tracing::trace!(\"fixup: {node_idx:#010x}: {goal:?}\");",
                                   """if self.scope_stamp != u32::MAX {

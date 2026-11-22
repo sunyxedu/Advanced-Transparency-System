@@ -220,6 +220,10 @@ fn record(program: &Path, po2: usize, expected_exit: &str, out: &Path) -> Result
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
+        [action, program, po2, role] if action == "scope-genesis" =>
+            scope::direct(Path::new(program), po2.parse()?, role, None)?,
+        [action, program, po2, role, dest] if action == "scope-record" =>
+            scope::direct(Path::new(program), po2.parse()?, role, Some(Path::new(dest)))?,
         [action, profile, po2] if action == "scope-flat" || action == "scope-group" =>
             scope::flat(Path::new(profile), po2.parse()?, None, action == "scope-group")?,
         [action, profile, po2, pre] if action == "scope-flat" =>
@@ -252,7 +256,10 @@ fn main() -> Result<()> {
                 output.flush()?;
             }
         }
-        _ => bail!("expected profile PROGRAM OUT, record PROGRAM PO2 pause|halt OUT, or check PROFILE PO2"),
+        _ => bail!("expected profile PROGRAM OUT, record PROGRAM PO2 pause|halt OUT, check PROFILE PO2, \
+                    scope-pack OLD NEW, scope-check[-full|-cover] PROFILE PO2, scope-flat PROFILE PO2 [PRE], \
+                    scope-group PROFILE PO2, scope-anchor[-build], scope-record PROGRAM PO2 pause|halt OUT, \
+                    or scope-genesis PROGRAM PO2 pause|halt"),
     }
     Ok(())
 }

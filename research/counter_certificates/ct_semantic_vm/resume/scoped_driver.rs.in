@@ -2,15 +2,28 @@
 use super::*;
 use std::collections::BTreeMap;
 
+pub(super) const DIRECT: bool = true;
+
 fn run_memory(profile: &Profile, po2: usize, input: Input<'_>, memory: &mut BTreeMap<u32, Page>)
     -> Result<(Execution, Vec<(u32, Page, Page)>)> {
     let host = Ports::new(profile, input.data, input.total, input.port)?;
     let mut executor = Executor::new(MemoryImage::default(), &host, None, vec![], None);
-    let outcome = executor.run_scoped(memory, po2, MAX_INSN_CYCLES, input.cycles)?;
+    let outcome = executor.run_scoped(memory, po2, MAX_INSN_CYCLES, Some(input.cycles), true)?;
     ensure!(outcome.user_cycles == u64::from(input.cycles), "different scoped user cycle count");
     let run = execution_output(input, po2, outcome.pages.len(), outcome.paging_cycles, outcome.terminate,
                                outcome.output, host.state(), true)?;
     Ok((run, outcome.pages))
+}
+
+pub(super) fn discover(profile: &Profile, po2: usize, input: Input<'_>, memory: &mut BTreeMap<u32, Page>,
+                       project: bool) -> Result<(Execution, Vec<(u32, Page, Page)>, Vec<u32>)> {
+    let host = Ports::new(profile, input.data, input.total, input.port)?;
+    let mut executor = Executor::new(MemoryImage::default(), &host, None, vec![], None);
+    let outcome = executor.run_scoped(memory, po2, MAX_INSN_CYCLES, None, project)?;
+    let input = Input { cycles: outcome.user_cycles.try_into()?, ..input };
+    let run = execution_output(input, po2, outcome.touched, outcome.paging_cycles, outcome.terminate,
+                               outcome.output, host.state(), false)?;
+    Ok((run, outcome.pages, outcome.written))
 }
 
 pub(super) fn project(profile: &Profile, po2: usize, input: Input<'_>, exact: bool)

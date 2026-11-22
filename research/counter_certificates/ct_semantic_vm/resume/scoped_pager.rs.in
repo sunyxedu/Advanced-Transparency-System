@@ -24,6 +24,23 @@ impl PagedMemory {
 
     fn scoped_fixup(&mut self, node: u32, goal: PageState) {
         let address = page_idx(node);
+        if self.scope_discover {
+            // The closest lower or higher address has the longest common
+            // prefix with this new address. Its divergent suffix gives
+            // exactly the additional forks for online split discovery.
+            let (lower, upper) = if goal == PageState::Loaded {
+                (self.scope_times.range(..address).next_back().map(|(&i,_)|i),
+                 self.scope_times.range(address..).next().map(|(&i,_)|i))
+            } else {
+                let neighbors = (self.scope_dirty.range(..address).next_back().copied(),
+                                 self.scope_dirty.range(address..).next().copied());
+                self.scope_dirty.insert(address);
+                neighbors
+            };
+            let forks = lower.into_iter().chain(upper).map(|i| (address ^ i).ilog2())
+                .min().unwrap_or_else(|| (MEMORY_PAGES as u32).ilog2());
+            self.cycles += NODE_CYCLES * forks;
+        }
         let (loaded, written) = self.scope_times.entry(address).or_insert((self.scope_stamp, None));
         debug_assert!(*loaded <= self.scope_stamp);
         if goal == PageState::Dirty && written.is_none() {

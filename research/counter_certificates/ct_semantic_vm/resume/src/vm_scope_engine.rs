@@ -2,6 +2,13 @@
 use super::*;
 use std::collections::BTreeMap;
 
+pub(super) const DIRECT: bool = false;
+
+pub(super) fn discover(_: &Profile, _: usize, _: Input<'_>, _: &mut BTreeMap<u32, Page>, _: bool)
+    -> Result<(Execution, Vec<(u32, Page, Page)>, Vec<u32>)> {
+    bail!("direct production requires build_sparse_replay.py --scoped")
+}
+
 pub(super) fn project(profile: &Profile, po2: usize, input: Input<'_>, exact: bool)
     -> Result<(Execution, Vec<(usize, Digest, Page)>)> {
     let mut image = MemoryImage::default();
