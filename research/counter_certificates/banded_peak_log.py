@@ -59,6 +59,9 @@ class Layout:
             groups.append(folded([item for _, item in items], join))
         return folded(groups, join, forward=self.forward)
 
+    def tree(self, size):
+        return shape(self, size)
+
 
 @dataclass(frozen=True, slots=True)
 class Block:
@@ -104,7 +107,7 @@ def visit(layout, size, indices, opaque, inside, join):
         left, right = node.children()
         return join(walk(left), walk(right))
 
-    return walk(shape(layout, size))
+    return walk(layout.tree(size))
 
 
 def verify_batch(layout, size, root, indices, records, siblings):
