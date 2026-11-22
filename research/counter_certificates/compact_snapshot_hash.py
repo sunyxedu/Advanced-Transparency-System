@@ -120,6 +120,17 @@ def compact(head,requests,packet):
 
 
 def read_compact(head,requests,packet):
+    plain,leaves=_expand(head,requests,packet)
+    return native._read(head,requests,plain,leaves)
+
+
+def reconstruct_compact(head,requests,packet):
+    """Return the candidate root and its answers for authentication in a larger committed expression."""
+    plain,leaves=_expand(head,requests,packet)
+    return native._root_and_answers(head,requests,plain,leaves)
+
+
+def _expand(head,requests,packet):
     require(type(packet) is list and len(packet)==4 and packet[0] in (b"BHpack01",b"BHpack02") and type(packet[3]) is list,
             "wrong compact historical window")
     positive=packet[0]==b"BHpack02"
@@ -159,4 +170,4 @@ def read_compact(head,requests,packet):
         else:
             key,pos=next(named)
             proof.append([1,key.to_bytes(32,"big"),pos,leaves[pos]])
-    return native._read(head,requests,[b'BHposit1' if positive else b'BHquery1',proof,raw],leaves)
+    return [b'BHposit1' if positive else b'BHquery1',proof,raw],leaves

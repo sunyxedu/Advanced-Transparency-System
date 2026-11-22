@@ -519,6 +519,14 @@ def read(head,requests,packet):
 
 
 def _read(head,requests,packet,prehashed=None):
+    actual,values=_root_and_answers(head,requests,packet,prehashed)
+    if actual is not None:
+        require(actual==head.digest,"different original sorted head")
+    return values
+
+
+def _root_and_answers(head,requests,packet,prehashed=None):
+    """Reconstruct a candidate native root. A caller must authenticate it before releasing the answers."""
     require(type(packet) is list and len(packet)==3 and packet[0] in (b"BHquery1",b"BHposit1"),"invalid sorted history proof")
     positive=packet[0]==b"BHposit1"
     _,proof,raw=packet
@@ -556,13 +564,13 @@ def _read(head,requests,packet,prehashed=None):
             pending[-1]=val
         else:
             stack.append(val)
+    candidate=TreeHash.empty if head.count==0 else None
     if proof:
-        require(not pending and stack==[(head.count,head.digest)],"different original sorted head")
-    if head.count==0:
-        require(head.digest==TreeHash.empty,"wrong empty sorted state")
+        require(not pending and len(stack)==1 and stack[0][0]==head.count,"different original sorted cardinality")
+        candidate=stack[0][1]
     positions=answer_positions(head,requests,positive,keys,ranks)
     wanted=sorted({p for answer in positions for p in answer})
     require(len(raw)==len(wanted) and all(type(v) is bytes and (TreeHash.leaf(v) if prehashed is None else prehashed[p])==leaves[p] for p,v in zip(wanted,raw)),
             "unbound original output bytes")
     result=dict(zip(wanted,raw))
-    return tuple(tuple((p,result[p]) for p in answer) for answer in positions)
+    return candidate,tuple(tuple((p,result[p]) for p in answer) for answer in positions)

@@ -57,8 +57,11 @@ class FrequencyLayout:
             self.bits.append(max(0,tree.size-1).bit_length())
 
     def for_key(self,k):
+        return self.layouts[self.color(k)]
+
+    def color(self,k):
         i=min(bisect_left(self.keys,k),max(0,len(self.keys)-1))
-        return self.layouts[i%3]
+        return i%3
 
     def worst(self):
         directions=[v.directions() for v in self.layouts]
