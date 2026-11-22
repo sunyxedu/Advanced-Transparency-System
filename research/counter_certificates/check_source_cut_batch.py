@@ -49,13 +49,13 @@ def rows_from_bytes(data):
             for i in range(0,len(data),76)]
 
 
-def verify_packet(case,requested,wire,image,root,*,verifier=verified_journal):
+def verify_packet(case,requested,wire,image,root,*,verifier=verified_journal,decode_receipt=bytes):
     value=unpack(wire)
-    require(type(value) is list and len(value)==6 and value[0]==b'BUcold01','incorrect projected source response')
+    require(type(value) is list and len(value)==6 and value[0]==b'BUcold01' and type(value[1]) is bytes,'incorrect projected source response')
     _,cert,signature,ids,data,proof=value
     trust,_,host,notes=pinned(case,root)
     with TemporaryDirectory() as tmp:
-        path=Path(tmp)/'certificate';path.write_bytes(cert)
+        path=Path(tmp)/'certificate';path.write_bytes(decode_receipt(cert))
         journal=verifier(host,image,path)
     result=batch.read(trust.raw_image,trust.policy,requested,journal,ids,rows_from_bytes(data),proof)
     end=int.from_bytes(journal[80:88],'big');epochs=int.from_bytes(journal[88:92],'big')
@@ -70,13 +70,13 @@ def _signed(trust,end,raw,value,notes):
     return signed_link(trust.origin,value,SimpleNamespace(size=end,raw=raw),notes)
 
 
-def read_direct(case,cuts,wire,root,*,verifier=verified_journal):
+def read_direct(case,cuts,wire,root,*,verifier=verified_journal,decode_receipt=bytes):
     value=unpack(wire)
-    require(type(value) is list and len(value)==4,'unrecognized direct source projection')
+    require(type(value) is list and len(value)==4 and type(value[1]) is bytes,'unrecognized direct source projection')
     tag,cert,signature,proof=value
     trust,_,host,notes=pinned(case,root)
     with TemporaryDirectory() as tmp:
-        path=Path(tmp)/'parent';path.write_bytes(cert)
+        path=Path(tmp)/'parent';path.write_bytes(decode_receipt(cert))
         parent=verifier(host,trust.raw_image.hex(),path)
     require(parent[:40]==b'CPCARRY1'+trust.policy and 0<int.from_bytes(parent[48:52],'big')<1<<trust.bits,'incorrect original source')
     end=int.from_bytes(parent[40:48],'big')

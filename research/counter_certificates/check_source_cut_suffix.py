@@ -36,11 +36,11 @@ def native(kind,trust,image,journal,signature,notes):
     return (p,tip,n,h) if bi else grouped.VerifiedGroupSource(p,tip,n,h)
 
 
-def direct(kind,trust,image,host,notes,cuts,packet):
+def direct(kind,trust,image,host,notes,cuts,packet,*,decode_receipt=bytes):
     tag,blob,signature,immediate,groups,views=unpack(packet)
-    require(tag==b'BUtail01' and kind in ('ordinary','grouped'),'different authorized source')
+    require(tag==b'BUtail01' and kind in ('ordinary','grouped') and type(blob) is bytes,'different authorized source')
     with TemporaryDirectory() as temp:
-        path=Path(temp)/'native';path.write_bytes(blob)
+        path=Path(temp)/'native';path.write_bytes(decode_receipt(blob))
         journal=verified_journal(host,image,path)
     licensed=native(kind,trust,image,journal,signature,notes)
     ids=sorted({*immediate,*(g[0] for g in groups)})
