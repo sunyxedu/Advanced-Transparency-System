@@ -1,0 +1,219 @@
+"""Exercise historical flat B+ group-source issuance, real transparent receipts and detached old queries."""
+
+import argparse
+from collections import defaultdict
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+from struct import pack
+import subprocess
+
+import check_shared_window_service as originals
+from ct_balance_log import route
+from ct_semantic_index import verified_journal
+import external_prefix_caps as caps
+import flat_sorted_source as flat
+from monotone_graph import Reader
+from rfc_catalog_query import consistency_path,verify_consistency
+from rfc_source_batch import aligned_widths
+import shared_manifest_source as original_groups
+import shared_window_codec as codec
+import snapshot_hash_archive as pages
+
+
+KINDS=("ordinary","grouped")
+
+
+def reject(fn):
+    try:
+        fn()
+    except (ValueError,AssertionError):
+        return
+    raise AssertionError("invalid flat source accepted")
+
+
+def env(root,threads):
+    setting=os.environ.copy()
+    setting.pop("RISC0_DEV_MODE",None)
+    setting["RISC0_SERVER_PATH"]=str((root/"ct-semantic-vm-2026-11-18/sdk/r0vm").resolve())
+    setting["RAYON_NUM_THREADS"]=str(threads)
+    return setting
+
+
+def alterations(m,job):
+    outer=job[:len(job)-sum(len(a)+len(b) for a,b in zip(m.frames,m.openings,strict=True))]
+    pieces=[]
+    for i,(frame,witness) in enumerate(zip(m.frames,m.openings,strict=True)):
+        r=Reader(frame)
+        size,amount=r.number(4),r.number(4)
+        before=m.cuts[i].size
+        tiles=r.take(32*len(aligned_widths(before,before+size)))
+        refs,openings=[],[]
+        opened=Reader(witness)
+        for _ in range(amount):
+            start=r.at
+            r.number(32)
+            ref=original_groups._ref(r)
+            refs.append(frame[start:r.at])
+            openings.append(opened.take(40*ref.count))
+        r.done();opened.done()
+        pieces.append((size,tiles,refs,openings))
+
+    def remade(chosen,replacement):
+        frames=[]
+        for i,(size,tiles,rs,ws) in enumerate(pieces):
+            refs,opens=replacement if i==chosen else (rs,ws)
+            frames.append(pack(">II",size,len(refs))+tiles+b"".join(refs)+b"".join(opens))
+        return outer+b"".join(frames)
+
+    yield 'changed-policy',job[:8]+bytes([job[8]^1])+job[9:]
+    yield 'trailing-source-bytes',job+b'!'
+    i=next(i for i,(_,_,rs,_) in enumerate(pieces) if len(rs)>=2)
+    _,_,refs,opens=pieces[i]
+    yield 'complete-native-group-omitted',remade(i,(refs[1:],opens[1:]))
+    yield 'intact-native-groups-reordered',remade(i,([refs[1],refs[0],*refs[2:]],[opens[1],opens[0],*opens[2:]]))
+    changed=[opens[0][:-1]+bytes([opens[0][-1]^1]),*opens[1:]]
+    yield 'altered-original-atom',remade(i,(refs,changed))
+    for i,(_,_,rs,ws) in enumerate(pieces):
+        j=next((j for j,w in enumerate(ws) if len(w)>=80),None)
+        if j is not None:
+            changed=list(ws)
+            w=ws[j]
+            changed[j]=w[40:80]+w[:40]+w[80:]
+            yield 'reversed-real-group-openings',remade(i,(rs,changed))
+            break
+
+
+def check_answers(s,archive,material,approved,receipt,prior,image,kind,folder):
+    epoch_proofs=originals.load(s.graph/("ordinary" if kind=="ordinary" else "group-joint"),"views")
+    source_questions=s.requests["ordinary"]
+    expected=originals.wanted(s,source_questions)
+    gold=originals.load(s.graph,"answers")
+    assert len(expected)==len(gold)
+    by_epoch=defaultdict(list)
+    for i,q in enumerate(source_questions):
+        by_epoch[q[0]].append(i)
+    confirmed=0
+    examples=[]
+    for i,source_proof in enumerate(epoch_proofs):
+        cut=flat.read_native_cut(approved,*material.opening(i),source_proof)
+        assert (cut.size,cut.count,cut.digest)==(archive.heads[i].size,archive.heads[i].count,archive.heads[i].digest)
+        rows=by_epoch[i]
+        if not rows:
+            continue
+        for j in rows:
+            q=source_questions[j]
+            assert q[0]==i and 0<=q[4]<=q[5]<=q[1]<=cut.size
+            if kind=="ordinary":
+                assert q[7]==s.views["ordinary"][i].mapping
+        keys=[(route(source_questions[j][3]),*source_questions[j][4:7]) for j in rows]
+        for size,raw in {(source_questions[j][1],source_questions[j][2]) for j in rows}:
+            verify_consistency(size,cut.size,raw,cut.raw,consistency_path(s.tree.at(cut.size),size))
+        snap=archive.snapshot(i)
+        body=snap.prove(keys,s.raw)
+        wire,_=codec.encode(body)
+        out=pages.read(cut,keys,codec.decode(wire))
+        for j,value in zip(rows,out,strict=True):
+            assert value==expected[j] and sha256(caps.encode(value)).digest()==gold[j]
+        confirmed+=len(rows)
+        if receipt is not None and i and (not examples or i==len(epoch_proofs)-1):
+            j=next((j for j in rows if expected[j]),rows[-1])
+            q=list(source_questions[j])
+            q[-1]=(s.views['ordinary'][i].mapping if kind=='ordinary' else s.views['grouped'][i].root)
+            one=snap.prove([(route(q[3]),*q[4:7])],s.raw)
+            cut_wire,cut_path=material.opening(i)
+            packet=[b"BHcold01",receipt.read_bytes(),prior,s.signature,cut_wire,list(cut_path),source_proof,
+                    list(consistency_path(s.tree.at(cut.size),q[1])),one]
+            physical,_=codec.encode(packet)
+            got=flat.read_protected(kind,s.trust,image,s.images[kind],q,codec.decode(physical),s.host,s.notes,pages.read)
+            assert got==expected[j]
+            artifact=folder/(kind+'-cut-'+str(i))
+            artifact.with_suffix('.wire').write_bytes(physical)
+            artifact.with_suffix('.question').write_bytes(caps.encode(q))
+            if i==len(epoch_proofs)-1:
+                wrong=[*q]
+                wrong[-1]=bytes([q[-1][0]^1])+q[-1][1:]
+                reject(lambda:flat.read_protected(kind,s.trust,image,s.images[kind],wrong,codec.decode(physical),
+                                                  s.host,s.notes,pages.read))
+            examples.append(dict(epoch=i,question_ordinal=j,wire_bytes=len(physical),positions=len(got),
+                                 original_size=q[1],sorted_leaf_count=cut.count))
+    cut_wire,path=material.opening(len(material.frames))
+    reject(lambda:flat.read_cut(approved,cut_wire[:-1]+bytes([cut_wire[-1]^1]),path))
+    if len(epoch_proofs)>1:
+        reject(lambda:flat.read_native_cut(approved,cut_wire,path,epoch_proofs[0]))
+    return dict(complete_signed_queries=confirmed,detached_examples=examples,catalogued_cuts=len(epoch_proofs)-1)
+
+
+def run(case,action,folder,root,threads):
+    s=originals.open128(case)
+    archive=pages.Archive(stride=2,top_level=3)
+    m=flat.Material(s,archive)
+    assert getattr(s.grouped,'group_nodes',None) and s.ordinary.tapes
+    certified=[(bytes.fromhex(s.images[k]),verified_journal(s.host,s.images[k],s.receipts[k])) for k in KINDS]
+    job,wanted=m.job(certified)
+    local=folder/case
+    local.mkdir(parents=True,exist_ok=True)
+    for name,data in [('input',job),('expected',wanted)]:
+        path=local/name
+        if path.exists():
+            assert path.read_bytes()==data
+        else:
+            path.write_bytes(data)
+    program=folder/'approved/flat_sorted_source.bin'
+    image=(folder/'approved/flat_sorted_source.id').read_text().strip()
+    assumptions=[s.receipts[k] for k in KINDS]
+    environment=env(root,threads)
+    def host(mode,inp,output,log,extras=(),valid=True):
+        with (local/log).open('w') as f:
+            result=subprocess.run([s.host,mode,program,local/inp,local/output,*extras,*assumptions],env=environment,
+                                  stdout=f,stderr=f)
+        assert (result.returncode==0)==valid
+        if not valid:
+            message=(local/log).read_text()
+            assert 'guest' in message.lower() or 'panic' in message.lower(),message
+    info=dict(case=case,image=image,actual_signed_original_size=s.sources['ordinary'][2],
+              input_bytes=len(job),journal_bytes=len(wanted),genuine_group_opening_bytes=sum(map(len,m.openings)),
+              opened_occurrences=sum(map(len,m.records)),declared_route_groups=sum(int.from_bytes(f[4:8],'big') for f in m.frames),
+              cuts=[dict(epoch=v.epoch,original_size=v.size,posting_count=v.count,original_root=v.raw.hex(),
+                         native_flat_root=v.digest.hex(),source_chain=v.chain.hex()) for v in m.cuts],
+              catalogue_root=m.catalogue.root().hex())
+    if action in ('execute','prove','negative'):
+        host('execute','input','executed','execute.log')
+        assert (local/'executed').read_bytes()==wanted
+        info['user_cycles']=int(re.search(r'user_cycles=(\d+)',(local/'execute.log').read_text())[1])
+    if action=='negative':
+        failed=[]
+        for name,wrong in alterations(m,job):
+            (local/'negative.input').write_bytes(wrong)
+            host('execute','negative.input','rejected','reject-'+name+'.log',valid=False)
+            failed.append(name)
+        info['native_rejections']=failed
+    if action=='prove':
+        host('prove','input','receipt','prove.log',('succinct',))
+    if action in ('prove','verify','execute'):
+        receipt=local/'receipt' if action!='execute' else None
+        if receipt is not None:
+            assert verified_journal(s.host,image,receipt)==wanted
+            info.update(receipt_bytes=receipt.stat().st_size,receipt_sha256=sha256(receipt.read_bytes()).hexdigest())
+        results={}
+        for kind,(_,prior) in zip(KINDS,certified,strict=True):
+            approved=(flat.cold(kind,s.trust,image,receipt,s.images[kind],prior,s.signature,s.host,s.notes)
+                      if receipt is not None else flat.bind(kind,s.trust,s.images[kind],prior,wanted,s.signature,s.notes))
+            results[kind]=check_answers(s,archive,m,approved,receipt,prior,image,kind,local)
+            reject(lambda:flat.bind(kind,s.trust,'00'*32,prior,wanted,s.signature,s.notes))
+        info['source_roles']=results
+    (local/(action+'.json')).write_text(json.dumps(info,sort_keys=True)+'\n')
+    return info
+
+
+if __name__=='__main__':
+    cli=argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('action',choices=('execute','negative','prove','verify'))
+    cli.add_argument('case',choices=('sabre','go'))
+    cli.add_argument('--folder',type=Path,default=Path('tmp/flat-sorted-source-2026-11-22'))
+    cli.add_argument('--source-root',type=Path,default=Path('tmp'))
+    cli.add_argument('--threads',type=int,default=12)
+    args=cli.parse_args()
+    print(json.dumps(run(args.case,args.action,args.folder,args.source_root,args.threads),sort_keys=True))

@@ -197,15 +197,46 @@ def read_cut(approved,wire,path,native_view=None):
     return cut
 
 
-def read_native_cut(approved,wire,path,issuer_opening):
-    """Verify the original app's historical cutoff and the independently certified source-to-B+ entry together."""
+def _linked_cut(approved,wire,path,issuer_opening):
     cut=read_cut(approved,wire,path)
     if approved.kind=="ordinary":
         i,encoded,vm,opening=issuer_opening
         state=ordinary.at(approved.native,i,encoded,vm,opening)
         original=i,state.size,state.raw,vm
+        mapping=state.mapping
     else:
         view=grouped.at(approved.native,*issuer_opening)
         original=view.index,view.cut.size,view.cut.raw,view.cut.continuation
+        mapping=view.root
     require(original==(cut.epoch,cut.size,cut.raw,cut.chain),"B+ root is not for the requested original issuance")
-    return cut
+    return cut,mapping
+
+
+def read_native_cut(approved,wire,path,issuer_opening):
+    """Verify the original app's historical cutoff and the independently certified source-to-B+ entry together."""
+    return _linked_cut(approved,wire,path,issuer_opening)[0]
+
+
+def read_protected(kind,trust,approved_flat_image,approved_native_image,question,packet,host,notes,read_flat):
+    """Verify a detached original application query with its pinned raw head, signed source and B+ proof."""
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from ct_balance_log import route
+    from rfc_catalog_query import verify_consistency
+
+    require(type(packet) is list and len(packet)==9 and packet[0]==b"BHcold01","invalid flat cold packet")
+    _,receipt,prior,signature,cut_wire,cut_path,native_proof,consistency,body=packet
+    require(type(receipt) is bytes and receipt,"missing genuine source receipt")
+    with TemporaryDirectory() as tmp:
+        filename=Path(tmp)/"flat.receipt"
+        filename.write_bytes(receipt)
+        approved=cold(kind,trust,approved_flat_image,filename,approved_native_image,prior,signature,host,notes)
+    cut,original_mapping=_linked_cut(approved,cut_wire,cut_path,native_proof)
+    require(type(question) in (tuple,list) and len(question)==8,"invalid original application query")
+    epoch,size,raw,key,lo,hi,last,mapping=question
+    require(uint(epoch) and epoch==cut.epoch and uint(size) and digest(raw) and digest(mapping)
+            and type(last) is bool and uint(lo) and uint(hi) and lo<=hi<=size<=cut.size,
+            "different original flat query bounds")
+    require(original_mapping==mapping,"different original application mapping")
+    verify_consistency(size,cut.size,raw,cut.raw,tuple(consistency))
+    return read_flat(cut,[(route(key),lo,hi,last)],body)[0]
