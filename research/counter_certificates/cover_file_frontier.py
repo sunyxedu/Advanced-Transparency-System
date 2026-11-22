@@ -90,8 +90,45 @@ def run(a):
     (paths/(a.case+'-frontier.json')).write_text(json.dumps(result,indent=2,sort_keys=True)+'\n')
     return {k:v['all_ranks_worst'] for k,v in result.items()}
 
+def exhaustive():
+    from itertools import groupby
+    from ct_cold_disclosure import TreeHash
+    from cover_digest_store import save
+    from snapshot_hash_archive import read
+    rows=[b'row'+bytes([i]) for i in range(22)]
+    labels=[(i%4,i,TreeHash.leaf(row)) for i,row in enumerate(rows)]
+    labels.extend((7,p,TreeHash.leaf(rows[p])) for p in (0,2,8,11,18))
+    covers=cv.Material(labels,len(rows))
+    rank_tests=key_tests=0
+    for limit in (1,2,4,8,32):
+        blob=save(covers,limit)
+        store=load(blob,rows,sha256(blob).digest(),terminal_size=len(rows))
+        for tree in store.layouts:
+            worst,actual,total,count=prices(tree)
+            rank_max=key_max=key_sum=key_count=0
+            for i in range(tree.count):
+                for j in range(i+1,tree.count+1):
+                    q=[(k,p,p+1,False) for k,p in tree.keys[i:j]]
+                    pkt=tree.prove(q,rows,positive_only=True)
+                    assert len(read(tree.band,q,pkt))==len(q)
+                    rank_max=max(rank_max,tree.hashes)
+                    rank_tests+=1
+            for date in range(tree.band.first,tree.band.size+1):
+                for k,group in groupby(tree.keys,key=lambda pair:pair[0]):
+                    positions=[p for _,p in group if p<date]
+                    for i,l in enumerate(positions):
+                        for h in positions[i:]:
+                            q=[(k,l,h+1,False)]
+                            pkt=tree.prove(q,rows)
+                            assert read(tree.band,q,pkt)==(tuple((p,rows[p]) for p in positions if l<=p<=h),)
+                            key_max=max(key_max,tree.hashes)
+                            key_sum+=tree.hashes;key_count+=1;key_tests+=1
+            assert (rank_max,key_max,key_sum,key_count)==(worst,actual,total,count)
+    return dict(independently_verified_rank_queries=rank_tests,independently_verified_key_queries=key_tests)
+
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('case');p.add_argument('end',type=int);p.add_argument('--root',type=Path,default=Path('tmp/history-layout-2026-11-22'))
-    print(json.dumps(run(p.parse_args())))
+    p.add_argument('case');p.add_argument('end',type=int,nargs='?');p.add_argument('--root',type=Path,default=Path('tmp/history-layout-2026-11-22'))
+    a=p.parse_args()
+    print(json.dumps(exhaustive() if a.case=='test' else run(a)))

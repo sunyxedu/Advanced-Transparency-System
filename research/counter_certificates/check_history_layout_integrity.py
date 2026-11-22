@@ -80,7 +80,7 @@ def run(root):
         e=events[i];stream.events[i]=e[:-1]+bytes([e[-1]^1])
         blob,_=causal.make(img,s,m,stream,t,len(m.frames),old_claim,pubs)
         trial('same-data-edit-changed-shape-seal','live-native',blob)
-    seeded=home/'renewed-from-seed'
+    seeded=root/'go/144/renewed-from-seed'
     if (seeded/'receipt').is_file():
         valid=(seeded/'input').read_bytes()
         for label,offset in [('unapproved-cover-program',8+2*32),('wrong-original-index-authority',8+3*32)]:
