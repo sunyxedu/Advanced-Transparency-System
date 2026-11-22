@@ -9,6 +9,7 @@ from time import perf_counter
 
 from check_extension_crossover import brotli_bytes
 from check_shared_window_service import wanted
+from check_signed_projection import load
 import external_prefix_caps as caps
 from original_extension_indexes import build_case
 import rank_batch_service as binary
@@ -119,11 +120,41 @@ def compare(case,end,folder,root):
                 profiles=results)
 
 
+def all_histories(case,end,folder,root):
+    d=build_case(case,end,folder=folder,root=root)
+    calendar=[v.size for v in d.views["ordinary"][1:]]
+    signed=head.prove(d.trust.origin,d.signature,d.tree,end,d.notes)
+    direct,_=genesis.pack(signed,d.raw,None)
+    original=(folder/case/str(end)/"published"/str(len(calendar))/"source.receipt").read_bytes()
+    ordinary=d.requests["ordinary"]
+    grouped=d.requests["grouped"]
+    assert all(a[:-1]==b[:-1] for a,b in zip(ordinary,grouped,strict=True))
+    gold=load(d.graph,"answers")
+    body,_=source.build(d,ordinary)
+    combined=[b"RCorig01",original,d.signature,body]
+    roles={}
+    for kind,qs in (("ordinary",ordinary),("grouped",grouped)):
+        begin=perf_counter()
+        answers=source.cold(kind,d.trust,d.host,d.notes,qs,caps.encode(combined))[0]
+        from_source=perf_counter()-begin
+        begin=perf_counter()
+        replay,_=genesis.read(d.trust,kind,calendar,qs,direct,d.reader,d.wasm,d.notes,transport_batch=256)
+        from_genesis=perf_counter()-begin
+        assert all(a==b and sha256(caps.encode(a)).digest()==g for a,b,g in zip(answers,replay,gold,strict=True))
+        roles[kind]=dict(queries=len(qs),returned_positions=sum(map(len,answers)),raw_pins=len({q[1] for q in qs}),
+                         issuance_pins=len({q[0] for q in qs}),distinct_keys=len({q[3] for q in qs}),
+                         source_read_seconds=from_source,raw_read_seconds=from_genesis)
+    return dict(case=case,size=end,calendar=calendar,actual_signed_size=d.sources["ordinary"][2],
+                raw_replay_bytes=len(direct),literal_source_response_bytes=len(caps.encode(combined)),profiles=roles)
+
+
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("case",choices=("sabre","go"))
     p.add_argument("end",type=int)
+    p.add_argument("--all-history",action="store_true")
     p.add_argument("--folder",type=Path,default=Path("tmp/large-original-source-2026-11-22"))
     p.add_argument("--root",type=Path,default=Path("tmp"))
     a=p.parse_args()
-    print(json.dumps(compare(a.case,a.end,a.folder,a.root),sort_keys=True))
+    action=all_histories if a.all_history else compare
+    print(json.dumps(action(a.case,a.end,a.folder,a.root),sort_keys=True))
