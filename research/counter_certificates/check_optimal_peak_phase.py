@@ -185,6 +185,7 @@ def stream(limit):
                            exact_all_k_at={n:every_k(layout,n,direct=n<129) for n in sorted({109,limit-1,limit})},
                            inclusion_checks=checks,links=links,negatives=rejected,live_layout_nodes=len(current.bands),
                            layout_height_words=len(current.at_height))
+    assert results["r64"]["total_hashes"]==2*limit-limit.bit_count()-limit.bit_length()
     return dict(limit=limit,layouts=results)
 
 
@@ -220,9 +221,15 @@ def signed(case):
         reject(lambda:native.verify_link(layout,n,roots[n],native.Layout(),128,tip,bridge[:-1]))
         old=log.link(63,n)
         native.verify_link(layout,63,roots[63],layout,n,roots[n],old)
+        forecast,best_forecast=true_cost(size,rank)
+        official_phase=layout.schedule(size.bit_length())
         results[rank]=dict(root=roots[n].hex(),same_as_rfc109=roots[n]==d.tree.at(n).root,inclusion=len(p),
                            signed_prefix_bridge=len(bridge),previous_bridge=len(old),actual_and_partial_optima=actual,
-                           max_excess_at_109=every_k(layout,n,direct=True))
+                           max_excess_at_109=every_k(layout,n,direct=True),
+                           forecast_through_signed_size=forecast,partial_optimum_through_signed_size=best_forecast,
+                           full_signed_phase_folds=official_phase.price,
+                           actual_signed_phase_folds=official_phase.through(size),
+                           batch_excess_at_signed_size=peak_batch_witness(layout.tree(size)).extra)
     return dict(case=case,official_signed_size=size,official_signed_root=signed_hash.hex(),
                 independently_anchored_rfc128=tip.hex(),sample_raw_bytes=sum(len(d.raw[i]) for i in (0,17,42,108)),
                 layouts=results)
