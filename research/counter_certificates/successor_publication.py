@@ -53,7 +53,8 @@ class Vector:
 
 
 class Archive:
-    def __init__(self):
+    def __init__(self,*,track_global=True):
+        self.track_global=track_global
         self.sorted=[]
         self.sorted_coords=[]
         self.global_book=Vector()
@@ -98,18 +99,22 @@ class Archive:
         heads={0 if k is None else self.birth[k]:terminal(k,self.next[k],*self.state[k]) for k in touched}
         updated=self.heads.change(len(self.birth)+1,heads)
         # Global ranks are lexicographic. Keep the old unchanged prefix and recompute the suffix exactly.
-        batch=sorted(events)
-        first=bisect_left(self.sorted_coords,batch[0][:2]) if batch else len(self.sorted)
-        suffix=list(merge(self.sorted[first:],batch))
-        self.sorted[first:]=suffix
-        self.sorted_coords[first:]=[r[:2] for r in suffix]
-        prior=self.global_book.layers[0][first-1] if first else G0
-        values={}
-        for i,(k,p,raw) in enumerate(suffix,first):
-            prior=global_step(prior,k,p,raw);values[i]=prior
-        changed=self.global_book.change(len(self.sorted),values)
+        if self.track_global:
+            batch=sorted(events)
+            first=bisect_left(self.sorted_coords,batch[0][:2]) if batch else len(self.sorted)
+            suffix=list(merge(self.sorted[first:],batch))
+            self.sorted[first:]=suffix
+            self.sorted_coords[first:]=[r[:2] for r in suffix]
+            prior=self.global_book.layers[0][first-1] if first else G0
+            values={}
+            for i,(k,p,raw) in enumerate(suffix,first):
+                prior=global_step(prior,k,p,raw);values[i]=prior
+            changed=self.global_book.change(len(self.sorted),values)
+        else:
+            suffix=()
+            changed=Counter()
         stats=dict(new_occurrences=len(events),global_prefix_rehash=len(suffix),
-                   older_global_prefixes_invalidated=len(suffix)-len(events),global_points=changed,
+                   older_global_prefixes_invalidated=len(suffix)-len(events) if self.track_global else 0,global_points=changed,
                    chronological_points=added,terminal_points=updated,terminal_leaf_edits=len(heads))
         self.costs.append(stats)
         result=self.global_book.root,self.occ.root,self.heads.root
