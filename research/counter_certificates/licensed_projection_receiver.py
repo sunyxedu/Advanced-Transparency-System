@@ -6,17 +6,14 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
-import binary_historical_control as binary
 from check_extension_crossover import brotli_bytes
 from check_shared_window_genesis import config
 from ct_semantic_index import verified_journal
 import external_prefix_caps as caps
 import licensed_record_projection as bulk
 import origin_conditioned_genesis as full_genesis
-from monotone_graph import Reader
 from packed_digit_runs import require
 import rank_batch_service as ordinary_directory
-import registered_rows as grouped
 import request_issuance_delta as side
 import shared_native_histories as histories
 import shared_window_codec as codec
@@ -44,22 +41,12 @@ def get_journal(case,kind,source,data):
         return verified_journal(host,image,p)
 
 
-def endpoint(kind,trust,journal):
-    p=trust.rules();r=Reader(journal)
-    require(trust.parts[2]==2 and r.take(8)==(b'BIclaim1' if kind=='ordinary' else b'BGclaim2') and
-            r.take(2)==bytes((2,p.bits)) and r.take(32)==p.scope and r.take(32)==trust.raw_image,'wrong original issuer domain')
-    typ=binary.Endpoint if kind=='ordinary' else grouped.State
-    first,end=typ.parse(r),typ.parse(r);r.done()
-    require(first==(binary.genesis(p) if kind=='ordinary' else grouped.genesis(p)) and 0<end.index<p.stride,'wrong original history')
-    return end,end.state if kind=='ordinary' else end.cut
-
-
 def install(case,kind,setup):
     tag,cert,signal=decode(setup)
     require(tag==b'LPahead1','invalid installation message')
     _,trust,_,_,_,notes=config(case)
     journal=get_journal(case,kind,kind,cert)
-    _,v=endpoint(kind,trust,journal)
+    _,v=bulk.issued_endpoint(kind,trust,journal)
     n,h=origin.read_digest(trust.origin,v.size,v.raw,signal,notes)
     return caps.encode([b'LPknown1',kind,trust.origin,journal,v.size,v.raw,n,h])
 
@@ -80,9 +67,12 @@ def read(case,kind,qwire,wire,retained=None):
     if tag==b'LPrawold':
         require(cached is not None,'the original issuer must have already been independently installed')
         return full_genesis.read(kind,trust,journal,cached,q,body,reader,wasm)
+    if tag==b'LPframes':
+        import separable_record_projection as frames
+        return frames.read(kind,trust,source,journal,signal,q,body,reader,wasm,notes,installed_raw=cached)
     if tag==b'LPbatch1':return bulk.read(kind,trust,source,journal,signal,q,body,reader,wasm,notes,installed_raw=cached)[0]
     require(kind=='ordinary' and source==kind,'original BI directory proof requires the ordinary issuer')
-    end,v=endpoint(kind,trust,journal)
+    end,v=bulk.issued_endpoint(kind,trust,journal)
     if cached:
         require(cached[:2]==(v.size,v.raw),'different retained issuer')
         n,h=cached[2:]

@@ -1,7 +1,6 @@
 """True original replay after independent verification of the issuer and external raw terminal, charging all record bytes."""
 
 from bisect import bisect_left
-from hashlib import sha256
 from types import SimpleNamespace
 
 from check_ct_certified_service import policy
@@ -11,13 +10,14 @@ from packed_digit_runs import require
 from rank_page_cover import Directory
 import shared_window_genesis as genesis
 from shared_window_service import release
-from licensed_record_projection import native_endpoints,validate_origin
+from licensed_record_projection import licensed_dates,native_endpoints,validate_origin
 
 
 def read(kind,trust,journal,cached,q,packet,reader,wasm):
     require(type(packet) is list and len(packet)==3,'invalid original raw replay framing')
     dates,layout,tape=packet
     require(type(dates) is list and dates and len(dates)<trust.rules().stride and layout in (0,1,2),'wrong public raw calendar')
+    licensed_dates(kind,trust,kind,journal,dates)
     pins,held,_=genesis.public_request(dates,q);n=dates[-1]
     rows=genesis.records(tape,layout,n);tree=Directory(TreeHash,True);hashes=[TreeHash.leaf(v) for v in rows]
     for h in hashes:tree.append_leaf(h)

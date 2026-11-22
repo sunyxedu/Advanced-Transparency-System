@@ -101,6 +101,28 @@ def native_endpoints(kind,trust,frames,cut):
     return states,binary.Endpoint(len(frames),states[-1],clock,history.root())
 
 
+def issued_endpoint(kind,trust,journal):
+    p=trust.rules();r=Reader(journal)
+    require(kind in ('ordinary','grouped') and trust.parts[2]==2 and r.take(8)==(b'BIclaim1' if kind=='ordinary' else b'BGclaim2') and
+            r.take(2)==bytes((2,p.bits)) and r.take(32)==p.scope and r.take(32)==trust.raw_image,'wrong original issuer domain')
+    typ=binary.Endpoint if kind=='ordinary' else grouped.State
+    first,end=typ.parse(r),typ.parse(r);r.done()
+    require(first==(binary.genesis(p) if kind=='ordinary' else grouped.genesis(p)) and 0<end.index<p.stride,'wrong original history')
+    return end,end.state if kind=='ordinary' else end.cut
+
+
+def licensed_dates(kind,trust,source_type,journal,dates):
+    if source_type=='carry':
+        r=Reader(journal)
+        require(r.take(8)==b'CPCARRY1' and r.take(32)==trust.policy,'wrong cumulative source policy')
+        size,epochs=r.number(8),r.number(4);r.take(32);r.done()
+    else:
+        require(source_type==kind,'unknown certified issuer')
+        end,v=issued_endpoint(kind,trust,journal);size,epochs=v.size,end.index
+    require(type(dates) is list and dates and len(dates)==epochs and dates[-1]==size and
+            all(type(b) is int and 0<b-a<=1<<20 for a,b in zip((0,*dates[:-1]),dates)),'different genuine original calendar dimensions')
+
+
 def validate_origin(kind,trust,source_type,journal,native,clock):
     p=trust.rules();require(trust.parts[2]==2 and p.initial_vm==sha256(b'CPCHAIN0').digest(),'different original source policy')
     e=native.index;v=native.state if kind=='ordinary' else native.cut
@@ -169,6 +191,7 @@ def read(kind,trust,source_type,journal,signature,q,packet,reader,wasm,go,*,inst
             'unknown selective original-source disclosure')
     _,ends,chosen,body_positions,layout,tape,other,hidden,rfcp,predict,delta,explicit=packet
     require(type(ends) is list and ends and len(ends)<trust.rules().stride and type(predict) is bool,'unsupported original calendar')
+    licensed_dates(kind,trust,source_type,journal,ends)
     pins,held,_=genesis.public_request(ends,q);n=ends[-1]
     selected={v+1 for v in read_positions(len(ends),chosen)};bounds=[0,*ends]
     direct={p for i in selected for p in range(bounds[i-1],bounds[i])}
@@ -189,7 +212,7 @@ def read(kind,trust,source_type,journal,signature,q,packet,reader,wasm,go,*,inst
     local=predictions(reader,wasm,trust.policy,sorted(direct&bodies.keys()),bodies,predict)
     labels=patch_labels(q,n,direct,local,wire=delta)
     pool=compact.Pool(_routes(q),bodies,{p:h for p,h in provided.items() if p not in bodies})
-    encoded=Reader(explicit);frames=[];expanded={};bykey=defaultdict(list)
+    encoded=Reader(explicit);frames=[];expanded={}
     for i,(a,b) in enumerate(zip(bounds,ends),1):
         if i in selected:
             rows,found=full_rows(labels,a,b,provided)
@@ -201,11 +224,17 @@ def read(kind,trust,source_type,journal,signature,q,packet,reader,wasm,go,*,inst
         at=a;tiles=[]
         for w in aligned_widths(a,b):tiles.append(cut.subroot(at,w));at+=w
         m=manifest.Manifest(trust.policy,a,b-a,tuple(tiles),rows);frames.append(m)
-        for k,ref in rows:bykey[k].append((i,ref))
     encoded.done()
+    return finish(kind,trust,source_type,journal,cut,held,q,frames,expanded,bodies,signed_size)
+
+
+def finish(kind,trust,source_type,journal,cut,held,q,frames,expanded,bodies,signed_size):
     views,end=native_endpoints(kind,trust,frames,cut);clock=end.vm if kind=='ordinary' else end.cut.continuation
     validate_origin(kind,trust,source_type,journal,end,clock)
     for i,h in held.items():require(release(kind,views[i])[2]==h,'incorrect independently asserted original map root')
+    bykey=defaultdict(list)
+    for i,m in enumerate(frames,1):
+        for k,ref in m.rows:bykey[k].append((i,ref))
     needed=_required(bykey,q);require(needed<=expanded.keys(),'missing certified old key group')
     pos=defaultdict(list)
     for i,k in sorted(needed):pos[k].extend(expanded[i,k])
@@ -213,5 +242,5 @@ def read(kind,trust,source_type,journal,signature,q,packet,reader,wasm,go,*,inst
     for ps in _answers(q,pos):
         require(all(p in bodies for p in ps),'missing authenticated output body')
         out.append(tuple((p,bodies[p]) for p in ps))
-    return tuple(out),dict(checked_raw_pins=len(pins),checked_native_pins=len(held),all_original_frames=len(frames),
+    return tuple(out),dict(checked_raw_pins=len({r[1] for r in q}),checked_native_pins=len(held),all_original_frames=len(frames),
                            rfc_forks=cut.forks,signed_size=signed_size,returned=sum(map(len,out)))
