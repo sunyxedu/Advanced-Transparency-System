@@ -50,6 +50,7 @@ type inputLane struct {
 	Local     [][][]byte
 }
 type input struct {
+	DecodeWire                     []byte
 	N, Clients, Seeds, Limit, Mode int
 	Lanes                          []inputLane
 }
@@ -170,9 +171,7 @@ func stream(in input, trial int) result {
 	r.HeaderBytes = header.Len()
 	r.CommonBytes = r.HeaderBytes
 	var stream bytes.Buffer
-	if trial == 0 {
-		stream.Write(header.Bytes())
-	}
+	stream.Write(header.Bytes())
 	for round := 0; round < in.Limit && r.Successful < in.Clients; round++ {
 		for l := range states {
 			a := &states[l]
@@ -194,9 +193,7 @@ func stream(in input, trial int) result {
 				wire.Write([]byte(c.Symbol))
 			}
 			r.CommonBytes += wire.Len()
-			if trial == 0 {
-				stream.Write(wire.Bytes())
-			}
+			stream.Write(wire.Bytes())
 			a.cellBytes += wire.Len()
 			a.cells++
 			r.Cells++
@@ -264,15 +261,19 @@ func stream(in input, trial int) result {
 		}
 		r.LanePrefixCommon += maxbytes
 	}
-	if trial == 0 {
-		r.Wire = stream.Bytes()
-	}
+	r.Wire = stream.Bytes()
 	return r
 }
 func main() {
 	var in input
 	if err := json.NewDecoder(os.Stdin).Decode(&in); err != nil {
 		panic(err)
+	}
+	if len(in.DecodeWire) > 0 {
+		if err := json.NewEncoder(os.Stdout).Encode(receive(in)); err != nil {
+			panic(err)
+		}
+		return
 	}
 	if in.N < 1 || in.Clients < 1 || in.Seeds < 1 || in.Limit < 1 || len(in.Lanes) < 1 {
 		panic("invalid benchmark dimensions")
