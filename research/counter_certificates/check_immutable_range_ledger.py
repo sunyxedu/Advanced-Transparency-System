@@ -3,6 +3,7 @@
 from itertools import product
 from random import Random
 
+from immutable_range_online import Additive, online_parents
 from immutable_range_ledger import Frame, Tariff, Plan, bounded, price, blocks, unlimited
 from immutable_range_lws import two_range_frontier, two_ranges
 
@@ -62,6 +63,8 @@ def check():
                     if a < b:
                         expect = literal(fs,a,b)
                         assert c.interval(a,b)==c.edge(a,b)['blocks']==expect
+                        w=c.fixed[b]-c.fixed[a]
+                        assert 7*w<=8*expect and 4*expect<=7*w
                         assert expect >= (c.interval(a+1,b) if a+1<b else 0)
                         cur += expect
                     assert c.star(a,b)==cur
@@ -76,6 +79,15 @@ def check():
                 assert min(p.cost+uniform*(2*n-k) for k,p in frontier.items())==two_ranges(c,[uniform]*n).cost
             ordinary = two_ranges(c,q)
             ds = bounded(c,min(n+1,4),q)
+            if n and repeat<2:
+                add=bounded(Additive(c),min(4,n))
+                for d,ap in add.items():
+                    online=tuple(online_parents(fs,d))
+                    opt=ds[d]
+                    assert price(c,online,q)<=2*d*opt.cost
+                    assert price(c,online)<=2*d*price(c,ap.parents)
+                    if n<=6:
+                        assert price(c,ap.parents)<=2*brute(c,(0,)*n,d)
             if 2 in ds:
                 assert ordinary.cost==ds[2].cost
             if n<=6:
