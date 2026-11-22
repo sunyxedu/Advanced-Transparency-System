@@ -39,6 +39,20 @@ class PredeterminedCutoff(BoundedLayout):
         return compile_phase(width, self.rank, through=cutoff)
 
 
+@lru_cache(maxsize=16)
+def midpoint_calendar_lower(last, rank):
+    """A lower bound even when the rank restriction covers only heads actually issued."""
+    width = last.bit_length()
+    if width < 2 or last != 3 << (width - 2):
+        return None
+    complete = sum(compile_phase(h, rank).price for h in range(1, width))
+    # Before the endpoint every subset of the lower width-2 slots occurs below a
+    # single top anchor. The previously absent second-highest slot is then paired
+    # with that anchor exactly once, when all the lower slots are empty.
+    partial = compile_phase(width - 1, rank).price + 1
+    return last - last.bit_count() + complete + partial
+
+
 def worst_batch(layout, last):
     # In a fixed phase adding peak slots preserves existing left turns after unary
     # contraction. Only inclusion-maximal bitmasks under the last size are needed.
@@ -152,7 +166,11 @@ def check(corpus, verifier, native):
         # rectangle entry at each rank while choosing the current public topology.
         optimizer_cells = ((int(name[-1]) + 1) * (n.bit_length() + 1) ** 2
                            if name.startswith(("phase", "cutoff")) else 0)
+        lower = midpoint_calendar_lower(n, int(name[-1])) if optimizer_cells else None
+        if lower is not None:
+            assert lower <= results["Hashes"]
         parsed[name] = {
+            "actual_calendar_phase_tree_hash_lower": lower,
             "maximum_native_transient_optimizer_cells": optimizer_cells,
             "all_head_sha256": stream.hexdigest(),
             "hashes": results["Hashes"],
