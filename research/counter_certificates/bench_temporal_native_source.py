@@ -3,7 +3,8 @@
 import argparse,json,resource,subprocess,sys
 from hashlib import sha256
 from pathlib import Path
-from time import perf_counter
+from time import perf_counter,process_time,sleep
+from tempfile import TemporaryFile
 
 from check_extension_crossover import brotli_bytes
 from check_shared_window_genesis import config
@@ -40,6 +41,30 @@ def prepare_large():
     (ROOT/'allpins.req').write_bytes(codec.encode(pack_questions(q+pins))[0])
     (ROOT/'allpins.gold').write_bytes(caps.encode(gold+[sha256(caps.encode([])).digest()]*len(pins)))
 
+def prepare_large_grouped():
+    from base64 import b64decode
+    from scaled_go_direct_source import CALENDAR,CORPUS
+    from check_shared_native_histories import obtain
+    from shared_window_genesis import GroupIndex
+    from checkpoint_manifest import from_leaves
+    from ct_cold_disclosure import TreeHash
+    root=Path('tmp/go-scaled-direct-2026-11-22')
+    prior=obtain('go',128);policy=prior.trust
+    raw=json.loads(CORPUS.read_bytes())['Texts']
+    labels=caps.decode((root/'native-labels.cbor').read_bytes())
+    index=GroupIndex(policy.rules());roots=[index.root];base=0
+    for size in CALENDAR:
+        leaves=[TreeHash.leaf(b64decode(v,validate=True)) for v in raw[base:size]]
+        _,pairs=from_leaves(policy.policy,base,leaves,labels[base:size])
+        index.append(pairs);roots.append(index.root);base=size
+    assert roots[:len(prior.views['grouped'])]==[v.root for v in prior.views['grouped']]
+    (ROOT/'large-reconstructed-bg2-roots').write_bytes(caps.encode(roots))
+    for cohort in ('fullkeys','allpins','archive','tip-single','previous-210','mixed-256'):
+        path=ROOT/(cohort+'.req') if cohort in ('fullkeys','allpins','archive') else root/cohort/'request'
+        q=read_questions(codec.decode(path.read_bytes()))
+        mapped=[[*v[:-1],roots[v[0]]] for v in q]
+        (ROOT/('grouped-'+cohort+'.req')).write_bytes(codec.encode(pack_questions(mapped))[0])
+
 
 def prepare_small(case):
     from check_shared_native_histories import obtain
@@ -67,6 +92,7 @@ def inputs(case,role,cohort):
         from scaled_go_direct_source import CALENDAR
         home=Path('tmp/go-scaled-direct-2026-11-22')
         qf,gf=(ROOT/(cohort+'.req'),ROOT/(cohort+'.gold')) if cohort in ('allpins','archive','fullkeys') else (home/cohort/'request',home/cohort/'golden')
+        if role=='grouped':qf=ROOT/('grouped-'+cohort+'.req')
         return CALENDAR,home/'installed.wire',qf,gf
     n=144 if case=='go' else 464
     home=Path('tmp/shared-successor-facts-2026-11-22')/(case+str(n))
@@ -82,22 +108,56 @@ def worker(a):
     q=read_questions(codec.decode(req.read_bytes()))
     if not gold.exists():raise ValueError('missing independent expected answers')
     start_rss=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    start=perf_counter()
+    start=perf_counter();cpu=process_time()
+    old_child=resource.getrusage(resource.RUSAGE_CHILDREN)
     if a.mode=='original':
         wire=path.read_bytes()
         if wire[:3]==b'GRB':wire=b'GR1'+wire[3:4]+brotli_bytes(wire[4:],compress=False)
         result,cost=original.read(trust,a.role,calendar,q,wire,reader,wasm,go,transport_batch=256)
     else:
-        ext=a.mode in ('sha','private')
-        sidecar=ROOT/(a.case+'-'+a.role+'-'+a.cohort+'-'+a.mode+str(a.lanes)+'.reorder')
+        ext=a.mode in ('sha','private','cached')
+        sidecar=ROOT/(a.case+'-'+a.role+'-'+a.cohort+'-'+a.mode+str(a.lanes)+('-twice' if a.reference_matrix else '')+'.reorder')
         result,cost=read(trust,a.role,calendar,q,path,reader,wasm,go,conditioned=a.mode=='covered' or ext,residual_limit=a.limit,
-                         remote=(sidecar,a.mode,a.lanes,a.build_advice) if ext else None,
+                         remote=(sidecar,a.mode,a.lanes,a.build_advice) if ext else None,name_major=not a.reference_matrix,
                          chronological=a.mode if a.mode in ('immediate','deferred') else None)
     elapsed=perf_counter()-start
     peak=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    end_child=resource.getrusage(resource.RUSAGE_CHILDREN)
+    cpu=process_time()-cpu+(end_child.ru_utime-old_child.ru_utime)+(end_child.ru_stime-old_child.ru_stime)
     assert [sha256(caps.encode(v)).digest() for v in result]==caps.decode(gold.read_bytes())
-    return dict(wall_seconds=elapsed,receiver_peak_kib=peak,receiver_initial_peak_kib=start_rss,answers=len(result),
+    return dict(wall_seconds=elapsed,process_tree_cpu_seconds=cpu,receiver_peak_kib=peak,receiver_initial_peak_kib=start_rss,answers=len(result),
                 returned=sum(map(len,result)),input_bytes=path.stat().st_size+cost.get('advice_bytes',0),cost=cost)
+
+
+def process_tree_memory(pid):
+    todo=[pid];total=0;visited=set()
+    while todo:
+        p=todo.pop()
+        if p in visited:continue
+        visited.add(p)
+        directory=Path('/proc')/str(p)
+        try:
+            for text in (directory/'smaps_rollup').read_text().splitlines():
+                if text.startswith('Pss:'):
+                    total+=int(text.split()[1]);break
+            for f in (directory/'task').glob('*/children'):
+                todo.extend(map(int,f.read_text().split()))
+        except (FileNotFoundError,ProcessLookupError,PermissionError):
+            continue
+    return total
+
+
+def measured(command):
+    peak=0;samples=0
+    with TemporaryFile() as stdout,TemporaryFile() as stderr:
+        with subprocess.Popen(command,stdout=stdout,stderr=stderr) as p:
+            while p.poll() is None:
+                peak=max(peak,process_tree_memory(p.pid));samples+=1;sleep(.05)
+        stderr.seek(0)
+        if p.returncode:raise RuntimeError(stderr.read().decode())
+        stdout.seek(0);result=json.load(stdout)
+    result.update(measured_tree_pss_peak_kib=peak,pss_samples=samples)
+    return result
 
 
 if __name__=='__main__':
@@ -106,16 +166,21 @@ if __name__=='__main__':
     p.add_argument('cohort',nargs='?',default='archive');p.add_argument('--mode',default='covered')
     p.add_argument('--limit',type=int,default=4096);p.add_argument('--repeat',type=int,default=3)
     p.add_argument('--lanes',type=int,default=16);p.add_argument('--build-advice',action='store_true')
+    p.add_argument('--reference-matrix',action='store_true');p.add_argument('--series',default='')
+    p.add_argument('--modes',default='original,immediate,deferred,spool,covered')
     a=p.parse_args();ROOT.mkdir(parents=True,exist_ok=True)
-    if a.action=='prepare':prepare_large() if a.case=='large' else prepare_small(a.case)
+    if a.action=='prepare':
+        if a.case=='large' and a.role=='grouped':prepare_large_grouped()
+        elif a.case=='large':prepare_large()
+        else:prepare_small(a.case)
     elif a.action=='run':print(json.dumps(worker(a)))
     else:
-        out=ROOT/(a.case+'-'+a.role+'-'+a.cohort+'-timings.json');summary=[]
-        modes=['original','immediate','deferred','spool','covered']
+        out=ROOT/(a.case+'-'+a.role+'-'+a.cohort+(('-'+a.series) if a.series else '')+'-timings.json');summary=[]
+        modes=a.modes.split(',')
         for i in range(a.repeat):
             for mode in modes[i:]+modes[:i]:
-                value=json.loads(subprocess.check_output([sys.executable,__file__,'run',a.case,a.role,a.cohort,
-                                 '--mode',mode,'--limit',str(a.limit)]))
+                value=measured([sys.executable,__file__,'run',a.case,a.role,a.cohort,'--mode',mode,'--limit',str(a.limit),
+                                '--lanes',str(a.lanes)]+(['--reference-matrix'] if a.reference_matrix else []))
                 summary.append(dict(mode=mode,**value))
                 out.write_text(json.dumps(summary,indent=1,sort_keys=True)+'\n')
                 print(mode,value['wall_seconds'],value['receiver_peak_kib'],flush=True)

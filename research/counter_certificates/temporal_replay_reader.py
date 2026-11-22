@@ -107,7 +107,7 @@ class Queries:
         return output
 
 
-def read(trust,kind,calendar,requests,file,reader,wasm,go,*,transport_batch=256,conditioned=False,residual_limit=4096,chronological=None,remote=None):
+def read(trust,kind,calendar,requests,file,reader,wasm,go,*,transport_batch=256,conditioned=False,residual_limit=4096,chronological=None,remote=None,name_major=True):
     require(kind in ('ordinary','grouped') and transport_batch>=1,'invalid native replay mode')
     pins,issued,n=public_request(calendar,requests)
     epochs=sorted(issued)
@@ -122,9 +122,10 @@ def read(trust,kind,calendar,requests,file,reader,wasm,go,*,transport_batch=256,
         if remote is not None:
             require(covered is not None,'external normalization requires query-complement mode')
             file_name,mode,cap,build=remote
-            covered.residual=Remote(calendar,covered.hashes,grouped,file_name,mode,cap,build=build)
+            covered.residual=Remote(calendar,covered.hashes,grouped,file_name,mode,cap,build=build,cache_limit=residual_limit,name_major=name_major)
         try:
-            with inflated(file) as (layout,stream):
+            original_file=Path(file)
+            with inflated(original_file) as (layout,stream):
                 tape=Tape(stream,layout,n,home)
                 _,anchors=signed.public_roots(trust.origin,tape.evidence[0],go)
                 raw=Raw(n,pins,anchors);requests_state=None if conditioned else Queries(requests)
@@ -155,7 +156,7 @@ def read(trust,kind,calendar,requests,file,reader,wasm,go,*,transport_batch=256,
                                 for j,(value,labels) in enumerate(zip(batch,names,strict=True)):
                                     h=TreeHash.leaf(value);raw.add(h)
                                     require(all(key_bytes(k) for k in labels),'invalid original key')
-                                    for k in set(labels):
+                                    for k in sorted(set(labels)):
                                         if conditioned:covered.record(k,epoch,pos+j,h,value)
                                         else:
                                             requests_state.witness(k,pos+j,value)
@@ -172,7 +173,7 @@ def read(trust,kind,calendar,requests,file,reader,wasm,go,*,transport_batch=256,
                 signed_size,siblings,_=signed.read(trust.origin,raw,tape.evidence,go)
             rules=trust.rules()
             if conditioned:
-                covered.closed(n);roots,cost=covered.evaluate(epochs,rules,grouped=grouped)
+                covered.closed(n);roots,cost=covered.evaluate(epochs,rules,grouped=grouped,name_major=name_major)
                 if remote is not None:cost.update(covered.residual.finish())
             elif chronological:
                 roots,cost=source.result(epochs)
@@ -188,7 +189,7 @@ def read(trust,kind,calendar,requests,file,reader,wasm,go,*,transport_batch=256,
                 answers=requests_state.finish(n)
                 cost.update(output_records=len(requests_state.raw),output_occurrences=sum(map(len,requests_state.posts.values())))
             return answers,dict(**cost,epochs=epochs,signed_size=signed_size,raw_count=n,
-                compressed_bytes=Path(file).stat().st_size,raw_frontier=len(raw.peaks),signed_native_cells=len(raw.saved))
+                compressed_bytes=original_file.stat().st_size,layout2_length_spool_bytes=8*n if layout==2 else 0,raw_frontier=len(raw.peaks),signed_native_cells=len(raw.saved))
         finally:
             if source is not None and not chronological:source.close()
             if covered is not None:covered.residual.close()

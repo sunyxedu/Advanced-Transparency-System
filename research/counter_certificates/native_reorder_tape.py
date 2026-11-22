@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack
 from hashlib import sha256
+from heapq import merge
 from io import BytesIO
 from pathlib import Path
 from secrets import randbelow
@@ -12,6 +13,7 @@ import zstandard
 from ct_semantic_index import varint
 from packed_digit_runs import require
 from verified_stream_shuffle import Banks,Tails,route_steps
+from cache_reorder_lanes import select
 
 MAGIC=b'RTsort01'
 FIELD=(1<<521)-1
@@ -53,15 +55,33 @@ class Sender:
         self.values.append(value)
     def ordered(self):
         return iter(sorted(self.values,key=self.key))
-    def encode(self,mode,cap,render):
+    def encode(self,mode,cap,render,partition=None):
         src=self.values;n=len(src);out=BytesIO();out.write(varint(n))
-        if not n:return out.getvalue(),dict(count=0,width=0,passes=0)
+        if not n:return out.getvalue(),dict(count=0,width=0,passes=0,cached=0)
         order=sorted(range(n),key=lambda i:self.key(src[i]))
         greedy=Tails();colors=[greedy.insert(self.key(v)) for v in src];width=len(greedy.items)
-        if mode=='private':steps=[(range(n),order,None)];fmt=0
+        cached=[]
+        if mode=='partition':
+            tails={}
+            for i in range(n):
+                lane=partition(src[i]);key=self.key(src[i])
+                require(lane not in tails or tails[lane]<key,'incorrect FIFO partition')
+                tails[lane]=key
+            steps=[(range(n),order,None)];fmt=4
+        elif mode=='cached' and width>cap:
+            ranks=[0]*n
+            for j,i in enumerate(order):ranks[i]=j
+            remote=select(ranks,cap)
+            cached=[i for i in range(n) if i not in remote]
+            tails=Tails();lanes={i:tails.insert(self.key(src[i])) for i in range(n) if i in remote}
+            target=[i for i in order if i in remote];steps=[(None,target,lanes)];fmt=3
+        elif mode=='private':steps=[(range(n),order,None)];fmt=0
         elif width<=cap:steps=[(range(n),order,colors)];fmt=1
         else:steps=route_steps(order,cap);fmt=2
         out.write(bytes([fmt]));out.write(varint(len(steps)))
+        if fmt==3:
+            out.write(varint(len(cached)));prev=-1
+            for i in cached:out.write(varint(i-prev-1));prev=i
         if fmt==2:
             for i in range(n):out.write(varint(steps[0][2][i]))
         for j,(_,permutation,lanes) in enumerate(steps):
@@ -70,21 +90,28 @@ class Sender:
                 if lanes is not None:out.write(varint(lanes[i]))
                 if after is not None:out.write(varint(after[i]))
                 v=render(src[i]);out.write(varint(len(v)));out.write(v)
-        return out.getvalue(),dict(count=n,width=width,passes=len(steps))
+        return out.getvalue(),dict(count=n,width=width,passes=len(steps),cached=len(cached))
 
 
 class Receiver:
-    def __init__(self,f,key,parse,mode,cap,max_count,max_item):
-        self.f=f;self.key=key;self.parse=parse;self.cap=cap;self.max_item=max_item
+    def __init__(self,f,key,parse,mode,cap,max_count,max_item,cache_limit,partition=None):
+        self.f=f;self.key=key;self.parse=parse;self.cap=cap;self.max_item=max_item;self.partition=partition
         self.n=natural(f);require(self.n<=max_count,'reorder item count exceeds input budget')
-        self.count=0;self.done=False;self.started=False
+        self.count=0;self.done=False;self.started=False;self.exceptions=set();self.local=[]
         self.r=randbelow(FIELD) if mode=='private' else None
-        self.fmt=0 if mode=='private' else 1;self.steps=0
+        self.fmt={'private':0,'partition':4}.get(mode,1);self.steps=0
         if self.n:
             self.fmt=take(f,1)[0];self.steps=natural(f)
-            require(self.fmt in ((0,) if mode=='private' else (1,2)) and
+            allowed={'private':(0,),'sha':(1,2),'cached':(1,3),'partition':(4,)}[mode]
+            require(self.fmt in allowed and
                     1<=self.steps<=max(1,2*self.n.bit_length()) and (self.fmt==2 or self.steps==1),
                     'invalid reorder plan')
+        if self.fmt==3:
+            m=natural(f);require(m<=min(cache_limit,self.n),'insufficient installed local exception slots')
+            prev=-1
+            for _ in range(m):
+                prev+=1+natural(f);require(prev<self.n,'invalid exception ordinal')
+                self.exceptions.add(prev)
         self.greedy=Tails()
         self.bank=self.fresh()
 
@@ -92,23 +119,24 @@ class Receiver:
 
     def observe(self,value):
         require(not self.started and self.count<self.n,'too many original reorder items')
-        if self.fmt==0:self.bank.add(value)
+        if self.count in self.exceptions:self.local.append(value)
+        elif self.fmt==0:self.bank.add(value)
         else:
-            lane=self.greedy.insert(self.key(value)) if self.fmt==1 else natural(self.f)
+            lane=(self.partition(value) if self.fmt==4 else self.greedy.insert(self.key(value)) if self.fmt in (1,3) else natural(self.f))
             self.bank.add(lane,value)
         self.count+=1
 
-    def ordered(self):
+    def _remote(self):
         require(not self.started and self.count==self.n,'incomplete original reorder items')
         self.started=True;previous=None;seal=self.bank.seal()
         for j in range(self.steps):
             check=self.fresh();after=self.fresh()
-            for _ in range(self.n):
-                lane=natural(self.f) if self.fmt else None
+            for _ in range(self.n-len(self.exceptions)):
+                lane=natural(self.f) if self.fmt not in (0,4) else None
                 side=natural(self.f) if j+1<self.steps else None
                 size=natural(self.f);require(size<=self.max_item,'oversized normalized item')
                 value=self.parse(take(self.f,size))
-                if self.fmt:check.add(lane,value)
+                if self.fmt:check.add(self.partition(value) if self.fmt==4 else lane,value)
                 else:check.add(value)
                 if side is not None:after.add(side,value)
                 else:
@@ -120,6 +148,18 @@ class Receiver:
             seal=after.seal()
         require(self.f.read(1)==b'','trailing reorder stream')
         self.done=True
+
+    def ordered(self):
+        if not self.local:
+            yield from self._remote()
+            return
+        self.local.sort(key=self.key)
+        previous=None
+        for value in merge(self.local,self._remote(),key=self.key):
+            k=self.key(value);require(previous is None or previous<k,'overlapping cached and remote tuples')
+            previous=k
+            yield value
+        self.local.clear()
 
     def finish(self):
         if not self.started:

@@ -27,7 +27,7 @@ class Residual:
     def __init__(self,home,limit):
         self.file=Path(home)/'missing.sqlite3';self.limit=limit
         self.memory=[];self.db=None;self.n=0
-        self.offsets={};self.rows=[]
+        self.offsets={};self.rows=[];self.births=[]
 
     def add(self,k,e,p,h):
         self.n+=1
@@ -39,6 +39,7 @@ class Residual:
             self.db.execute('PRAGMA temp_store=FILE');self.db.execute('PRAGMA cache_size=-1024')
             self.db.execute('CREATE TABLE missing(name BLOB,route BLOB,epoch INTEGER,pos INTEGER,leaf BLOB)')
             self.db.execute('CREATE TABLE offsets(name BLOB,epoch INTEGER,offset INTEGER,PRIMARY KEY(name,epoch)) WITHOUT ROWID')
+            self.db.execute('CREATE TABLE births(key BLOB PRIMARY KEY,at INTEGER,digest BLOB) WITHOUT ROWID')
             self.db.execute('CREATE TABLE rows(id INTEGER PRIMARY KEY,start INTEGER,live BLOB,stop INTEGER,dead BLOB)')
             self.db.executemany('INSERT INTO missing VALUES(?,?,?,?,?)',
                 ((a,route(a).to_bytes(32,'big'),b,c,d) for a,b,c,d in self.memory))
@@ -65,6 +66,14 @@ class Residual:
     def row(self,v):
         if self.db is None:self.rows.append(v)
         else:self.db.execute('INSERT INTO rows VALUES(?,?,?,?,?)',(v.ordinal,v.born,v.live,v.retired,v.dead))
+
+    def birth(self,v,name,first):
+        if self.db is None:self.births.append(v)
+        else:self.db.execute('INSERT INTO births VALUES(?,?,?)',(v[0].to_bytes(32,'big'),*v[1:]))
+
+    def by_birth(self):
+        if self.db is None:return iter(sorted(self.births))
+        return ((int.from_bytes(k,'big'),t,h) for k,t,h in self.db.execute('SELECT * FROM births ORDER BY key'))
 
     def by_row(self):
         if self.db is None:return iter(sorted(self.rows,key=lambda v:v.ordinal))
@@ -97,8 +106,10 @@ class Covered:
         self.cursor=defaultdict(int);self.pending={}
         self.hits=defaultdict(list);self.raw={};self.hashes={}
         self.p=0;self.holding={}
+        self.holds=defaultdict(int);self.wait_bytes=0;self.peak_wait_bytes=0
 
     def keep(self,k,e,p,h,v):
+        if p not in self.raw and p in self.holds:self.wait_bytes-=len(v)
         self.hits[k].append(Hit(e,p));self.raw[p]=v;self.hashes[p]=h
 
     def flush(self,k,cut):
@@ -107,6 +118,10 @@ class Covered:
             winner|=last is not None and events[i][1]<=last[1];i+=1
         self.cursor[k]=i
         if last is not None:
+            p=last[1];self.holds[p]-=1
+            if not self.holds[p]:
+                del self.holds[p]
+                if p not in self.raw:self.wait_bytes-=len(last[3])
             if winner:self.keep(k,*last)
             else:self.residual.add(k,*last[:3])
 
@@ -114,12 +129,15 @@ class Covered:
         self.p+=1
         if k in self.latest:self.flush(k,p)
         if k in self.full and self.full[k].contains(p):self.keep(k,e,p,h,v)
-        elif k in self.active and self.active[k].contains(p):self.pending[k]=e,p,h,v
+        elif k in self.active and self.active[k].contains(p):
+            if p not in self.raw and p not in self.holds:self.wait_bytes+=len(v)
+            self.holds[p]+=1;self.pending[k]=e,p,h,v
+            self.peak_wait_bytes=max(self.peak_wait_bytes,self.wait_bytes)
         else:self.residual.add(k,e,p,h)
 
     def closed(self,n):
         for k in self.latest:self.flush(k,n)
-        require(self.p==self.residual.n+sum(map(len,self.hits.values())),'incorrect returned occurrence union')
+        require(not self.holds and self.wait_bytes==0 and self.p==self.residual.n+sum(map(len,self.hits.values())),'incorrect returned occurrence union')
 
     def output_events(self,routed):
         keys=sorted(self.hits,key=route) if routed else sorted(self.hits)
@@ -133,7 +151,11 @@ class Covered:
         events=merge(self.output_events(routed),self.residual.events(routed),key=lambda v:(v[0],v[1],v[3]))
         return groupby(events,lambda v:(v[0],v[1],v[2]))
 
-    def evaluate(self,epochs,policy,*,grouped):
+    def evaluate(self,epochs,policy,*,grouped,name_major=True):
+        if grouped and name_major:
+            from name_major_native_rows import evaluate
+            roots,cost=evaluate(self,epochs,policy)
+            return roots,self.account(cost)
         counts=[0]*(epochs[-1]+1) if grouped else None
         if grouped:
             for (_,k,e),entries in self.groups(False):
@@ -167,11 +189,14 @@ class Covered:
             rows=merge(self.residual.by_row(),*by_key,key=lambda v:v.ordinal)
             roots,extra=finish_rows(rows,slots,policy,registry);cost.update(extra)
             require(not self.holding,'undelivered original row')
+        return roots,self.account(cost)
+
+    def account(self,cost):
         stats=dict(**cost,occurrences=self.p,residual_occurrences=self.residual.n,output_occurrences=self.p-self.residual.n,
-                   output_records=len(self.raw),spill_file_bytes=0)
+                   output_records=len(self.raw),pending_extra_bytes_peak=self.peak_wait_bytes,spill_file_bytes=0)
         if self.residual.db is not None:
             self.residual.db.commit();stats['spill_file_bytes']=self.residual.file.stat().st_size
-        return roots,stats
+        return stats
 
     def answers(self):
         result=[]

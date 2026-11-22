@@ -84,7 +84,7 @@ class ScheduledRows:
             earlier=head.span(when,stop) if head is not None else [(when,self.suite.empty)]
             require(series and series[0][0]==when,'incorrect start of peak lifetime')
             i=j=0;v=tail=None
-            while i<len(series) and series[i][0]<stop or j<len(earlier):
+            while (i<len(series) and series[i][0]<stop) or j<len(earlier):
                 t=min(series[i][0] if i<len(series) else stop,earlier[j][0] if j<len(earlier) else stop)
                 if i<len(series) and series[i][0]==t:v=series[i][1];i+=1
                 if j<len(earlier) and earlier[j][0]==t:tail=earlier[j][1];j+=1

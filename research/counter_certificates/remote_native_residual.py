@@ -1,12 +1,15 @@
 """Externalize only non-answer occurrences and rows; the reader checks every reordered value against its own source."""
 
-from bisect import bisect_right
+from bisect import bisect_left,bisect_right
 from pathlib import Path
 from struct import pack,unpack
 
 from ct_balance_log import route
+from ct_semantic_index import varint
+from birth_registry import head as birth_head
+from single_posting_merkle import leaf
 from ct_semantic_index import key_bytes
-from native_reorder_tape import Sender,Receiver,OpenPackage,package
+from native_reorder_tape import Sender,Receiver,OpenPackage,package,natural
 from packed_digit_runs import require
 from temporal_native_fold import Row
 
@@ -45,18 +48,43 @@ def row_value(v):
 
 
 class Remote:
-    def __init__(self,calendar,hits,grouped,file,mode,cap,*,build=False):
-        require(mode in ('sha','private') and 2<=cap<=1<<24,'invalid installed reorder profile')
+    def __init__(self,calendar,hits,grouped,file,mode,cap,*,build=False,cache_limit=0,name_major=True):
+        require(mode in ('sha','private','cached') and 2<=cap<=1<<24,'invalid installed reorder profile')
         self.calendar=calendar;self.hits=hits;self.grouped=grouped;self.mode=mode;self.cap=cap
         self.file=Path(file);self.build=build;self.offset_stream=None;self.n=0;self.metrics={}
-        self.db=None
-        keys=[key_name,key_route,key_route,lambda v:row_value(v).ordinal] if grouped else [key_route]
-        self.archive=None
-        if build:self.streams=[Sender(fn) for fn in keys]
+        self.db=None;self.name_major=grouped and name_major
+        self.counts_hint=None;self.modes=[];self.prefix=None
+        self.keys=([key_name,key_route,lambda v:row_value(v).ordinal] if self.name_major else
+                   [key_name,key_route,key_route,lambda v:row_value(v).ordinal] if grouped else [key_route])
+        self.modes=[mode]*len(self.keys)
+        if self.name_major:self.modes[-1]='partition'
+        self.occ_streams=2 if grouped and not self.name_major else 1
+        self.archive=None;self.empty=not build and self.file.stat().st_size==0
+        if self.empty:self.streams=[]
+        elif build:self.streams=[Sender(fn) for fn in self.keys]
         else:
-            self.archive=OpenPackage(file,len(keys))
-            self.streams=[Receiver(f,key,self.parse_occ if i<(2 if grouped else 1) else lambda v:v,
-                                   mode,cap,(1<<64)-1,1100) for i,(key,f) in enumerate(zip(keys,self.archive.fds,strict=True))]
+            self.archive=OpenPackage(file,len(self.keys)+int(self.name_major))
+            try:
+                if self.name_major:
+                    f=self.archive.fds[-1];size=natural(f)
+                    require(1<=size<=len(calendar)+1,'wrong proposed issuance extent')
+                    self.counts_hint=[natural(f) for _ in range(size)]
+                    require(f.read(1)==b'' and sum(self.counts_hint)<1<<64,'invalid original counts')
+                self.streams=[Receiver(self.archive.fds[i],key,self.parse_occ if i<self.occ_streams else lambda v:v,
+                                   self.modes[i],len(calendar)+1 if self.modes[i]=='partition' else cap,
+                                   (1<<64)-1,1100,cache_limit,self.epoch_lane)
+                              for i,key in enumerate(self.keys)]
+            except BaseException:
+                self.archive.close();raise
+
+    def epoch_lane(self,value):
+        i=row_value(value).ordinal
+        require(self.prefix is not None and i<self.prefix[-1],'unknown native row')
+        return bisect_right(self.prefix,i)-1
+
+    def record_counts(self,sizes):self.counts_hint=sizes
+    def row_boundaries(self,prefix,epochs,policy):
+        self.prefix=prefix;self.epochs=epochs;self.policy=policy
 
     def parse_occ(self,v):
         k,p,h=parts(v)
@@ -71,12 +99,14 @@ class Remote:
         return v[:-32] if p in self.hits else v
 
     def add(self,k,e,p,h):
+        require(not self.empty,'missing external source incidence')
         self.n+=1
         v=named(k,p)+h
-        for idx in range(2 if self.grouped else 1):self.streams[idx].observe(v)
+        for idx in range(self.occ_streams):self.streams[idx].observe(v)
 
     def events(self,routed):
-        ch=self.streams[int(routed)] if self.grouped else self.streams[0]
+        if self.empty:return
+        ch=self.streams[int(routed)] if self.grouped and not self.name_major else self.streams[0]
         for value in ch.ordered():
             k,p,h=parts(value)
             require(len(h)==32 and p<self.calendar[-1],'invalid external native incidence')
@@ -93,26 +123,43 @@ class Remote:
         require((name,epoch)==(k,e) and len(data)==8,'wrong original allocation')
         return int.from_bytes(data,'big')
 
-    def row(self,v):self.streams[3].observe(row_bytes(v))
+    def birth(self,v,name,first):self.streams[1].observe(named(name,first))
+
+    def by_birth(self):
+        if self.empty:return
+        for v in self.streams[1].ordered():
+            k,p,end=parts(v)
+            require(not end and p<self.calendar[-1],'invalid first occurrence')
+            t=bisect_left(self.epochs,bisect_right(self.calendar,p)+1);key=route(k)
+            yield key,t,leaf(key,birth_head(self.policy.scope,key,p)).digest
+
+    def row(self,v):self.streams[-1].observe(row_bytes(v))
 
     def by_row(self):
-        if self.offset_stream is None:self.offset_stream=self.streams[2].ordered()
-        require(next(self.offset_stream,None) is None,'extra original allocation')
-        return (row_value(v) for v in self.streams[3].ordered())
+        if self.empty:return iter(())
+        if not self.name_major:
+            if self.offset_stream is None:self.offset_stream=self.streams[2].ordered()
+            require(next(self.offset_stream,None) is None,'extra original allocation')
+        return (row_value(v) for v in self.streams[-1].ordered())
 
     def finish(self):
+        if self.build and self.n==0:
+            require(all(not s.values for s in self.streams),'unaccounted residual outputs')
+            self.file.write_bytes(b'')
+            return dict(advice_bytes=0,reorder_streams={})
         if self.build:
             blocks=[]
             for i,s in enumerate(self.streams):
-                render=self.render_occ if i<(2 if self.grouped else 1) else lambda v:v
-                data,cost=s.encode(self.mode,self.cap,render);blocks.append(data)
+                render=self.render_occ if i<self.occ_streams else lambda v:v
+                data,cost=s.encode(self.modes[i],self.cap,render,self.epoch_lane);blocks.append(data)
                 self.metrics[i]=dict(uncompressed=len(data),**cost)
+            if self.name_major:blocks.append(varint(len(self.counts_hint))+b''.join(varint(n) for n in self.counts_hint))
             package(self.file,blocks)
         else:
             for i,s in enumerate(self.streams):
                 s.finish()
                 self.metrics[i]=dict(count=s.count,passes=s.steps,
-                                     original_greedy_width=len(s.greedy.items) if s.fmt==1 else None)
+                                     original_greedy_width=len(s.greedy.items) if s.fmt in (1,3) else None,cached=len(s.exceptions))
         return dict(advice_bytes=self.file.stat().st_size,reorder_streams=self.metrics)
 
     def close(self):
