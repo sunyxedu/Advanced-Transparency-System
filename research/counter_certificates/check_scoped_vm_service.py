@@ -166,6 +166,13 @@ def build_groups(args):
                            args.po2, args.max_cycles, args.max_pages)
 
 
+def build_absolute(args):
+    import scoped_vm_absolute as absolute
+    for role, trace in (("source", f"boot-{args.case}-trace"), ("directory", f"portable-dir-{args.case}")):
+        for i in range(len(args.cuts) + (role == "source")):
+            absolute.prepare(args.output / f"{role}-{i}", args.artifacts / trace / str(i), args.po2)
+
+
 def scoped_readers(args, stack, profiles):
     if args.action == "flat" or args.action.startswith("group-"):
         return dict.fromkeys(profiles)
@@ -210,6 +217,9 @@ def genesis_frame(args, _unused_trace, name, profile, pre, expected_exit, check)
 
 
 def read_packet(args, _unused_folder, name, profile, pre, expected_exit, check):
+    if args.action == "shared-absolute":
+        import scoped_vm_absolute as absolute
+        return absolute.verify_pair(args.output / name, args.po2, pre, expected_exit, check, args.max_cycles, args.max_pages)
     if args.action.startswith("group-"):
         import scoped_vm_groups as groups
         return groups.verify_pair(args.output / name, args.action.removeprefix("group-"), profile, args.po2,
@@ -323,6 +333,9 @@ def group_summary(out):
     reports = {kind: json.loads((out / f"group-{kind}.json").read_bytes())
                for kind in ("planned", "greedy", "singleton", "whole")}
     control = json.loads((out / "baseline.json").read_bytes())
+    legacy = out / "shared-absolute.json"
+    if legacy.exists():
+        reports["shared-absolute"] = json.loads(legacy.read_bytes())
     for result in reports.values():
         compare(result, control)
     totals = {}
@@ -385,7 +398,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("action", choices=("baseline", "build", "scoped", "flat", "cover", "genesis", "mutations", "summary",
                                       "build-groups", "group-planned", "group-greedy", "group-singleton", "group-whole",
-                                      "group-summary", "group-mutations"))
+                                      "group-summary", "group-mutations", "build-absolute", "shared-absolute"))
     p.add_argument("case", choices=("ct", "go", "counter"))
     for name in ("artifacts", "corpus", "verifier", "reader", "wasm", "host", "output"):
         p.add_argument(name, type=Path)
@@ -406,6 +419,9 @@ def main():
     if args.action == "build-groups":
         build_groups(args)
         return
+    if args.action == "build-absolute":
+        build_absolute(args)
+        return
     if args.action in ("group-summary", "group-mutations"):
         result = group_summary(args.output) if args.action == "group-summary" else group_mutations(args)
         (args.output / (args.action + ".json")).write_text(json.dumps(result, indent=2) + "\n")
@@ -423,6 +439,9 @@ def main():
         return
     if args.action == "baseline":
         result = evaluate(args, baseline_readers, baseline_frame)
+    elif args.action == "shared-absolute":
+        result = evaluate(args, baseline_readers, read_packet)
+        compare(result, json.loads((args.output / "baseline.json").read_bytes()))
     elif args.action == "genesis":
         result = evaluate(args, genesis_readers, genesis_frame)
         compare(result, json.loads((args.output / "baseline.json").read_bytes()))
