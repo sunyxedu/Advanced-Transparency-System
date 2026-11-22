@@ -42,8 +42,11 @@ def tiles(frames):
     return result
 
 
-def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,early=True):
+def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,early=True,cover_index=None):
     states=archive.views["ordinary"]
+    if cover_index is not None:
+        require(uint(cover_index) and cover_index<len(states),"unknown source cover")
+        states=states[:cover_index+1]
     n=states[-1].size
     qs,pins=original_queries(requests,n,states[-1].raw)
     public=[route(k) for k in sorted({r[3] for r in requests})]
@@ -87,6 +90,12 @@ def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,ear
 
 
 def read(kind,carry,signed,requests,packet,notes=None):
+    def raw_link(n,cover):
+        return signed_link(carry.trust.origin,signed,SimpleNamespace(size=n,raw=cover),notes)
+    return _read(kind,carry,requests,packet,raw_link)
+
+
+def _read(kind,carry,requests,packet,raw_link):
     require(kind in ("ordinary","grouped") and type(packet) is list and len(packet)==4 and packet[0] in (b"RBcarry1",b"RBcarry2"),
             "wrong original cumulative window certificate")
     tag,header,cover,proof=packet
@@ -160,7 +169,7 @@ def read(kind,carry,signed,requests,packet,notes=None):
             chain=sha256(b"CPCHAIN1"+chain+statement).digest()
         require(chain==carry.target and fold(tuple(h for _,h in peaks))==cover,
                 "unbound cumulative original group or raw forest")
-        signed_size,signed_root=signed_link(trust.origin,signed,SimpleNamespace(size=n,raw=cover),notes)
+        signed_size,signed_root=raw_link(n,cover)
         _,endpoints,last,grouped=source._histories(trust,manifests)
         if kind=="ordinary":
             context=(trust.rules(),endpoints[-1],signed_size,signed_root)
