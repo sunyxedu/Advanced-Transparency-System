@@ -39,7 +39,7 @@ def compile_sdk(folder):
     require(go.is_file(),'the checked Go toolchain is missing')
     (where/'go.mod').write_text('module witnessed-native\ngo 1.27.0\nrequire (\n'+
         f'filippo.io/torchwood {TORCHWOOD}\ngithub.com/transparency-dev/formats {FORMATS}\ngolang.org/x/mod v0.43.0\ngolang.org/x/sync v0.25.0\n)\n')
-    shutil.copyfile(Path(__file__).with_name('witness_subtree_sdk')/'main.go',where/'main.go')
+    for f in Path(__file__).with_name('witness_subtree_sdk').glob('*.go'):shutil.copyfile(f,where/f.name)
     fn=(folder/'witness-sdk').resolve()
     env=dict(os.environ,GOTOOLCHAIN='local',GOPROXY='off')
     subprocess.run([go,'build','-mod=mod','-trimpath','-o',fn,'.'],env=env,cwd=where,check=True)

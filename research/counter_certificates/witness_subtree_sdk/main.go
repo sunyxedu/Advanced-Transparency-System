@@ -57,6 +57,7 @@ type result struct {
 	SigningNanos            int64
 	OperatorSigningNanos    int64
 	FullWitnessSigningNanos int64
+	RestoredHeads           int
 	WitnessChecksNanos      int64
 	RootChecksNanos         int64
 }
@@ -185,7 +186,7 @@ func point(config credentials, a anchors, index int64, leaf, wire []byte, mode s
 	return nil
 }
 
-func issue(dir string, a anchors, j job, private, public credentials) (result, error) {
+func issue(dir string, a anchors, j job, private, public credentials, book *witnessBook) (result, error) {
 	res := result{Selected: -1}
 	op, e := format.NewMLDSASigner(private.Operator)
 	if e != nil {
@@ -202,6 +203,9 @@ func issue(dir string, a anchors, j job, private, public credentials) (result, e
 	wv, e := format.NewMLDSAVerifier(public.Witness)
 	if e != nil {
 		return res, e
+	}
+	if op.Name() != a.Origin || opv.Name() != a.Origin || w.Name() == op.Name() {
+		return res, errors.New("unexpected log or witness role")
 	}
 	r := torchwood.NewHashReaderOverlay(0, nil)
 	for _, leaf := range j.Leaves {
@@ -224,6 +228,21 @@ func issue(dir string, a anchors, j job, private, public credentials) (result, e
 			return res, errors.New("operator data differ from actual native semantic receipt")
 		}
 		text := fmt.Sprintf("%s\n%d\n%s\n", a.Origin, h.Size, base64.StdEncoding.EncodeToString(root[:]))
+		if book != nil {
+			cached, e := book.authorize(h.Size, root, text, wv, r)
+			if e != nil {
+				return res, e
+			}
+			if cached != nil {
+				refNotes[h.Size] = cached
+				oldRoot = root
+				oldSize, oldTime = h.Size, h.Time
+				res.Heads++
+				res.RestoredHeads++
+				res.CheckpointBytes += len(cached)
+				continue
+			}
+		}
 		started := time.Now()
 		logNote, e := note.Sign(&note.Note{Text: text}, op)
 		res.OperatorSigningNanos += time.Since(started).Nanoseconds()
@@ -249,6 +268,11 @@ func issue(dir string, a anchors, j job, private, public credentials) (result, e
 		res.FullWitnessSigningNanos += time.Since(started).Nanoseconds()
 		if e != nil {
 			return res, e
+		}
+		if book != nil {
+			if e = book.publish(h.Size, root, signed); e != nil {
+				return res, e
+			}
 		}
 		refNotes[h.Size] = signed
 		oldRoot = root
@@ -352,7 +376,7 @@ func run() error {
 	if e := load(args[2], &a); e != nil {
 		return e
 	}
-	if args[0] == "issue" && len(args) == 6 {
+	if (args[0] == "issue" || args[0] == "issue-durable") && len(args) == 6 {
 		var priv credentials
 		var j job
 		if e := load(args[3], &priv); e != nil {
@@ -361,7 +385,16 @@ func run() error {
 		if e := load(args[4], &j); e != nil {
 			return e
 		}
-		v, e := issue(args[5], a, j, priv, pub)
+		var book *witnessBook
+		if args[0] == "issue-durable" {
+			var e error
+			book, e = openBook(args[3], a.Origin, pub)
+			if e != nil {
+				return e
+			}
+			defer book.close()
+		}
+		v, e := issue(args[5], a, j, priv, pub, book)
 		if e != nil {
 			return e
 		}
