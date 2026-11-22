@@ -1,0 +1,54 @@
+"""Read one certified old semantic answer using only the installed verifying code and original public keys."""
+
+import argparse
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+
+from check_extension_crossover import brotli_bytes
+from check_shared_window_genesis import config
+from ct_semantic_index import verified_journal
+import external_prefix_caps as caps
+from packed_digit_runs import require
+import shared_window_codec as codec
+from shared_window_service import read_questions
+import validity_source as source
+import validity_update_source as update
+import weighted_validity_source as weighted
+
+PUBLIC=Path('tmp/age-validity-2026-11-22')
+BASE=PUBLIC/'approved/age_validity_source.id'
+BH=Path('tmp/flat-sorted-source-2026-11-22/approved/flat_sorted_source.id')
+IMAGES={'static':BASE,'step':PUBLIC/'step-approved/age_validity_step.id','weighted':PUBLIC/'weight-approved/weighted_validity.id'}
+HOST=Path('tmp/ct-semantic-vm-2026-11-18/target/release/ct-semantic-host')
+
+
+def read(case,kind,profile,request,wire,extra=0):
+    store,trust,_,_,_,notes=config(case)
+    q=read_questions(codec.decode(request)) if kind!='raw' else caps.decode(request)
+    data=caps.decode(brotli_bytes(wire[4:],compress=False)) if wire.startswith(b'QXbr') else codec.decode(wire)
+    tag,receipt,encoded,body=data
+    require(tag==b'AVcold01' and len(body)==2,'unsupported historical query')
+    prior,packet=body
+    parts=[receipt,caps.decode(encoded)] if kind=='raw' else [receipt,prior,caps.decode(encoded)]
+    issuer=None if kind=='raw' else (store.parent/('final-binary_issuances.id' if kind=='ordinary'
+                                    else 'final-registered_rows.id')).read_text().strip()
+    image=IMAGES[profile].read_text().strip()
+    base=bytes.fromhex(BASE.read_text().strip());bh=bytes.fromhex(BH.read_text().strip())
+    with TemporaryDirectory() as tmp:
+        cert=Path(tmp)/'receipt';cert.write_bytes(receipt)
+        journal=verified_journal(HOST,image,cert)
+    if profile=='weighted':
+        state=weighted.bind(kind,trust,base,bh,issuer,notes,q,parts,journal,extra=extra)
+    else:
+        if profile=='step':journal=update.unwrap(journal,bytes.fromhex(image),base,bh)
+        state=source.bind(kind,trust,bh,issuer,notes,q,parts,journal)
+    return source.read(kind,state,q,packet)
+
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description=__doc__)
+    for name in ('case','kind','profile'):p.add_argument(name)
+    p.add_argument('request',type=Path);p.add_argument('response',type=Path);p.add_argument('extra',type=int)
+    a=p.parse_args()
+    sys.stdout.buffer.write(caps.encode(read(a.case,a.kind,a.profile,a.request.read_bytes(),a.response.read_bytes(),a.extra)))
