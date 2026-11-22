@@ -158,7 +158,8 @@ def detached(case,folder,root):
         gold=originals.load(graph,'answers')
         original_questions=originals.load(graph/('ordinary' if kind=='ordinary' else 'group-packed'),'requests')
         outputs=[]
-        for test in approvals['source_roles'][kind]['detached_examples']:
+        examples=approvals['source_roles'][kind]['detached_examples']
+        for i,test in enumerate(examples):
             idx=test['question_ordinal']
             artifact=local/(kind+'-cut-'+str(test['epoch']))
             q=caps.decode(artifact.with_suffix('.question').read_bytes())
@@ -168,6 +169,11 @@ def detached(case,folder,root):
                 assert q==original_questions[idx]
             result=flat.read_protected(kind,trust,image,prior_image,q,codec.decode(packet),host,notes,pages.read)
             assert sha256(caps.encode(result)).digest()==gold[idx]
+            if i+1==len(examples):
+                wrong=list(q)
+                wrong[2]=bytes([q[2][0]^1])+q[2][1:]
+                reject(lambda:flat.read_protected(kind,trust,image,prior_image,wrong,codec.decode(packet),
+                                                  host,notes,pages.read))
             outputs.append(dict(ordinal=idx,bytes=len(packet),original_positions=[p for p,_ in result],
                                 answer_sha256=gold[idx].hex()))
         results[kind]=outputs
@@ -194,9 +200,10 @@ def run(case,action,folder,root,threads):
     image=(folder/'approved/flat_sorted_source.id').read_text().strip()
     assumptions=[s.receipts[k] for k in KINDS]
     environment=env(root,threads)
-    def host(mode,inp,output,log,extras=(),valid=True):
+    def host(mode,inp,output,log,extras=(),valid=True,priors=None):
+        supplied=assumptions if priors is None else priors
         with (local/log).open('w') as f:
-            result=subprocess.run([s.host,mode,program,local/inp,local/output,*extras,*assumptions],env=environment,
+            result=subprocess.run([s.host,mode,program,local/inp,local/output,*extras,*supplied],env=environment,
                                   stdout=f,stderr=f)
         assert (result.returncode==0)==valid
         if not valid:
@@ -218,6 +225,13 @@ def run(case,action,folder,root,threads):
             (local/'negative.input').write_bytes(wrong)
             host('execute','negative.input','rejected','reject-'+name+'.log',valid=False)
             failed.append(name)
+        other=originals.open128('go' if case=='sabre' else 'sabre')
+        foreign=bytes.fromhex(other.images['grouped']),verified_journal(other.host,other.images['grouped'],other.receipts['grouped'])
+        mixed,_=m.job([certified[0],foreign])
+        (local/'mixed-genuine.input').write_bytes(mixed)
+        host('execute','mixed-genuine.input','rejected','reject-mixed-genuine-issuers.log',valid=False,
+             priors=[s.receipts['ordinary'],other.receipts['grouped']])
+        failed.append('individually-genuine-but-different-source-BI-BG2-receipts')
         info['native_rejections']=failed
     if action=='prove':
         host('prove','input','receipt','prove.log',('succinct',))
