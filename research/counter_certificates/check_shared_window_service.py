@@ -317,7 +317,49 @@ def detached(case, kind, directory, workloads):
                 answers = sessions.verify(kind,source,q,body)
             require([sha256(caps.encode(v)).digest() for v in answers] == expected, "different original answer transcript")
             verified.append(strategy)
+        if (folder/"assets.json").exists():
+            import shared_window_assets as assets
+            tariff=json.loads((folder/"assets.json").read_bytes())
+            exact_wire=(folder/"asset-menu-exact").read_bytes()
+            native_wire=(folder/"asset-menu-native").read_bytes()
+            blob=transport.decode(exact_wire)
+            native=assets.decode(blob,len({r[3] for r in q}))
+            require(len(blob)==tariff["minimum"] and native==transport.decode(native_wire)
+                    and len(ctx)+min(len(exact_wire),len(native_wire))==tariff["smallest_cold"],
+                    "different optimized native session file or byte accounting")
+            results=sessions.verify(kind,source,q,native)
+            require([sha256(caps.encode(v)).digest() for v in results]==expected,"different optimized raw response")
+            verified.append("global-asset-menu")
         (folder/"detached.json").write_text(json.dumps(dict(requests=len(q),signed_size=source[2],verified=verified))+"\n")
+
+
+def report(folder):
+    tested={}
+    for case in ("sabre","go"):
+        tested[case]={}
+        for kind in ("ordinary","grouped"):
+            root=folder/case/kind
+            choices={}
+            for path in sorted(root.glob("*/summary.json")):
+                info=json.loads(path.read_bytes())
+                trace=json.loads((path.parent/"detached.json").read_bytes())
+                require(trace["requests"]==info["requests"] and set(info["alternatives"])<=set(trace["verified"]),
+                        "an original query method is not independently verified")
+                selected=info["selected"]
+                sizes=info["alternatives"]
+                joint=json.loads((path.parent/"assets.json").read_bytes())
+                require("global-asset-menu" in trace["verified"],"missing joint menu validation")
+                choices[path.parent.name]=dict(requests=info["requests"],request_wire=info["raw_request_wire"],
+                    records_returned_once=info["unique_returned_positions"],returned_unique_bytes=info["unique_returned_bytes"],
+                    ordinary_output_work_bytes=info["returned_bytes"],signed_head=info["signed_tree_size"],
+                    receipt=info["source_receipt_bytes"],context=info["actual_context_bytes"],
+                    shared_individual=sizes["literal-per-request"]["cold_response"],band_policy=selected,
+                    band=sizes[selected]["cold_response"],global_assets=joint["smallest_cold"],
+                    exact_native_asset_objective=joint["minimum"],asset_closure_calls=joint["closure_solves"],
+                    raw_policy_replay=sizes["raw-policy-replay"]["cold_response"],
+                    raw_policy_optional_module=sizes["raw-policy-replay"]["additional_wasm_bytes_if_missing"])
+            tested[case][kind]=choices
+    (folder/"signed-comparison.json").write_text(json.dumps(tested,indent=2)+"\n")
 
 
 def price_assets(data, case, kind, workload, ids, extra, out):
@@ -361,7 +403,11 @@ def main():
     cli.add_argument("--negative",action="store_true")
     cli.add_argument("--detached",action="store_true")
     cli.add_argument("--assets",action="store_true")
+    cli.add_argument("--report",action="store_true")
     a = cli.parse_args()
+    if a.report:
+        report(a.output)
+        return
     if a.detached:
         detached(a.case,a.kind,a.output/a.case/a.kind,
                  a.workload or ("one","sparse-32","sparse-256","disjoint-key-windows","dense"))
