@@ -57,8 +57,15 @@ def restore_positions(ids,moments,*,singletons=False):
     return out
 
 
-def stride(k,profile):
+def stride(k,profile,limit=None):
     width=1<<k
+    if profile in ('fixed','finite','envelope'):
+        require(limit is not None and limit>0,'this finite-band rate requires the declared width limit')
+        fixed=1<<(limit-1).bit_length()
+        scaled=width<<(limit.bit_length()-1).bit_length()
+        if profile=='fixed':return fixed
+        if profile=='finite':return scaled
+        return min(fixed,scaled,stride(k,'linear'))
     if profile=='linear':factor=(k+1)**2
     elif profile=='critical':factor=k+1
     elif profile=='dense':factor=1
@@ -70,7 +77,7 @@ class Band:
     def __init__(self,k,max_degree,profile):
         self.low=(1<<k)-1
         self.count=min(1<<k,max_degree-self.low)
-        self.step=stride(k,profile)
+        self.step=stride(k,profile,max_degree)
         self.prefix=array('Q')
 
     def extend(self,raw,end):
@@ -92,6 +99,7 @@ class Band:
 class MomentArchive:
     def __init__(self,max_degree,profile='linear'):
         require(max_degree is None or type(max_degree) is int and 0<max_degree<=1<<31,'invalid moment capacity')
+        require(max_degree is not None or profile in ('linear','critical','dense'),'a finite rate requires a declared degree limit')
         self.limit=max_degree;self.profile=profile
         self.raw=array('Q');self.bands=[] if max_degree is None else [Band(k,max_degree,profile) for k in range(max_degree.bit_length())]
 
@@ -121,7 +129,7 @@ class MomentArchive:
         require(type(size) is int and 0<=size<=len(self.raw) and type(count) is int and
                 0<=count<=(self.limit or 1<<31),'invalid prefix repair request')
         if not count:return array('Q'),0
-        k=count.bit_length()-1;step=stride(k,self.profile)
+        k=count.bit_length()-1;step=stride(k,self.profile,self.limit)
         base=size-size%step;prefix=array('Q')
         if not base:prefix=array('Q',[0])*count
         else:

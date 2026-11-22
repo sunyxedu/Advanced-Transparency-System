@@ -12,7 +12,7 @@ from packed_digit_runs import require
 from prefix_moment_archive import P,stride,transform
 
 HEADER=Struct('>8sBQQ')
-PROFILES=('dense','critical','linear')
+PROFILES=('dense','critical','linear','fixed','finite','envelope')
 
 
 def little(v):
@@ -42,7 +42,7 @@ class Packed:
             offset=self.n;self.bands=[];k=0
             while (k<limit.bit_length() if limit else stride(k,self.profile)<=self.n):
                 first=(1<<k)-1;length=min(1<<k,limit-first) if limit else 1<<k
-                step=stride(k,self.profile)
+                step=stride(k,self.profile,limit or None)
                 self.bands.append((first,length,step,offset));offset+=self.n//step*length;k+=1
             require(HEADER.size+8*offset==fstat(self.file.fileno()).st_size,'invalid stored prefix tables')
         except BaseException:
@@ -59,7 +59,7 @@ class Packed:
     def prefix(self,n,r):
         require(0<=n<=self.n and 0<=r<=(self.limit or 1<<31),'incorrect archived prefix')
         if not r:return array('Q'),dict(cached_words=0,raw_words=0)
-        k=r.bit_length()-1;interval=stride(k,self.profile);a=n-n%interval
+        k=r.bit_length()-1;interval=stride(k,self.profile,self.limit);a=n-n%interval
         known=array('Q')
         if a:
             for low,num,step,offset in self.bands[:k+1]:
@@ -88,7 +88,7 @@ class CalendarMoments:
         try:
             for k,(ends,states) in enumerate(zip(self.ends,self.states,strict=True)):
                 a=ends[-1] if ends else 0;low=(1<<k)-1;count=min(1<<k,self.limit-low)
-                if end-a<=stride(k,self.profile):continue
+                if end-a<=stride(k,self.profile,self.limit):continue
                 diff=transform(self.raw[a:end],a,low,count)
                 if ends:diff=array('Q',((v+w)%P for v,w in zip(states[-count:],diff,strict=True)))
                 staged.append((k,diff))
