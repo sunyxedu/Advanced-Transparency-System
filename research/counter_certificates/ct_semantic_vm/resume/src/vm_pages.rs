@@ -8,7 +8,7 @@ use risc0_zkp::{
 };
 use risc0_zkvm::sha::Digest;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Cut {
@@ -36,8 +36,8 @@ enum Position {
     Join,
 }
 
-fn schedule(pages: &[(u32, Page)]) -> Result<Vec<Position>> {
-    fn walk(pages: &[(u32, Page)], next: &mut usize, node: u32, start: u32, size: u32,
+fn schedule<T>(pages: &[(u32, T)]) -> Result<Vec<Position>> {
+    fn walk<T>(pages: &[(u32, T)], next: &mut usize, node: u32, start: u32, size: u32,
             out: &mut Vec<Position>) -> Result<()> {
         if *next == pages.len() || pages[*next].0 >= start+size {
             out.push(Position::Opaque(node));
@@ -58,6 +58,93 @@ fn schedule(pages: &[(u32, Page)]) -> Result<Vec<Position>> {
     walk(pages,&mut next,1,0,MEMORY_PAGES as u32,&mut out)?;
     ensure!(next == pages.len(), "unconsumed page location");
     Ok(out)
+}
+
+/// Native SDK frontier for the union of several chronological partial executions.
+/// A subtree outside the union retains its initial value throughout the interval.
+#[derive(Default)]
+pub struct UnionCut {
+    pages: BTreeSet<u32>,
+    outside: BTreeMap<u32, Digest>,
+}
+
+impl UnionCut {
+    pub fn include(&mut self, cut: &Cut) -> Result<()> {
+        ensure!(!cut.pages.is_empty() && cut.pages.last().unwrap().0 < MEMORY_PAGES as u32
+                && cut.pages.windows(2).all(|p| p[0].0 < p[1].0), "invalid historical segment pages");
+        self.pages.extend(cut.pages.iter().map(|p| p.0));
+        let mut supplied = cut.siblings.iter();
+        for pos in schedule(&cut.pages)? {
+            if let Position::Opaque(node) = pos {
+                let value = *supplied.next().context("missing historical sibling")?;
+                ensure!(canonical(&value), "noncanonical historical sibling");
+                self.outside.entry(node).or_insert(value);
+            }
+        }
+        ensure!(supplied.next().is_none(), "unused historical sibling");
+        Ok(())
+    }
+
+    pub fn finish(self) -> Result<Vec<Digest>> {
+        if self.pages.is_empty() { return Ok(Vec::new()); }
+        let keys: Vec<_> = self.pages.into_iter().map(|i| (i, ())).collect();
+        let mut output = Vec::new();
+        for pos in schedule(&keys)? {
+            if let Position::Opaque(node) = pos {
+                output.push(*self.outside.get(&node).context("missing union frontier node")?);
+            }
+        }
+        Ok(output)
+    }
+}
+
+pub struct AnchorCost {
+    pub changed_pages: usize,
+    pub old_forks: usize,
+    pub changed_forks: usize,
+}
+
+pub fn verify_anchor(pre: Digest, post: Digest, rows: &[(u32, (Digest, Digest))], siblings: &[Digest])
+    -> Result<AnchorCost> {
+    ensure!(canonical(&pre) && canonical(&post) && siblings.iter().all(canonical)
+            && rows.iter().all(|(i, (old, new))| *i < MEMORY_PAGES as u32 && canonical(old) && canonical(new))
+            && rows.windows(2).all(|p| p[0].0 < p[1].0), "invalid native scope anchor");
+    let mut work = AnchorCost { changed_pages: 0, old_forks: 0, changed_forks: 0 };
+    if rows.is_empty() {
+        ensure!(pre == post && siblings.is_empty(), "different empty-scope memory states");
+        return Ok(work);
+    }
+    let mut outside = siblings.iter();
+    let mut stack = Vec::new();
+    for pos in schedule(rows)? {
+        let (old, new) = match pos {
+            Position::Open(i) => {
+                let (old, new) = rows[i].1;
+                work.changed_pages += usize::from(old != new);
+                (old, new)
+            }
+            Position::Opaque(_) => {
+                let h = *outside.next().context("missing native union sibling")?;
+                (h, h)
+            }
+            Position::Join => {
+                let (right_old, right_new) = stack.pop().unwrap();
+                let (left_old, left_new) = stack.pop().unwrap();
+                let before = pair(left_old, right_old);
+                work.old_forks += 1;
+                let after = if left_old == left_new && right_old == right_new {
+                    before
+                } else {
+                    work.changed_forks += 1;
+                    pair(left_new, right_new)
+                };
+                (before, after)
+            }
+        };
+        stack.push((old, new));
+    }
+    ensure!(outside.next().is_none() && stack.as_slice() == [(pre, post)], "incorrect native union roots or unused sibling");
+    Ok(work)
 }
 
 pub struct Opening {
@@ -178,6 +265,47 @@ pub fn call_sites(user: &[u8], kernel: &[u8], names: &[&str]) -> Result<BTreeMap
 mod tests {
     use super::*;
     use risc0_binfmt::WordAddr;
+
+    fn subset(image: &mut MemoryImage, indices: &[u32]) -> Cut {
+        let pages: Vec<_> = indices.iter().map(|&i| (i,image.get_page(i).unwrap())).collect();
+        let mut siblings = Vec::new();
+        for step in schedule(&pages).unwrap() {
+            if let Position::Opaque(i) = step {
+                siblings.push(*image.get_digest(i).unwrap());
+            }
+        }
+        Cut { pages, siblings }
+    }
+
+    #[test]
+    fn joined_scopes_use_one_shared_native_frontier_across_changes() {
+        let mut image = MemoryImage::default();
+        let zero = Page::default().digest();
+        let initial = image.image_id();
+        let mut first = Page::default();
+        first.store(WordAddr(1),19);
+        let mut last = Page::default();
+        last.store(WordAddr(1),37);
+        let a = subset(&mut image, &[1, 13]);
+        image.set_page(1,first.clone());
+        image.update_digests();
+        let b = subset(&mut image, &[1, 6]);
+        image.set_page(6,last.clone());
+        image.update_digests();
+        let final_root = image.image_id();
+        let rows = [(1,(zero,first.digest())),(6,(zero,last.digest())),(13,(zero,zero))];
+        let mut collector = UnionCut::default();
+        collector.include(&a).unwrap();
+        collector.include(&b).unwrap();
+        let proof = collector.finish().unwrap();
+        let stats = verify_anchor(initial,final_root,&rows,&proof).unwrap();
+        assert_eq!(stats.changed_pages,2);
+        assert_eq!(stats.old_forks,rows.len()+proof.len()-1);
+        assert!(verify_anchor(initial,final_root,&rows[..2],&proof).is_err());
+        assert!(verify_anchor(initial,final_root,&rows,&proof[1..]).is_err());
+        assert!(verify_anchor(initial,final_root,&rows,&[proof.clone(),vec![zero]].concat()).is_err());
+        assert!(verify_anchor(initial,initial,&rows,&proof).is_err());
+    }
 
     #[test]
     fn exact_cut_accepts_only_committed_pages_and_the_prescribed_siblings() {
