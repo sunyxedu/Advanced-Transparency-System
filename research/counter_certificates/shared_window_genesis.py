@@ -145,7 +145,7 @@ class BinaryIndex:
             atom=hist.atom(pos,leaves[pos])
             self.emitting_records+=1
             for name in active:
-                if name in keys:
+                if keys is None or name in keys:
                     positions[name].append(pos)
                 if name not in groups:
                     groups[name]=(0,[])
@@ -227,7 +227,8 @@ class GroupIndex:
         return grouped.combined(self.p,self.rows.root,self.births.root)
 
 
-def read(trust, kind, calendar, requests, wire, reader, wasm, go=None, *, observed_views=None, transport_batch=1):
+def read(trust, kind, calendar, requests, wire, reader, wasm, go=None, *, observed_views=None, transport_batch=1,
+         retained_records=None):
     pins,issued,count=public_request(calendar,requests)
     require(kind in ('ordinary','grouped'),'unknown native auxiliary representation')
     evidence,rows,transmitted=unpack(wire,count)
@@ -243,7 +244,7 @@ def read(trust, kind, calendar, requests, wire, reader, wasm, go=None, *, observ
     require(0 not in issued or issued[0]==native.root,'different initial auxiliary root')
     collected={0:(0,TreeHash.empty,native.root)} if observed_views is not None else None
     positions=defaultdict(list)
-    keys={r[3] for r in requests}
+    keys=None if retained_records is not None else {r[3] for r in requests}
     groups=incidences=0
     with TemporaryDirectory() as scratch:
         if transmitted is not None:
@@ -265,7 +266,7 @@ def read(trust, kind, calendar, requests, wire, reader, wasm, go=None, *, observ
                     for p,labels in enumerate(names,base):
                         active=set(labels)
                         incidences+=len(active)
-                        for k in active&keys:
+                        for k in (active if keys is None else active&keys):
                             positions[k].append(p)
                 if i in issued:
                     require(native.root==issued[i],'different reconstructed original auxiliary root')
@@ -288,4 +289,6 @@ def read(trust, kind, calendar, requests, wire, reader, wasm, go=None, *, observ
         work['bi_frontier']=native.accounting()
     if observed_views is not None:
         observed_views.update(collected)
+    if retained_records is not None:
+        retained_records.update(rows=rows,positions=positions,tree=tree)
     return answers,work
