@@ -75,7 +75,12 @@ def stage(case,n,mode):
 
 
 def accept(kind,trust,image,bh_image,original,host,notes,receipt,bh_claim,prior,signed,qs,mode):
-    statement=Reader(verified_journal(host,image,receipt))
+    return bind_receipt(kind,trust,bh_image,original,notes,verified_journal(host,image,receipt),bh_claim,prior,signed,qs,mode)
+
+
+def bind_receipt(kind,trust,bh_image,original,notes,verified,bh_claim,prior,signed,qs,mode):
+    """Bind a journal already verified against the independently approved successor guest and backend."""
+    statement=Reader(verified)
     require(statement.take(8)==b'SCclaim1' and statement.number(1)==NAMES.index(mode)
             and statement.take(32)==bytes.fromhex(bh_image) and statement.take(32)==sha256(bh_claim).digest(),
             'different successor source or parent')

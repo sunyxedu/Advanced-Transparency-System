@@ -30,7 +30,7 @@ def decode(data):
     return caps.decode(brotli_bytes(data[4:],compress=False)) if data.startswith(b'QXbr') else codec.decode(data)
 
 
-def get_journal(case,kind,source,data):
+def get_journal(case,kind,source,data,verify_program=verified_journal):
     store,trust,_,_,_,_=config(case)
     require(kind in ('ordinary','grouped') and source in ('carry',kind),'unsupported original mapper or issuer')
     image=(trust.raw_image.hex() if source=='carry' else (store.parent/('final-binary_issuances.id' if kind=='ordinary' else
@@ -38,7 +38,7 @@ def get_journal(case,kind,source,data):
     host=Path('tmp/ct-semantic-vm-2026-11-18/target/release/ct-semantic-host')
     with TemporaryDirectory() as scratch:
         p=Path(scratch)/'source.receipt';p.write_bytes(data)
-        return verified_journal(host,image,p)
+        return verify_program(host,image,p)
 
 
 def install(case,kind,setup):
@@ -51,13 +51,13 @@ def install(case,kind,setup):
     return caps.encode([b'LPknown1',kind,trust.origin,journal,v.size,v.raw,n,h])
 
 
-def read(case,kind,qwire,wire,retained=None):
+def read(case,kind,qwire,wire,retained=None,*,verify_program=verified_journal):
     _,trust,_,wasm,reader,notes=config(case)
     q=read_questions(codec.decode(qwire))
     tag,source,cert,signal,body=decode(wire)
     require(kind in ('ordinary','grouped') and source in ('carry',kind),'unknown source authority')
     if retained is None:
-        journal=get_journal(case,kind,source,cert)
+        journal=get_journal(case,kind,source,cert,verify_program)
         cached=None
     else:
         require(cert==b'' and signal==b'' and source==kind,'cannot replace an installed issuer')
