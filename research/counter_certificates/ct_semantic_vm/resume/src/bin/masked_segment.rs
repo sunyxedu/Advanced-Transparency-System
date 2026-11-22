@@ -15,6 +15,7 @@ use std::{env, fs, path::Path};
 #[path = "../vm_pages.rs"] mod pages;
 #[path = "../vm_io.rs"] mod ports;
 #[path = "../vm_mask.rs"] mod mask;
+#[path = "../vm_no_host.rs"] mod no_host;
 
 #[derive(Deserialize)]
 struct Wire {
@@ -170,6 +171,19 @@ fn prove(profile:&Path, po2:usize, packet:&Path, journal:&str, rows_file:&Path, 
 fn main() -> Result<()> {
     let a: Vec<_> = env::args().skip(1).collect();
     match a.as_slice() {
+        [action, scope, out] if action=="make-guard" => {
+            let (pre,guard)=no_host::make(&decode(&fs::read(scope)?)?)?;
+            fs::write(out,bincode::serialize(&guard)?)?;
+            println!("{}",json!({"masked_pre":hex::encode(pre),"guard":no_host::verify(pre,&guard)?}));
+            Ok(())
+        }
+        [action, pre, post, guard, receipt] if action=="verify-user" => {
+            let pre=Digest::from_hex(pre)?;
+            let mut result=verify_roots(&decode(&fs::read(receipt)?)?,pre,Digest::from_hex(post)?,ExitCode::SystemSplit,&None)?;
+            result["dispatch_guard"]=no_host::verify(pre,&decode(&fs::read(guard)?)?)?;
+            println!("{result}");
+            Ok(())
+        }
         [action, p, po2, w, journal, rows, receipt] if action=="prove" =>
             prove(Path::new(p),po2.parse()?,Path::new(w),journal,Path::new(rows),Path::new(receipt)),
         [action, rows, mode, journal, receipt] if action=="verify" => {
