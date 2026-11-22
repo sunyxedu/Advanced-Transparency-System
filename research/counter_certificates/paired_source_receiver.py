@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 
 import age_core_recode as cores
 from check_extension_crossover import brotli_bytes
+from check_run_large_queries import distinct_routes
 from check_shared_window_genesis import config
 from check_source_cut_transport import restore
 from check_derived_source_cut import unpack as compact_decode
@@ -43,7 +44,7 @@ def receive(case,proof,family,request,wire,calendar):
         if proof=='stark':obj[2]=restore(obj[2])
         def verify(_host,image,receipt):return backend.verify(proof,image,receipt)
         # The semantic reader independently obtains image and trust from installed configuration.
-        return native.read(case,'ordinary',request,codec.encode(obj)[0],verify_program=verify)
+        return native.read_decoded(case,'ordinary',q,obj,verify_program=verify)
     require(family in ('successor','compact31') and obj[0]==(b'SCshare1' if family=='successor' else b'AVcold01'),
             'different protected semantic source')
     if proof=='stark':obj[1]=restore(obj[1])
@@ -68,5 +69,6 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('case');p.add_argument('backend',choices=['raw','stark','groth16']);p.add_argument('family')
     p.add_argument('request',type=Path);p.add_argument('response',type=Path);p.add_argument('--calendar',nargs='+',type=int)
-    x=p.parse_args();values=receive(x.case,x.backend,x.family,x.request.read_bytes(),x.response.read_bytes(),x.calendar)
+    x=p.parse_args()
+    with distinct_routes():values=receive(x.case,x.backend,x.family,x.request.read_bytes(),x.response.read_bytes(),x.calendar)
     sys.stdout.buffer.write(caps.encode([sha256(caps.encode(v)).digest() for v in values]))

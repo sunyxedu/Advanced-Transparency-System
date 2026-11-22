@@ -52,9 +52,12 @@ def install(case,kind,setup):
 
 
 def read(case,kind,qwire,wire,retained=None,*,verify_program=verified_journal):
+    return read_decoded(case,kind,read_questions(codec.decode(qwire)),decode(wire),retained,verify_program=verify_program)
+
+
+def read_decoded(case,kind,q,obj,retained=None,*,verify_program=verified_journal):
     _,trust,_,wasm,reader,notes=config(case)
-    q=read_questions(codec.decode(qwire))
-    tag,source,cert,signal,body=decode(wire)
+    tag,source,cert,signal,body=obj
     require(kind in ('ordinary','grouped') and source in ('carry',kind),'unknown source authority')
     if retained is None:
         journal=get_journal(case,kind,source,cert,verify_program)

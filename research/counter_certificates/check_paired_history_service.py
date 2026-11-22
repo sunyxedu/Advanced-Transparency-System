@@ -1,7 +1,6 @@
 """Cold byte and answer comparisons for the same actual source statements with transparent and final-pairing receipts."""
 
 import argparse
-from copy import deepcopy
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -30,7 +29,7 @@ GOLD=Path('tmp/shared-successor-facts-2026-11-22')
 FAMILIES=('carry','ordinary','directory','full-native','successor','compact31')
 
 
-def detached(case,backend,family,qfile,packet,dates):
+def detached(case,backend,family,qfile,packet,dates,*,cpu=None):
     store,_,_,wasm,mapper,notes=config(case)
     public={store/'trust',notes}
     if family=='genesis':public.update([wasm,mapper])
@@ -46,6 +45,7 @@ def detached(case,backend,family,qfile,packet,dates):
             name=Path(temp)/source;name.parent.mkdir(parents=True,exist_ok=True);name.symlink_to(source.resolve())
         cmd=[sys.executable,Path(__file__).with_name('paired_source_receiver.py').resolve(),case,backend,family,qfile.resolve(),packet.resolve()]
         if family=='genesis':cmd+=['--calendar',*map(str,dates)]
+        if cpu is not None:cmd=['taskset','-c',str(cpu),*cmd]
         return subprocess.run(cmd,cwd=temp,capture_output=True)
 
 
@@ -96,7 +96,7 @@ def run(case,backend,families):
         reference=json.loads((base/'checked.json').read_bytes())[cohort];dates=reference['held_issuer_sizes']
         signal=transport.decode((source/'original-dir-side-fresh.sw').read_bytes())[3]
         details=reports.setdefault(cohort,dict(questions=len(q),request_sha256=sha256(req.read_bytes()).hexdigest(),
-                              raw_distinct_held=len({r[1] for r in q}),native_held=len({r[0] for r in q}),arms={}))
+                              request_bytes=req.stat().st_size,raw_distinct_held=len({r[1] for r in q}),native_held=len({r[0] for r in q}),arms={}))
         for family in families:
             if family=='genesis':
                 entries={}
@@ -136,5 +136,6 @@ def run(case,backend,families):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('case',choices=stage.CASES);p.add_argument('backend',choices=('stark','groth16'))
-    p.add_argument('families',nargs='*',choices=(*FAMILIES,'genesis'),default=['genesis',*FAMILIES])
-    v=p.parse_args();run(v.case,v.backend,v.families)
+    p.add_argument('families',nargs='*')
+    v=p.parse_args();families=v.families or ['genesis',*FAMILIES]
+    require(set(families)<=set((*FAMILIES,'genesis')),'unknown source role');run(v.case,v.backend,families)
