@@ -112,7 +112,7 @@ def run(a):
                     truth[-1:] if latest else truth)
                 queries += 1
     assert a.work_limit is None or max_work <= a.work_limit
-    result = dict(origin=origin.decode(), records=a.cuts[-1], signed_size=sample.end, cuts=a.cuts,
+    result = dict(origin=origin.decode(), records=a.cuts[-1], signed_size=sample.signed_size, verified_sample_size=sample.end, cuts=a.cuts,
                   source_bytes=sum(len(x) for x in sample.slice(0,a.cuts[-1])), mode=a.mode,
                   work_steps=counts, cpu_instructions=ticks, authenticated_addresses=opened, sibling_subtrees=hidden,
                   instructions_per_burst=a.budget, changed_data_access_or_close_rejected=rejections,

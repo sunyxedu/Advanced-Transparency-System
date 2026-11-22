@@ -175,7 +175,7 @@ def run(a):
         else:
             raise AssertionError("accepted changed original data")
 
-    result = dict(origin=origin.decode(), signed_size=sample.end, records=final.size, mode=a.mode,
+    result = dict(origin=origin.decode(), signed_size=sample.signed_size, verified_sample_size=sample.end, records=final.size, mode=a.mode,
                   cuts=a.cuts, full_original_atom_checks=atom_checks, detached_key_queries=queries,
                   changed_original_rejected=True, final_raw=final.raw.hex(), directory=final.mapping.hex(),
                   final_full_disclosure_bytes=len(retained[-1][1]), proof_backend="full disclosure",

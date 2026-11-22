@@ -92,7 +92,7 @@ def run(a):
     k = dense.caps.count
     sealed = sum(i & -i for i in range(1,k+1))
     naive = sealed + sum(((n//a.rows+1) & -(n//a.rows+1)) for n in range(1,a.stop+1) if n % a.rows)
-    result = dict(raw_records=a.stop, original_signed_size=sample.end, mode=a.mode, block_rows=a.rows,
+    result = dict(raw_records=a.stop, original_signed_size=sample.signed_size, verified_sample_size=sample.end, mode=a.mode, block_rows=a.rows,
                   byte_identical_checkpoints=verified, common_partial_checkpoints=shared_partial,
                   repeated_singleton_sizes=held, final_state=last.encode().hex(), detached_queries=queries,
                   complete_middle_atom_reads=sealed, provisional_middle_atom_reads=dense_tails,

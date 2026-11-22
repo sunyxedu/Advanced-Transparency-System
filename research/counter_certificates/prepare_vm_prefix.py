@@ -42,7 +42,7 @@ def prepare(a):
             records.append(dict(base=before.size,end=end,source_bytes=sum(len(row) for row in raw),
                                 incidences=sum(len(set(keys)) for keys in names),before=before.encode().hex(),
                                 after=writer.state.encode().hex()))
-    summary = dict(policy=policy_id.hex(), origin=a.ct_log or "sum.golang.org", signed_size=sample.end,
+    summary = dict(policy=policy_id.hex(), origin=a.ct_log or "sum.golang.org", signed_size=sample.signed_size, verified_sample_size=sample.end,
                    mode=a.mode, frames=records)
     (a.output/"frames.json").write_text(json.dumps(summary,indent=2)+"\n")
     for role in ("source","directory"):

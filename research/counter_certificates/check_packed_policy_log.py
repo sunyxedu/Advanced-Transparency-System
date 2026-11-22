@@ -171,7 +171,7 @@ def run(a):
                     assert cold.read(directory.p,a.mode,states[-1].logical,pin,root,key,lo,pin,latest,wire) == (
                         want[-1:] if latest else want)
                     queries += 1
-    result = dict(origin=origin.decode(),signed_size=sample.end,records=states[-1].size,mode=a.mode,
+    result = dict(origin=origin.decode(),signed_size=sample.signed_size, verified_sample_size=sample.end,records=states[-1].size,mode=a.mode,
                   original_cuts=a.cuts,word_width=a.width,repetitions=a.repetitions,atoms=counts,two_line_layout=a.lines,
                   historical_queries=queries,receipts_bytes=list(map(len,packets)),raw=states[-1].raw.hex(),
                   direct_replay_receipts_bytes=list(map(len,direct_packets)),

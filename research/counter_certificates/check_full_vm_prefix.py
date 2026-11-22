@@ -170,7 +170,7 @@ def run(a):
         stats.append(dict(segments=len(rows),instructions_and_accelerator_cycles=sum(r["cycles"] for r in rows),
                           paging_cycles=sum(r["paging"] for r in rows),opened_pages=sum(r["pages"] for r in rows),
                           siblings=sum(r["siblings"] for r in rows),max_metered_work=max(r["cycles"]+r["paging"] for r in rows)))
-    result = dict(origin=(a.ct_log or "sum.golang.org"),records=final.size,signed_size=sample.end,
+    result = dict(origin=(a.ct_log or "sum.golang.org"),records=final.size,signed_size=sample.signed_size, verified_sample_size=sample.end,
                   frames=i,po2=a.po2,source=stats[0],directory=stats[1],mode=a.mode,
                   historical_original_queries=queries,recommitted_false_claims_rejected=failures,
                   final_root=final.raw.hex(),final_directory=final.mapping.hex(),final_packet_bytes=len(packets[-1]),
