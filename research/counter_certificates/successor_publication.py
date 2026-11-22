@@ -9,6 +9,7 @@ from ct_cold_disclosure import TreeHash
 from packed_digit_runs import require
 from rank_page_cover import split_size
 from single_successor_index import G0,K0,global_step,key_step,successor,terminal
+from successor_rank_layout import Shape
 
 
 class Vector:
@@ -53,8 +54,11 @@ class Vector:
 
 
 class Archive:
-    def __init__(self,*,track_global=True):
+    def __init__(self,*,track_global=True,measure_optimal=False):
         self.track_global=track_global
+        self.measure_optimal=measure_optimal
+        self.opt_nodes={}
+        self.opt_root=TreeHash.empty
         self.sorted=[]
         self.sorted_coords=[]
         self.global_book=Vector()
@@ -116,6 +120,24 @@ class Archive:
         stats=dict(new_occurrences=len(events),global_prefix_rehash=len(suffix),
                    older_global_prefixes_invalidated=len(suffix)-len(events) if self.track_global else 0,global_points=changed,
                    chronological_points=added,terminal_points=updated,terminal_leaf_edits=len(heads))
+        if self.measure_optimal:
+            require(self.track_global,'optimal rank shape requires the globally ordered rolling values')
+            layout=Shape.make(len(self.sorted),True)
+            fresh={};hashed=0;visited=0
+            def parts(i,w):
+                nonlocal hashed,visited
+                if w==1:return self.global_book.layers[0][i]
+                visited+=1
+                m=layout.cut(i,w);l,r=parts(i,m),parts(i+m,w-m)
+                old=self.opt_nodes.get((i,w))
+                if old is not None and old[:2]==(l,r):
+                    fresh[i,w]=old
+                    return old[2]
+                h=TreeHash.join(l,r);hashed+=1;fresh[i,w]=(l,r,h)
+                return h
+            self.opt_root=parts(0,len(self.sorted)) if self.sorted else TreeHash.empty
+            self.opt_nodes=fresh
+            stats['optimized_internal_joins']=hashed;stats['optimized_nodes_examined']=visited
         self.costs.append(stats)
         result=self.global_book.root,self.occ.root,self.heads.root
         self.history.append(result)

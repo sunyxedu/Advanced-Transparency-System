@@ -35,11 +35,13 @@ def read(mode,n,expected,lo,hi,data):
     ps=sorted({p for _,p in ids})
     require(len(bodies)==len(ps),'incomplete raw table')
     raw=dict(zip(ps,bodies,strict=True));plain=[(k,p,raw[p]) for k,p in ids]
-    if mode.startswith('global'):
-        limit=1 if mode=='global-free' else n if mode=='global-all' else 0
+    if mode.startswith(('global','optimal')):
+        optimized=mode.startswith('optimal')
+        limit=1 if mode.endswith('-free') else n if mode.endswith('-all') else 0
         start=32 if lo else 0
-        proof=[b'SCrank02' if limit else b'SCrank01',extra[:start],keys,bodies,extra[start:]]+([limit] if limit else [])
-        return chain.read_rank(n,expected,lo,hi,proof)
+        tag=(b'SCopt002' if limit else b'SCopt001') if optimized else (b'SCrank02' if limit else b'SCrank01')
+        proof=[tag,extra[:start],keys,bodies,extra[start:]]+([limit] if limit else [])
+        return chain.read_rank(n,expected,lo,hi,proof,optimized=optimized)
     h={p:TreeHash.leaf(v) for p,v in raw.items()}
     r=Reader(extra)
     def node(first,width,limits):
@@ -67,11 +69,12 @@ def run(case,n):
         _,seed,rows,bodies,path=rolling
         truth=tuple((k,p,s.raw[p]) for k,p,_ in a.rows[lo:hi])
         result={}
-        for mode in ('global','global-free','global-all','pascal','rfc'):
-            if mode.startswith('global'):
-                limit=1 if mode=='global-free' else len(a.rows) if mode=='global-all' else 0
-                r=a.rank_proof(lo,hi,s.raw,omit=limit)
-                root=a.global_tree.root();extra=seed+r[4]
+        for mode in ('global','global-free','global-all','optimal-free','optimal-all','pascal','rfc'):
+            if mode.startswith(('global','optimal')):
+                limit=1 if mode.endswith('-free') else len(a.rows) if mode.endswith('-all') else 0
+                optimized=mode.startswith('optimal')
+                r=a.rank_proof(lo,hi,s.raw,omit=limit,optimized=optimized)
+                root=a.optimized[0] if optimized else a.global_tree.root();extra=seed+r[4]
             else:root=layouts[mode].digest;extra=native_extra(layouts[mode],lo,hi)
             pkt=[b'SCfair01',rows,bodies,extra]
             wire=codec.encode(pkt)[0]

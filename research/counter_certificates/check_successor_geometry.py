@@ -9,6 +9,7 @@ from check_snapshot_hash_archive import source_frames
 from measure_run_source_controls import large_source
 from rank_page_cover import split_size
 from single_successor_index import Index,point_sections
+from successor_rank_layout import Shape,budget
 from single_successor_source import ROOT,stage
 
 
@@ -41,6 +42,18 @@ def make(a):
             max_optional[label]=max(max_optional[label],h+int(j>0)-sum(a>=max(0,j-1) for a,w in known))
     options={k:dict(total_point_plus_seed=rank_sum-savings[k],mean_point_plus_seed=(rank_sum-savings[k])/max(1,count),
                     maximum=max_optional[k],extra_reconstruction_joins=work[k]) for k in ('free','all')}
+    opt=Shape.make(n,True)
+    opt_min=opt_sum=opt_free=0
+    for j in range(n):
+        path=opt.path(j);depth=len(path)
+        left=[(x,w) for x,w,l in path if not l]
+        opt_min=max(opt_min,depth+int(j>0)-sum(x>=max(0,j-1) for x,w in left))
+        base=(j+1)*depth+j
+        opt_sum+=base-sum(x+2 for x,w in left)
+        opt_free+=base-sum(x+2 for x,w in left if w==1)
+    assert opt_min==budget(n)
+    options['optimized_all']=dict(maximum=opt_min,total_point_plus_seed=opt_sum,mean_point_plus_seed=opt_sum/max(1,count))
+    options['optimized_free']=dict(maximum=opt_min,total_point_plus_seed=opt_free,mean_point_plus_seed=opt_free/max(1,count))
     ky=Counter();highest=Counter()
     witness={}
     offset=0

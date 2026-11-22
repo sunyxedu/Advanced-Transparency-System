@@ -20,13 +20,14 @@ def run(case,n):
     else:s=open128(case) if n==128 else build_case(case,n)
     ends=[v.size for v in s.views['ordinary'][1:]]
     rows=source_frames(s.raw,s.labels,ends)
-    a=Archive();opened=[]
+    a=Archive(measure_optimal=True);opened=[]
     totals=Counter();cases=[]
     for size,batch in zip(ends,rows,strict=True):
         roots=a.publish(batch)
         opened.extend(batch)
         reference=Index(sorted(opened))
         assert roots==(reference.global_tree.root(),reference.occ.root(),reference.term.root())
+        assert a.opt_root==reference.optimized[0]
         c=a.costs[-1];cases.append(c)
         for k,v in c.items():
             if isinstance(v,dict):
