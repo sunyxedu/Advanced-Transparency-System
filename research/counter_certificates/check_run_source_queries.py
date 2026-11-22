@@ -28,7 +28,7 @@ def detached(case,kind,q,packet):
     conf=public_config(case,native)
     paths=[Path('tmp/horizon-projection-2026-11-21')/(case+'128')/'trust',
            Path('tmp/horizon-projection-2026-11-21')/('final-binary_issuances.id' if native=='ordinary' else 'final-registered_rows.id'),
-           APPROVED/'run_position_source.id',conf.host,conf.notes,conf.reader,conf.wasm,
+           APPROVED/'run_position_source.id',ROOT/'strict/run_position_source.id',Path('tmp/online-slot-anchor-2026-11-22/online_slot_checkpoint.id'),conf.host,conf.notes,conf.reader,conf.wasm,
            RANGE_HOME/'resume/alphabetic_ranges.id',RANGE_HOME/'alphabetic_source.id',PREFIX_HOME/'alphabetic_source.id',
            SORTED_HOME/'approved/flat_sorted_source.id']
     with TemporaryDirectory() as tmp:
@@ -39,9 +39,10 @@ def detached(case,kind,q,packet):
         return subprocess.run([sys.executable,src,case,kind,q.resolve(),packet.resolve()],capture_output=True,cwd=tmp)
 
 
-def run(case,n):
+def run(case,n,*,strict=False):
     s,m,area=inputs(case,n)
-    image=(APPROVED/'run_position_source.id').read_text().strip()
+    if strict:area=area/'control/strict'
+    image=((ROOT/'strict' if strict else APPROVED)/'run_position_source.id').read_text().strip()
     cert=area/'receipt'
     statement=verified_journal(s.host,image,cert)
     assert statement==(area/'expected').read_bytes()
@@ -74,7 +75,7 @@ def run(case,n):
                 with sha_meter() as meter:
                     ans,work=source.read(role,accepted,qs,packet)
                 assert caps.encode(ans)==expected
-                standard,brotli,opts=carriage([b'QXruns01',cert.read_bytes(),s.signature,[pri,packet]])
+                standard,brotli,opts=carriage([b'QXruns02' if strict else b'QXruns01',cert.read_bytes(),s.signature,[pri,packet]])
                 for enc,data in [('sw',standard),('br11',brotli)]:
                     path=out/(mode+'.'+enc);path.write_bytes(data)
                     call=detached(case,role,request,path)
@@ -105,5 +106,6 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('case',choices=['sabre','go'])
     p.add_argument('n',type=int)
+    p.add_argument('--strict',action='store_true')
     a=p.parse_args()
-    run(a.case,a.n)
+    run(a.case,a.n,strict=a.strict)

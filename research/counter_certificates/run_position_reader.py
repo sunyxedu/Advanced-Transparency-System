@@ -11,21 +11,31 @@ from packed_digit_runs import require
 import run_position_source as source
 import shared_window_codec as codec
 import shared_window_service as native
+import slot_source_batch_control as slot
 
 
 def answer(case,kind,qfile,wire):
     original=kind if kind!='raw' else 'ordinary'
     config=public_config(case,original)
-    image=(Path('tmp/run-source-control-2026-11-22/approved/run_position_source.id')).read_text().strip()
     req=codec.decode(qfile)
     qs=req if kind=='raw' else native.read_questions(req)
     obj=(caps.decode(brotli_bytes(wire[4:],compress=False)) if wire.startswith(b'QXbr') else codec.decode(wire))
-    require(type(obj) is list and len(obj)==4 and obj[0]==b'QXruns01','wrong coordinate source envelope')
+    require(type(obj) is list and len(obj)==4 and obj[0] in (b'QXruns01',b'QXruns02',b'QXoslot1'),'wrong derived source envelope')
     _,cert,signed,data=obj
     require(type(data) is list and len(data)==2,'wrong coordinate verification packet')
     prior,packet=data
-    return source.cold(kind,config.trust,image,config.original,config.host,config.notes,qs,
-                       caps.encode([cert,prior,caps.decode(signed)]),packet)[0]
+    options={}
+    if obj[0]==b'QXoslot1':
+        require(kind!='raw','use explicit original OSlot issuer role')
+        suite=slot
+        installed=Path('tmp/online-slot-anchor-2026-11-22/online_slot_checkpoint.id')
+    else:
+        suite=source
+        strict=obj[0]==b'QXruns02'
+        installed=Path('tmp/run-source-control-2026-11-22')/('strict' if strict else 'approved')/'run_position_source.id'
+        options['expected_tag']=b'RCclaim2' if strict else b'RCclaim1'
+    return suite.cold(kind,config.trust,installed.read_text().strip(),config.original,config.host,config.notes,qs,
+                       caps.encode([cert,prior,caps.decode(signed)]),packet,**options)[0]
 
 
 if __name__=='__main__':

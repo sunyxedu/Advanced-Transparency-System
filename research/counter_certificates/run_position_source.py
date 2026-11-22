@@ -41,7 +41,6 @@ class Material:
         self.frames=[]
         self.projection_work=projection.Work()
         self.units=[]
-        self.hashes=[]
         self.witness_bytes=0
         views=s.views['ordinary']
         for t,(old,cur) in enumerate(zip(views,views[1:]),1):
@@ -107,7 +106,7 @@ def build(s,material,kind,requests,mode='window'):
 
 
 def bind(trust,kind,original,prior,statement,signature,notes,requests):
-    require(statement[:8]==b'RCclaim1','unapproved coordinate source statement')
+    require(statement[:8] in (b'RCclaim1',b'RCclaim2'),'unapproved coordinate source statement')
     ordinary='ordinary' if kind=='raw' else kind
     # Header and complete original issuer fields have the same checked ABI as the BH source.
     bridged=b'BHclaim1'+statement[8:]
@@ -149,10 +148,12 @@ def read(kind,approved,requests,packet):
     return tuple(values[k.to_bytes(32,'big'),end.size,lo,hi,last] for k,lo,hi,last in normalized),work
 
 
-def cold(kind,trust,image,original,host,notes,requests,context,packet):
+def cold(kind,trust,image,original,host,notes,requests,context,packet,*,expected_tag=None):
     cert,prior,signed=caps.decode(context)
     with TemporaryDirectory() as scratch:
         file=Path(scratch)/'source.receipt'
         file.write_bytes(cert)
         statement=verified_journal(host,image,file)
+    if expected_tag is not None:
+        require(statement[:8]==expected_tag,'different registered coordinate source variant')
     return read(kind,bind(trust,kind,original,prior,statement,signed,notes,requests),requests,packet)

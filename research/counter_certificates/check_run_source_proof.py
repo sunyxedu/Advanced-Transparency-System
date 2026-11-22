@@ -4,12 +4,14 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 import subprocess
 
 from check_shared_window_service import open128
 from check_flat_sorted_source import env as native_environment
 from ct_semantic_index import verified_journal
 from original_extension_indexes import build_case
+from check_native_crossover import put
 import run_position_source as source
 
 
@@ -17,15 +19,15 @@ ROOT=Path('tmp/run-source-control-2026-11-22')
 APPROVED=ROOT/'approved'
 
 
-def inputs(case,n,*,big=False):
+def inputs(case,n):
     s=open128(case) if n==128 else build_case(case,n)
     m=source.Material(s)
     ids=[(bytes.fromhex(s.images[k]),verified_journal(s.host,s.images[k],s.receipts[k])) for k in ('ordinary','grouped')]
     output=ROOT/(case+str(n))
     output.mkdir(parents=True,exist_ok=True)
     tape,expected=m.job(ids)
-    (output/'input').write_bytes(tape)
-    (output/'expected').write_bytes(expected)
+    put(output/'input',tape)
+    put(output/'expected',expected)
     return s,m,output
 
 
@@ -45,10 +47,17 @@ def run(case,n,prove):
     (out/'checked-execution.json').write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps(result),flush=True)
     if prove:
-        if not (out/'receipt').exists():
-            with (out/'prove.log').open('w') as log:
-                subprocess.run([s.host,'prove',APPROVED/'run_position_source.bin',out/'input',out/'receipt','succinct',*pieces],
-                               env=env,stdout=log,stderr=log,check=True)
+        valid=False
+        if (out/'receipt').is_file():
+            try:valid=verified_journal(s.host,image,out/'receipt')==expected
+            except ValueError:pass
+        if not valid:
+            with NamedTemporaryFile(dir=out) as target:
+                with (out/'prove.log').open('w') as log:
+                    subprocess.run([s.host,'prove',APPROVED/'run_position_source.bin',out/'input',target.name,'succinct',*pieces],
+                                   env=env,stdout=log,stderr=log,check=True)
+                assert verified_journal(s.host,image,Path(target.name))==expected
+                put(out/'receipt',Path(target.name).read_bytes())
         assert verified_journal(s.host,image,out/'receipt')==expected
         result.update(receipt_bytes=(out/'receipt').stat().st_size,receipt_sha256=sha256((out/'receipt').read_bytes()).hexdigest())
         for k in ('ordinary','grouped'):
