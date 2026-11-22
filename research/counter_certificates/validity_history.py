@@ -43,7 +43,8 @@ class Gap:
 class Nodes:
     def __init__(self,leaves,uniform):
         self.count=len(leaves)
-        self.scheme=None if uniform else geometry(self.count)
+        self.scheme=None if uniform is True else geometry(self.count) if uniform is False else uniform
+        require(self.scheme is None or self.scheme.count==self.count,'incorrect native layout count')
         self.values={}
         def build(i,j):
             if j==i+1:
@@ -75,19 +76,20 @@ class Nodes:
 
 def verify_points(n,uniform,values,proof,expected):
     require(uint(n) and n>0 and type(proof) is bytes,'incorrect validity catalogue')
+    layout=None if uniform is True else geometry(n) if uniform is False else uniform
+    require(layout is None or layout.count==n,'incorrect native layout count')
     ids=sorted(values)
     if not ids:
         require(not proof,'extraneous validity path')
         return
     require(uint(ids[0]) and ids[-1]<n,'invalid historical witness id')
-    layout=None if uniform else geometry(n)
     reader=Reader(proof)
     def tree(i,j,lo,hi):
         if lo==hi:
             return reader.take(32)
         if j==i+1:
             return values[i]
-        m=i+split_size(j-i) if uniform else layout.split(i,j)
+        m=i+split_size(j-i) if layout is None else layout.split(i,j)
         p=bisect_left(ids,m,lo,hi)
         return branch(m-i,tree(i,m,lo,p),j-m,tree(m,j,p,hi))
     require(tree(0,n,0,len(ids))==expected,'different certified historical validity root')

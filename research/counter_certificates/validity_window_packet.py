@@ -101,20 +101,21 @@ def build(index,requests,raw):
             positions=ps[a:b]
             chunks.append([number[k],ps[a-1]+1 if a else 0,index.chains[k][a] if a else b'',put_points(positions)])
             included.update((k,p) for p in positions);values.update(positions)
-    selected=sorted(ids)
+    ranking=getattr(index,'rank',None)
+    selected=sorted((i if ranking is None else ranking[i],i) for i in ids)
     objects=[];prev=0
     def bound(k):
         if k is None:return None
         return number[k] if k in number else ke(k)
-    for i in selected:
-        obj=index.objects[i]
+    for i,logical in selected:
+        obj=index.objects[logical]
         if isinstance(obj,Gap):
             objects.append([i-prev,0,bound(obj.low),bound(obj.high),obj.start,obj.until])
         else:
             hidden=b'' if (obj.key,obj.pos) in included else obj.state
             objects.append([i-prev,1,number[obj.key],obj.pos,obj.until,hidden])
         prev=i
-    return [b'AVquery2',objects,chunks,index.tree.proof(selected),[raw[p] for p in sorted(values)]]
+    return [b'AVquery2',objects,chunks,index.tree.proof([i for i,_ in selected]),[raw[p] for p in sorted(values)]]
 
 
 def read(count,root,uniform,requests,packet,source_size):
