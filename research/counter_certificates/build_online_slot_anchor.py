@@ -19,7 +19,13 @@ def fingerprint(path):
     return value.hexdigest()
 
 
-def build(folder,target,toolchain,revision):
+def build(folder,target,toolchain,revision,*,binary="online_slot_checkpoint",policy=None):
+    if binary not in ("online_slot_checkpoint","alphabetic_source"):
+        raise ValueError("unknown committed source guest")
+    if policy is None:
+        policy="00"*32
+    if len(policy)!=64 or bytes.fromhex(policy).hex()!=policy:
+        raise ValueError("invalid source build parameter")
     repo=Path(__file__).resolve().parents[2]
     component="research/counter_certificates/ct_semantic_vm"
     commit=subprocess.check_output(["git","rev-parse",revision+"^{commit}"],cwd=repo,text=True).strip()
@@ -31,23 +37,25 @@ def build(folder,target,toolchain,revision):
         tar.extractall(copy,filter="data")
     vm=copy/component
     toolchain=toolchain.resolve()
-    target=target.resolve()
+    # Git archive preserves historical mtimes. Cargo can otherwise reuse a newer
+    # artifact from a different revision when both are unpacked under one target.
+    target=target.resolve()/"by-revision"/commit
     rust=toolchain/"rust/bin/rustc"
     host=toolchain/"target/release/ct-semantic-host"
     os.environ["CARGO_NET_OFFLINE"]="true"
     sys.path.insert(0,str(vm))
     from build_recursion import compile_layer
-    image=compile_layer("step",None,None,(rust,host),target,folder,"00"*32,binary="online_slot_checkpoint")
-    (folder/"online_slot_checkpoint.id").write_text(image+"\n")
+    image=compile_layer("step",None,None,(rust,host),target,folder,policy,binary=binary)
+    (folder/(binary+".id")).write_text(image+"\n")
     names=["Cargo.toml","Cargo.lock","step/Cargo.toml","checkpoint_carry.rs","checkpoint_hash.rs",
            "step/src/bin/monotone_graph/wire.rs"]
-    names.extend(str(p.relative_to(vm)) for p in sorted((vm/"step/src/bin/online_slot_checkpoint").glob("*.rs")))
-    report=dict(commit=commit,guest_image=image,sources={n:fingerprint(vm/n) for n in names},
+    names.extend(str(p.relative_to(vm)) for p in sorted((vm/"step/src/bin"/binary).glob("*.rs")))
+    report=dict(commit=commit,binary=binary,policy_parameter=policy,guest_image=image,sources={n:fingerprint(vm/n) for n in names},
                 compiler=subprocess.check_output([rust,"-Vv"],text=True).strip(),
                 cargo=subprocess.check_output(["cargo","-V"],text=True).strip(),
                 host_sha256=fingerprint(host),prover_sha256=fingerprint(toolchain/"sdk/r0vm"),
-                raw_elf_sha256=fingerprint(target/"riscv32im-risc0-zkvm-elf/release/online_slot_checkpoint"),
-                packed=fingerprint(folder/"online_slot_checkpoint.bin"))
+                raw_elf_sha256=fingerprint(target/"riscv32im-risc0-zkvm-elf/release"/binary),
+                packed=fingerprint(folder/(binary+".bin")))
     (folder/"fingerprints.json").write_text(json.dumps(report,sort_keys=True)+"\n")
     return report
 
@@ -58,5 +66,7 @@ if __name__=="__main__":
     p.add_argument("target",type=Path)
     p.add_argument("--toolchain",type=Path,default=Path("tmp/ct-semantic-vm-2026-11-18"))
     p.add_argument("--revision",default="HEAD")
+    p.add_argument("--binary",choices=("online_slot_checkpoint","alphabetic_source"),default="online_slot_checkpoint")
+    p.add_argument("--policy-sha")
     args=p.parse_args()
-    print(json.dumps(build(args.output.resolve(),args.target,args.toolchain,args.revision),sort_keys=True))
+    print(json.dumps(build(args.output.resolve(),args.target,args.toolchain,args.revision,binary=args.binary,policy=args.policy_sha),sort_keys=True))
