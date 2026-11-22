@@ -124,16 +124,27 @@ def disclose(source, signed, packet, sumdb=None):
     p = trust.rules()
     r = Reader(packet)
     require(r.take(8) == TAG, "wrong original projection format")
-    chain, base = p.initial_vm, 0
+    base = 0
     manifests = []
     for _ in range(source.epochs):
         m = _payload(r, p.policy, base, r.number(4), r.number(4))
-        chain = sha256(b"CPCHAIN1" + chain + m.statement()).digest()
         base += m.count
         manifests.append(m)
     r.done()
+    return open_frames(source,tuple(manifests),signed,sumdb)
+
+
+def open_frames(source, manifests, signed, sumdb=None):
+    p = source.trust.rules()
+    chain, base = p.initial_vm, 0
+    require(len(manifests)==source.epochs, "different certified publication count")
+    for m in manifests:
+        require(type(m) is manifest.Manifest and m.policy==p.policy and m.base==base and not m.tree_catalogue
+                and len({key for key, _ in m.rows})==len(m.rows), "different original normalized frame")
+        chain = sha256(b"CPCHAIN1" + chain + m.statement()).digest()
+        base += m.count
     require((base, chain) == (source.size, source.target), "disclosure does not open the certified original source")
-    return _rebuild(trust, tuple(manifests), signed, sumdb)
+    return _rebuild(source.trust, manifests, signed, sumdb)
 
 
 def verify(trust, receipt, host, signed, packet, sumdb=None):
