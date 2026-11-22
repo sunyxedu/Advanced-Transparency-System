@@ -1,6 +1,8 @@
 """Realize worst-case key windows and check concrete native SHA compression and source pins."""
 
 import argparse
+from base64 import b64encode
+from collections import defaultdict
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -20,15 +22,17 @@ import positive_group_opening as direct
 from scaled_go_direct_source import CALENDAR,original as go_source
 from shared_window_service import release
 import shared_window_codec as wire
+from shared_window_service import read_questions
+import scaled_go_trace_service as original_trace
 import weighted_group_dictionary as keytree
 import weighted_occurrence_profile as tariff
 
 
-def test(case,root):
+def test(case,root,prune=False,existing=False,emit=None):
     is_large=case=="large"
     if is_large:
         inputs=Path("tmp/go-scaled-direct-2026-11-22")
-        rows,tree,labels,_,views,_,_=scaled.build(inputs)
+        rows,tree,labels,_,views,positions,_=scaled.build(inputs,save=False)
         trust=go_source()[0]
         s=SimpleNamespace(trust=trust,views={"ordinary":list(views.values())},raw=rows,labels=labels)
         ends=CALENDAR
@@ -36,7 +40,7 @@ def test(case,root):
         s=original.open128(case)
         rows,labels=s.raw,s.labels
         ends=[v.size for v in s.views["ordinary"][1:]]
-    a=service.Publisher(s)
+    a=service.Publisher(s,minimize_menu=prune)
     facts,verified=large.source_oracle(s.trust,rows,labels,ends)
     heights,base=tariff.key_histories(a.roots,facts)
     cat=a.menu
@@ -47,15 +51,30 @@ def test(case,root):
     optimum=tariff.costs(costs,kk)
     worst=tariff.costs(tariff.positive_parts(base+tariff.outer(heights,None)),kk)
     gap=[b-x for b,x in zip(worst,optimum,strict=True)]
-    index=gap.index(max(gap))
-    k=index+1
-    req,actual=direct.worst_positions(a,None,k)
-    assert actual==worst[index] and sum(map(len,req.values()))==k
-    planned=min(range(len(costs)),key=lambda t:t*k+costs[t])
-    variant=cat.tiers[planned]
+    if existing:
+        if is_large:
+            q=read_questions(wire.decode((inputs/'previous-210'/'request').read_bytes()))
+            answers=original_trace.truth(positions,rows,q)
+        else:
+            q=[s.requests["ordinary"][i] for i in original.workloads(s,case)["sparse-256"][0]]
+            answers=original.wanted(s,q)
+        targets=defaultdict(set)
+        for row,values in zip(q,answers,strict=True):
+            if values:
+                targets[route(row[3])].update(p for p,_ in values)
+        req={key:sorted(values) for key,values in targets.items()}
+        k=sum(map(len,req.values()))
+        index=k-1
+    else:
+        index=gap.index(max(gap))
+        k=index+1
+        req,actual=direct.worst_positions(a,None,k)
+        assert actual==worst[index] and sum(map(len,req.values()))==k
+    variant=cat.select(k,xs)
     sample={p:rows[p] for points in req.values() for p in points}
     leaves={p:TreeHash.leaf(v) for p,v in sample.items()}
     reports={}
+    layout_inputs={}
     for name,top,expected,weighted,digest in (
             ("balanced",None,worst[index],False,verified[0]),
             ("unit",None,None,True,verified[1]),
@@ -64,7 +83,7 @@ def test(case,root):
         wire_bytes=len(wire.encode(raw)[0])
         with sha_meter() as measured:
             direct.read_digest(len(a.keys),digest,req,*raw[:2],leaves,weighted=weighted)
-        if name=="balanced":
+        if name=="balanced" and not existing:
             assert measured["blocks"]==expected
         elif expected is not None:
             assert measured["blocks"]<=expected
@@ -77,11 +96,25 @@ def test(case,root):
             assert direct.read(len(a.keys),None,req,raw,weighted=True,verify_root=verify)==sample
             totals['with_layout_catalogue']=len(wire.encode([[path,raw[0]],*raw[1:]])[0])
         reports[name]=totals
+        if emit is not None:
+            posting=b64encode(raw[1]).decode()
+            layout_inputs[name]=dict(root=digest.hex(),weighted=weighted,directory=b64encode(raw[0]).decode(),
+                                     expected_blocks=measured["blocks"])
+            if top is not None:
+                number,path=cat.opening(top)
+                layout_inputs[name]["catalogue"]=dict(root=cat.tree.root().hex(),count=len(cat.ids),index=number,
+                                                     siblings=[v.hex() for v in path])
+    if emit is not None:
+        artifact=dict(case=case,population=n,directory_count=len(a.keys),selected=k,posting=posting,layouts=layout_inputs,
+                      requested=[dict(key=key.to_bytes(32,"big").hex(),positions=pts) for key,pts in sorted(req.items())],
+                      records=[dict(position=p,body=b64encode(b).decode()) for p,b in sorted(sample.items())])
+        emit.parent.mkdir(parents=True,exist_ok=True)
+        emit.write_text(json.dumps(artifact,separators=(',',':'))+'\n')
     received={}
     if not is_large:
         keys={route(name):name for names in labels for name in names}
         epoch=len(ends)
-        folder=root/'menu'
+        folder=root/('compact' if prune else 'menu')
         image=(folder/'alphabetic_source.id').read_text().strip()
         for kind in ('ordinary','grouped'):
             _,raw,old=release(kind,s.views[kind][epoch])
@@ -108,7 +141,7 @@ def test(case,root):
             else:
                 raise AssertionError("changed original occurrence bytes accepted")
             received[kind]=dict(full_cold=len(context)+len(raw),positive_queries=len(qs))
-    return dict(case=case,global_occurrences=n,selected=k,distinct_keys=len(req),distinct_positions=len(sample),
+    return dict(case=case,workload="existing-positive-cells" if existing else "balanced-worst",global_occurrences=n,selected=k,distinct_keys=len(req),distinct_positions=len(sample),
                 minimum_worst=optimum[index],baseline_worst=worst[index],raw_body_bytes=sum(map(len,sample.values())),
                 raw_hash_blocks=sum((len(v)+73)//64 for v in sample.values()),costs=reports,genuine_cold=received)
 
@@ -117,5 +150,8 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("case",choices=("go","sabre","large"))
     p.add_argument("root",type=Path)
+    p.add_argument("--prune",action="store_true")
+    p.add_argument("--existing",action="store_true")
+    p.add_argument("--emit",type=Path)
     a=p.parse_args()
-    print(json.dumps(test(a.case,a.root),sort_keys=True))
+    print(json.dumps(test(a.case,a.root,a.prune,a.existing,a.emit),sort_keys=True))
