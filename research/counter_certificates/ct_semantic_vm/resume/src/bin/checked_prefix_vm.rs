@@ -220,10 +220,10 @@ fn record(program: &Path, po2: usize, expected_exit: &str, out: &Path) -> Result
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
-        [action, profile, po2] if action == "scope-flat" =>
-            scope::flat(Path::new(profile), po2.parse()?, None)?,
+        [action, profile, po2] if action == "scope-flat" || action == "scope-group" =>
+            scope::flat(Path::new(profile), po2.parse()?, None, action == "scope-group")?,
         [action, profile, po2, pre] if action == "scope-flat" =>
-            scope::flat(Path::new(profile), po2.parse()?, Some(pre))?,
+            scope::flat(Path::new(profile), po2.parse()?, Some(pre.as_str()), false)?,
         [action] if action == "scope-anchor-build" => scope::anchor_build()?,
         [action] if action == "scope-anchor" => scope::anchor_check()?,
         [action, original, dest] if action == "scope-pack" =>
