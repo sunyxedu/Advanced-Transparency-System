@@ -175,7 +175,9 @@ def signed(case):
         prior={}
         pinned={}
         reports=[]
-        warm=0
+        warm=stream_cold=stream_warm=0
+        streams={}
+        streaming_layout=BoundedLayout(1) if name=="rfc" else layout
         for i,m in enumerate(src.manifests,1):
             same,handles=manifest.make(d.trust.policy,m.base,d.raw[m.base:m.base+m.count],d.labels[m.base:m.base+m.count])
             assert same==m
@@ -197,6 +199,17 @@ def signed(case):
                 _,_,_,shared=bridge.prove(existing,leaves,layout,layout,raw_hashes=prepaid)
                 assert bridge.verify(a,ref,new,shared,layout,layout,raw_hashes=prepaid)==new
                 warm+=len(shared)
+                if k not in streams:
+                    streams[k]=bridge.FlatStream(streaming_layout),bridge.FlatStream(streaming_layout)
+                normal,with_output=streams[k]
+                plain=bridge.stream_proof(len(existing),reconstructed)
+                reused=bridge.stream_proof(len(existing),reconstructed,raw_hashes=prepaid)
+                before=normal.size,normal.root,tuple(normal.frontier),tuple(normal.cached),normal.source_joins
+                reject(lambda:normal.append(ref,plain,expected=replace(new,root=bytes(32))))
+                assert (normal.size,normal.root,tuple(normal.frontier),tuple(normal.cached),normal.source_joins)==before
+                assert normal.append(ref,plain,expected=new)==with_output.append(ref,reused,raw_hashes=prepaid,expected=new)
+                stream_cold+=len(plain)
+                stream_warm+=len(reused)
                 old_parts,local=bridge.parts(len(existing),len(leaves),layout,layout)
                 reports.append((i,k,len(existing),len(leaves),len(old_parts),len(local),len(proof)))
                 existing.extend(leaves)
@@ -205,7 +218,11 @@ def signed(case):
                     actual_occurrence_pieces=sum(t[5] for t in reports),
                     sent_old_pieces=sum(t[4] for t in reports if t[4]>1),
                     sent_new_pieces=sum(t[5] for t in reports if t[5]>1),
-                    zero_cost=sum(not t[6] for t in reports),bridge_bytes_with_prepaid_outputs=warm)
+                    zero_cost=sum(not t[6] for t in reports),bridge_bytes_with_prepaid_outputs=warm,
+                    streaming_bytes=stream_cold,streaming_bytes_with_prepaid_outputs=stream_warm,
+                    streaming_carry_hashes=sum(d.perfect_joins for d,_ in streams.values()),
+                    streaming_layout_hashes=sum(d.layout_joins for d,_ in streams.values()),
+                    streaming_source_joins=sum(d.source_joins for d,_ in streams.values()))
         worst=max(reports,key=lambda t:t[-1])
         totals["largest"]=(worst[0],worst[2],worst[3],*worst[4:])
         totals["per_frame"]=[dict(ordinal=j,groups=sum(t[0]==j for t in reports),

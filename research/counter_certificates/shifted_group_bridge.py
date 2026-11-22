@@ -135,7 +135,8 @@ def _fields(outer,spans,send=None,reader=None,*,target=None,raw_hashes=None):
         implicit=None
         if raw_hashes and end-first+1==w and w<=len(raw_hashes) and all(p in raw_hashes for p in range(first,end+1)):
             atoms={(a+j,1):hist.atom(first+j,raw_hashes[first+j]) for j in range(w)}
-            implicit=_eval(_subtree(target,a,w),0,atoms)
+            node=native.Block(a,w) if target is None else _subtree(target,a,w)
+            implicit=_eval(node,0,atoms)
         if row is None:
             row=implicit if implicit is not None else hist.Ref(first,end,w,reader.take(32))
         else:
@@ -189,3 +190,122 @@ def verify(old,source,latest,proof,old_layout=RFC,new_layout=RFC,*,raw_hashes=No
     require(_eval(RFC.tree(source.count),before,b)==source,"different original local posting descriptor")
     require(_eval(tree,0,{**a,**b})==latest,"incorrect global occurrence history")
     return latest
+
+
+def perfect_parts(before,count):
+    """The coarsest source pieces usable as aligned input blocks for all future flat appends."""
+    require(uint(before) and type(count) is int and count>0 and uint(before+count),"invalid streaming group size")
+    width=(before&-before) if before else 1<<count.bit_length()
+    full,tail=divmod(count,width)
+    spans=[(before+i*width,width) for i in range(full)]
+    pos=before+count-tail
+    while tail:
+        w=1<<(tail.bit_length()-1)
+        spans.append((pos,w))
+        pos+=w
+        tail-=w
+    return tuple(spans)
+
+
+def stream_proof(before,group,*,raw_hashes=None):
+    """Extract the bridge from retained native group nodes, visiting O(number of pieces) source nodes."""
+    parts_=perfect_parts(before,group.ref.count)
+    wanted=set(parts_)
+    selected={}
+    def take(node,a):
+        span=a,node.ref.count
+        if span in wanted:
+            selected[span]=node.ref
+        else:
+            require(node.children is not None,"source group lacks the required native subdivisions")
+            left,right=node.children
+            take(left,a)
+            take(right,a+left.ref.count)
+    take(group,before)
+    require(set(selected)==wanted,"different original group topology")
+    return _fields(group.ref,parts_,send=selected,raw_hashes=raw_hashes)[1]
+
+
+class FlatStream:
+    """Maintain the authenticated flat per-key RFC-peak state between original frame transitions."""
+    def __init__(self,layout):
+        self.layout=layout
+        self.size=0
+        self.root=None
+        self.frontier=[]
+        self.schedule=None
+        self.cached=[]
+        self.perfect_joins=self.layout_joins=self.source_joins=0
+
+    def append(self,source,packet,*,raw_hashes=None,expected=None):
+        """Validate the original group and atomically update the live state. The caller authenticates source."""
+        require(type(source) is hist.Ref and type(packet) is bytes,"invalid streamed original descriptor")
+        source.encode()
+        require(uint(self.size+source.count) and (self.root is None or self.root.last<source.first),
+                "overlapping or overflowing original group")
+        # Reject an obviously short detached input before constructing a potentially large block list.
+        width=(self.size&-self.size) if self.size else 1<<source.count.bit_length()
+        full,tail=divmod(source.count,width)
+        terms=full+tail.bit_count()
+        require(terms==1 or 32*(terms-(len(raw_hashes) if raw_hashes else 0))<=len(packet),
+                "truncated aligned original group")
+        spans=perfect_parts(self.size,source.count)
+        r=Reader(packet)
+        values,_=_fields(source,spans,reader=r,raw_hashes=raw_hashes)
+        r.done()
+        require(_eval(RFC.tree(source.count),self.size,values)==source,"unbound original source subdivision")
+        previous=self.size,self.root,self.schedule,self.cached
+        undo=[]
+        touched=set()
+        missing=object()
+        def put(array,i,value):
+            key=id(array),i
+            if (array is self.frontier or array is previous[3]) and key not in touched:
+                undo.append((array,i,array[i] if i<len(array) else missing))
+                touched.add(key)
+            if i<len(array):
+                array[i]=value
+            else:
+                require(i==len(array),"missing global peak height")
+                array.append(value)
+        carries=folds=0
+        def combine(a,b):
+            nonlocal folds
+            folds+=1
+            return hist.join(a,b)
+        try:
+            for (a,w),ref in values.items():
+                require(a==self.size and not a%w,"misaligned certified global block")
+                h=w.bit_length()-1
+                while len(self.frontier)<h:
+                    put(self.frontier,len(self.frontier),None)
+                while self.size>>h&1:
+                    ref=hist.join(self.frontier[h],ref)
+                    carries+=1
+                    put(self.frontier,h,None)
+                    h+=1
+                put(self.frontier,h,ref)
+                self.size+=w
+                if self.schedule is None or self.schedule.width!=self.size.bit_length():
+                    require(self.size.bit_count()==1,"unaligned phase change")
+                    self.schedule=self.layout.schedule(self.size.bit_length())
+                    self.cached=[None]*len(self.schedule.bands)
+                i=self.schedule.at_height[h]
+                while i is not None:
+                    value=self.schedule.combine(i,self.size,self.frontier,self.cached,combine)
+                    put(self.cached,i,value)
+                    i=self.schedule.parent[i]
+                self.root=self.cached[self.schedule.root]
+            require(expected is None or self.root==expected,"different expected flat issuance")
+        except Exception:
+            for array,i,old in reversed(undo):
+                if old is missing:
+                    array.pop()
+                else:
+                    array[i]=old
+            self.size,self.root,self.schedule,self.cached=previous
+            raise
+        self.perfect_joins+=carries
+        self.layout_joins+=folds
+        self.source_joins+=len(spans)-1
+        return self.root
