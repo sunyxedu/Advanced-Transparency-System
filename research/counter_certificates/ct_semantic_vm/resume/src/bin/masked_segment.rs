@@ -32,7 +32,7 @@ struct Wire {
 
 // Pinned SDK serializable Segment layout; the actual public prover performs
 // normal native preflight, proof generation, and verification on the result.
-#[derive(Serialize)]
+#[derive(Serialize,Deserialize)]
 struct Wrapped {
     index: u32,
     inner: RawSegment,
@@ -84,10 +84,15 @@ fn root_summary(bytes:&[u8]) -> Result<serde_json::Value> {
 
 fn verify_roots(receipt:&SegmentReceipt, pre:Digest, post:Digest, stopped:ExitCode, output:&Option<Output>)
     -> Result<serde_json::Value> {
-    ensure!((stopped == ExitCode::SystemSplit) == output.is_none(), "unexpected journal for exit mode");
     // This executes the unmodified RV32IM STARK verifier and authenticates its public I/O.
     receipt.verify_integrity_with_context(&VerifierContext::default())?;
     let raw = Rv32imV2Claim::decode(&receipt.seal)?;
+    check_native_fields(receipt,&raw,pre,post,stopped,output)
+}
+
+fn check_native_fields(receipt:&SegmentReceipt, raw:&Rv32imV2Claim, pre:Digest, post:Digest,
+                       stopped:ExitCode, output:&Option<Output>) -> Result<serde_json::Value> {
+    ensure!((stopped == ExitCode::SystemSplit) == output.is_none(), "unexpected journal for exit mode");
     // As in the stock lift selector: one version word, the public BabyBear
     // output, then the native trace domain exponent verified in the seal.
     let trace_po2=receipt.seal.get(1+risc0_circuit_rv32im::CircuitImpl::OUTPUT_SIZE).context("missing trace degree")?;
@@ -135,6 +140,31 @@ fn prove(profile:&Path, po2:usize, packet:&Path, journal:&str, rows_file:&Path, 
 
 fn prove_at(p:&ports::Profile, profile_bytes:&[u8], po2:usize, w:Wire, initial:Digest, siblings:Vec<Digest>,
             reported:Option<Output>, no_io:bool) -> Result<(SegmentReceipt,Rows,serde_json::Value)> {
+    let captured=capture(p,profile_bytes,po2,w,initial,siblings,reported,no_io)?;
+    let (receipt,mut result)=seal(&captured.segment)?;
+    result["pages"]=json!(captured.rows.len());
+    result["prover_observations"]=captured.observations;
+    result["prover_observations"]["receipt_bytes"]=json!(bincode::serialized_size(&receipt)?);
+    Ok((receipt,captured.rows,result))
+}
+
+struct Captured {
+    segment: Wrapped,
+    rows: Rows,
+    final_registers: Page,
+    observations: serde_json::Value,
+}
+
+fn seal(witness:&Wrapped) -> Result<(SegmentReceipt,serde_json::Value)> {
+    let sdk_segment:Segment=decode(&bincode::serialize(witness)?)?;
+    let receipt=get_prover_server(&ProverOpts::composite())?.prove_segment(&VerifierContext::default(), &sdk_segment)?;
+    let claim=&witness.inner.claim;
+    let result=verify_roots(&receipt,claim.pre_state,claim.post_state,exit(claim.terminate_state)?,&witness.output)?;
+    Ok((receipt,result))
+}
+
+fn capture(p:&ports::Profile, profile_bytes:&[u8], po2:usize, w:Wire, initial:Digest, siblings:Vec<Digest>,
+           reported:Option<Output>, no_io:bool) -> Result<Captured> {
     ensure!((15..=20).contains(&po2), "invalid native segment profile");
     ensure!(w.tag==*b"RVscop01" && w.cycles>0 && u64::from(w.cycles)<=1<<po2 && w.pages.len()<=1<<po2
             && w.port.offset<=w.total && w.data.len() as u64<=w.total-w.port.offset
@@ -179,16 +209,12 @@ fn prove_at(p:&ports::Profile, profile_bytes:&[u8], po2:usize, w:Wire, initial:D
             "expected a host-free system split");
     let circuit_po2=raw.po2;
     let recorded_read_bytes:usize=raw.read_record.iter().map(Vec::len).sum();
-    let sdk_segment:Segment = decode(&bincode::serialize(&Wrapped { index:0, inner:raw, output:reported.clone() })?)?;
-    let server=get_prover_server(&ProverOpts::composite())?;
-    let receipt=server.prove_segment(&VerifierContext::default(), &sdk_segment)?;
-    let mut result=verify_roots(&receipt,initial,end,stopped,&reported)?;
-    result["pages"]=json!(rows.len());
-    result["prover_observations"]=json!({"trusted_host_profile_sha256":hex::encode(Impl::hash_bytes(&profile_bytes).as_bytes()),
+    let final_registers=outcome.post_image.get_page(no_host::REG)?;
+    let observations=json!({"trusted_host_profile_sha256":hex::encode(Impl::hash_bytes(profile_bytes).as_bytes()),
         "native_circuit_po2":circuit_po2,"guest_cycles":outcome.user_cycles,"paging_cycles":outcome.paging_cycles,
         "changed_pages":changed,"syscall_reads":private_reads,"syscall_writes":private_writes,
-        "syscall_read_record_bytes":recorded_read_bytes,"receipt_bytes":bincode::serialized_size(&receipt)?});
-    Ok((receipt,rows,result))
+        "syscall_read_record_bytes":recorded_read_bytes});
+    Ok(Captured {segment:Wrapped{index:0,inner:raw,output:reported},rows,final_registers,observations})
 }
 
 fn main() -> Result<()> {
@@ -248,8 +274,19 @@ fn main() -> Result<()> {
             println!("{}",json!({"typed_claim":hex::encode(claim),"composite_bytes":encoded.len()}));
             Ok(())
         }
-        [action, manifest, dest] if action=="fixed-prove" => dispatch_run::prove(Path::new(manifest),Path::new(dest)),
+        [action, manifest, dest] if action=="fixed-prove" || action=="fixed-prepare" =>
+            dispatch_run::prove(Path::new(manifest),Path::new(dest),action=="fixed-prepare"),
+        [action, prepared, dest] if action=="seal-prepared" => {
+            let (receipt,result)=seal(&decode(&fs::read(prepared)?)?)?;
+            fs::write(dest,bincode::serialize(&receipt)?)?;
+            println!("{result}");
+            Ok(())
+        }
         [action, pre, post, path, receipts @ ..] if action=="fixed-verify" => dispatch_run::verify(pre,post,path,receipts),
+        [action, pre, post, boundary, dest, receipts @ ..] if action=="fixed-join" =>
+            dispatch_run::joined(pre,post,boundary,dest,receipts,true),
+        [action, pre, post, boundary, receipt] if action=="fixed-verify-joined" =>
+            dispatch_run::joined(pre,post,boundary,receipt,&[],false),
         [action, source, journal, dest] if action=="lift" => {
             let native:SegmentReceipt=decode(&fs::read(source)?)?;
             let ctx=VerifierContext::default();
