@@ -62,18 +62,29 @@ class Publisher:
             span=Span(a.first,end,a.base,size,len(a.keys),a.directory.root(),source.weighted_keys.root(a.weighted))
             self.table.append_leaf(span.leaf())
             self.spans.append(span)
-            self.journals.append(a.range_job()[1])
+            self.journals.append(a.range_claim())
         self.epochs,self.size,self.chain,self.raw=end,size,chain,archives[-1].raw
 
-    def job(self,image,originals,*,headers=None):
+    def job(self,image,originals,*,headers=None,prefix=None):
         require(digest(image) and 1<=len(originals)<=2,"missing authenticated source assumptions")
         ids=b"".join(i+sha256(j).digest() for i,j in originals)
-        job=((b"ARfuse01" if headers is None else b"ARfuse02")+self.policy+image+self.raw+bytes([len(originals)])+b"".join(i+field(j) for i,j in originals)
-             +pack(">I",len(self.journals))+b"".join(field(j) for j in self.journals))
+        which=b"3" if prefix is not None else b"2" if headers is not None else b"1"
+        job=(b"ARfuse0"+which+self.policy+image+self.raw+bytes([len(originals)])+b"".join(i+field(j) for i,j in originals)
+             +pack(">I",len(self.journals)))
+        offset=0
+        if prefix is not None:
+            previous_image,previous_claim,old_peaks=prefix
+            first=self.archives[0]
+            require(headers is not None and len(self.spans)>=2 and digest(previous_image) and
+                    previous_claim[:40]==b"ASclaim2"+self.policy and len(old_peaks)==first.size.bit_count(),
+                    "missing normalized prefix or its original raw frontier")
+            job+=previous_image+field(previous_claim)+b"".join(old_peaks)
+            offset=first.stop
+        job+=b"".join(field(j) for j in self.journals[int(prefix is not None):])
         if headers is not None:
-            require(len(headers)==self.epochs,"different raw-source header calendar")
+            require(len(headers)==self.epochs-offset,"different raw-source header calendar")
             job+=b"".join(pack(">II",h.count,h.groups)+h.names+b"".join(h.tiles) for h in headers)
-        expected=((b"ARcover1" if headers is None else b"ARcover2")+image+self.policy+pack(">QI",self.size,self.epochs)+self.chain+self.raw
+        expected=(b"ARcover"+which+image+(previous_image if prefix is not None else b"")+self.policy+pack(">QI",self.size,self.epochs)+self.chain+self.raw
                   +pack(">Q",len(self.spans))+self.table.root()+bytes([len(originals)])+ids)
         return job,expected
 
@@ -133,15 +144,25 @@ def build(s,archive,kind,requests,*,weighted=False):
     return [b"ARquery2" if weighted else b"ARquery1",original,indices,archive.opening(indices),rows,body],stats
 
 
-def bind_source(kind,trust,range_image,prior_image,prior,journal,signed,notes):
-    require(journal[:8] in (b"ARcover1",b"ARcover2") and journal[8:40]==bytes.fromhex(range_image),
+def _common(journal,range_image,prefix_image):
+    tag=journal[:8]
+    require(tag in (b"ARcover1",b"ARcover2",b"ARcover3") and journal[8:40]==bytes.fromhex(range_image),
             "wrong range evaluator or combined statement")
+    if tag==b"ARcover3":
+        require(prefix_image is not None and journal[40:72]==bytes.fromhex(prefix_image),
+                "unapproved prefix index program")
+        return b"ASclaim1"+journal[72:]
+    return b"ASclaim1"+journal[40:]
+
+
+def bind_source(kind,trust,range_image,prior_image,prior,journal,signed,notes,*,prefix_image=None):
+    common=_common(journal,range_image,prefix_image)
     if kind=="mapper":
-        require(journal[:8]==b"ARcover2" and prior==b"" and prior_image==trust.raw_image.hex(),
+        require(journal[:8] in (b"ARcover2",b"ARcover3") and prior==b"" and prior_image==trust.raw_image.hex(),
                 "bare mapper needs the full authenticated raw-tile relation")
-        return mapper.endpoints(trust,b"ASclaim1"+journal[40:],signed,notes)
+        return mapper.endpoints(trust,common,signed,notes)
     # The common endpoint, root/count and prior-claim fields have the source ABI.
-    return source.join_claims(kind,trust,prior_image,prior,b"ASclaim1"+journal[40:],signed,notes)
+    return source.join_claims(kind,trust,prior_image,prior,common,signed,notes)
 
 
 def read(kind,context,requests,packet):
@@ -203,7 +224,7 @@ def read(kind,context,requests,packet):
     return tuple(result),stats
 
 
-def cold(kind,trust,fused_image,range_image,prior_image,host,notes,requests,context,packet):
+def cold(kind,trust,fused_image,range_image,prior_image,host,notes,requests,context,packet,*,prefix_image=None):
     parts=caps.decode(context)
     require(type(parts) is list and len(parts)==3 and type(parts[0]) is bytes,"missing range provenance")
     receipt,prior,signed=parts
@@ -211,7 +232,7 @@ def cold(kind,trust,fused_image,range_image,prior_image,host,notes,requests,cont
         path=Path(tmp)/"ranges.receipt"
         path.write_bytes(receipt)
         claim=verified_journal(host,fused_image,path)
-    require(claim[:8] in (b"ARcover1",b"ARcover2") and claim[8:40]==bytes.fromhex(range_image),"unapproved normalized ranges")
+    common=_common(claim,range_image,prefix_image)
     if prior[:8]==b"ASold001":
-        prior=source.expand_claim(kind,trust,requests,prior,b"ASclaim1"+claim[40:])
-    return read(kind,bind_source(kind,trust,range_image,prior_image,prior,claim,signed,notes),requests,packet)
+        prior=source.expand_claim(kind,trust,requests,prior,common)
+    return read(kind,bind_source(kind,trust,range_image,prior_image,prior,claim,signed,notes,prefix_image=prefix_image),requests,packet)

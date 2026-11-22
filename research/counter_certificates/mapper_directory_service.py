@@ -88,3 +88,39 @@ def cold(trust,approved_image,host,notes,requests,context,packet):
         f.write_bytes(v[0])
         claim=verified_journal(host,approved_image,f)
     return read(endpoints(trust,claim,v[1],notes),requests,packet)
+
+
+def original_frames(archive,requests):
+    """Use the already issued native mapper alone; open group lists only where they can change a requested answer."""
+    from bisect import bisect_left
+    from collections import defaultdict
+    import rank_source_windows as native
+    positions=defaultdict(list)
+    wanted={q[2] for q in requests}
+    for i,names in enumerate(archive.labels[:len(archive.raw)]):
+        for name in set(names)&wanted:
+            positions[name].append(i)
+    intervals=[]
+    for n,raw,key,lo,hi,last in requests:
+        ps=positions[key]
+        j=bisect_left(ps,hi)-1
+        start=ps[j] if last and j>=0 and ps[j]>=lo else lo
+        intervals.append((start,hi))
+    need=rank.Windows(intervals)
+    views=archive.views["ordinary"]
+    chosen=[i for i in range(1,len(views)) if need.count(views[i-1].size,views[i].size)]
+    return native.build(archive,[[0,*r,None] for r in requests],frame_ids=chosen)
+
+
+def read_original_frames(trust,host,notes,requests,context,packet):
+    import shared_manifest_source as original
+    import shared_window_genesis_head as origin
+    import rank_source_windows as native
+    v=caps.decode(context)
+    require(type(v) is list and len(v)==2 and type(v[0]) is bytes,"invalid original mapper receipt")
+    with TemporaryDirectory() as tmp:
+        f=Path(tmp)/"original.receipt"
+        f.write_bytes(v[0])
+        source=original.authenticate(trust,f,host)
+    return native._read("raw",source,[[0,*q,None] for q in requests],packet,
+                        lambda n,h:origin.read_digest(trust.origin,n,h,v[1],notes))

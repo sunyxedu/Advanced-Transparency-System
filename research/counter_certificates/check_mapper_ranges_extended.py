@@ -1,7 +1,6 @@
 """Extend a certified full key service without touching the old normalization proofs."""
 
 import argparse
-from collections import defaultdict
 from hashlib import sha256
 import json
 import os
@@ -22,6 +21,7 @@ from packed_digit_runs import require
 from rank_page_cover import Directory
 import shared_manifest_source as original
 import shared_window_codec as transport
+import raw_window_replay as raw_replay
 import shared_window_genesis as replay
 import shared_window_genesis_head as signed
 
@@ -72,6 +72,51 @@ def prepare(case,end,folder):
         pub.job(bytes.fromhex(range_id),prior,headers=original.source_headers(s)),[cp,*parts])
     return dict(size=end,frames=pub.epochs,range_partitions=[(a.first,a.stop) for a in pub.archives],
                 reused_prefix_receipts=len(parts)-1,genuine_original=cp.stat().st_size)
+
+
+def resume_plan(case,end,folder,*,native=False):
+    from rfc_source_batch import aligned_widths
+    s,out,full,_,_,cp,orig=inventory(case,end,folder)
+    ends=[v.size for v in s.views['ordinary']]
+    base=256 if case=='sabre' and end>256 else 128
+    cut=ends.index(base)
+    before=src.Publisher(s,stop=cut)
+    tail=src.Publisher(s,first=cut)
+    if tail.stop-tail.first!=1:
+        raise ValueError("request the immediate successor of the retained snapshot")
+    pub=ranges.Publisher([before,tail])
+    static=Path('tmp/alphabetic-source-2026-11-22/nested')
+    old=static/case/f"0-{cut}"/'receipt'
+    if base==128:
+        old=static/case/'receipt'
+    else:
+        old=folder/case/str(base)/'snapshot'/'receipt'
+    prefix_image=(static/'alphabetic_source.id').read_text().strip()
+    prefix_claim=verified_journal(s.host,prefix_image,old)
+    peak=[]
+    a=0
+    for w in aligned_widths(0,base):
+        peak.append(s.tree.at(base).subroot(a,w))
+        a+=w
+    headers=original.source_headers(s)[cut:]
+    range_id=(folder/'alphabetic_source.id').read_text().strip()
+    if native:
+        pairs=[(bytes.fromhex(s.images[k]),verified_journal(s.host,s.images[k],s.receipts[k])) for k in ('ordinary','grouped')]
+        prior_files=[s.receipts[k] for k in ('ordinary','grouped')]
+    else:
+        pairs=orig
+        prior_files=[cp]
+    data,expected=pub.job(bytes.fromhex(range_id),pairs,headers=headers,prefix=(bytes.fromhex(prefix_image),prefix_claim,peak))
+    directory=out/("resume-native" if native else "resume")
+    directory.mkdir(exist_ok=True)
+    (directory/'input').write_bytes(data)
+    (directory/'expected').write_bytes(expected)
+    cfg=folder/'resume'
+    assumptions=[*prior_files,old,out/'range'/'receipt']
+    meta=dict(host=str(s.host),binary=str(cfg/'alphabetic_ranges.bin'),image=(cfg/'alphabetic_ranges.id').read_text().strip(),
+              assumptions=list(map(str,assumptions)))
+    (directory/'job.json').write_text(json.dumps(meta)+'\n')
+    return s,pub,prefix_image,meta["image"],range_id
 
 
 def prove(out):
@@ -156,60 +201,17 @@ def patterns(s):
 
 
 def oracle(rows,labels,requests):
-    hits=defaultdict(list)
-    for i,names in enumerate(labels):
-        for key in set(names):
-            hits[key].append(i)
-    answers=[]
-    from bisect import bisect_left
-    for _,_,k,lo,hi,last in requests:
-        v=hits[k]
-        a,b=bisect_left(v,lo),bisect_left(v,hi)
-        answers.append(tuple((i,rows[i]) for i in v[max(a,b-1) if last else a:b]))
-    return tuple(answers)
+    return raw_replay.answers(rows,labels,requests)
 
 
 def replay_control(s,q):
-    top=max((v[0] for v in q),default=0)
-    need=max((v[4] for v in q if v[3]<v[4]),default=0)
-    assert need<=top
-    partial=s.tree.at(need)
-    pins={v[0]:v[1] for v in q}
-    signed_head=signed.prove(s.trust.origin,s.signature,s.tree,top,s.notes,digest_only=need!=top)
-    extra=[]
-    if top!=need:
-        def supply(a,w):
-            value=s.tree.at(top).subroot(a,w)
-            extra.append(value)
-            return value
-        got,_=signed.roots_and_cover(partial,sorted({need,*pins}),supply,pins)
-        assert got[need]==partial.root and all(got[i]==h for i,h in pins.items())
-    packet,_=replay.pack([signed_head,b''.join(extra)],s.raw[:need])
-    evidence,raw,module=replay.unpack(packet,need)
-    assert module is None
-    tree=Directory(TreeHash,True)
-    for row in raw:
-        tree.append_leaf(TreeHash.leaf(row))
-    if need==top:
-        assert not evidence[1]
-        signed.read(s.trust.origin,tree.at(need),evidence[0],s.notes)
-        require(all(tree.at(i).root==h for i,h in pins.items()),"incorrect earlier raw input")
-    else:
-        signed.read_digest(s.trust.origin,top,pins[top],evidence[0],s.notes)
-        from monotone_graph import Reader
-        pieces=Reader(evidence[1])
-        linked,_=signed.roots_and_cover(tree.at(need),sorted({need,*pins}),lambda a,w:pieces.take(32),pins)
-        require(linked[need]==tree.at(need).root and all(linked[i]==h for i,h in pins.items()),"incorrect later raw pin")
-        pieces.done()
-    names=[]
-    with policy(s.reader,s.wasm,s.trust.policy) as run:
-        for i in range(0,len(raw),256):
-            names.extend(run(raw[i:i+256]))
-    assert list(map(tuple,s.labels[:need]))==list(map(tuple,names))
-    return oracle(raw,names,q),dict(records=need,cold_bytes=len(packet))
+    evidence,raw=raw_replay.material(s.trust,s.signature,s.tree,s.raw,s.notes,q)
+    packet,_=replay.pack(evidence,raw)
+    checked=raw_replay.read(s.trust,s.reader,s.wasm,s.notes,q,packet)
+    return checked,dict(records=len(raw),cold_bytes=len(packet))
 
 
-def check(case,end,folder):
+def check(case,end,folder,*,resume=False):
     s,out,full,pub,parts,cp,_=inventory(case,end,folder)
     link=signed.prove(s.trust.origin,s.signature,s.tree,end,s.notes,digest_only=True)
     static=Path('tmp/alphabetic-source-2026-11-22/nested')
@@ -217,16 +219,28 @@ def check(case,end,folder):
     image=(static/'alphabetic_source.id').read_text().strip()
     combined=(folder/'raw/alphabetic_ranges.id').read_text().strip()
     fees={n:(out/n/'receipt').stat().st_size for n in ('snapshot','range','combined')}
+    if resume:
+        _,continued,prefix_image,resume_image,_=resume_plan(case,end,folder)
+        fees['resume']=(out/'resume/receipt').stat().st_size
     results={}
     for label,q in patterns(s).items():
         actual=oracle(s.raw,s.labels,q)
         replayed,control=replay_control(s,q)
         assert actual==replayed
         prices={'raw':control}
+        original,stats=mapped.original_frames(s,q)
+        native_wire,_=transport.encode(original)
+        native_context=caps.encode([cp.read_bytes(),link])
+        assert mapped.read_original_frames(s.trust,s.host,s.notes,q,native_context,transport.decode(native_wire))[0]==actual
+        prices['original_mapper']=dict(bytes=len(native_wire)+len(native_context),context=len(native_context),
+                                       proof=len(native_wire),frames=stats['expanded_epochs'])
         for weighted in (False,True):
             one=mapped.build(full,s.tree,s.raw,q,weighted=weighted)
             two,_=ranges.build(s,pub,'mapper',q,weighted=weighted)
-            for which,packet in [('snapshot',one),('combined',two)]:
+            options=[('snapshot',one),('combined',two)]
+            if resume:
+                options.append(('resume',ranges.build(s,continued,'mapper',q,weighted=weighted)[0]))
+            for which,packet in options:
                 wire,_=transport.encode(packet)
                 receipt=(out/which/'receipt').read_bytes()
                 if which=='snapshot':
@@ -234,8 +248,10 @@ def check(case,end,folder):
                     answers=mapped.cold(s.trust,image,s.host,s.notes,q,context,transport.decode(wire))[0]
                 else:
                     context=caps.encode([receipt,b'',link])
-                    answers=ranges.cold('mapper',s.trust,combined,range_id,s.trust.raw_image.hex(),s.host,s.notes,
-                                        q,context,transport.decode(wire))[0]
+                    program=resume_image if which=='resume' else combined
+                    base_program=prefix_image if which=='resume' else None
+                    answers=ranges.cold('mapper',s.trust,program,range_id,s.trust.raw_image.hex(),s.host,s.notes,
+                                        q,context,transport.decode(wire),prefix_image=base_program)[0]
                 assert answers==actual
                 prices[which+('-weighted' if weighted else '-regular')]=dict(bytes=len(context)+len(wire),
                                         context=len(context),proof=len(wire))
@@ -250,16 +266,21 @@ def check(case,end,folder):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('action',choices=('prepare','prepare-range','prove','check'))
+    p.add_argument('action',choices=('prepare','prepare-range','prepare-resume','prove','check'))
     p.add_argument('case',choices=('go','sabre'))
     p.add_argument('end',type=int)
-    p.add_argument('--job',choices=('snapshot','combined','range'))
+    p.add_argument('--job',choices=('snapshot','combined','range','resume','resume-native'))
+    p.add_argument('--resumed',action='store_true')
+    p.add_argument('--native',action='store_true')
     p.add_argument('--folder',type=Path,default=Path('tmp/range-source-2026-11-22'))
     a=p.parse_args()
     if a.action=='prove':
         print(json.dumps(prove(a.folder/a.case/str(a.end)/a.job)))
     elif a.action=='check':
-        print(json.dumps(check(a.case,a.end,a.folder),sort_keys=True))
+        print(json.dumps(check(a.case,a.end,a.folder,resume=a.resumed),sort_keys=True))
+    elif a.action=='prepare-resume':
+        _,pub,_,image,_=resume_plan(a.case,a.end,a.folder,native=a.native)
+        print(json.dumps(dict(range_size=pub.size,resolved_prefix=pub.archives[0].size,image=image)))
     elif a.action=='prepare-range':
         print(json.dumps(prepare_range(a.case,a.end,a.folder)))
     else:

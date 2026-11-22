@@ -126,10 +126,15 @@ class Publisher:
         job=b"ASinput"+version+self.policy+bytes([len(certified)])+b"".join(image+field(journal) for image,journal in certified)
         return job+pack(">I",len(self.frames))+b"".join(self.frames)+(self.menu.witness() if menu else b""),claim+ids
 
-    def range_job(self):
+    def range_claim(self):
         require(self.first<self.stop,"empty source range")
         initial=pack(">IQ",self.first,self.base)+self.entering_chain
         terminal=pack(">IQ",self.stop,self.size)+self.chain
+        return (b"ARclaim1"+self.policy+initial+terminal+pack(">Q",len(self.keys))+self.directory.root()
+                +weighted_keys.root(self.weighted))
+
+    def range_job(self):
+        initial=pack(">IQ",self.first,self.base)+self.entering_chain
         rows=[]
         base=self.base
         for frame in self.frames:
@@ -140,9 +145,7 @@ class Publisher:
             rows.append(frame[:8]+forest+frame[edge:])
             base+=count
         require(base==self.size,"disconnected stored source frames")
-        claim=(b"ARclaim1"+self.policy+initial+terminal+pack(">Q",len(self.keys))+self.directory.root()
-               +weighted_keys.root(self.weighted))
-        return b"ARinput1"+self.policy+initial+pack(">I",len(rows))+b"".join(rows),claim
+        return b"ARinput1"+self.policy+initial+pack(">I",len(rows))+b"".join(rows),self.range_claim()
 
     def opening(self,wanted,*,weighted=False,layout_index=None):
         q=sorted(set(wanted))

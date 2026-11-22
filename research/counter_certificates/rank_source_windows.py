@@ -42,7 +42,7 @@ def tiles(frames):
     return result
 
 
-def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,early=True,cover_index=None,alternate_heads=()):
+def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,early=True,cover_index=None,alternate_heads=(),frame_ids=None):
     states=archive.views["ordinary"]
     if cover_index is not None:
         require(uint(cover_index) and cover_index<len(states),"unknown source cover")
@@ -54,13 +54,20 @@ def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,ear
     rows,forests=[],defaultdict(list)
     header=bytearray()
     through=max((r[0] for r in requests),default=0) if early else len(states)-1
+    selected=set(range(1,through+1)) if frame_ids is None else set(frame_ids)
+    if frame_ids is not None:
+        require(all(uint(i) and 1<=i<len(states) for i in selected),"unknown original disclosure frame")
+        mask=bytearray((len(states)+6)//8)
+        for i in selected:
+            mask[(i-1)//8]|=1<<((i-1)%8)
+        header.extend(mask)
     for epoch,(a,b) in enumerate(zip(states,states[1:]),1):
         lo,hi=a.size,b.size
-        frame,handles=source.stored_frame(archive,epoch-1,lo,hi,rows=epoch<=through)
+        frame,handles=source.stored_frame(archive,epoch-1,lo,hi,rows=epoch in selected)
         order=[k for k,_ in handles]
         rows.append((lo,hi,order))
         header.extend(varint(hi-lo)+varint(frame.groups))
-        if epoch>through:
+        if epoch not in selected:
             if frame.groups:
                 header.extend(frame.names)
             continue
@@ -77,8 +84,9 @@ def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,ear
     proof,stats=inferred.encode(archive.tree.at(n),forests,qs,claimed,pins,archive.raw,tariff,
                                  derive_roots=True,extra_cuts=ends,strategy=strategy,bulk=bulk,alternate_heads=alternate_heads)
     need_cover=not any(r[1]==n for r in requests)
-    return [b"RBcarry2" if early else b"RBcarry1",bytes(header),states[-1].raw if need_cover else None,proof],dict(
-        stats,layout=len(header),expanded_epochs=through)
+    tag=b"RBmask01" if frame_ids is not None else b"RBcarry2" if early else b"RBcarry1"
+    return [tag,bytes(header),states[-1].raw if need_cover else None,proof],dict(
+        stats,layout=len(header),expanded_epochs=len(selected))
 
 
 def read(kind,carry,signed,requests,packet,notes=None,*,alternate_heads=()):
@@ -88,7 +96,8 @@ def read(kind,carry,signed,requests,packet,notes=None,*,alternate_heads=()):
 
 
 def _read(kind,carry,requests,packet,raw_link,*,alternate_heads=()):
-    require(kind in ("ordinary","grouped") and type(packet) is list and len(packet)==4 and packet[0] in (b"RBcarry1",b"RBcarry2"),
+    tags=(b"RBmask01",) if kind=="raw" else (b"RBcarry1",b"RBcarry2")
+    require(kind in ("ordinary","grouped","raw") and type(packet) is list and len(packet)==4 and packet[0] in tags,
             "wrong original cumulative window certificate")
     tag,header,cover,proof=packet
     trust,n=carry.trust,carry.size
@@ -102,14 +111,21 @@ def _read(kind,carry,requests,packet,raw_link,*,alternate_heads=()):
     frames=[]
     through=max((r[0] for r in requests),default=0) if tag==b"RBcarry2" else carry.epochs
     require(uint(through) and through<=carry.epochs,"unknown original release")
-    suffix=[]
+    if kind=="raw":
+        require(all(q[0]==0 and q[7] is None for q in requests),"unverified auxiliary view in raw window")
+        mask=reader.take((carry.epochs+7)//8)
+        require(not carry.epochs%8 or mask[-1]<1<<(carry.epochs%8),"noncanonical source frame mask")
+        selected={j+1 for j in range(carry.epochs) if mask[j//8]>>(j%8)&1}
+    else:
+        selected=set(range(1,through+1))
+    suffix={}
     base=total=0
     for epoch in range(1,carry.epochs+1):
         length,terms=natural(reader),natural(reader)
         require(0<length<=1<<20 and base+length<=n and terms<1<<32,"wrong cumulative frame geometry")
-        if epoch>through:
+        if epoch not in selected:
             names=reader.take(32) if terms else sha256(b"CPGRPS01"+bytes(4)).digest()
-            suffix.append((terms,names))
+            suffix[epoch]=terms,names
             keys=[]
         else:
             total+=terms
@@ -143,7 +159,7 @@ def _read(kind,carry,requests,packet,raw_link,*,alternate_heads=()):
                 roots.append(actual_hashes[pos,width])
                 push_aligned(peaks,width,roots[-1])
                 pos+=width
-            if epoch<through:
+            if epoch+1 in selected:
                 rows=[]
                 for key in keys:
                     wire=key.to_bytes(32,"big")
@@ -155,13 +171,15 @@ def _read(kind,carry,requests,packet,raw_link,*,alternate_heads=()):
                 manifests.append(m)
                 statement=m.statement()
             else:
-                count,names=suffix[epoch-through]
+                count,names=suffix[epoch+1]
                 forest=sha256(b"CPRAWS01"+pack(">I",len(roots))+b"".join(roots)).digest()
                 statement=b"CPSRC001"+trust.policy+pack(">QQI",start,stop-start,count)+forest+names
             chain=sha256(b"CPCHAIN1"+chain+statement).digest()
         require(chain==carry.target and fold(tuple(h for _,h in peaks))==cover,
                 "unbound cumulative original group or raw forest")
         signed_size,signed_root=raw_link(n,cover)
+        if kind=="raw":
+            return
         _,endpoints,last,grouped=source._histories(trust,manifests)
         if kind=="ordinary":
             context=(trust.rules(),endpoints[-1],signed_size,signed_root)
@@ -172,7 +190,14 @@ def _read(kind,carry,requests,packet,raw_link,*,alternate_heads=()):
         checked_requests(kind,requests,context,dict(enumerate(views)))
     answers,stats=inferred.read(n,{key:[None]*counts[key] for key in qs},qs,pins,proof,bind_roots=bind,
                                 extra_cuts=tuple(a+w for a,w in required),observe_raw=observe,alternate_heads=alternate_heads)
-    return tuple(answers[route(k).to_bytes(32,"big"),size,lo,hi,last] for _,size,_,k,lo,hi,last,_ in requests),stats
+    results=tuple(answers[route(k).to_bytes(32,"big"),size,lo,hi,last] for _,size,_,k,lo,hi,last,_ in requests)
+    if kind=="raw":
+        covered=joint.Windows([(a,b) for i,(a,b,_) in enumerate(frames,1) if i in selected])
+        for q,ans in zip(requests,results,strict=True):
+            _,_,_,_,lo,hi,last,_=q
+            start=ans[-1][0] if last and ans else lo
+            require(covered.count(start,hi)==hi-start,"omitted source frame may change the key history")
+    return results,stats
 
 
 def cold(kind,trust,host,notes,requests,packet,*,alternate_heads=()):
