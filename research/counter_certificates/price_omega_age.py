@@ -66,10 +66,13 @@ def bind_old(case,end,s,m,index):
     return sha256(proof.read_bytes()).hexdigest()
 
 
-def evaluate(index,ends,raw,sets):
+def evaluate(index,ends,raw,sets,*,reserved=False):
+    from reserved_age_catalogue import ReservedCatalogue,reserved_geometry,reserved_root
     d=Gap(None,None,0,0).digest()
     writers={'omega':OmegaCatalogue([d]),'finite':AgeCatalogue([d]),
              'uniform':AgeCatalogue([d],mass_run=lambda i:(0,1<<64))}
+    if reserved:
+        writers['reserved']=ReservedCatalogue([d])
     totals={k:0 for k in writers}
     by_pos=defaultdict(list)
     for p,changed,new in index.edits:
@@ -93,11 +96,13 @@ def evaluate(index,ends,raw,sets):
         current.extend(adds)
         n=len(current)
         shapes={'omega':omega_geometry(n),'finite':geometry(n),'uniform':True}
+        if reserved:
+            shapes['reserved']=reserved_geometry(n)
         row={}
         for k,a in writers.items():
             h=a.publish(end,adds,rewrite=changes)
             work=a.last_work
-            totals[k]+=work['perfect_joins']+work['tail_joins']
+            totals[k]+=work['native_joins'] if k=='reserved' else work['perfect_joins']+work['tail_joins']
             selected=sorted({0,n//3,n//2,n-1})
             verify_points(n,shapes[k],{i:current[i] for i in selected},a.prove_many(selected),h.digest)
             if len(ends)<=12 or epoch in (0,2,len(ends)//2,len(ends)-1):
@@ -105,6 +110,8 @@ def evaluate(index,ends,raw,sets):
                 assert static.root==h.digest
                 if k=='omega':
                     assert omega_root(current)==h.digest
+                if k=='reserved':
+                    assert reserved_root(current)==h.digest
             row[k]=dict(root=h.digest.hex(),**work)
         events.append(dict(raw_size=end,certificates=n,work=row))
         prior=end
@@ -112,7 +119,10 @@ def evaluate(index,ends,raw,sets):
     count=len(current)
     variants={}
     leaves={}
-    for k,shape in (('omega',omega_geometry(count)),('finite',geometry(count)),('uniform',True)):
+    shapes={'omega':omega_geometry(count),'finite':geometry(count),'uniform':True}
+    if reserved:
+        shapes['reserved']=reserved_geometry(count)
+    for k,shape in shapes.items():
         v=copy(index)
         v.uniform=shape
         v.tree=Nodes(current,shape)
@@ -120,6 +130,9 @@ def evaluate(index,ends,raw,sets):
         assert v.root==writers[k].head.digest
         variants[k]=v
         leaves[k]=depths(count,shape)
+    if reserved:
+        assert all(v<=min(omega_length(max(1,(i+2)//3))+2,(count-1).bit_length()+3)
+                   for i,v in enumerate(leaves['reserved']))
     by_old={k:[0]*(ends[-1]+1) for k in variants}
     for i,obj in enumerate(index.objects):
         if isinstance(obj,Event):
@@ -143,6 +156,8 @@ def evaluate(index,ends,raw,sets):
         entries=bisect_right(pos,t-1)
         assert by_old['omega'][t]<=omega_length(max(1,entries))+2
         assert by_old['finite'][t]<=exact_height(entries)+geometry(count).excess
+        if reserved:
+            assert by_old['reserved'][t]<=min(omega_length(max(1,entries))+2,(count-1).bit_length()+3)
         old_excess=max(old_excess,by_old['omega'][t]-omega_length(max(1,entries)))
         if t in ends or not t&(t-1):
             depth_at.append(dict(raw_cut=t,postings=entries,omega_budget=omega_length(max(1,entries)),
@@ -164,7 +179,7 @@ def evaluate(index,ends,raw,sets):
                 all_issued_transitions=events,old_routed_key_worst=depth_at)
 
 
-def small(case,end):
+def small(case,end,*,reserved=False):
     s=build_case(case,end)
     m=flat.Material(s,Archive())
     store=History(sorted(row for batch in m.records for row in batch))
@@ -177,12 +192,12 @@ def small(case,end):
             sets[name]=normal(extra),answer_hashes(shared.wanted(s,extra))
         else:
             sets[name]=normal([qs[i] for i in ids]),[gold[i] for i in ids]
-    result=evaluate(store,[c.size for c in m.cuts[1:]],s.raw,sets)
+    result=evaluate(store,[c.size for c in m.cuts[1:]],s.raw,sets,reserved=reserved)
     result['verified_original_AV_receipt_sha256']=signed
     return result
 
 
-def big():
+def big(*,reserved=False):
     import check_scaled_go_trace as source
     from scaled_go_direct_source import CALENDAR
     from shared_window_service import read_questions
@@ -196,7 +211,7 @@ def big():
         q=read_questions(codec.decode((folder/name/'request').read_bytes()))
         assert all(tree.at(r[1]).root==r[2] and views[r[0]].mapping==r[-1] for r in q)
         sets[name]=normal(q),caps.decode((folder/name/'golden').read_bytes())
-    result=evaluate(idx,CALENDAR,raw,sets)
+    result=evaluate(idx,CALENDAR,raw,sets,reserved=reserved)
     result['held_original_application_cuts']=[0,16,20,128]
     return result
 
@@ -205,10 +220,11 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('case',choices=('go','sabre','large'))
     p.add_argument('end',type=int,nargs='?')
+    p.add_argument('--reserved',action='store_true')
     p.add_argument('--out',type=Path,default=Path('tmp/age-adaptive-covers-2026-11-22'))
     a=p.parse_args()
-    result=big() if a.case=='large' else small(a.case,a.end)
+    result=big(reserved=a.reserved) if a.case=='large' else small(a.case,a.end,reserved=a.reserved)
     a.out.mkdir(parents=True,exist_ok=True)
-    file=a.out/(a.case+str(a.end or '')+'-omega.json')
+    file=a.out/(a.case+str(a.end or '')+('-reserved' if a.reserved else '-omega')+'.json')
     file.write_text(json.dumps(result,sort_keys=True)+'\n')
     print(file)
