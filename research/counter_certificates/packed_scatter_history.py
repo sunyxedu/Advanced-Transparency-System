@@ -70,8 +70,9 @@ class Order:
 
 class Writer(PackedArchive):
     """Keep one description of each actual move, and optional per-physical-subtree digest versions."""
-    def __init__(self,cutoff=24,depths=()):
+    def __init__(self,cutoff=24,depths=(),*,keep_native=True):
         self.cutoff=cutoff
+        self.keep_native=keep_native
         self.depths=frozenset(depths)
         self.arrivals=[]
         self.events={}
@@ -145,7 +146,17 @@ class Writer(PackedArchive):
                 start &= -width
                 covered.add((start,width))
         self.pending.clear()
+        if not self.keep_native:
+            self.heads[-1]=Head(head.size,head.count,head.digest,None)
         return head
+
+    def snapshot(self,epoch):
+        if self.keep_native:
+            return super().snapshot(epoch)
+        from pascal_packed_archive import PackedView
+        require(epoch==len(self.heads)-1,'read earlier issuer states from a detached scatter archive')
+        h=self.heads[epoch]
+        return PackedView(self,Head(h.size,h.count,h.digest,self.geometry.value))
 
 
 def _dates(log,when):
@@ -158,8 +169,8 @@ class Archive:
         self.heads=[Head(h.size,h.count,h.digest,None) for h in writer.heads]
         self.capacities=list(writer.capacities)
         self.arrivals=list(writer.arrivals)
-        self.events=writer.events.copy()
-        self.saved=writer.saved.copy()
+        self.events={k:v.copy() for k,v in writer.events.items()}
+        self.saved={k:v.copy() for k,v in writer.saved.items()}
         self._install(records)
 
     def _install(self,records):

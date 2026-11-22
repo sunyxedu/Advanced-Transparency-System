@@ -1,7 +1,5 @@
 """Exact native recomputation for any number of selected leaves in a bounded number of old rank intervals."""
 
-from functools import lru_cache
-
 
 class Shapes:
     def __init__(self):
