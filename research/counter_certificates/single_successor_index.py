@@ -2,6 +2,7 @@
 
 from bisect import bisect_left
 from collections import defaultdict
+from functools import cached_property
 from hashlib import sha256
 from struct import pack
 
@@ -14,6 +15,7 @@ from rank_page_cover import Directory
 from rfc_catalog_query import inclusion_path,verify_inclusion
 from rank_page_cover import split_size
 from vindex_history import digest,uint
+from successor_rank_layout import Shape
 
 
 G0=sha256(b'GCh0').digest()
@@ -135,16 +137,21 @@ class Index:
         for k in birth:
             self.term.append_leaf(terminal(k,self.next[k],self.by_key[k][-1]+1,self.chains[k][-1]))
 
-    def rank_proof(self,low,high,raw,*,omit=0):
+    @cached_property
+    def optimized(self):
+        return Shape.make(len(self.rows),True).materialize(self.global_chains[1:])
+
+    def rank_proof(self,low,high,raw,*,omit=0,optimized=False):
         require(0<=low<=high<=len(self.rows),'invalid rank interval')
         require(type(omit) is int and omit>=0,'invalid known-sibling threshold')
-        tag=b'SCrank01' if not omit else b'SCrank02'
+        tag=(b'SCopt001' if not omit else b'SCopt002') if optimized else (b'SCrank01' if not omit else b'SCrank02')
         if low==high:return [tag,b'',[],[],b'']+([omit] if omit else [])
         wanted=[(k,p) for k,p,_ in self.rows[low:high]]
         positions=sorted({p for _,p in wanted})
         cut=self.global_tree.at(len(self.rows))
-        path=point_sections(len(self.rows),high-1)
-        supplied=b''.join(cut.subroot(a,w) for a,w,_ in path if not (w<=omit and max(0,low-1)<=a and a+w<=high))
+        path=Shape.make(len(self.rows),optimized).path(high-1)
+        supplied=b''.join((self.optimized[1][a,w] if optimized else cut.subroot(a,w))
+                          for a,w,_ in path if not (w<=omit and max(0,low-1)<=a and a+w<=high))
         return [tag,self.global_chains[low] if low else b'',[[ke(k),p] for k,p in wanted],[raw[p] for p in positions],
                 supplied]+([omit] if omit else [])
 
@@ -225,12 +232,13 @@ def scope(queries,positions):
     return w
 
 
-def read_rank(n,root,lo,hi,packet,raw_size=None):
+def read_rank(n,root,lo,hi,packet,raw_size=None,*,optimized=False):
     require(type(packet) is list and len(packet) in (5,6),'invalid rank framing')
     tag,seed,rows,bodies,path=packet[:5]
     omit=packet[5] if len(packet)==6 else 0
-    require(type(omit) is int and omit>=0 and (tag==b'SCrank02' and len(packet)==6 and omit>0 or
-            tag==b'SCrank01' and len(packet)==5) and uint(lo) and uint(hi) and lo<=hi<=n,'bad rank query')
+    fixed,local=(b'SCopt001',b'SCopt002') if optimized else (b'SCrank01',b'SCrank02')
+    require(type(omit) is int and omit>=0 and (tag==local and len(packet)==6 and omit>0 or
+            tag==fixed and len(packet)==5) and uint(lo) and uint(hi) and lo<=hi<=n,'bad rank query')
     if lo==hi:
         require(n or root==TreeHash.empty,'different empty rank source')
         require((seed,rows,bodies,path)==(b'',[],[],b''),'unused empty-rank proof')
@@ -250,8 +258,9 @@ def read_rank(n,root,lo,hi,packet,raw_size=None):
         if omit:known[i]=state
     require(type(path) is bytes and len(path)%32==0,'malformed authenticated rank')
     r=Reader(path)
-    for a,w,left in point_sections(n,hi-1):
-        sibling=(local_root(known,a,w) if w<=omit and max(0,lo-1)<=a and a+w<=hi else r.take(32))
+    layout=Shape.make(n,optimized)
+    for a,w,left in layout.path(hi-1):
+        sibling=(layout.fold(known,a,w) if w<=omit and max(0,lo-1)<=a and a+w<=hi else r.take(32))
         state=TreeHash.join(state,sibling) if left else TreeHash.join(sibling,state)
     r.done()
     require(state==root,'different licensed global-prefix rank')

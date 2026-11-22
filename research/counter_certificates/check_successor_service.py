@@ -28,6 +28,8 @@ def isolated(case,kind,qfile,response):
     root=Path('tmp/horizon-projection-2026-11-21')
     public=[root/(case+'128')/'trust',root/('final-binary_issuances.id' if kind=='ordinary' else 'final-registered_rows.id'),
             source.ROOT/'approved/successor_source.id',source.BH/'approved/flat_sorted_source.id',cfg.host,cfg.notes]
+    optimized=source.ROOT/'optimal-approved/successor_source.id'
+    if optimized.is_file():public.append(optimized)
     with TemporaryDirectory() as temp:
         for f in public:
             target=Path(temp)/f;target.parent.mkdir(parents=True,exist_ok=True);target.symlink_to(f.resolve())
@@ -37,7 +39,7 @@ def isolated(case,kind,qfile,response):
 
 def run(case,n,mode):
     s,a,out,_,bhid,bh=source.stage(case,n,mode)
-    cfg=(source.ROOT/'approved/successor_source.id').read_text().strip()
+    cfg=(source.ROOT/('optimal-approved' if mode=='optimal' else 'approved')/'successor_source.id').read_text().strip()
     cert=out/'receipt'
     assert verified_journal(s.host,cfg,cert)==(out/'expected').read_bytes()
     result={}
@@ -45,17 +47,27 @@ def run(case,n,mode):
         v=verified_journal(s.host,s.images[kind],s.receipts[kind])
         accepted=source.accept(kind,s.trust,cfg,bhid,s.images[kind],s.host,s.notes,cert,bh,v,s.signature,[],mode)
         result[kind]={}
-        for name in ('sparse','popular','historical','rank') if mode=='global' else ('sparse','popular','historical'):
+        names=['sparse','popular','historical']
+        if mode in ('global','optimal'):names+=['rank','rank-minimum-siblings']
+        if mode=='global':names+=['rank-optimal-bridge']
+        for name in names:
             folder=out/'queries'/kind/name;folder.mkdir(parents=True,exist_ok=True)
-            if name=='rank':
+            if name.startswith('rank'):
                 epoch=accepted.native.anchor.last.epoch
                 size,raw,aux=release(kind,s.views[kind][epoch])
                 lo,hi=max(0,len(a.rows)//2-1),min(len(a.rows),len(a.rows)//2+1)
                 req=[b'SCrankQ1',epoch,size,raw,aux,lo,hi]
                 q=[[epoch,size,raw,b'public-terminal-rank-input',0,0,False,aux]]
-                proof=a.rank_proof(lo,hi,s.raw)
+                optimal=mode=='optimal' or name=='rank-optimal-bridge'
+                proof=a.rank_proof(lo,hi,s.raw,omit=0 if name=='rank' and not optimal else accepted.n,optimized=optimal)
+                work=dict(point_siblings=len(proof[4])//32,seed_hashes=int(lo>0))
+                if name=='rank-optimal-bridge':
+                    from successor_rank_layout import Shape,shape_link
+                    old,new,bridge=shape_link(a.global_chains[1:],Shape.make(accepted.n,False),Shape.make(accepted.n,True))
+                    assert old==a.global_tree.root() and new==a.optimized[0]
+                    proof=[b'SCbridge',bridge,proof]
+                    work['complete_one_time_shape_bridge']=len(bridge)
                 truth=caps.encode([[k.to_bytes(32,'big'),p,s.raw[p]] for k,p,_ in a.rows[lo:hi]])
-                work=dict(point_siblings=len(proof[-1])//32,seed_hashes=int(lo>0))
             else:
                 q=s.requests[kind] if name=='historical' else questions(s,kind,name=='popular')
                 req=pack_questions(q)

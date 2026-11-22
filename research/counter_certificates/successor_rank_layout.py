@@ -109,3 +109,15 @@ def link_read(expected,old,alt,packet):
         return TreeHash.join(recover(layout,a,m,first),recover(layout,a+m,n-m,first))
     root=recover(old,0,n,True);require(root==expected,'wrong authenticated old rolling root')
     new=recover(alt,0,n,False);reader.done();return new
+
+
+def multi(layout,positions,*,hidden,selected):
+    from bisect import bisect_left
+    ordered=sorted(positions)
+    require(all(type(j) is int and 0<=j<layout.n for j in ordered),'invalid sorted point rank')
+    def visit(a,n,lo,hi):
+        if lo==hi:return hidden(a,n)
+        if n==1:return selected(a)
+        m=layout.cut(a,n);at=bisect_left(ordered,a+m,lo,hi)
+        return TreeHash.join(visit(a,m,lo,at),visit(a+m,n-m,at,hi))
+    return visit(0,layout.n,0,len(ordered)) if ordered else None
