@@ -502,9 +502,50 @@ fn resolve(
     );
     Ok(())
 }
+fn audit(dir: &Path) -> Result<()> {
+    let p = plan(dir)?;
+    let ctx = VerifierContext::default();
+    let mut po2 = Vec::new();
+    let mut cycles = 0u64;
+    let mut tape = 0u64;
+    for (i, expected) in p.segments.iter().enumerate() {
+        let bytes = fs::read(dir.join(format!("{i:05}.segment")))?;
+        ensure!(hash(&bytes) == *expected, "changed historical source tape");
+        let segment: Segment = decode(&bytes)?;
+        let used = segment.po2();
+        cycles = cycles
+            .checked_add(
+                1u64.checked_shl(used.try_into()?)
+                    .context("invalid segment width")?,
+            )
+            .context("total native cycles overflow")?;
+        tape += bytes.len() as u64;
+        po2.push(used);
+        checked_range(dir, &p, &ctx, i, 1)?;
+    }
+    let mut todo = vec![(0, p.segments.len())];
+    let mut joins = 0;
+    while let Some((i, n)) = todo.pop() {
+        if n > 1 {
+            checked_range(dir, &p, &ctx, i, n)?;
+            joins += 1;
+            let middle = split(n);
+            todo.push((i, middle));
+            todo.push((i + middle, n - middle));
+        }
+    }
+    println!(
+        "{}",
+        json!({"audited_lifts":p.segments.len(),"audited_joins":joins,"native_segment_po2":po2,
+                         "padded_cycles":cycles,"captured_private_tape_bytes":tape})
+    );
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let a: Vec<String> = env::args().skip(1).collect();
     match a.as_slice() {
+        [action,dir] if action=="audit" => audit(Path::new(dir)),
         [action, bin, private, j, pa, ja, pb, jb, dir] if action == "capture" => capture(
             Path::new(bin), Path::new(private), Path::new(j), image(pa)?, Path::new(ja),
             image(pb)?, Path::new(jb), Path::new(dir),
@@ -516,6 +557,6 @@ fn main() -> Result<()> {
             Path::new(dir), image(child)?, Path::new(j), Path::new(pending), image(a)?, Path::new(ja),
             Path::new(ra), image(b)?, Path::new(jb), Path::new(rb), Path::new(out),
         ),
-        _ => bail!("expected capture BIN INPUT JOURNAL A JA B JB DIR, worker DIR INDICES..., range DIR START COUNT, join DIR PENDING, or resolve DIR CHILD JOURNAL PENDING A JA RECEIPT_A B JB RECEIPT_B OUTPUT")
+        _ => bail!("expected audit DIR, capture BIN INPUT JOURNAL A JA B JB DIR, worker DIR INDICES..., range DIR START COUNT, join DIR PENDING, or resolve DIR CHILD JOURNAL PENDING A JA RECEIPT_A B JB RECEIPT_B OUTPUT")
     }
 }
