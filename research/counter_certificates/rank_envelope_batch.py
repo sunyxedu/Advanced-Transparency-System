@@ -50,6 +50,70 @@ class Windows:
             j+=1
 
 
+def batch_positions(roots, requests):
+    """Report the union of answers by rank, visiting repeated result ranges only once."""
+    starts = [node.ref.first for node in roots]
+    offsets = [0]
+    for node in roots:
+        offsets.append(offsets[-1] + node.ref.count)
+
+    def rank(position):
+        j = bisect_left(starts, position) - 1
+        if j < 0:
+            return 0
+        node, base = roots[j], offsets[j]
+        while True:
+            ref = node.ref
+            if position <= ref.first:
+                return base
+            if position > ref.last:
+                return base + ref.count
+            if ref.count == ref.last - ref.first + 1:
+                return base + position - ref.first
+            if ref.count == 2:
+                return base + 1
+            left, right = node.children
+            if position <= left.ref.last:
+                node = left
+            else:
+                node = right
+                base += left.ref.count
+
+    ranges = set()
+    ranks = {}
+    for size, lo, hi, last in requests:
+        require(uint(size) and uint(lo) and uint(hi) and lo <= hi <= size and type(last) is bool,
+                "invalid original time window")
+        if lo == hi:
+            continue
+        for endpoint in (lo, hi):
+            if endpoint not in ranks:
+                ranks[endpoint] = rank(endpoint)
+        a, b = ranks[lo], ranks[hi]
+        if a < b:
+            ranges.add((b-1 if last else a, b))
+
+    spans = Windows(ranges)
+    result = []
+    for a, b in zip(spans.starts, spans.ends):
+        j = bisect_right(offsets, a) - 1
+        while offsets[j] < b:
+            todo = [(roots[j], offsets[j])]
+            while todo:
+                node, base = todo.pop()
+                ref = node.ref
+                lo, hi = max(a-base, 0), min(b-base, ref.count)
+                if lo >= hi:
+                    continue
+                if ref.count == ref.last - ref.first + 1:
+                    result.extend(range(ref.first+lo, ref.first+hi))
+                else:
+                    left, right = node.children
+                    todo.extend(((right, base+left.ref.count), (left, base)))
+            j += 1
+    return tuple(result)
+
+
 class Demand:
     def __init__(self, requests, positions, pins):
         self.positions = tuple(positions)

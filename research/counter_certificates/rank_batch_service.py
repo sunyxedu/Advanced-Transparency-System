@@ -137,13 +137,7 @@ def build(s,requests,tariff=joint.Tariff(),*,strategy="best",derived=True,bulk=T
         require((len(forest)==len(refs[k]) if derived else tuple(n.ref for n in forest)==refs[k]),
                 "directory does not match materialized history")
         nodes[k]=forest
-        ids=s.ordinary.base.index.ends.get(route(k))
-        pos=tuple(i for i,labels in enumerate(s.labels[:final.size]) if k in labels) if ids else ()
-        selected=set()
-        for _,lo,hi,last in rows:
-            hits=[p for p in pos if lo<=p<hi]
-            selected.update(hits[-1:] if last else hits)
-        claimed[k]=tuple(sorted(selected))
+        claimed[k]=joint.batch_positions(forest,rows)
     body,stats=inferred.encode(s.tree.at(final.size),nodes,qs,claimed,pins,s.raw,tariff,
                                strategy=strategy,derive_roots=derived,bulk=bulk)
     return caps.encode([b"RBviews2" if derived else b"RBviews1",issued,paths,body]),dict(stats,issuances=len(issued),directory=len(paths))

@@ -1,6 +1,5 @@
 """Verify only the original publication columns needed by full, latest or empty historical queries."""
 
-from bisect import bisect_left
 from collections import defaultdict
 from hashlib import sha256
 from pathlib import Path
@@ -36,21 +35,14 @@ def prepare(s,author,requests,kind,tariff=joint.Tariff()):
     states=s.views["ordinary"]
     n,root=states[-1].size,states[-1].raw
     req,pins=original_queries(requests,n,root)
-    pos=defaultdict(list)
-    for i,names in enumerate(s.labels[:n]):
-        for k in set(names):
-            pos[route(k).to_bytes(32,"big")].append(i)
     spans,claimed=[],{}
-    for k,qs in req.items():
-        outputs=set()
-        posts=pos[k]
-        for _,lo,hi,last in qs:
-            a,b=bisect_left(posts,lo),bisect_left(posts,hi)
-            if last:
-                a=max(a,b-1)
-            outputs.update(posts[a:b])
-            spans.append((posts[a] if last and a<b else lo,hi))
-        claimed[k]=tuple(sorted(outputs))
+    for name in sorted({r[3] for r in requests}):
+        key=route(name).to_bytes(32,"big")
+        _,roots=s.postings(name)
+        positions=joint.batch_positions(roots,req[key])
+        claimed[key]=positions
+        windows=joint.Demand(req[key],positions,pins).windows
+        spans.extend(zip(windows.starts,windows.ends))
     demand=joint.Windows(spans)
     selected=[i for i in range(1,len(states)) if demand.count(states[i-1].size,states[i].size)]
     cuts=sorted({q[0] for q in requests}|set(selected)|{i-1 for i in selected})

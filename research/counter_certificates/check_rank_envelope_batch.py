@@ -156,7 +156,26 @@ def multiowner_price(rng):
         assert bound<=minimum
 
 
+def rank_queries():
+    raw = tuple(bytes([i]) for i in range(7))
+    windows = [(7,a,b,last) for a in range(8) for b in range(a,8) for last in (False,True)]
+    cases = 0
+    for mask in range(1 << len(raw)):
+        positions = [i for i in range(7) if mask >> i & 1]
+        for cut in (0,2,5):
+            groups = [hist.Group(), hist.Group()]
+            for i in positions:
+                groups[int(i >= cut)].append(hist.Node.single(i,TreeHash.leaf(raw[i])))
+            roots = [g.root() for g in groups if g.inputs]
+            for j, query in enumerate(windows):
+                batch = (query, windows[(3*j+5) % len(windows)], query)
+                expected, _ = claimed_and_answers({b"k": batch},{b"k":positions},raw)
+                assert joint.batch_positions(roots,batch) == expected[b"k"]
+                cases += 1
+    return cases
+
+
 if __name__=="__main__":
     rng=Random(1781)
     multiowner_price(Random(73))
-    print(json.dumps(dict(frontiers=sum(tiny(rng) for _ in range(46)),direct=edges()),sort_keys=True))
+    print(json.dumps(dict(frontiers=sum(tiny(rng) for _ in range(46)),direct=edges(),rank_queries=rank_queries()),sort_keys=True))

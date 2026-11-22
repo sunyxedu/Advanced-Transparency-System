@@ -69,18 +69,10 @@ def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,ear
             wire=key.to_bytes(32,"big")
             forests[wire].append(node)
             qs.setdefault(wire,[])
-    known=defaultdict(list)
-    for p,names in enumerate(archive.labels[:n]):
-        for name in set(names):
-            known[route(name).to_bytes(32,"big")].append(p)
     claimed={}
     for key,windows in qs.items():
-        wanted=set()
-        for _,lo,hi,last in windows:
-            hit=[p for p in known[key] if lo<=p<hi]
-            wanted.update(hit[-1:] if last else hit)
-        claimed[key]=tuple(sorted(wanted))
         forests.setdefault(key,[])
+        claimed[key]=joint.batch_positions(forests[key],windows)
     ends=tuple(a+w for a,w in tiles(rows))
     proof,stats=inferred.encode(archive.tree.at(n),forests,qs,claimed,pins,archive.raw,tariff,
                                  derive_roots=True,extra_cuts=ends,strategy=strategy,bulk=bulk)
