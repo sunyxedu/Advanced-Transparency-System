@@ -125,14 +125,20 @@ class BinaryIndex:
         self.max_frame_keys=0
         self.emitting_records=0
 
-    def frame(self,base,end,rows,leaves,project,keys,positions):
+    def frame(self,base,end,rows,leaves,project,keys,positions,*,transport_batch=1):
         groups={}
         live=incidences=0
-        for pos in range(base,end):
-            # The approved persistent runner calls the WASM once per original record.
-            mapped=project([rows[pos]])
-            require(len(mapped)==1 and all(key_bytes(k) for k in mapped[0]),'invalid original policy emission')
-            active=set(mapped[0])
+        require(type(transport_batch) is int and transport_batch>0,'invalid mapper transport batch')
+        def label_rows():
+            # The same persistent runner calls the WASM once per original record, independently of JSON framing.
+            for first in range(base,end,transport_batch):
+                stop=min(first+transport_batch,end)
+                batch=project(rows[first:stop])
+                require(len(batch)==stop-first,'incomplete original policy batch')
+                yield from batch
+        for pos,names in enumerate(label_rows(),base):
+            require(all(key_bytes(k) for k in names),'invalid original policy emission')
+            active=set(names)
             incidences+=len(active)
             if not active:
                 continue
@@ -221,7 +227,7 @@ class GroupIndex:
         return grouped.combined(self.p,self.rows.root,self.births.root)
 
 
-def read(trust, kind, calendar, requests, wire, reader, wasm, go=None):
+def read(trust, kind, calendar, requests, wire, reader, wasm, go=None, *, observed_views=None, transport_batch=1):
     pins,issued,count=public_request(calendar,requests)
     require(kind in ('ordinary','grouped'),'unknown native auxiliary representation')
     evidence,rows,transmitted=unpack(wire,count)
@@ -235,6 +241,7 @@ def read(trust, kind, calendar, requests, wire, reader, wasm, go=None):
         require((terminal_cut.root if n==count else tree.at(n).root)==h,'different original application raw pin')
     native=BinaryIndex() if kind=='ordinary' else GroupIndex(trust.rules())
     require(0 not in issued or issued[0]==native.root,'different initial auxiliary root')
+    collected={0:(0,TreeHash.empty,native.root)} if observed_views is not None else None
     positions=defaultdict(list)
     keys={r[3] for r in requests}
     groups=incidences=0
@@ -247,7 +254,7 @@ def read(trust, kind, calendar, requests, wire, reader, wasm, go=None):
             base=0
             for i,end in enumerate(calendar[:max(issued,default=0)],1):
                 if kind=='ordinary':
-                    additions,seen=native.frame(base,end,rows,leaves,project,keys,positions)
+                    additions,seen=native.frame(base,end,rows,leaves,project,keys,positions,transport_batch=transport_batch)
                     groups+=additions
                     incidences+=seen
                 else:
@@ -262,6 +269,8 @@ def read(trust, kind, calendar, requests, wire, reader, wasm, go=None):
                             positions[k].append(p)
                 if i in issued:
                     require(native.root==issued[i],'different reconstructed original auxiliary root')
+                if collected is not None:
+                    collected[i]=(end,terminal_cut.root if end==count else tree.at(end).root,native.root)
                 base=end
     answers=[]
     for _,_,_,key,lo,hi,last,_ in requests:
@@ -277,4 +286,6 @@ def read(trust, kind, calendar, requests, wire, reader, wasm, go=None):
                         sum(n.bit_count()-1 for n in distinct if n),queries=len(requests),receipt_bytes=0)
     if kind=='ordinary':
         work['bi_frontier']=native.accounting()
+    if observed_views is not None:
+        observed_views.update(collected)
     return answers,work
