@@ -67,7 +67,8 @@ def emit(archive,views,tree,rows,positions,requests,mode):
         return caps.decode(archive.query(i,n,k,lo,hi,last))
     if mode in ('literal-old','literal-tip'):
         return [mode,[issue(i if mode=='literal-old' else tip,n,k,lo,hi,last) for i,n,_,k,lo,hi,last,_ in requests],[]]
-    require(mode in ('hull-old','hull-tip','bands-tip','full-tip'),'unknown warm producer schedule')
+    require(mode in ('hull-old','hull-tip','bands-tip','full-tip','hull-earliest','full-earliest'),
+            'unknown warm producer schedule')
     keys=sorted({q[3] for q in requests})
     ids={k:j for j,k in enumerate(keys)}
     parts=defaultdict(list)
@@ -81,8 +82,11 @@ def emit(archive,views,tree,rows,positions,requests,mode):
     data=[]
     known={}
     for (i,k),ranges in sorted(parts.items()):
+        if mode.endswith('-earliest'):
+            high=max(b for _,b in ranges)
+            i=next(j for j in sorted(views) if views[j].size>=high)
         v=views[i]
-        if mode=='full-tip':
+        if mode in ('full-tip','full-earliest'):
             scopes=[(0,v.size)]
         elif mode=='bands-tip':
             scopes=merged(ranges)

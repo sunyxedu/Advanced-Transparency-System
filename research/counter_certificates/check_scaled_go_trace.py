@@ -19,7 +19,8 @@ from ct_balance_log import route
 import external_prefix_caps as caps
 from fork_checkpoint import append
 from packed_digit_runs import require
-from scaled_go_direct_source import CALENDAR, REFERENCE, SIZE, original
+from scaled_go_direct_source import CALENDAR, REFERENCE, SIZE, build_native, original
+import scaled_go_rank_control as ranked
 import scaled_go_trace_service as service
 import shared_window_codec as codec
 import shared_window_genesis as replay
@@ -127,16 +128,20 @@ def produce(output):
         (folder/'request').write_bytes(req)
         wanted=service.truth(positions,rows,qs)
         (folder/'golden').write_bytes(caps.encode([sha256(caps.encode(a)).digest() for a in wanted]))
-        modes=['hull-old','hull-tip','bands-tip','full-tip']
+        modes=['hull-old','hull-tip','bands-tip','full-tip','hull-earliest','full-earliest','rank-near','rank-tip']
         if name!='certified-128-dense': modes+=['literal-old','literal-tip']
         prices={}
         for mode in modes:
             start=perf_counter()
-            p=service.emit(bank,views,tree,rows,positions,qs,mode)
+            if mode.startswith('rank-'):
+                p,engine=ranked.emit(bank,views,tree,rows,qs,mode)
+                extra=dict(rank=engine)
+            else:
+                p=service.emit(bank,views,tree,rows,positions,qs,mode)
+                extra=dict(checked_native_bands_or_individuals=len(p[1]),raw_bridge_bytes=len(caps.encode(p[2])))
             w,opts=codec.encode(p)
             (folder/mode).write_bytes(w)
-            prices[mode]=dict(actual_bytes=len(w),wire_options=opts,encoding_and_proof_seconds=perf_counter()-start,
-                              checked_native_bands_or_individuals=len(p[1]),raw_bridge_bytes=len(caps.encode(p[2])))
+            prices[mode]=dict(actual_bytes=len(w),wire_options=opts,encoding_and_proof_seconds=perf_counter()-start,**extra)
         distinct={p for a in wanted for p,_ in a}
         (folder/'prices.json').write_text(json.dumps(dict(requests=len(qs),request_wire=len(req),records_returned=sum(map(len,wanted)),
                         output_bytes=sum(len(v) for a in wanted for _,v in a),distinct_output_bodies=len(distinct),
@@ -156,12 +161,18 @@ def detached(output,*,mode='installed'):
     names=('certified-128-dense','previous-210','mixed-256','tip-single')
     questions={name:read_questions(codec.decode((output/name/'request').read_bytes())) for name in names}
     gold={k:caps.decode((output/k/'golden').read_bytes()) for k in names}
-    wire=(output/(mode+'.wire')).read_bytes()
+    source_mode='installed' if mode=='approved-native' else mode
+    wire=(output/(source_mode+'.wire')).read_bytes()
+    if mode=='approved-native':
+        reader,original_function=build_native(output)
+        independent=json.loads((output/'source.json').read_bytes())
+        require(sha256(reader.read_bytes()).hexdigest()==independent['native_binary']
+                and original_function==independent['native_function'],'different compiled original native realization')
     qs=[q for name in names for q in questions[name]]
     fresh={}
     start=perf_counter()
     with count_python_sha256() as sha:
-        result,work=replay.read(trust,'ordinary',CALENDAR,qs,wire,reader,wasm if mode=='installed' else None,go,
+        result,work=replay.read(trust,'ordinary',CALENDAR,qs,wire,reader,wasm if source_mode=='installed' else None,go,
                                observed_views=fresh,transport_batch=256)
     time=perf_counter()-start
     views={i:State(*v) for i,v in fresh.items()}
@@ -183,7 +194,10 @@ def detached(output,*,mode='installed'):
             require(len(blob)==price['actual_bytes'],'different actual native response width')
             begin=perf_counter()
             with count_python_sha256() as measured:
-                answers=service.answer(views,q,codec.decode(blob))
+                if strategy.startswith('rank-'):
+                    answers,_=ranked.answer(views,q,codec.decode(blob))
+                else:
+                    answers=service.answer(views,q,codec.decode(blob))
             elapsed=perf_counter()-begin
             require([sha256(caps.encode(v)).digest() for v in answers]==gold[name],'wrong detached native key-window proof')
             measures[strategy]=dict(bytes=len(blob),sha256=measured,decoded_verified_seconds=elapsed)
@@ -197,12 +211,43 @@ def detached(output,*,mode='installed'):
     return report
 
 
+def adversarial(output):
+    _,trust,_,wasm,reader,go=config('go')
+    source=(output/'installed.wire').read_bytes()
+    views={i:State.decode(v) for i,v in enumerate(caps.decode((output/'views.cbor').read_bytes()))}
+    folder=output/'previous-210'
+    q=read_questions(codec.decode((folder/'request').read_bytes()))
+    wire=codec.decode((folder/'rank-near').read_bytes())
+    checks=[]
+    def reject(name,fn):
+        try: fn()
+        except ValueError: checks.append(name)
+        else: raise AssertionError('accepted '+name)
+    reject('hidden-native-directory',lambda:ranked.answer(views,q,[*wire[:2],bytes(32),*wire[3:]]))
+    reject('truncated-native-rank-proof',lambda:ranked.answer(views,q,[*wire[:-1],wire[-1][:-1]]))
+    wrong=[*q[0][:-1],bytes(32)]
+    reject('substituted-old-BI-pin',lambda:ranked.answer(views,[wrong,*q[1:]],wire))
+    wrong_raw=q[0][:]
+    wrong_raw[2]=bytes(32)
+    reject('substituted-raw-pin',lambda:ranked.answer(views,[wrong_raw,*q[1:]],wire))
+    observed={};retained={}
+    end=views[max(views)]
+    faked=[[max(views),end.size,end.raw,b'computed-window',end.size,end.size,True,bytes(32)]]
+    reject('late-mismatched-computed-root',lambda:replay.read(trust,'ordinary',CALENDAR,faked,source,
+            reader,wasm,go,observed_views=observed,retained_records=retained,transport_batch=256))
+    require(not observed and not retained,'failed public trace leaked a verified cache or accepted prefix')
+    (output/'negative.json').write_text(json.dumps(dict(failed_closed=checks,
+        unpublished_states_after_rejected_trace=len(observed),unpublished_caches_after_rejected_trace=len(retained)),indent=2)+'\n')
+    return checks
+
+
 if __name__=='__main__':
     cli=argparse.ArgumentParser()
-    cli.add_argument('method',choices=('produce','installed','fetched'))
+    cli.add_argument('method',choices=('produce','installed','fetched','approved-native','negative'))
     cli.add_argument('folder',type=Path)
     args=cli.parse_args()
     if args.method=='produce': print(produce(args.folder))
+    elif args.method=='negative': print(adversarial(args.folder))
     else:
         report=detached(args.folder,mode=args.method)
         print(report['mode'],report['verified_every_application_root'],report['source_response_bytes'],
