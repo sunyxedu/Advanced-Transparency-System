@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from ct_cold_disclosure import TreeHash
 from packed_digit_runs import require
+from rank_page_cover import split_size
 from rfc_catalog_query import consistency_path, verify_consistency
 from rfc_source_batch import aligned_widths, fold, push_aligned
 from vindex_history import digest, uint
@@ -58,10 +59,67 @@ def frontier(pins, certified, provided, mode, fill):
                 node = known.get((lo,width))
                 if node is None:
                     node = fill(lo,width)
+                    known[lo,width] = node
                 push_aligned(stack,width,node)
                 lo += width
             expected = certified[t] if t in certified else pins[t]
             require(fold([v for _,v in stack]) == expected, "unrelated historical raw tree")
+
+
+def common_cells(stops):
+    """Coarsest interval roots belonging to every later RFC tree they must be used in."""
+    n = stops[-1]
+    pos = 0
+    cells = []
+    for p in stops[:-1]:
+        for w in aligned_widths(pos,p):
+            cells.append((pos,w))
+            pos += w
+    def suffix(start,size):
+        if start >= pos:
+            cells.append((start,size))
+        elif start+size > pos:
+            left = split_size(size)
+            suffix(start,left)
+            suffix(start+left,size-left)
+    if pos<n:
+        suffix(0,n)
+    return cells
+
+
+def common(pins, certified, provided, mode, fill):
+    wanted = targets(pins,certified)
+    supplied = known_nodes(provided)
+    supplied.update({(0,i):h for i,h in {**pins,**certified}.items() if i and i.bit_count()==1})
+    read_nodes = {}
+    for a,n,values in intervals(wanted,certified,mode-3):
+        stops = ([a] if a else []) + values + [n]
+        active = {}
+        for start,w in common_cells(stops):
+            address = (start,w)
+            node = read_nodes.get(address,supplied.get(address))
+            if node is None and w.bit_count()>1:
+                pos, peaks = start, []
+                for k in aligned_widths(start,start+w):
+                    if (pos,k) not in supplied:
+                        break
+                    peaks.append(supplied[pos,k])
+                    pos += k
+                if pos == start+w:
+                    node = fold(peaks)
+            if node is None:
+                node = fill(start,w)
+            active[address] = read_nodes[address] = node
+        def root(start,size):
+            key = (start,size)
+            if key not in active:
+                require(size>1,"incomplete shared prefix tree")
+                left=split_size(size)
+                active[key] = TreeHash.join(root(start,left),root(start+left,size-left))
+            return active[key]
+        for t in stops:
+            require(root(0,t) == (certified[t] if t in certified else pins[t]),"different shared original tree")
+        read_nodes.update(active)
 
 
 def produce(tree, pins, certified, values):
@@ -75,13 +133,16 @@ def produce(tree, pins, certified, values):
         individual.append(min(choices,key=lambda x: len(encode(x))))
     options = [[0,individual]]
     root = tree.at(max(certified))
-    for mode in (1,2,3):
+    for mode in range(1,7):
         pieces = bytearray()
         def send(start,width):
-            d = root.subroot(start,width)
+            if width.bit_count()==1:
+                d = root.subroot(start,width)
+            else:
+                d = tree.at(start+width).subroot(start,width)
             pieces.extend(d)
             return d
-        frontier(pins,certified,values,mode,send)
+        (frontier if mode<=3 else common)(pins,certified,values,mode,send)
         options.append([mode,bytes(pieces)])
     return min(options,key=lambda x: len(encode(x)))
 
@@ -100,12 +161,12 @@ def verify(pins, certified, values, proof):
                     and type(v[1]) is bytes and len(v[1])%32==0, "invalid certified raw attachment")
             verify_consistency(p,v[0],pins[p],certified[v[0]],tuple(v[1][j:j+32] for j in range(0,len(v[1]),32)))
         return
-    require(mode in (1,2,3) and type(data) is bytes and len(data)%32 == 0, "unknown native prefix proof")
+    require(1 <= mode <= 6 and type(data) is bytes and len(data)%32 == 0, "unknown native prefix proof")
     at = 0
     def read(_start,_width):
         nonlocal at
         require(at+32 <= len(data),"short native prefix material")
         at += 32
         return data[at-32:at]
-    frontier(pins,certified,values,mode,read)
+    (frontier if mode<=3 else common)(pins,certified,values,mode,read)
     require(at == len(data), "trailing native prefix material")

@@ -3,7 +3,7 @@
 from random import Random
 
 from ct_cold_disclosure import TreeHash
-from rank_page_cover import Directory
+from rank_page_cover import Directory, split_size
 import shared_window_inputs as raw
 
 
@@ -35,5 +35,24 @@ def run():
     return cases,rejected
 
 
+def all_shapes():
+    def nodes(start,size):
+        result = {(start,size)}
+        if size>1:
+            w=split_size(size)
+            result.update(nodes(start,w),nodes(start+w,size-w))
+        return result
+    count=0
+    for n in range(1,13):
+        trees={i:nodes(0,i) for i in range(1,n+1)}
+        for mask in range(1<<(n-1)):
+            stops=[i for i in range(1,n) if mask>>(i-1)&1]+[n]
+            admitted = {(a,w) for a,w in trees[n] if all(a>=t or a+w<=t and (a,w) in trees[t] for t in stops)}
+            maximal = {(a,w) for a,w in admitted if not any((b,v)!=(a,w) and b<=a and a+w<=b+v for b,v in admitted)}
+            assert raw.common_cells(stops) == sorted(maximal)
+            count+=1
+    return count
+
+
 if __name__ == "__main__":
-    print(run())
+    print(run(), all_shapes())
