@@ -109,13 +109,15 @@ def authorities(trust,images,host,notes,kind,cert,signature,prior):
     end=int.from_bytes(child[80:88],'big');epoch=int.from_bytes(child[88:92],'big')
     require(0<epoch<=end and epoch<1<<trust.bits,'incorrect original publication count')
     parent=batch.Cut(end,epoch,child[92:124],child[124:156])
-    signed=_signed(trust,end,parent.raw,signature,notes)
     original=None
-    if kind!='raw':
+    if kind=='raw':
+        signed=_signed(trust,end,parent.raw,signature,notes)
+    else:
         original=native(kind,trust,images[kind],prior,signature,notes)
         tip=original[1]
         actual=(tip.state.size,tip.state.raw,tip.vm) if kind=='ordinary' else (tip.cut.size,tip.cut.raw,tip.cut.continuation)
         require((tip.index,*actual)==(epoch,end,parent.raw,parent.chain),'unmatched terminal raw and semantic state')
+        signed=original[2],original[3]
     return child,parent,signed,original
 
 
