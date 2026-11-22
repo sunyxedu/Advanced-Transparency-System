@@ -116,8 +116,9 @@ def records(blob,width):
     require(p==len(blob),'unused public record data');return out
 
 
-def sdk(tool,mode,signed,cells=(),directory=''):
+def sdk(tool,mode,signed,cells=(),directory='',domain=None):
     msg=dict(Mode=mode,Signed=b64encode(signed).decode(),Cells=cells,Directory=str(directory))
+    if domain:msg.update(domain)
     p=subprocess.run([tool],input=json.dumps(msg).encode(),capture_output=True)
     require(p.returncode==0,'official Go note/tile check failed: '+p.stderr.decode(errors='replace'))
     return json.loads(p.stdout)
@@ -177,16 +178,16 @@ def coalesce(spans):
     return out
 
 
-def read_cells(cache,c,tool,signed,cells,total,mode,local):
+def read_cells(cache,c,tool,signed,cells,total,mode,local,domain=None):
     values={q:cache.nodes[q] for q in cells if q in cache.nodes};new=[q for q in cells if q not in values]
     c.cached_values=len(values);c.fresh_values=len(new)
     if not new:return values
     if mode.startswith('sdk'):
-        paths=sdk(tool,'plan',signed,new)['Objects']
+        paths=sdk(tool,'plan',signed,new,domain=domain)['Objects']
         for name in paths:
             data=cache.fetch(name,c);dest=local/name;dest.parent.mkdir(exist_ok=True,parents=True)
             if not dest.is_file() or dest.read_bytes()!=data:dest.write_bytes(data)
-        native=sdk(tool,'verify',signed,new,local)
+        native=sdk(tool,'verify',signed,new,local,domain=domain)
         require(native['Saved']==len(paths) and set(native['Objects'])==set(paths),'different authenticated tile plan')
         values.update(zip(new,map(bytes.fromhex,native['Hashes']),strict=True));return values
     slots,groups=plan_slots(new,total)
@@ -228,11 +229,11 @@ def data(cache,hints,c,total,old,lo,hi,mode):
     c.records_hashed=len(outs);c.local_input_bytes=sum(map(len,outs));return first,outs
 
 
-def query(cache,hints,tool,signed,total,root,old,old_root,lo,hi,mode,local):
+def query(cache,hints,tool,signed,total,root,old,old_root,lo,hi,mode,local,*,domain=None):
     require(0<=lo<hi<=old and mode in ('sdk-full','sdk-prefix','http-ranges','http-one-span'),'invalid checked range mode')
     c=Charge();start,rows=data(cache,hints,c,total,old,lo,hi,mode)
     hidden=shape(total,old,start,start+len(rows));cells=sorted({q for a,w in hidden for q in perfect(a,w)})
-    vals=read_cells(cache,c,tool,signed,cells,total,mode,local)
+    vals=read_cells(cache,c,tool,signed,cells,total,mode,local,domain)
     siblings=[fold(vals[q] for q in perfect(a,w)) for a,w in hidden]
     computed,earlier,material=close(total,old,start,rows,siblings)
     require(computed==root and earlier==old_root,'static origin material fails the independently held signed/old roots')
@@ -255,3 +256,26 @@ def read_relay(tool,old,pin,lo,hi,packet):
     hidden=shape(N,old,lo,hi);nodes=[r.take(32) for _ in hidden];r.done()
     large,small,_=close(N,old,lo,raw,nodes);require((large,small)==(root,pin),'wrong signed or original position commitment')
     return raw
+
+
+def bootstrap(cache,tool,signed,n,pin,local):
+    domain=dict(PriorN=n,PriorRoot=pin.hex());c=Charge()
+    paths=sdk(tool,'plan-link',signed,domain=domain)['Objects'] or []
+    for name in paths:
+        value=cache.fetch(name,c);dest=local/name;dest.parent.mkdir(exist_ok=True,parents=True);dest.write_bytes(value)
+    response=sdk(tool,'make-link',signed,directory=local,domain=domain)
+    require(response['Saved']==len(paths),'unverified consistency bootstrap')
+    nodes=response['PrefixProof'] or []
+    domain['Proof']=nodes
+    require(sdk(tool,'inspect',signed,domain=domain)['Root']==pin.hex(),'different authenticated previous head')
+    packet=b'TGprior1'+pack('>I',len(signed))+signed+b''.join(bytes.fromhex(v) for v in nodes)
+    return domain,packet,c
+
+
+def bootstrap_read(tool,n,pin,packet):
+    r=Reader(packet);require(r.take(8)==b'TGprior1','wrong historic issuer link');note=r.take(r.number(4))
+    require((len(r.data)-r.at)%32==0,'truncated history bootstrap')
+    proof=[r.take(32).hex() for _ in range((len(r.data)-r.at)//32)];r.done()
+    verified=sdk(tool,'inspect',note,domain=dict(PriorN=n,PriorRoot=pin.hex(),Proof=proof))
+    require(verified['Size']==n and verified['Root']==pin.hex(),'incorrect native old root')
+    return note
