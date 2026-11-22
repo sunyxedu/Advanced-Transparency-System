@@ -46,16 +46,19 @@ def field_words(data):
 def sheet_wire(n,sheet):
     grouped='bands' in sheet
     body=[[a,b,field_bytes(v)] for a,b,v in sheet['bands']] if grouped else field_bytes(sheet['payload'])
-    return caps.encode([b'HRbands1' if grouped else b'HRsheet1',n,[field_bytes(v) for v in sheet['tags']],body,
+    tag=b'HRbands1' if grouped else b'HQsheet1' if sheet.get('code')=='qpascal' else b'HRsheet1'
+    return caps.encode([tag,n,[field_bytes(v) for v in sheet['tags']],body,
                         [field_bytes(v) for v in sheet.get('raw',())]])
 
 
 def open_sheet(wire,n):
     v=caps.decode(wire)
-    require(type(v) is list and len(v)==5 and v[0] in (b'HRsheet1',b'HRbands1') and type(v[1]) is int and v[1]==n and
+    require(type(v) is list and len(v)==5 and v[0] in (b'HRsheet1',b'HQsheet1',b'HRbands1') and type(v[1]) is int and v[1]==n and
             type(v[2]) is list and len(v[2])<=5 and type(v[4]) is list and len(v[4]) in (0,4,5),'wrong original repair sheet')
     out=dict(tags=[field_words(x) for x in v[2]],raw=[field_words(x) for x in v[4]])
-    if v[0]==b'HRsheet1':out['payload']=field_words(v[3])
+    if v[0]!=b'HRbands1':
+        out['payload']=field_words(v[3])
+        if v[0]==b'HQsheet1':out['code']='qpascal'
     else:
         require(type(v[3]) is list and all(type(row) is list and len(row)==3 for row in v[3]),'invalid original band list')
         out['bands']=[(a,b,field_words(x)) for a,b,x in v[3]]
@@ -64,7 +67,7 @@ def open_sheet(wire,n):
 
 def restored(rows,holes,budget,sheet):
     if 'bands' in sheet:return restore_bands(rows,holes,budget,sheet['tags'],sheet['bands'])
-    return decoded_bytes(rows,holes,budget,sheet['tags'],sheet['payload'])
+    return decoded_bytes(rows,holes,budget,sheet['tags'],sheet['payload'],qpascal=sheet.get('code')=='qpascal')
 
 
 def source_projection(kind,trust,source_type,journal,signal,calendar,requests,bodies,guesses,holes,budget,wire,go,*,raw_pin=True,raw_errors=0):
@@ -77,7 +80,7 @@ def source_projection(kind,trust,source_type,journal,signal,calendar,requests,bo
     known=[TreeHash.leaf(bodies[i]) if i in bodies else None for i in range(n)]
     if raw_pin and 1 in pins and known[0] is None:known[0]=pins[1]
     erased=sum(v is None for v in known)
-    leaves=decoded_raw(known,sheet['raw'],raw_errors) if erased or raw_errors else known
+    leaves=decoded_raw(known,sheet['raw'],raw_errors,qpascal=sheet.get('code')=='qpascal') if erased or raw_errors else known
     if raw_errors:
         bodies={i:v for i,v in bodies.items() if known[i]==leaves[i]}
     answers,checked=authorize_recovered(kind,trust,source_type,journal,signal,calendar,requests,bodies,labels,leaves,go)

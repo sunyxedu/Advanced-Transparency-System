@@ -7,6 +7,7 @@ from ct_semantic_index import key_bytes,varint
 from compact_manifest_projection import natural
 from monotone_graph import Reader
 from packed_digit_runs import require
+from pascal_source_sheets import CoordinateSystem
 from prefix_moment_archive import G,P,MomentArchive,restore_positions,transform
 
 RADIX=1<<32
@@ -117,12 +118,13 @@ def difference(source,estimate):
     return [(x-y)%P for x,y in zip(source,vals,strict=True)]
 
 
-def stream_difference(source,values):
-    r=len(source);diff=list(source)
+def stream_difference(source,values,*,coords=None,needed=None):
+    r=len(source) if needed is None else needed
+    diff=list(source) if coords is None else coords.moments(source,r)
     if not r:return diff
     values=iter(values);at=0
     while block:=array('Q',islice(values,max(256,2*r))):
-        sums=transform(block,at,0,r)
+        sums=transform(block if coords is None else coords.block(block,at),at,0,r)
         for j,v in enumerate(sums):diff[j]=(diff[j]-v)%P
         at+=len(block)
     return diff
@@ -196,20 +198,20 @@ class RepairStore:
         return out
 
 
-def locate_rows(guesses,holes,budget,tag_sheet,*,known_lengths=None,byte_limit=1<<30):
+def locate_rows(guesses,holes,budget,tag_sheet,*,known_lengths=None,byte_limit=1<<30,qpascal=False):
     n=len(guesses);holes=set(holes);needed=len(holes)+2*budget
     require(all(type(i) is int and 0<=i<n for i in holes) and type(budget) is int and 0<=budget<=n-len(holes) and
             0<=len(tag_sheet)<=5 and (tag_sheet or known_lengths is not None and not budget),
             'invalid semantic erasure set')
     require(all(type(v) is bytes for v in guesses),'non-byte candidate')
-    require(all(len(s)>=needed for s in tag_sheet),'location capacity is too small')
-    deltas=[list(v[:needed]) for v in tag_sheet]
+    coords=CoordinateSystem(n,qpascal)
+    deltas=[coords.moments(v,needed) for v in tag_sheet]
     if needed and deltas:
         batch=max(256,needed*2)
         for start in range(0,n,batch):
             local=[tags(v) for v in guesses[start:start+batch]]
             for lane,delta in enumerate(deltas):
-                part=transform(array('Q',(row[lane] for row in local)),start,0,needed)
+                part=transform(coords.block((row[lane] for row in local),start),start,0,needed)
                 for j,x in enumerate(part):delta[j]=(delta[j]-x)%P
     bad=set(holes)
     for diff in deltas:bad.update(locate(diff,holes,budget,n))
@@ -217,7 +219,7 @@ def locate_rows(guesses,holes,budget,tag_sheet,*,known_lengths=None,byte_limit=1
     solver=Vandermonde(bad);recovered={i:[] for i in solver.ids}
     previous={i:tags(guesses[i]) for i in bad}
     for lane,diff in enumerate(deltas):
-        for i,adjust in zip(solver.ids,solver.solve(diff),strict=True):
+        for i,adjust in zip(solver.ids,coords.unweight(solver.ids,solver.solve(diff)),strict=True):
             recovered[i].append((previous[i][lane]+adjust)%P)
     if known_lengths is None:lengths=[recovered[i][0]//RADIX if i in bad else len(v) for i,v in enumerate(guesses)]
     else:
@@ -228,8 +230,8 @@ def locate_rows(guesses,holes,budget,tag_sheet,*,known_lengths=None,byte_limit=1
     return lengths,bad,recovered
 
 
-def decoded_bytes(guesses,holes,budget,tag_sheet,payload_sheet,*,known_lengths=None,byte_limit=1<<30):
-    lengths,bad,recovered=locate_rows(guesses,holes,budget,tag_sheet,known_lengths=known_lengths,byte_limit=byte_limit)
+def decoded_bytes(guesses,holes,budget,tag_sheet,payload_sheet,*,known_lengths=None,byte_limit=1<<30,qpascal=False):
+    lengths,bad,recovered=locate_rows(guesses,holes,budget,tag_sheet,known_lengths=known_lengths,byte_limit=byte_limit,qpascal=qpascal)
     if not bad:return list(guesses),dict(suspect=[],payload_words=0)
     positions=[];total=0
     for i,l in enumerate(lengths):
@@ -242,8 +244,9 @@ def decoded_bytes(guesses,holes,budget,tag_sheet,payload_sheet,*,known_lengths=N
         for i,v in enumerate(guesses):
             if i in bad:yield from (0 for _ in range((lengths[i]+6)//7))
             else:yield from symbols(v)
-    diff=stream_difference(payload_sheet[:t],known_words())
-    fixed=Vandermonde(positions).solve(diff)
+    coords=CoordinateSystem(total,qpascal)
+    diff=stream_difference(payload_sheet[:t],known_words(),coords=coords,needed=t)
+    fixed=coords.unweight(positions,Vandermonde(positions).solve(diff))
     at=0;out=[]
     for i,l in enumerate(lengths):
         if i in bad:
@@ -258,34 +261,30 @@ def decoded_bytes(guesses,holes,budget,tag_sheet,payload_sheet,*,known_lengths=N
     return out,dict(suspect=sorted(bad),payload_words=len(positions))
 
 
-def decoded_labels(guesses,holes,budget,tag_sheet,payload_sheet,*,byte_limit=1<<30):
-    data,stats=decoded_bytes([encode_names(v) for v in guesses],holes,budget,tag_sheet,payload_sheet,byte_limit=byte_limit)
+def decoded_labels(guesses,holes,budget,tag_sheet,payload_sheet,*,byte_limit=1<<30,qpascal=False):
+    data,stats=decoded_bytes([encode_names(v) for v in guesses],holes,budget,tag_sheet,payload_sheet,byte_limit=byte_limit,qpascal=qpascal)
     return [decode_names(v) for v in data],stats
 
 
-def decoded_raw(known,sheet,errors=0):
+def decoded_raw(known,sheet,errors=0,*,qpascal=False):
     require(len(sheet) in (4,5) and type(errors) is int and errors>=0,'invalid raw repair width')
     holes={i for i,v in enumerate(known) if v is None}
     needed=len(holes)+2*errors
     if not needed:return list(known)
     sources=[raw_fields(h) if h is not None else (0,)*5 for h in known]
-    if not errors:
-        solver=Vandermonde(holes)
-        rebuilt=[repair_column(v,[row[c] for row in sources],holes,solver) for c,v in enumerate(sheet)]
-        bad=solver.ids
-        parts={i:[col[i] for col in rebuilt] for i in bad}
-    else:
-        # With a zero true carry plane, a stale local hash can still have a nonzero carry.
-        original=list(sheet) if len(sheet)==5 else [*sheet,[0]*needed]
-        bad=set(holes);deltas=[]
-        for c,values in enumerate(original):
-            require(len(values)>=needed,'insufficient original hash moments')
-            diff=difference(values[:needed],[row[c] for row in sources])
-            deltas.append(diff);bad.update(locate(diff,holes,errors,len(known)))
-        require(len(bad)<=len(holes)+errors,'too many stale original hashes')
-        solver=Vandermonde(bad);parts={i:[] for i in solver.ids}
-        for c,delta in enumerate(deltas):
-            for i,adjust in zip(solver.ids,solver.solve(delta),strict=True):parts[i].append((sources[i][c]+adjust)%P)
+    # A stale candidate can contain a carry even when the true carry plane is zero.
+    original=list(sheet)
+    if errors and len(sheet)==4:original.append([0]*min(needed,len(known)) if qpascal else [0]*needed)
+    bad=set(holes);deltas=[];coords=CoordinateSystem(len(known),qpascal)
+    for c,values in enumerate(original):
+        diff=stream_difference(values[:needed],(row[c] for row in sources),coords=coords,needed=needed)
+        deltas.append(diff)
+        if errors:bad.update(locate(diff,holes,errors,len(known)))
+    require(len(bad)<=len(holes)+errors,'too many stale original hashes')
+    solver=Vandermonde(bad);parts={i:[] for i in solver.ids}
+    for c,delta in enumerate(deltas):
+        for i,adjust in zip(solver.ids,coords.unweight(solver.ids,solver.solve(delta)),strict=True):
+            parts[i].append((sources[i][c]+adjust)%P)
     out=list(known)
     for i,limbs in parts.items():
         value=0

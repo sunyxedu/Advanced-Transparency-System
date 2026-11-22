@@ -274,3 +274,70 @@ extern "C" int prefix_eval_selected(const Word* input,std::size_t n,Word start,
         return 2;
     } catch(const std::bad_alloc&){return -1;}
 }
+
+// Gaussian-binomial coordinates of the linear functionals at a single end t=n-1.
+// The same archived field words serve all retrospective prefixes.
+extern "C" int prefix_qpascal(const Word* raw,std::size_t n,Word* out,int ordinary,int inverse_map){
+    if(!n)return 0;
+    if(n>(Word(1)<<30))return -1;
+    try {
+        Poly fact(n,1),invfac(n),a(n),kernel(n);
+        Word q=power(G,P-2),qk=q;
+        for(std::size_t i=1;i<n;++i){
+            fact[i]=mul(fact[i-1],ordinary?i:sub(1,qk));qk=mul(qk,q);
+        }
+        invfac[n-1]=power(fact[n-1],P-2);qk=power(q,n-1);
+        for(std::size_t i=n-1;i>0;--i){
+            invfac[i-1]=mul(invfac[i],ordinary?i:sub(1,qk));qk=mul(qk,G);
+        }
+        Word tri=1,ratio=1;
+        for(std::size_t i=0;i<n;++i){
+            a[i]=mul(raw[i],invfac[i]);kernel[i]=invfac[i];
+            if(inverse_map){
+                kernel[i]=mul(kernel[i],ordinary?1:tri);
+                if(i&1)kernel[i]=sub(0,kernel[i]);
+            }
+            tri=mul(tri,ratio);ratio=mul(ratio,q);
+        }
+        Poly c=product(a,kernel);
+        for(std::size_t i=0;i<n;++i)out[i]=mul(c[i],fact[i]);
+        return 0;
+    } catch(const std::bad_alloc&){return -1;}
+}
+
+extern "C" int prefix_qweights(std::size_t n,Word* out){
+    if(!n)return 0;
+    if(n>(Word(1)<<32))return -1;
+    try {
+        const std::size_t t=n-1;const Word q=power(G,P-2);
+        Word f=1,qi=1;
+        for(std::size_t i=1;i<=t;++i){qi=mul(qi,q);f=mul(f,sub(1,qi));}
+        Poly invfac(n);invfac[t]=power(f,P-2);
+        for(std::size_t i=t;i>0;--i){invfac[i-1]=mul(invfac[i],sub(1,qi));qi=mul(qi,G);}
+        for(std::size_t i=0;i<n;++i)out[i]=mul(f,mul(invfac[i],invfac[t-i]));
+        return 0;
+    } catch(const std::bad_alloc&){return -1;}
+}
+
+extern "C" int prefix_qunmix(std::size_t n,const Word* z,std::size_t r,Word* out){
+    if(!r)return 0;
+    if(r>n || r>(Word(1)<<30))return -1;
+    try {
+        const Word q=power(G,P-2),A=power(q,n-1);
+        Poly H(r,1);
+        Word vj=1;
+        for(std::size_t j=1;j<r;++j){vj=mul(vj,G);H[j]=mul(H[j-1],sub(1,vj));}
+        Poly invH=inverses(H),u(r),k(r),d(r);
+        Word c=1,qterm=A,tri=1,v=1,signedA=1;
+        for(std::size_t j=0;j<r;++j){
+            u[j]=mul(z[j],mul(c,invH[j]));
+            Word a=mul(tri,invH[j]);k[j]=j&1?sub(0,a):a;
+            d[j]=mul(signedA,a);signedA=mul(signedA,sub(0,A));
+            c=mul(c,sub(1,qterm));qterm=mul(qterm,G);
+            tri=mul(tri,v);v=mul(v,G);
+        }
+        Poly result=product(u,k);d=inverses(d);
+        for(std::size_t j=0;j<r;++j)out[j]=mul(result[j],d[j]);
+        return 0;
+    } catch(const std::bad_alloc&){return -1;}
+}
