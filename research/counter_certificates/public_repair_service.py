@@ -14,7 +14,8 @@ from rfc_source_batch import aligned_widths
 import shared_window_genesis as genesis
 import shared_window_genesis_head as signed
 from shared_window_service import release
-from universal_row_repair import P,decoded_bytes,decoded_labels,decoded_raw
+from universal_row_repair import P,decoded_bytes,decoded_raw,encode_names,decode_names
+from repair_payload_partition import restore_bands
 
 
 def wire(obj):
@@ -43,15 +44,27 @@ def field_words(data):
 
 
 def sheet_wire(n,sheet):
-    return caps.encode([b'HRsheet1',n,[field_bytes(v) for v in sheet['tags']],field_bytes(sheet['payload']),
+    grouped='bands' in sheet
+    body=[[a,b,field_bytes(v)] for a,b,v in sheet['bands']] if grouped else field_bytes(sheet['payload'])
+    return caps.encode([b'HRbands1' if grouped else b'HRsheet1',n,[field_bytes(v) for v in sheet['tags']],body,
                         [field_bytes(v) for v in sheet.get('raw',())]])
 
 
 def open_sheet(wire,n):
     v=caps.decode(wire)
-    require(type(v) is list and len(v)==5 and v[:2]==[b'HRsheet1',n] and
+    require(type(v) is list and len(v)==5 and v[0] in (b'HRsheet1',b'HRbands1') and type(v[1]) is int and v[1]==n and
             type(v[2]) is list and len(v[2])<=5 and type(v[4]) is list and len(v[4]) in (0,4,5),'wrong original repair sheet')
-    return dict(tags=[field_words(x) for x in v[2]],payload=field_words(v[3]),raw=[field_words(x) for x in v[4]])
+    out=dict(tags=[field_words(x) for x in v[2]],raw=[field_words(x) for x in v[4]])
+    if v[0]==b'HRsheet1':out['payload']=field_words(v[3])
+    else:
+        require(type(v[3]) is list and all(type(row) is list and len(row)==3 for row in v[3]),'invalid original band list')
+        out['bands']=[(a,b,field_words(x)) for a,b,x in v[3]]
+    return out
+
+
+def restored(rows,holes,budget,sheet):
+    if 'bands' in sheet:return restore_bands(rows,holes,budget,sheet['tags'],sheet['bands'])
+    return decoded_bytes(rows,holes,budget,sheet['tags'],sheet['payload'])
 
 
 def source_projection(kind,trust,source_type,journal,signal,calendar,requests,bodies,guesses,holes,budget,wire,go,*,raw_pin=True,raw_errors=0):
@@ -59,7 +72,8 @@ def source_projection(kind,trust,source_type,journal,signal,calendar,requests,bo
     n=calendar[-1];pins,held,_=genesis.public_request(calendar,requests)
     require(len(guesses)==n and all(type(i) is int and 0<=i<n and type(b) is bytes for i,b in bodies.items()),'invalid partial original input')
     sheet=open_sheet(wire,n)
-    labels,work=decoded_labels(guesses,holes,budget,sheet['tags'],sheet['payload'])
+    data,work=restored([encode_names(v) for v in guesses],holes,budget,sheet)
+    labels=[decode_names(v) for v in data]
     known=[TreeHash.leaf(bodies[i]) if i in bodies else None for i in range(n)]
     if raw_pin and 1 in pins and known[0] is None:known[0]=pins[1]
     erased=sum(v is None for v in known)
@@ -92,7 +106,7 @@ def authorize_recovered(kind,trust,source_type,journal,signal,calendar,requests,
 def original_replay(kind,trust,signal,calendar,requests,guesses,holes,budget,wire,reader,wasm,go):
     n=calendar[-1];sheet=open_sheet(wire,n)
     require(not sheet['raw'] and len(guesses)==n,'wrong raw-replay lane')
-    rows,cost=decoded_bytes(guesses,holes,budget,sheet['tags'],sheet['payload'])
+    rows,cost=restored(guesses,holes,budget,sheet)
     # Materialize precisely the legacy zero-receipt input. The original verifier checks the external
     # signature, every held raw/native root, the installed policy, and every normalized output.
     _,_,count=genesis.public_request(calendar,requests)
