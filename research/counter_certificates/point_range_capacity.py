@@ -22,6 +22,7 @@ def max_count(height,extra):
     return capacity(height,extra,height,height)
 
 
+@lru_cache(None)
 def split(height,extra,left,right,n):
     cap=height+extra
     choices=[]

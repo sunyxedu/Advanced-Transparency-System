@@ -187,14 +187,15 @@ def tune(rows,first,last,sweeps=32):
                        prior_objective=initial,optimized_objective=cost,rotations=steps)
 
 
-def constrained_optimum(first,last,height,limit,*,state_limit=None):
+def constrained_optimum(first,last,height,limit,*,state_limit=None,directions=None):
     """Exact minimum over feasible ordered shapes, optionally stop after an explicit workspace limit."""
     from functools import lru_cache
     from point_range_capacity import capacity
     n=len(first)
     p=list(accumulate(first,initial=0))
     q=list(accumulate(last,initial=0))
-    if not n or len(last)!=n or height<0 or limit<height or not n<=capacity(height,limit-height,height,height):
+    left,right=(height,height) if directions is None else directions
+    if not n or len(last)!=n or height<0 or limit<height or not n<=capacity(height,limit-height,left,right):
         raise ValueError('unattainable weighted range instance')
     extra=limit-height
     choices={}
@@ -234,7 +235,7 @@ def constrained_optimum(first,last,height,limit,*,state_limit=None):
             return WorkNode(i,j)
         k,la,ra,lb,rb=choices[i,j,h,l,r]
         return WorkNode(i,j,build(i,k,h-1,la,ra),build(k,j,h-1,lb,rb))
-    fee=price(0,n,height,height,height)
-    tree=build(0,n,height,height,height)
+    fee=price(0,n,height,left,right)
+    tree=build(0,n,height,left,right)
     price.cache_clear()
     return tree,fee,states
