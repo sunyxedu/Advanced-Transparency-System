@@ -43,8 +43,8 @@ static void transform(std::vector<Word>& v, bool inverse) {
         for (auto& x:v) x=mul(x,scale);
     }
 }
-extern "C" int prefix_moments(const Word* rows, std::size_t n, Word start, Word low,
-                              Word* out, std::size_t count, int force_direct) {
+static int geometric(const Word* rows, std::size_t n, Word start, Word low,
+                     Word* out, std::size_t count, int force_direct, Word base) {
     if (!count) return 0;
     if (!n) { std::fill(out,out+count,0); return 0; }
     if (n>Word(1)<<32 || count>Word(1)<<32 || n+count-1>(Word(1)<<32) ||
@@ -53,30 +53,30 @@ extern "C" int prefix_moments(const Word* rows, std::size_t n, Word start, Word 
         std::size_t size=1; unsigned height=0;
         while (size<n+count-1) { size*=2; ++height; }
         if (force_direct || Wide(n)*count<=Wide(4)*size*(1+height)) {
-            Word step=power(G,low), begin=power(step,start), stride=power(G,start);
+            Word step=power(base,low), begin=power(step,start), stride=power(base,start);
             for (std::size_t j=0;j<count;++j) {
                 Word value=0;
                 for (std::size_t i=n;i>0;--i) value=add(rows[i-1],mul(value,step));
                 out[j]=mul(value,begin);
-                step=mul(step,G); begin=mul(begin,stride);
+                step=mul(step,base); begin=mul(begin,stride);
             }
             return 0;
         }
         // T(i+j)/(T(i)T(j))=G^(i*j) with T(i)=G^(i*(i-1)/2).
         std::vector<Word> a(size,0), b(size,0);
-        Word ginv=power(G,P-2), invtri=1, factor=1, progression=1, delta=power(G,low);
+        Word ginv=power(base,P-2), invtri=1, factor=1, progression=1, delta=power(base,low);
         for (std::size_t i=0;i<n;++i) {
             a[n-1-i]=mul(rows[i],mul(progression,invtri));
             invtri=mul(invtri,factor); factor=mul(factor,ginv);progression=mul(progression,delta);
         }
         Word tri=1;factor=1;
         for (std::size_t i=0;i<n+count-1;++i) {
-            b[i]=tri;tri=mul(tri,factor);factor=mul(factor,G);
+            b[i]=tri;tri=mul(tri,factor);factor=mul(factor,base);
         }
         transform(a,false); transform(b,false);
         for (std::size_t i=0;i<size;++i) a[i]=mul(a[i],b[i]);
         transform(a,true);
-        Word phase=power(delta,start), stride=power(G,start);
+        Word phase=power(delta,start), stride=power(base,start);
         invtri=1;factor=1;
         for (std::size_t j=0;j<count;++j) {
             out[j]=mul(a[n-1+j],mul(phase,invtri));
@@ -84,4 +84,131 @@ extern "C" int prefix_moments(const Word* rows, std::size_t n, Word start, Word 
         }
     } catch (const std::bad_alloc&) { return -1; }
     return 1;
+}
+
+extern "C" int prefix_moments(const Word* rows, std::size_t n, Word start, Word low,
+                              Word* out, std::size_t count, int force_direct) {
+    return geometric(rows,n,start,low,out,count,force_direct,G);
+}
+
+using Poly=std::vector<Word>;
+static Poly product(const Poly& a,const Poly& b) {
+    if (a.empty() || b.empty()) return {};
+    const auto length=a.size()+b.size()-1;
+    std::size_t n=1; unsigned h=0;
+    while (n<length) { n*=2; ++h; }
+    if (Wide(a.size())*b.size()<=Wide(2)*n*(1+h)) {
+        Poly c(length);
+        for (std::size_t i=0;i<a.size();++i)
+            for (std::size_t j=0;j<b.size();++j) c[i+j]=add(c[i+j],mul(a[i],b[j]));
+        return c;
+    }
+    Poly x(a),y(b);
+    x.resize(n); y.resize(n);
+    transform(x,false);transform(y,false);
+    for (std::size_t i=0;i<n;++i)x[i]=mul(x[i],y[i]);
+    transform(x,true);x.resize(length);return x;
+}
+static Poly reciproc(const Poly& a,std::size_t n) {
+    Poly b{power(a[0],P-2)};
+    while (b.size()<n) {
+        const auto k=std::min(n,2*b.size());
+        Poly low(a.begin(),a.begin()+std::min(k,a.size()));
+        Poly err=product(low,b);err.resize(k);
+        for (auto& x:err)x=sub(0,x);
+        err[0]=add(err[0],2);
+        b=product(b,err);b.resize(k);
+    }
+    return b;
+}
+static Poly remainder(const Poly& f,const Poly& g) {
+    if (f.size()<g.size())return f;
+    const auto count=f.size()-g.size()+1;
+    Poly a(f.rbegin(),f.rbegin()+count);
+    Poly b(g.rbegin(),g.rbegin()+std::min(count,g.size()));
+    Poly quot=product(a,reciproc(b,count));quot.resize(count);
+    std::reverse(quot.begin(),quot.end());
+    auto v=product(quot,g);v.resize(g.size()-1);
+    for (std::size_t i=0;i<v.size();++i)v[i]=sub(f[i],v[i]);
+    return v;
+}
+static Poly inverses(const Poly& a) {
+    Poly out(a.size());Word cumulative=1;
+    for (std::size_t i=0;i<a.size();++i) {out[i]=cumulative;cumulative=mul(cumulative,a[i]);}
+    Word inv=power(cumulative,P-2);
+    for (std::size_t i=a.size();i--;) {Word val=mul(inv,out[i]);inv=mul(inv,a[i]);out[i]=val;}
+    return out;
+}
+struct Cluster { Word first; std::size_t length,offset; };
+struct Part { Poly divisor; int left,right; std::size_t run; };
+struct RepairTree {
+    const std::vector<Cluster>& runs;
+    const Poly& powers;
+    const Poly& inv_factors;
+    std::vector<Part> nodes;
+
+    int build(std::size_t lo,std::size_t hi) {
+        if (hi-lo==1) {
+            const auto& r=runs[lo];Poly d(r.length+1);d[0]=1;
+            const Word negative_base=sub(0,power(G,r.first));
+            for (std::size_t j=1;j<=r.length;++j) {
+                Word ratio=mul(negative_base,powers[j-1]);
+                ratio=mul(mul(ratio,sub(1,powers[r.length-j+1])),inv_factors[j-1]);
+                d[j]=mul(d[j-1],ratio);
+            }
+            nodes.push_back({std::move(d),-1,-1,lo});
+        } else {
+            const auto mid=lo+(hi-lo)/2;
+            int a=build(lo,mid),b=build(mid,hi);
+            nodes.push_back({product(nodes[a].divisor,nodes[b].divisor),a,b,0});
+        }
+        return int(nodes.size()-1);
+    }
+
+    void evaluate(int k,const Poly& f,Poly& result) const {
+        const auto& node=nodes[k];
+        if (node.left<0) {
+            const auto& r=runs[node.run];
+            if (geometric(f.data(),f.size(),0,r.first,result.data()+r.offset,r.length,0,power(G,P-2))<0)
+                throw std::bad_alloc();
+        } else {
+            evaluate(node.left,remainder(f,nodes[node.left].divisor),result);
+            evaluate(node.right,remainder(f,nodes[node.right].divisor),result);
+        }
+    }
+};
+extern "C" int prefix_restore(const Word* ids,const Word* moments,std::size_t n,Word* out,int mode) {
+    if (!n)return 0;
+    if (n>Word(1)<<30)return -1;
+    try {
+        std::vector<Cluster> runs;
+        for (std::size_t i=0;i<n;++i) {
+            if (ids[i]>=P-1 || (i && ids[i]<=ids[i-1]))return -1;
+            if (i && mode!=1 && ids[i]==ids[i-1]+1)++runs.back().length;
+            else runs.push_back({ids[i],1,i});
+        }
+        std::size_t max_run=0;
+        for (const auto& run:runs)max_run=std::max(max_run,run.length);
+        Poly powers(max_run+1,1),factors(max_run);
+        for (std::size_t i=1;i<=max_run;++i) {
+            powers[i]=mul(powers[i-1],G);factors[i-1]=sub(1,powers[i]);
+        }
+        Poly inv=inverses(factors);
+        RepairTree tree{runs,powers,inv,{}};
+        const int root=tree.build(0,runs.size());
+        const auto& d=tree.nodes[root].divisor;
+        Poly num=product(d,Poly(moments,moments+n));num.resize(n);
+        Poly derivative(n);
+        for (std::size_t i=0;i<n;++i)derivative[i]=mul(i+1,d[i+1]);
+        Poly y(n),dy(n);
+        tree.evaluate(root,num,y);tree.evaluate(root,derivative,dy);
+        dy=inverses(dy);
+        for (const auto& r:runs) {
+            Word a=sub(0,power(G,r.first));
+            for (std::size_t j=r.offset;j<r.offset+r.length;++j) {
+                out[j]=mul(mul(y[j],dy[j]),a);a=mul(a,G);
+            }
+        }
+        return int(runs.size());
+    } catch (const std::bad_alloc&) {return -1;}
 }

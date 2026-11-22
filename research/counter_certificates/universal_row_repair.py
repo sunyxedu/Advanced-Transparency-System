@@ -2,12 +2,12 @@
 
 from array import array
 from hashlib import sha256
-from struct import pack
+from itertools import islice
 from ct_semantic_index import key_bytes,varint
 from compact_manifest_projection import natural
 from monotone_graph import Reader
 from packed_digit_runs import require
-from prefix_moment_archive import G,P,MomentArchive,transform
+from prefix_moment_archive import G,P,MomentArchive,restore_positions,transform
 
 RADIX=1<<32
 
@@ -92,8 +92,9 @@ def locate(delta,holes,budget,n):
 
 
 class Vandermonde:
-    def __init__(self,positions):
-        self.ids=sorted(positions)
+    def __init__(self,positions,*,native=True):
+        self.ids=sorted(positions);self.fast=native and len(self.ids)>=16
+        if self.fast:return
         xs=[pow(G,i,P) for i in self.ids]
         self.d=list(reversed(polynomial(xs)))
         derivative=[j*self.d[j]%P for j in range(1,len(self.d))]
@@ -103,6 +104,7 @@ class Vandermonde:
     def solve(self,moments):
         n=len(self.ids)
         require(len(moments)>=n,'too few erasure words')
+        if self.fast:return list(restore_positions(self.ids,moments))
         numerator=[sum(self.d[j]*moments[k-j] for j in range(k+1))%P for k in range(n)]
         return [v*eval_poly(numerator,z)%P for v,z in zip(self.scale,self.points,strict=True)]
 
@@ -111,6 +113,16 @@ def difference(source,estimate):
     n=len(source);vals=transform(array('Q',estimate),0,0,n)
     return [(x-y)%P for x,y in zip(source,vals,strict=True)]
 
+
+def stream_difference(source,values):
+    r=len(source);diff=list(source)
+    if not r:return diff
+    values=iter(values);at=0
+    while block:=array('Q',islice(values,max(256,2*r))):
+        sums=transform(block,at,0,r)
+        for j,v in enumerate(sums):diff[j]=(diff[j]-v)%P
+        at+=len(block)
+    return diff
 
 def repair_column(source,known,positions,solver=None):
     solver=solver or Vandermonde(positions)
@@ -195,7 +207,8 @@ def decoded_bytes(guesses,holes,budget,tag_sheet,payload_sheet,*,known_lengths=N
     require(len(bad)<=len(holes)+budget,'too many different original rows')
     solver=Vandermonde(bad);recovered={}
     for lane,diff in enumerate(deltas):
-        for i,adjust in zip(solver.ids,solver.solve(diff),strict=True):
+        changes=solver.solve(diff)
+        for i,adjust in zip(solver.ids,changes,strict=True):
             recovered.setdefault(i,[]).append((full[i][lane]+adjust)%P)
     if known_lengths is None:
         lengths=[len(v) for v in guesses]
@@ -205,19 +218,23 @@ def decoded_bytes(guesses,holes,budget,tag_sheet,payload_sheet,*,known_lengths=N
         require(len(lengths)==n and all(type(l) is int and 0<=l<RADIX-1 and
                 (i in bad or l==len(guesses[i])) for i,l in enumerate(lengths)),'invalid original lengths')
     require(sum(lengths)<=byte_limit,'repaired source exceeds expanded length bound')
-    positions=[];known=array('Q')
+    positions=[];total=0
     for i,l in enumerate(lengths):
         w=(l+6)//7
-        if i in bad:
-            positions.extend(range(len(known),len(known)+w));known.extend([0]*w)
-        else:known.extend(symbols(guesses[i]))
-    require(len(payload_sheet)>=len(positions),'incomplete common payload prefix')
-    fixed=repair_column(payload_sheet,known,positions)
+        if i in bad:positions.extend(range(total,total+w))
+        total+=w
+    t=len(positions)
+    require(len(payload_sheet)>=t,'incomplete common payload prefix')
+    def known_words():
+        for i,v in enumerate(guesses):
+            if i in bad:yield from (0 for _ in range((lengths[i]+6)//7))
+            else:yield from symbols(v)
+    diff=stream_difference(payload_sheet[:t],known_words())
+    fixed=Vandermonde(positions).solve(diff)
     at=0;out=[]
     for i,l in enumerate(lengths):
-        cnt=(l+6)//7
         if i in bad:
-            v=fixed[at:at+cnt]
+            cnt=(l+6)//7;v=fixed[at:at+cnt];at+=cnt
             require(all(x<1<<56 for x in v),'invalid repaired character data')
             data=b''.join(int(x).to_bytes(7,'little') for x in v)
             require(not any(data[l:]),'noncanonical final repair word')
@@ -225,7 +242,6 @@ def decoded_bytes(guesses,holes,budget,tag_sheet,payload_sheet,*,known_lengths=N
             require(not tag_sheet or tuple(recovered[i])==tags(row)[:len(tag_sheet)],'repaired row header mismatch')
             out.append(row)
         else:out.append(guesses[i])
-        at+=cnt
     return out,dict(suspect=solver.ids,payload_words=len(positions))
 
 

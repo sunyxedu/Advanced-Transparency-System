@@ -39,6 +39,24 @@ def transform(rows,start,low,count,*,direct=False):
     return out
 
 
+@lru_cache(None)
+def restore_kernel():
+    f=CDLL(str(LIB.resolve())).prefix_restore
+    f.argtypes=[POINTER(c_uint64),POINTER(c_uint64),c_size_t,POINTER(c_uint64),c_int]
+    f.restype=c_int
+    return f
+
+
+def restore_positions(ids,moments,*,singletons=False):
+    n=len(ids);indices=array('Q',ids);values=array('Q',moments[:n]);out=array('Q',[0])*n
+    require(len(values)==n,'missing payload syndromes')
+    if n:
+        buffer=c_uint64*n
+        require(restore_kernel()(buffer.from_buffer(indices),buffer.from_buffer(values),n,
+                buffer.from_buffer(out),int(singletons))>=0,'invalid original erasure coordinates')
+    return out
+
+
 def stride(k,profile):
     width=1<<k
     if profile=='linear':factor=(k+1)**2
