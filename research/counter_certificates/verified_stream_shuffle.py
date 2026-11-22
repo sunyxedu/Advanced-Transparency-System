@@ -26,8 +26,53 @@ def coloring(order,ranks):
     return {i:tails.insert(ranks[i]) for i in order}
 
 
+def _digits(n,cap):
+    size=1;d=0
+    while size<n:size*=cap;d+=1
+    return d
+
+
+def _gather(order,labels,cap,d):
+    out=[];unit=1
+    for _ in range(d):
+        order=sorted(order,key=lambda i:(labels[i]//unit)%cap)
+        out.append(order);unit*=cap
+    return out
+
+
+def _runs(order,other_rank):
+    result={};run=0;last=-1
+    for i in order:
+        v=other_rank[i]
+        if v<last:run+=1
+        result[i]=run;last=v
+    return run+1,result
+
+
+def _peel(src,dst,b):
+    # I_(k+b-1) is contained in I_k composed with I_b. The pivot chain
+    # separates the source-sorted suffix chains without disturbing the other k.
+    rank={v:i for i,v in enumerate(src)}
+    result=[]
+    while dst!=src:
+        tails=Tails();col={i:tails.insert(rank[i]) for i in dst};w=len(tails.items)
+        result.append(dst)
+        if w<=b:break
+        pivot=w-b
+        merged=[i for i in src if col[i]>pivot]
+        out=[];at=0
+        for v in dst:
+            if col[v]>pivot:continue
+            if col[v]==pivot:
+                while at<len(merged) and rank[merged[at]]<rank[v]:
+                    out.append(merged[at]);at+=1
+            out.append(v)
+        dst=out+merged[at:]
+    return result[::-1]
+
+
 def schedule(target,cap):
-    """target is a permutation of source ordinals. Each transition preserves order inside each lane."""
+    """Each transition preserves order inside its b queues. Choose a constructive queue/run bound."""
     require(type(cap) is int and cap>=2,'at least two reorder lanes are required')
     n=len(target);require(sorted(target)==list(range(n)),'not a permutation of the source')
     source=list(range(n))
@@ -35,26 +80,35 @@ def schedule(target,cap):
     ranks=[0]*n
     for pos,i in enumerate(target):ranks[i]=pos
     colors=coloring(source,ranks);width=max(colors.values())+1
-    def powerdigits(k):
-        steps=0;size=1
-        while size<k:steps+=1;size*=cap
-        return steps
-    d=powerdigits(width);direct=powerdigits(n)
-    if direct<2*d-1:
-        orders=[];current=source
-        unit=1
-        for _ in range(direct):
-            current=sorted(current,key=lambda i:(ranks[i]//unit)%cap);orders.append(current)
-            unit*=cap
-        return orders
-    def gather(order):
-        out=[];unit=1
-        for _ in range(d-1):
-            order=sorted(order,key=lambda i:(colors[i]//unit)%cap)
-            unit*=cap;out.append(order)
-        return out
-    left=gather(source);right=gather(target)
-    return left+right[::-1]+[target]
+    if width<=cap:return [target]
+    tr,targets=_runs(target,source);sr,sources=_runs(source,ranks)
+    choices=[(_digits(tr,cap),'target',0),(_digits(sr,cap),'source',0)]
+    power=1
+    for t in range(_digits(width,cap)):
+        middle=(width+power-1)//power
+        choices.append((2*t+(middle+cap-3)//(cap-1),'colors',t))
+        power*=cap
+    passes,method,t=min(choices)
+    if method=='target':return _gather(source,targets,cap,passes)
+    if method=='source':
+        return _gather(target,sources,cap,passes)[:-1][::-1]+[target]
+    left=_gather(source,colors,cap,t);right=_gather(target,colors,cap,t)
+    first=left[-1] if left else source;last=right[-1] if right else target
+    power=cap**t
+    chunks=[];start=0
+    while start<n:
+        end=start+1;group=colors[first[start]]%power
+        while end<n and colors[first[end]]%power==group:end+=1
+        block=first[start:end];goal=last[start:end]
+        chunks.append((block,_peel(block,goal,cap)))
+        start=end
+    mid=[]
+    for j in range(max(len(orders) for _,orders in chunks)):
+        stage=[]
+        for base,orders in chunks:
+            stage.extend(orders[min(j,len(orders)-1)] if orders else base)
+        mid.append(stage)
+    return left+mid+(right[:-1][::-1]+[target] if right else [])
 
 
 def route_steps(target,cap):
