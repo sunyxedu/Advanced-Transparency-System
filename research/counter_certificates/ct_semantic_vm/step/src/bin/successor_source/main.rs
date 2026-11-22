@@ -28,6 +28,23 @@ fn mt(v:&[Hash])->Hash{
         }
     }
 }
+fn optimal(values:&[Hash])->Hash{
+    let n=values.len();
+    if n<=2{return mt(values);}
+    let mut base=2usize;
+    while base.saturating_add(base/2)<n {base=base.checked_mul(2).unwrap();}
+    if n<=base{return mt(values);}
+    let extra=n-base;
+    fn position(j:usize,e:usize)->usize{j+(j/2).min(e)}
+    fn group(values:&[Hash],start:usize,width:usize,e:usize)->Hash{
+        if width==1{return mt(values);}
+        let mid=width/2;
+        let split=position(start+mid,e)-position(start,e);
+        h(&[1],&[&group(&values[..split],start,mid,e),&group(&values[split..],start+mid,mid,e)])
+    }
+    group(values,0,base,extra)
+}
+
 fn terminal(key:Option<Hash>,after:Option<Hash>,pos:u64,chain:Hash)->Hash{
     let mut b=vec![u8::from(key.is_some())+2*u8::from(after.is_some())];
     if let Some(k)=key{b.extend(k);}
@@ -39,7 +56,7 @@ risc0_zkvm::guest::entry!(main);
 fn main(){
     let mut data=Vec::new();env::stdin().read_to_end(&mut data).unwrap();
     let mut r=Input(&data);assert_eq!(r.take(8),b"SCinput1");
-    let mode=r.byte();assert!(mode<=1);
+    let mode=r.byte();assert!(mode<=2);
     let issuer=r.hash();let journal=r.field();env::verify(Digest::from(issuer),journal).unwrap();
     let mut orig=Input(journal);assert_eq!(orig.take(8),b"BHclaim1");
     orig.hash();let epoch=orig.u32();let size=orig.u64();orig.hash();orig.hash();
@@ -64,7 +81,7 @@ fn main(){
             if j==0 {first=pos;}
             let raw=*by_position.entry(pos).or_insert_with(||r.hash());
             old_leaves.push(h(&[0],&[b"BHentry1",&k,&pos.to_be_bytes(),&raw]));
-            if mode==0 {
+            if mode!=1 {
                 global=h(b"GCh1",&[&global,&k,&pos.to_be_bytes(),&raw]);
                 global_values.push(global);
             } else {
@@ -83,7 +100,7 @@ fn main(){
         else {let b=stack.pop().unwrap();let a=stack.pop().unwrap();stack.push(fork(a,b));}
     }
     if n==0 {assert_eq!(old,hash(b""));} else {assert_eq!(stack.as_slice(),[(n,old)]);}
-    let (occurrences,heads)=if mode==0 {(mt(&global_values),hash(b""))}else{
+    let (occurrences,heads)=if mode!=1 {(if mode==0{mt(&global_values)}else{optimal(&global_values)},hash(b""))}else{
         rows.sort_unstable_by_key(|(p,k,_)|(*p,*k));
         let values=rows.into_iter().map(|(_,_,v)|v).collect::<Vec<_>>();
         let lower=terminal(None,bounds.first().map(|z|z.0),0,start);

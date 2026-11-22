@@ -24,7 +24,7 @@ from single_successor_index import Index
 
 ROOT=Path('tmp/single-successor-2026-11-22')
 BH=Path('tmp/flat-sorted-source-2026-11-22')
-NAMES=('global','per-key')
+NAMES=('global','per-key','optimal')
 
 
 @dataclass(frozen=True)
@@ -37,13 +37,7 @@ class Approved:
     terminals:bytes
 
 
-def stage(case,n,mode):
-    s=open128(case) if n==128 else build_case(case,n)
-    base=BH/(case if n==128 else case+str(n))
-    source=(BH/'approved/flat_sorted_source.id').read_text().strip()
-    parent=verified_journal(s.host,source,base/'receipt')
-    archive=Archive()
-    material=flat.Material(s,archive)
+def witness(archive,source,parent,mode):
     root,shape,leaves=old_shape(archive)
     original=flat.Anchor.parse(parent)
     assert (original.last.count,original.last.digest)==root
@@ -62,7 +56,18 @@ def stage(case,n,mode):
             if p not in seen:data.extend(archive.raw_hashes[p]);seen.add(p)
     from ct_cold_disclosure import TreeHash
     expected=(b'SCclaim1'+tag+bytes.fromhex(source)+sha256(parent).digest()+pack('>QQ',len(rows),len(a.names))
-             +(a.global_tree.root()+TreeHash.empty if mode=='global' else a.occ.root()+a.term.root()))
+             +(a.occ.root()+a.term.root() if mode=='per-key' else (a.optimized[0] if mode=='optimal' else a.global_tree.root())+TreeHash.empty))
+    return a,bytes(data),expected
+
+
+def stage(case,n,mode):
+    s=open128(case) if n==128 else build_case(case,n)
+    base=BH/(case if n==128 else case+str(n))
+    source=(BH/'approved/flat_sorted_source.id').read_text().strip()
+    parent=verified_journal(s.host,source,base/'receipt')
+    archive=Archive()
+    material=flat.Material(s,archive)
+    a,data,expected=witness(archive,source,parent,mode)
     folder=ROOT/(case+str(n))/mode
     folder.mkdir(parents=True,exist_ok=True)
     put(folder/'input',bytes(data));put(folder/'expected',expected)
@@ -88,8 +93,9 @@ def accept(kind,trust,image,bh_image,original,host,notes,receipt,bh_claim,prior,
 
 def run(case,n,mode,prove):
     s,a,area,old,source,parent=stage(case,n,mode)
-    target=ROOT/'approved/successor_source.bin'
-    image=(ROOT/'approved/successor_source.id').read_text().strip()
+    approved=ROOT/('optimal-approved' if mode=='optimal' else 'approved')
+    target=approved/'successor_source.bin'
+    image=(approved/'successor_source.id').read_text().strip()
     settings=native_env(Path('tmp'),8)
     with (area/'execute.log').open('w') as log:
         subprocess.run([s.host,'execute',target,area/'input',area/'executed',old],env=settings,check=True,stdout=log,stderr=log)
