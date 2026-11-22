@@ -66,8 +66,18 @@ def terminal_cold(source,q,mode,body,expected):
     return len(wire)
 
 
-def run(case,end,folder):
-    source=build_case(case,end)
+def run(case,end,folder,*,preview=False):
+    source=build_case(case,end,verified=not preview,preview=preview)
+    if preview:
+        # Local price estimate only. Neither native application receipt nor the flat receipt is assumed sealed.
+        from detached_graph_read import signed_link
+        spec=source.trust.rules()
+        tip=source.ordinary.states[-1]
+        n,pinned=signed_link(source.trust.origin,source.signature,tip.state,source.notes)
+        source.sources={
+            'ordinary':(spec,tip,n,pinned),
+            'grouped':grouped_issuer.VerifiedGroupSource(spec,source.grouped.states[-1],n,pinned),
+        }
     epoch=len(source.views['ordinary'])-1
     older=source.views['ordinary'][epoch-1].size
     qs=[q for q in source.requests['ordinary'] if q[0]==epoch and q[1]==end and older<=q[4]<q[5]]
@@ -79,7 +89,7 @@ def run(case,end,folder):
     home=folder/(case+str(end))
     receipt=home/'receipt'
     image=(folder/'approved/flat_sorted_source.id').read_text().strip()
-    if receipt.is_file():
+    if not preview and receipt.is_file():
         for kind in ('ordinary','grouped'):
             prior=verified_journal(source.host,source.images[kind],source.receipts[kind])
             approved=flat.cold(kind,source.trust,image,receipt,source.images[kind],prior,
@@ -101,7 +111,7 @@ def run(case,end,folder):
             'BG2_packed':old_packet(packets['BG2_packed'],lambda w:bg.read(source.sources['grouped'],source.grouped.roots[-1],
                                                                           source.views['grouped'][-1],qg,w),expected,counter),
         }
-        if i in (positive,absent):
+        if not preview and i in (positive,absent):
             for name,pkt in packets.items():
                 checks[name]['terminal_cold_bytes']=terminal_cold(source,q,name,pkt,expected)
         request=[(route(q[3]),*q[4:7])]
@@ -112,7 +122,7 @@ def run(case,end,folder):
         assert result==expected
         checks['BH']=dict(warm_wire=len(wire),hashes=metric,raw_native_codec=len(caps.encode(packet)),
                           server_new_hashes=snap.hashes)
-        if i in (positive,absent) and receipt.is_file():
+        if not preview and i in (positive,absent) and receipt.is_file():
             signed=caps.encode(source.signature) if type(source.signature[0]) is dict else source.signature
             costs={}
             for kind,query in [('ordinary',q),('grouped',qg)]:
@@ -135,10 +145,14 @@ def run(case,end,folder):
                        BH_smaller=sum(x['rows']['BH']['warm_wire']<x['rows'][label]['warm_wire'] for x in trial),
                        BH_equal=sum(x['rows']['BH']['warm_wire']==x['rows'][label]['warm_wire'] for x in trial))
             for label in comparisons[0]['rows']})
-    result=dict(case=case,end=end,flat_receipt_verified=receipt.is_file(),
+    signed_genesis,_=codec.encode([b'BHrows01',list(source.raw),caps.encode(source.signature)])
+    result=dict(case=case,end=end,flat_receipt_verified=not preview and receipt.is_file(),
+                source_status='expected original claims, proof pending' if preview else 'original BI/BG2 receipts verified',
+                raw_genesis_bytes=len(signed_genesis),raw_payload_bytes=sum(map(len,source.raw)),
                 scope='separate warm reads over all terminal new-tail questions; selected examples also price real cold terminal receipts and signed originals',
                 all_tail=sums,comparisons=[comparisons[positive],comparisons[absent]])
-    (home/'direct-native-controls.json').write_text(json.dumps(result,sort_keys=True)+'\n')
+    path=home/('prospective-direct-controls.json' if preview else 'direct-native-controls.json')
+    path.write_text(json.dumps(result,sort_keys=True)+'\n')
     return result
 
 
@@ -147,5 +161,6 @@ if __name__=='__main__':
     cli.add_argument('case',choices=('sabre','go'))
     cli.add_argument('end',type=int)
     cli.add_argument('--folder',type=Path,default=Path('tmp/flat-sorted-source-2026-11-22'))
+    cli.add_argument('--preview',action='store_true',help='measure expected views only; no source receipt is claimed')
     args=cli.parse_args()
-    print(json.dumps(run(args.case,args.end,args.folder),sort_keys=True))
+    print(json.dumps(run(args.case,args.end,args.folder,preview=args.preview),sort_keys=True))

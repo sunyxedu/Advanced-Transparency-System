@@ -122,9 +122,10 @@ def check_answers(s,archive,material,approved,receipt,prior,image,kind,folder):
         selected=[]
         if receipt is not None and i and (not examples or i==len(epoch_proofs)-1):
             if cut.size>128 and i==len(epoch_proofs)-1:
+                previous=material.cuts[i-1].size
                 current=[j for j in rows if source_questions[j][1]==cut.size and
-                         128<=source_questions[j][4]<source_questions[j][5]]
-                positives=[j for j in current if any(pos>=128 for pos,_ in expected[j])]
+                         previous<=source_questions[j][4]<source_questions[j][5]]
+                positives=[j for j in current if any(pos>=previous for pos,_ in expected[j])]
                 negatives=[j for j in current if not expected[j]]
                 assert positives and negatives
                 selected=[min(positives,key=lambda j:(len(expected[j]),j)),negatives[0]]
@@ -218,12 +219,15 @@ def detached(case,folder,root,end):
     return results
 
 
-def run(case,action,folder,root,threads,end):
+def run(case,action,folder,root,threads,end,*,preview=False):
+    if preview and (action!='probe' or end<=128):
+        raise ValueError("an unsealed original source can only be used for an extended execution probe")
     if end==128:
         s=originals.open128(case,temporary=root)
     else:
         from original_extension_indexes import build_case
-        s=build_case(case,end,verified=action!='probe',root=root,folder=root/'large-original-source-2026-11-22')
+        s=build_case(case,end,verified=action!='probe',root=root,folder=root/'large-original-source-2026-11-22',
+                     preview=preview)
     archive=pages.Archive(stride=2,top_level=3)
     m=flat.Material(s,archive)
     assert getattr(s.grouped,'group_nodes',None) and s.ordinary.tapes
@@ -273,7 +277,8 @@ def run(case,action,folder,root,threads,end):
             subprocess.run([exe,program,local/'input',local/'conditional.journal',*claims],
                            check=True,stdout=fp,stderr=fp,env=environment)
         assert (local/'conditional.journal').read_bytes()==wanted
-        info.update(probe_only=True,proof_generated=False,
+        current_carry=root/'large-original-source-2026-11-22'/case/str(end)/'published'/str(len(m.frames))/'source.receipt'
+        info.update(probe_only=True,proof_generated=False,source_carry_verified=not preview or current_carry.is_file(),
                     user_cycles=int(re.search(r'user_cycles=(\d+)',(local/'probe.log').read_text())[1]))
     if action in ('execute','prove','negative'):
         host('execute','input','executed','execute.log')
@@ -319,7 +324,8 @@ if __name__=='__main__':
     cli.add_argument('--source-root',type=Path,default=Path('tmp'))
     cli.add_argument('--threads',type=int,default=12)
     cli.add_argument('--end',type=int,default=128)
+    cli.add_argument('--preview',action='store_true',help='probe mode only: allow original source claims still being proved')
     args=cli.parse_args()
     result=(detached(args.case,args.folder,args.source_root,args.end) if args.action=='detached'
-            else run(args.case,args.action,args.folder,args.source_root,args.threads,args.end))
+            else run(args.case,args.action,args.folder,args.source_root,args.threads,args.end,preview=args.preview))
     print(json.dumps(result,sort_keys=True))
