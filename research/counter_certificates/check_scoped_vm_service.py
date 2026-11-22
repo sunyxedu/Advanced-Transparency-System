@@ -191,7 +191,7 @@ def build_fragments(args):
 def scoped_readers(args, stack, profiles):
     if args.action == "flat" or args.action.startswith(("group-", "anchors-", "pooled-", "fragments-", "stream-")):
         return dict.fromkeys(profiles)
-    action = "scope-check" if args.action == "scoped" else "scope-check-cover"
+    action = "scope-check" if args.action in ("scoped", "strict-seals") else "scope-check-cover"
     return {role: stack.enter_context(scoped.native_checker(args.host, p, args.po2, action))
             for role, p in profiles.items()}
 
@@ -232,6 +232,10 @@ def genesis_frame(args, _unused_trace, name, profile, pre, expected_exit, check)
 
 
 def read_packet(args, _unused_folder, name, profile, pre, expected_exit, check):
+    if args.action == "strict-seals" and name == args.sealed_frame:
+        import scoped_vm_seals as seals
+        return seals.read(args.output/name/"sealed.rv", profile, args.po2, pre, expected_exit,
+                          check, args.masked, args.native_quilt)
     if args.action == "shared-absolute":
         import scoped_vm_absolute as absolute
         return absolute.verify_pair(args.output / name, args.po2, pre, expected_exit, check, args.max_cycles, args.max_pages)
@@ -261,8 +265,8 @@ def read_packet(args, _unused_folder, name, profile, pre, expected_exit, check):
     if args.action == "flat":
         return wire.persistent_flat(args.output / name / "flat.rv", profile, args.po2, pre,
                                     expected_exit, args.host)
-    codec = wire.SCOPED if args.action == "scoped" else wire.FLAT
-    filename = "scoped.rv" if args.action == "scoped" else "flat.rv"
+    codec = wire.SCOPED if args.action in ("scoped", "strict-seals") else wire.FLAT
+    filename = "scoped.rv" if codec == wire.SCOPED else "flat.rv"
     return wire.check_frame(args.output / name / filename, codec, profile,
                             args.po2, pre, expected_exit, args.host, check)
 
@@ -500,7 +504,8 @@ def main():
                                       "build-anchors", "anchors-planned", "anchors-greedy", "anchors-singleton", "anchors-whole",
                                       "pooled-planned", "pooled-greedy", "pooled-singleton", "pooled-whole",
                                       "build-fragments", "fragments-planned", "fragments-greedy", "fragments-singleton", "fragments-whole",
-                                      "stream-planned", "stream-greedy", "stream-singleton", "stream-whole"))
+                                      "stream-planned", "stream-greedy", "stream-singleton", "stream-whole",
+                                      "build-seals", "strict-seals", "seal-mutations"))
     p.add_argument("case", choices=("ct", "go", "counter"))
     for name in ("artifacts", "corpus", "verifier", "reader", "wasm", "host", "output"):
         p.add_argument(name, type=Path)
@@ -511,6 +516,11 @@ def main():
     p.add_argument("--max-cycles", type=int)
     p.add_argument("--max-pages", type=int)
     p.add_argument("--streamed-anchor", type=Path)
+    p.add_argument("--sealed-frame")
+    p.add_argument("--receipt-prefix", type=Path)
+    p.add_argument("--quilt-wire", type=Path)
+    p.add_argument("--masked", type=Path)
+    p.add_argument("--native-quilt", type=Path)
     args = p.parse_args()
     if args.max_cycles is None:
         args.max_cycles = 4 << args.po2
@@ -531,6 +541,34 @@ def main():
     if args.action == "build-fragments":
         build_fragments(args)
         return
+    if args.action in ("build-seals","strict-seals","seal-mutations"):
+        require(args.sealed_frame in {f"{role}-{i}" for role in ("source","directory")
+                                      for i in range(len(args.cuts)+(role == "source"))},
+                "choose an actual sealed source or directory frame")
+        if args.action == "build-seals":
+            import scoped_vm_seals as seals
+            role, index = args.sealed_frame.split("-")
+            trace = f"boot-{args.case}-trace" if role == "source" else f"portable-dir-{args.case}"
+            journal = (args.artifacts/trace/index/"journal").read_bytes()
+            require(args.quilt_wire and args.receipt_prefix, "provide the quilt and SDK receipt prefix")
+            seals.build(args.output / args.sealed_frame, journal, args.quilt_wire, args.receipt_prefix)
+            return
+        require(args.masked and args.native_quilt, "provide the independent SDK and memory attachment verifiers")
+        if args.action == "seal-mutations":
+            import scoped_vm_seals as seals
+            role, index = args.sealed_frame.split("-")
+            profile = pins(args)[role]
+            snapshot = json.loads((args.output/"baseline.json").read_bytes())
+            start = profile.root
+            if role == "source" and int(index):
+                start = bytes.fromhex(snapshot["boot"]) if int(index) == 1 else vm.View.decode(
+                    bytes.fromhex(snapshot["views"][int(index)-2])).continuation
+            with scoped.native_checker(args.host,profile,args.po2,"scope-check") as replay:
+                rejected = seals.rejected_variants(args.output/args.sealed_frame/"sealed.rv",profile,args.po2,start,
+                                                  "pause" if role == "source" else "halt",replay,args.masked,args.native_quilt)
+            (args.output/"seal-mutations.json").write_text(json.dumps(rejected) + "\n")
+            print(args.case, "rejected", len(rejected))
+            return
     if args.action in ("group-summary", "group-mutations"):
         result = group_summary(args.output) if args.action == "group-summary" else group_mutations(args)
         (args.output / (args.action + ".json")).write_text(json.dumps(result, indent=2) + "\n")
