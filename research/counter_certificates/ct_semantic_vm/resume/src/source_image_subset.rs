@@ -11,12 +11,20 @@ fn interval(node:u32)->Result<(u32,u32)>{
     let d=node.ilog2();let w=PAGES>>d;let a=(node-(1<<d))*w;Ok((a,a+w))
 }
 
-pub(super) fn rebuild(mut base:MemoryImage,input:Sparse)->Result<MemoryImage> {
-    ensure!(input.changes.windows(2).all(|p|p[0].0<p[1].0) && input.opaque.len()<=PAGES as usize,"unordered original page differences");
-    let ranges=input.opaque.iter().map(|(k,h)|{
+impl Sparse {
+    pub(super) fn hidden(&self)->Result<Vec<(u32,u32)>> {
+        ensure!(self.opaque.len()<=PAGES as usize,"too many opaque native pieces");
+        let ranges=self.opaque.iter().map(|(k,h)|{
         ensure!(pages::canonical(h),"noncanonical original image digest");interval(*k)
     }).collect::<Result<Vec<_>>>()?;
     ensure!(ranges.windows(2).all(|w|w[0].1<=w[1].0),"overlapping original opaque pieces");
+        Ok(ranges)
+    }
+}
+
+pub(super) fn rebuild(mut base:MemoryImage,input:Sparse)->Result<MemoryImage> {
+    ensure!(input.changes.windows(2).all(|p|p[0].0<p[1].0),"unordered original page differences");
+    let ranges=input.hidden()?;
     let hidden=|i:u32|{let j=ranges.partition_point(|p|p.0<=i);j>0 && i<ranges[j-1].1};
     let mut image=MemoryImage::default();
     for (idx,p) in base.clone().into_pages(){if !hidden(idx){image.set_page(idx,p);}}

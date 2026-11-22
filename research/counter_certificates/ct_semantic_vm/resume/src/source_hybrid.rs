@@ -189,17 +189,17 @@ pub fn compact_prefix(image:Digest,dir:&Path)->Result<()> {
     Ok(())
 }
 
-pub(super) fn checked_seed(program:&Path,pinned:Digest,dir:&Path,single:bool,sparse:bool,endorsement:Option<Digest>)->Result<(MemoryImage,Digest)> {
+pub(super) fn checked_seed(program:&Path,pinned:Digest,dir:&Path,single:bool,sparse:bool,endorsement:Option<Digest>)->Result<(MemoryImage,Digest,Vec<(u32,u32)>)> {
     let program=fs::read(program)?;
     let image=compute_image_id(&program)?;
     ensure!(image==pinned,"different locally approved original source image");
     let original=ProgramBinary::decode(&program)?.to_image()?;
-    let (memory,root)=if sparse {
-        let v:subset::Sparse=loaded(&dir.join("memory.sparse"))?;let root=v.merkle;
-        (subset::rebuild(original,v)?,root)
+    let (memory,root,hidden)=if sparse {
+        let v:subset::Sparse=loaded(&dir.join("memory.sparse"))?;let root=v.merkle;let hidden=v.hidden()?;
+        (subset::rebuild(original,v)?,root,hidden)
     } else {
         let v:Delta=loaded(&dir.join("memory.delta"))?;let root=v.merkle;
-        (completed(original,v)?,root)
+        (completed(original,v)?,root,Vec::new())
     };
     let ctx=VerifierContext::default();
     let mut bound=image;
@@ -223,12 +223,12 @@ pub(super) fn checked_seed(program:&Path,pinned:Digest,dir:&Path,single:bool,spa
     ensure!(bound==SystemState{pc:0,merkle_root:root}.digest(),"incorrect actual original SystemSplit state");
     // Stock host syscalls may peek at names/registers outside the circuit's paged-in address set.
     // Reconstruct a complete image, including these host-visible bytes and implicit zero subtrees.
-    Ok((memory,root))
+    Ok((memory,root,hidden))
 }
 
 pub fn check(program:&Path,pinned:Digest,po2:u32,limit:u64,dir:&Path,single:bool)->Result<()> {
     let start=Instant::now();
-    let (memory,root)=checked_seed(program,pinned,dir,single,false,None)?;
+    let (memory,root,_)=checked_seed(program,pinned,dir,single,false,None)?;
     let image=pinned;
     let verified=start.elapsed().as_secs_f64();
     let raw=fs::read(dir.join("private.tape"))?;

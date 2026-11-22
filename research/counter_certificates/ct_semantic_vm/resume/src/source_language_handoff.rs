@@ -2,7 +2,7 @@
 use super::*;
 use std::sync::Mutex;
 use risc0_zkvm::NullSegmentRef;
-use risc0_zkvm_platform::syscall::{nr::SYS_READ,reg_abi::{REG_A3,REG_A4}};
+use risc0_zkvm_platform::syscall::{nr::{SYS_GETENV,SYS_READ,SYS_WRITE},reg_abi::{REG_A3,REG_A4,REG_A5}};
 
 #[derive(Copy,Clone)]
 struct Layout { module:u32, memory:u32, table:u32, entries:u32, fds:u32, input:u32, initialized:u32, marker:u32 }
@@ -20,9 +20,31 @@ fn layout(image:Digest) -> Result<Layout> {
 
 struct Boundary { bytes:Vec<u8>, globals:Vec<u64>, ptr:u32, fds:u32, pc:u32 }
 
-fn capture(ctx:&mut impl SyscallContext,map:Layout)->Result<Boundary> {
+struct Accessible {
+    hidden:Vec<(u32,u32)>,
+    used:Mutex<std::collections::BTreeSet<u32>>,
+}
+
+impl Accessible {
+    fn pages(&self,start:u32,stop:u32)->Result<()> {
+        if start==stop{return Ok(());}
+        ensure!(start<stop && stop<=1<<22,"invalid native page span");
+        let i=self.hidden.partition_point(|v|v.1<=start);
+        ensure!(self.hidden.get(i).is_none_or(|v|v.0>=stop),"required native page range {start}..{stop} is opaque");
+        self.used.lock().unwrap().extend(start..stop);
+        Ok(())
+    }
+    fn bytes(&self,addr:u32,len:u64)->Result<()> {
+        if len==0{return Ok(());}
+        let stop=u64::from(addr).checked_add(len).context("native address overflow")?;
+        ensure!(stop<=1u64<<32,"native host read exceeds the address space");
+        self.pages(addr/1024,stop.div_ceil(1024) as u32)
+    }
+}
+
+fn capture(ctx:&mut impl SyscallContext,map:Layout,accessible:&Accessible)->Result<Boundary> {
     let get=|ctx:&mut _,a:u32| -> Result<u32> {
-        let raw=SyscallContext::peek_page(ctx,a/1024)?;
+        accessible.bytes(a,4)?;let raw=SyscallContext::peek_page(ctx,a/1024)?;
         Ok(u32::from_le_bytes(raw[(a%1024) as usize..(a%1024) as usize+4].try_into()?))
     };
     let word=|ctx:&mut _,i:u32|get(ctx,map.module+i);
@@ -37,6 +59,7 @@ fn capture(ctx:&mut impl SyscallContext,map:Layout)->Result<Boundary> {
     let mut globals=vec![u64::from(word(ctx,4)?)];
     for offset in (8..=48).step_by(8){globals.push(long(ctx,offset)?);}
     globals.push(u64::from(word(ctx,56)?));
+    accessible.bytes(map.memory,size)?;
     let mut bytes=Vec::with_capacity(size as usize);
     for page in 0..u32::try_from(size/1024)? {
         bytes.extend_from_slice(&ctx.peek_page(map.memory/1024+page)?);
@@ -44,44 +67,63 @@ fn capture(ctx:&mut impl SyscallContext,map:Layout)->Result<Boundary> {
     Ok(Boundary{bytes,globals,ptr,fds,pc:ctx.get_pc()})
 }
 
-struct Hook<'a> { io:Replay<'a>, layout:Layout, boundary:&'a Mutex<Option<Boundary>>, input:&'a Mutex<Vec<u8>> }
+struct Hook<'a> { io:Replay<'a>, layout:Layout, boundary:&'a Mutex<Option<Boundary>>, input:&'a Mutex<Vec<u8>>, accessible:&'a Accessible,returning:&'a Mutex<Option<(u32,u32)>> }
 
 impl Syscall for Hook<'_> {
     fn host_read(&self,ctx:&mut impl SyscallContext,fd:u32,out:&mut[u8])->Result<u32>{
         let n=self.io.host_read(ctx,fd,out)?;
-        if fd!=0 {
-            let want=SYS_READ.as_str().as_bytes();
-            let mut word=Vec::new();
-            for b in 0..=want.len(){
-                let at=fd.checked_add(u32::try_from(b)?).context("original syscall address overflow")?;
-                let page=ctx.peek_page(at/1024)?;word.push(page[(at%1024) as usize]);if word.last()==Some(&0){break;}
+        if fd==0 {
+            let (a0,a1)=(*self.returning.lock().unwrap()).context("native split enters with a pending or unbound host result")?;
+            ensure!(n==8 && out==[a0.to_le_bytes(),a1.to_le_bytes()].concat(),"incorrect native host result");
+            if a0==1 && a1==0 && self.input.lock().unwrap().as_slice()==[0]{self.input.lock().unwrap().push(1);}
+        } else {
+            let read=SYS_READ.as_str().as_bytes();let write=SYS_WRITE.as_str().as_bytes();let getenv=SYS_GETENV.as_str().as_bytes();
+            let mut name=Vec::new();
+            for offset in 0..=read.len().max(write.len()).max(getenv.len()) {
+                let at=fd.checked_add(u32::try_from(offset)?).context("original syscall name overflow")?;
+                self.accessible.bytes(at,1)?;let page=ctx.peek_page(at/1024)?;let ch=page[(at%1024) as usize];
+                if ch==0{break;}name.push(ch);
             }
-            if word.len()==want.len()+1 && &word[..want.len()]==want && word[want.len()]==0 && ctx.peek_register(REG_A3)?==0 {
-                ensure!(ctx.peek_register(REG_A4)?==1 && self.boundary.lock().unwrap().is_none(),
+            let result=if name==read {
+                ensure!(ctx.peek_register(REG_A3)?==0 && ctx.peek_register(REG_A4)?==1 && out.is_empty() && self.boundary.lock().unwrap().is_none(),
                         "unexpected original stdin operation at the loaded frame boundary");
                 self.input.lock().unwrap().push(0);
-                *self.boundary.lock().unwrap()=Some(capture(ctx,self.layout)?);
-            }
+                *self.boundary.lock().unwrap()=Some(capture(ctx,self.layout,self.accessible)?);
+                (1,0)
+            } else if name==write {
+                ensure!((1..=3).contains(&ctx.peek_register(REG_A3)?) && out.is_empty(),"unsupported original fd write");
+                self.accessible.bytes(ctx.peek_register(REG_A4)?,u64::from(ctx.peek_register(REG_A5)?))?;
+                (0,0)
+            } else if name==getenv {
+                self.accessible.bytes(ctx.peek_register(REG_A3)?,u64::from(ctx.peek_register(REG_A4)?))?;
+                ensure!(out.iter().all(|x|*x==0),"unexpected original environment contents");
+                (u32::MAX,0)
+            } else {anyhow::bail!("unsupported original host effect during the final decision: {}",String::from_utf8_lossy(&name));};
+            *self.returning.lock().unwrap()=Some(result);
         }
         Ok(n)
     }
-    fn host_write(&self,ctx:&mut impl SyscallContext,fd:u32,b:&[u8])->Result<u32>{self.io.host_write(ctx,fd,b)}
+    fn host_write(&self,ctx:&mut impl SyscallContext,fd:u32,b:&[u8])->Result<u32>{
+        let n=self.io.host_write(ctx,fd,b)?;ensure!(n as usize==b.len(),"incomplete public native debug write");Ok(n)
+    }
 }
 
 pub fn extract(program:&Path,pinned:Digest,dir:&Path,out:&Path,forest:bool,sparse:bool,endorser:Option<Digest>)->Result<()> {
     let spec=layout(pinned)?;let start=Instant::now();
-    let (memory,root)=hybrid::checked_seed(program,pinned,dir,!forest,sparse,endorser)?;
+    let (memory,root,hidden)=hybrid::checked_seed(program,pinned,dir,!forest,sparse,endorser)?;
     let seed_seconds=start.elapsed().as_secs_f64();
     let env=ExecutorEnv::builder().write_slice(&[0u8]).segment_limit_po2(19).session_limit(Some(32<<19)).build()?;
-    let mut used=std::collections::BTreeSet::new();
-    let mut image=Some(memory.clone());let boundary=Mutex::new(None);let private=Mutex::new(Vec::new());
+    let accessible=Accessible{hidden,used:Mutex::new(std::collections::BTreeSet::new())};
+    // The stock SDK peeks register, suspend, and other system words outside ordinary instruction loads.
+    accessible.pages(0xffff_0000/1024,1<<22)?;
+    let mut image=Some(memory.clone());let boundary=Mutex::new(None);let private=Mutex::new(Vec::new());let returning=Mutex::new(None);
     let session=ExecutorImpl::new(env,memory)?.run_with_callback(|segment|{
         let trace:Trace=bincode::deserialize(&bincode::serialize(&segment)?)?;let raw=trace.inner;
-        used.extend(raw.partial_image.get_page_indexes());
+        for i in raw.partial_image.get_page_indexes(){accessible.pages(i,i+1)?;}
         let mut pre=image.take().context("missing original machine")?;
         ensure!(pre.image_id()==raw.claim.pre_state,"changed entering original RISC-V memory");
         let io=Hook{io:Replay{trace:&raw,reads:Cell::new(0),writes:Cell::new(0),pending:Cell::new(false)},
-                    layout:spec,boundary:&boundary,input:&private};
+                    layout:spec,boundary:&boundary,input:&private,accessible:&accessible,returning:&returning};
         let result=Executor::new(pre,&io,None,vec![],None).run(19,MAX_INSN_CYCLES,
                                CycleLimit::Soft(u64::from(raw.suspend_cycle)),|_|Ok(()))?;
         ensure!(result.segments==1 && result.claim==raw.claim
@@ -90,13 +132,12 @@ pub fn extract(program:&Path,pinned:Digest,dir:&Path,out:&Path,forest:bool,spars
         image=Some(result.post_image);
         Ok(Box::new(NullSegmentRef))
     })?;
-    ensure!(session.input==Digest::ZERO && session.exit_code==ExitCode::Halted(0) && private.into_inner().unwrap()==[0u8],
+    ensure!(session.input==Digest::ZERO && session.exit_code==ExitCode::Halted(0) && private.into_inner().unwrap()==[0u8,1],
             "source did not finish its original release");
     let journal=session.journal.context("missing original halt journal")?.bytes;
     ensure!(journal.len()==84 && &journal[..8]==b"CPCARRY1","wrong actual original source");
     let b=boundary.into_inner().unwrap().context("no original semantic decision read")?;
-    for addr in [spec.module,spec.marker,spec.fds,spec.input,spec.initialized]{used.insert(addr/1024);}
-    used.extend(spec.memory/1024..spec.memory/1024+u32::try_from(b.bytes.len()/1024)?);
+    let used=accessible.used.into_inner().unwrap();
     fs::create_dir_all(out)?;fs::write(out.join("needed-pages.json"),serde_json::to_vec(&used)?)?;
     fs::write(out.join("linear.memory"),&b.bytes)?;
     fs::write(out.join("original.journal"),&journal)?;
