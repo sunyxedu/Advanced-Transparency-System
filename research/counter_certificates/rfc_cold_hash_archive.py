@@ -62,7 +62,7 @@ class Plan:
             yield cls(horizon, budget, queries, windows, width, allowance, perfect, ragged)
 
 
-def write_archive(plan, leaves, perfect, suffix, publish, *, issued=None):
+def write_archive(plan, leaves, perfect, suffix, publish, *, issued=None, retained=None):
     """Write both digest streams while producing roots on the supplied calendar.
 
     leaves supplies original RFC leaf digests in order. If issued(size) is true,
@@ -72,7 +72,7 @@ def write_archive(plan, leaves, perfect, suffix, publish, *, issued=None):
     require(perfect.tell() == suffix.tell() == 0, 'archive output must start at zero')
     peaks = []
     seen = carry = folds = 0
-    period = plan.suffix_allowance + 1
+    period = plan.suffix_allowance + 1 if retained is None else None
     for seen, node in enumerate(leaves, 1):
         require(seen <= plan.horizon and type(node) is bytes and len(node) == 32,
                 'invalid raw digest or excess input')
@@ -85,14 +85,19 @@ def write_archive(plan, leaves, perfect, suffix, publish, *, issued=None):
                 perfect.write(node)
         peaks.append((width, node))
         issue = issued is None or issued(seen)
-        # The shallowest paid suffix is at period. All later depths in this
-        # fold are produced on the way to it. A root requires depth zero.
-        stop = 0 if issue else period
+        depths = None if retained is None else retained(seen)
+        shallowest = period if depths is None else min(depths, default=len(peaks))
+        paid = iter(()) if depths is None else iter(reversed(depths))
+        next_paid = next(paid, None)
+        # All selected depths are produced on the way to the shallowest one.
+        stop = 0 if issue else shallowest
         for depth in reversed(range(stop, len(peaks) - 1)):
             node = TreeHash.join(peaks[depth][1], node)
             folds += 1
-            if depth and depth % period == 0:
+            if depth and (depth % period == 0 if depths is None else depth == next_paid):
                 suffix.write(node)
+                if depths is not None:
+                    next_paid = next(paid, None)
         if issue:
             publish(seen, node)
     require(seen == plan.horizon and perfect.tell() == 32 * plan.perfect_words
@@ -116,12 +121,22 @@ class Reader:
         require(uint(size) and size <= self.plan.horizon, 'invalid historical size')
         return Cut(self, size)
 
+    def anchor(self, size, depth):
+        terminal = size.bit_count() - 1
+        allowance = self.plan.suffix_allowance
+        period = allowance + 1
+        anchor = min(terminal, ((depth + allowance) // period) * period)
+        if anchor == terminal:
+            return terminal, None, 0
+        previous = suffix_words(popcounts_through(size - 1), allowance)
+        return anchor, previous + (terminal - 1) // period - anchor // period, 0
+
 
 class Cut:
     def __init__(self, reader, size):
         self.reader = reader
         self.n = size
-        self.fresh = self.leaf_reads = self.digest_reads = 0
+        self.fresh = self.leaf_reads = self.digest_reads = self.locator_reads = 0
 
     def _read(self, descriptor, index):
         node = os.pread(descriptor, 32, 32 * index)
@@ -149,23 +164,19 @@ class Cut:
             require(start % size == 0, 'unaligned perfect subtree')
             return self._perfect(start, size)
         require(start and start + size == self.n, 'expected proper historical RFC suffix')
-        terminal = self.n.bit_count() - 1
         depth = self.n.bit_count() - size.bit_count()
-        allowance = self.reader.plan.suffix_allowance
-        period = allowance + 1
-        anchor = min(terminal, ((depth + allowance) // period) * period)
+        anchor, address, reads = self.reader.anchor(self.n, depth)
+        self.locator_reads += reads
         left = []
         for _ in range(depth, anchor):
             split = 1 << (size.bit_length() - 1)
             left.append(self._perfect(start, split))
             start += split
             size -= split
-        if anchor == terminal:
+        if address is None:
             node = self._perfect(start, size)
         else:
-            previous = suffix_words(popcounts_through(self.n - 1), allowance)
-            row = (terminal - 1) // period
-            node = self._read(self.reader.suffix, previous + row - anchor // period)
+            node = self._read(self.reader.suffix, address)
         for sibling in reversed(left):
             node = TreeHash.join(sibling, node)
         self.fresh += len(left)
