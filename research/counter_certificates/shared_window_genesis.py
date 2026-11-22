@@ -14,12 +14,14 @@ from birth_registry import head as birth_head
 from check_ct_certified_service import policy
 import checkpoint_manifest as manifest
 from compact_manifest_projection import natural
+from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
-from ct_semantic_index import varint
+from ct_semantic_index import key_bytes, varint
 import external_prefix_caps as caps
 import joint_binary_map as patricia
 from monotone_graph import Reader
 import nested_binary_control as binary
+import nested_postings as hist
 import nested_terminal as terminal
 from packed_digit_runs import require
 from rank_page_cover import Directory
@@ -119,18 +121,65 @@ class BinaryIndex:
     def __init__(self):
         self.ends={}
         self.tree=merkle.Directory()
+        self.max_frame_refs=0
+        self.max_frame_keys=0
+        self.emitting_records=0
 
-    def append(self,pairs):
+    def frame(self,base,end,rows,leaves,project,keys,positions):
+        groups={}
+        live=incidences=0
+        for pos in range(base,end):
+            # The approved persistent runner calls the WASM once per original record.
+            mapped=project([rows[pos]])
+            require(len(mapped)==1 and all(key_bytes(k) for k in mapped[0]),'invalid original policy emission')
+            active=set(mapped[0])
+            incidences+=len(active)
+            if not active:
+                continue
+            atom=hist.atom(pos,leaves[pos])
+            self.emitting_records+=1
+            for name in active:
+                if name in keys:
+                    positions[name].append(pos)
+                if name not in groups:
+                    groups[name]=(0,[])
+                count,peaks=groups[name]
+                old=len(peaks)
+                hist.carry(count,peaks,atom,hist.join)
+                groups[name]=count+1,peaks
+                live+=len(peaks)-old
+                self.max_frame_refs=max(self.max_frame_refs,live)
+        self.max_frame_keys=max(self.max_frame_keys,len(groups))
         changes={}
-        for key,node in pairs:
+        for name,(_,peaks) in groups.items():
+            key=route(name)
+            require(key not in changes,'original full-key routing collision')
             if key not in self.ends:
-                self.ends[key]=terminal.Archive()
-            end=self.ends[key]
-            # Full data lets the canonical carry run without its detached change proof.
-            record=terminal.Part(end.manager.count,terminal.one(node.ref),node)
-            end.manager.append_leaf(end.put(record))
-            changes[key]=binary.head(end.top.item)
+                self.ends[key]=terminal.Frontier()
+            item=self.ends[key].append_leaf(hist.fold(peaks,hist.join))
+            changes[key]=binary.head(item)
         write_keys(self.tree,changes)
+        return len(changes),incidences
+
+    def accounting(self):
+        unique=set()
+        slots=peaks=regions=pairs=0
+        for end in self.ends.values():
+            t=end.accounting()
+            slots+=t['allocated_peak_slots']+t['allocated_region_slots']
+            peaks+=t['current_peaks']
+            regions+=t['current_regions']
+            pairs+=t['pending_pairs']
+            for p in end.peaks.items:
+                if p is not None:
+                    unique.update((id(p.root),id(p.range_root)))
+            unique.update(id(r.belt_root) for r in end.regions.items if r is not None)
+        return dict(keys=len(self.ends),directory_nodes=max(0,2*len(self.ends)-1),
+                    terminal_inputs=sum(end.count for end in self.ends.values()),terminal_items=len(unique),
+                    terminal_joins=sum(end.joins for end in self.ends.values()),emitting_records=self.emitting_records,
+                    terminal_peaks=peaks,terminal_regions=regions,peak_region_allocated_slots=slots,
+                    pending_pairs=pairs,retained_historical_nodes=0,maximum_frame_peak_refs=self.max_frame_refs,
+                    maximum_frame_keys=self.max_frame_keys)
 
     @property
     def root(self):
@@ -197,17 +246,22 @@ def read(trust, kind, calendar, requests, wire, reader, wasm, go=None):
         with policy(reader,wasm,trust.policy) as project:
             base=0
             for i,end in enumerate(calendar[:max(issued,default=0)],1):
-                names=project(rows[base:end])
-                _,pairs=manifest.from_leaves(trust.policy,base,leaves[base:end],names)
-                native.append(pairs)
+                if kind=='ordinary':
+                    additions,seen=native.frame(base,end,rows,leaves,project,keys,positions)
+                    groups+=additions
+                    incidences+=seen
+                else:
+                    names=project(rows[base:end])
+                    _,pairs=manifest.from_leaves(trust.policy,base,leaves[base:end],names)
+                    native.append(pairs)
+                    groups+=len(pairs)
+                    for p,labels in enumerate(names,base):
+                        active=set(labels)
+                        incidences+=len(active)
+                        for k in active&keys:
+                            positions[k].append(p)
                 if i in issued:
                     require(native.root==issued[i],'different reconstructed original auxiliary root')
-                groups+=len(pairs)
-                for p,labels in enumerate(names,base):
-                    active=set(labels)
-                    incidences+=len(active)
-                    for k in active&keys:
-                        positions[k].append(p)
                 base=end
     answers=[]
     for _,_,_,key,lo,hi,last,_ in requests:
@@ -216,8 +270,11 @@ def read(trust, kind, calendar, requests, wire, reader, wasm, go=None):
         selected=found[b-1:b] if last and a<b else found[a:b]
         answers.append(tuple((p,rows[p]) for p in selected))
     distinct=set(pins)|{count}
-    return answers,dict(external_signed_size=size,source_records=count,source_bytes=sum(map(len,rows)),
+    work=dict(external_signed_size=size,source_records=count,source_bytes=sum(map(len,rows)),
                         native_frames=max(issued,default=0),old_auxiliary_pins=len(issued),raw_pins=len(pins),
                         group_updates=groups,key_occurrences=incidences,signature_siblings=siblings,
                         signed_frontier_forks=forks,raw_leaf_hashes=count,public_rfc_forks=count-count.bit_count()+
                         sum(n.bit_count()-1 for n in distinct if n),queries=len(requests),receipt_bytes=0)
+    if kind=='ordinary':
+        work['bi_frontier']=native.accounting()
+    return answers,work
