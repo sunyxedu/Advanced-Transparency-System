@@ -38,23 +38,24 @@ def test(root):
             reference = MomentArchive(limit, profile)
             for v in rows:
                 reference.extend([v])
-            for eager in (False, True):
-                path = root / f'{profile}-{limit}-{eager}'
-                with Writer(path, limit, profile, eager=eager) as writer, Reader(path) as other:
+            for eager, matched in ((False, False), (True, False), (False, True)):
+                path = root / f'{profile}-{limit}-{eager}-{matched}'
+                with Writer(path, limit, profile, eager=eager, matched_tail=matched) as writer, Reader(path) as other:
                     expect(FileExistsError, lambda: Writer(path, limit, profile, eager=eager))
                     for n, v in enumerate(rows, 1):
                         writer.append(v)
                         assert other.size == writer.size == n
                         for (low, degree, width), band in zip(writer.specs, writer.metrics(), strict=True):
+                            immediate = eager or (matched and low == 0)
                             slots = 2*band['ntt'] + band['ntt']*(band['ntt'].bit_length()-1) + degree
                             quota = (slots + width - 1) // width
                             assert band['job_slots'] == slots and band['quota'] == quota
-                            assert band['last_slots'] <= (slots if eager else quota)
+                            assert band['last_slots'] <= (slots if immediate else quota)
                             assert band['last_writes'] <= band['last_slots']
                             assert band['setup_butterflies'] == (band['ntt']//2) * (band['ntt'].bit_length()-1)
                             assert band['completed'] in (max(0,n//width-1),n//width)
                             if n % width == 0:
-                                assert band['completed'] == n//width - int(not eager)
+                                assert band['completed'] == n//width - int(not immediate)
                             states += 1
                         sample = [(n, rng.randrange(limit+1)), (rng.randrange(n+1), rng.randrange(limit+1))]
                         if n <= 9:
@@ -66,10 +67,15 @@ def test(root):
                             if m <= 9:
                                 assert actual == simple(rows, m, r)
                             if r:
-                                w = stride(r.bit_length()-1, profile)
-                                assert stats['anchor'] == max(0, m//w - int(not eager))*w
-                                assert stats['raw_words'] < (1+int(not eager))*w
-                                delayed += int(not eager and stats['raw_words'] >= w)
+                                k = r.bit_length()-1
+                                grid = stride(k, profile)
+                                w = max(1,grid//2) if matched else grid
+                                lag = not (eager or (matched and k == 0))
+                                assert stats['anchor'] == max(0,m//w-int(lag))*w
+                                assert stats['raw_words'] < (1+int(lag))*w
+                                if matched:
+                                    assert stats['raw_words'] < grid
+                                delayed += int(lag and stats['raw_words'] >= w)
                             checks += 1
                     for invalid in (True, -1, P):
                         expect(ValueError, lambda: writer.append(invalid))
@@ -118,7 +124,7 @@ def bench(root, rows, limit, profile, rounds):
     bulk = perf_counter_ns()-start
     gold = [eager.prefix(m,r)[0] for m,r in queries]
     result = {}
-    for method in ('paced', 'same_kernel_eager', 'adaptive_eager'):
+    for method in ('paced', 'paced_matched', 'same_kernel_eager', 'adaptive_eager'):
         measurements = []
         for turn in range(rounds):
             path = root / f'{method}-{limit}-{profile}-{turn}'
@@ -129,7 +135,8 @@ def bench(root, rows, limit, profile, rounds):
                 elapsed = timed_updates(rows, lambda v: arch.extend((v,)))
                 totals = dict(archived_words=arch.words, raw_words=len(arch.raw))
             else:
-                arch = Writer(path, limit, profile, eager=method=='same_kernel_eager')
+                matched = method == 'paced_matched'
+                arch = Writer(path, limit, profile, eager=method=='same_kernel_eager', matched_tail=matched)
                 setup = perf_counter_ns()-start
                 elapsed = timed_updates(rows, arch.append)
                 bands = arch.metrics()
@@ -139,9 +146,10 @@ def bench(root, rows, limit, profile, rounds):
                 # implemented state machines perform at each original position.
                 high = 0
                 for i in range(1,n+1):
-                    if method=='paced':
-                        step = sum(min(b['quota'], max(0,b['job_slots'] - ((i-1)%w)*b['quota']))
-                                   for b,(_,_,w) in zip(bands,arch.specs,strict=True) if i>w)
+                    if method in ('paced','paced_matched'):
+                        step = sum((b['job_slots'] if matched and low == 0 else min(b['quota'],
+                                    max(0,b['job_slots'] - ((i-1)%w)*b['quota'])))
+                                   for b,(low,_,w) in zip(bands,arch.specs,strict=True) if i>w or (matched and low==0))
                     else:
                         step = sum(b['job_slots'] for b,(_,_,w) in zip(bands,arch.specs,strict=True) if i%w==0)
                     high = max(high,step)
@@ -153,16 +161,23 @@ def bench(root, rows, limit, profile, rounds):
                 arch.close()
                 arch = Reader(path)
             tails = []
+            comparisons = dict(shorter=0, same=0, longer=0)
             start = perf_counter_ns()
             for (m,r), expected in zip(queries,gold,strict=True):
                 actual, stats = arch.prefix(m,r)
                 assert actual == expected
-                tails.append(stats if method=='adaptive_eager' else stats['raw_words'])
+                tail = stats if method=='adaptive_eager' else stats['raw_words']
+                tails.append(tail)
+                baseline = m % stride(r.bit_length()-1,profile) if r else 0
+                comparisons['shorter' if tail < baseline else 'longer' if tail > baseline else 'same'] += 1
+                if method == 'paced_matched' and r:
+                    assert tail < stride(r.bit_length()-1,profile)
             read_ns = perf_counter_ns()-start
             if isinstance(arch,Reader):
                 arch.close()
             measurements.append(dict(setup_ns=setup, actual_append_ns=summary(elapsed), total_append_ns=sum(elapsed),
-                                     cold_queries_ns=read_ns, raw_tail_words=summary(tails), **totals))
+                                     cold_queries_ns=read_ns, raw_tail_words=summary(tails),
+                                     total_raw_tail_words=sum(tails), tail_vs_eager=comparisons, **totals))
         result[method]=measurements
     return dict(records=n, max_degree=limit, profile=profile, verified_queries_per_method_run=len(queries),
                 bulk_native_adaptive_eager_ns=bulk, results=result)

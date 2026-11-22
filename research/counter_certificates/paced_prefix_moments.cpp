@@ -56,7 +56,7 @@ public:
 
     Band(Word w, Word first, Word d, int target, bool immediately)
         : width(w), low(first), degree(d), fd(target), eager(immediately) {
-        if (!w || (w & (w-1)) || !d || d > w || w > (Word(1)<<32) ||
+        if (!w || (w & (w-1)) || !d || w > (Word(1)<<32) || d > 2*w ||
                 d - 1 > (Word(1)<<32) - w || first >= P-1 || d > P-1-first)
             throw std::invalid_argument("inadmissible geometric transform");
         while (length < w + d - 1) { length *= 2; ++height; }

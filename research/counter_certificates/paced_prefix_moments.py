@@ -47,20 +47,23 @@ def native():
 
 
 def read_words(fd, start, count):
-    data = os.pread(fd, 8 * count, 8 * start)
-    require(len(data) == 8 * count, 'short published moment prefix')
     words = array('Q')
-    words.frombytes(data)
+    while len(words) < count:
+        length = min(count - len(words), 1 << 17)
+        data = os.pread(fd, 8 * length, 8 * (start + len(words)))
+        require(data and len(data) % 8 == 0, 'short published moment prefix')
+        words.frombytes(data)
     if sys.byteorder != 'little':
         words.byteswap()
     require(all(v < P for v in words), 'invalid persisted Goldilocks word')
     return words
 
 
-def geometry(capacity, profile):
+def geometry(capacity, profile, matched_tail=False):
     require(type(capacity) is int and 0 < capacity <= 1 << 31 and profile in PROFILES,
             'invalid fixed moment capacity or stride')
-    specs = [((1 << k) - 1, min(1 << k, capacity + 1 - (1 << k)), stride(k, profile))
+    specs = [((1 << k) - 1, min(1 << k, capacity + 1 - (1 << k)),
+              max(1, stride(k, profile) >> int(matched_tail)))
              for k in range(capacity.bit_length())]
     require(all(w + d - 1 <= 1 << 32 for _, d, w in specs), 'required transform exceeds field roots')
     return specs
@@ -71,10 +74,10 @@ class Reader:
 
     def __init__(self, directory):
         root = Path(directory)
-        magic, self.limit, profile, self.lag = HEADER.unpack((root / 'format').read_bytes())
-        require(magic == b'TLpace01' and profile < len(PROFILES) and self.lag in (0, 1),
+        magic, self.limit, profile, self.mode = HEADER.unpack((root / 'format').read_bytes())
+        require(magic == b'TLpace01' and profile < len(PROFILES) and self.mode in (0, 1, 2),
                 'incorrect paced moment file')
-        self.specs = geometry(self.limit, PROFILES[profile])
+        self.specs = geometry(self.limit, PROFILES[profile], self.mode == 2)
         with ExitStack() as opened:
             self.raw = opened.enter_context((root / 'raw').open('rb', buffering=0)).fileno()
             self.bands = [opened.enter_context((root / f'band{k}').open('rb', buffering=0)).fileno()
@@ -93,7 +96,8 @@ class Reader:
             return array('Q'), dict(anchor=n, raw_words=0, cached_words=0)
         k = r.bit_length() - 1
         w = self.specs[k][2]
-        anchor = max(0, n // w - self.lag) * w
+        lag = self.mode != 0 and (self.mode != 2 or k != 0)
+        anchor = max(0, n // w - int(lag)) * w
         stored = array('Q')
         if anchor:
             for fd, (low, count, width) in zip(self.bands[:k+1], self.specs[:k+1], strict=True):
@@ -101,9 +105,12 @@ class Reader:
                 stored.extend(read_words(fd, (anchor // width - 1) * count, min(count, r - low)))
         else:
             stored = array('Q', [0]) * r
-        if anchor < n:
-            delta = transform(read_words(self.raw, anchor, n - anchor), anchor, 0, r)
+        start = anchor
+        while start < n:
+            count = min(n - start, (1 << 32) - r + 1)
+            delta = transform(read_words(self.raw, start, count), start, 0, r)
             stored = array('Q', ((x+y) % P for x, y in zip(stored, delta, strict=True)))
+            start += count
         return stored, dict(anchor=anchor, raw_words=n-anchor, cached_words=r if anchor else 0)
 
     def close(self):
@@ -119,10 +126,11 @@ class Reader:
 class Writer:
     """A single writer; committed old prefixes remain visible after an interrupted append."""
 
-    def __init__(self, directory, max_degree, profile='linear', *, eager=False):
+    def __init__(self, directory, max_degree, profile='linear', *, eager=False, matched_tail=False):
         self.root = Path(directory)
-        self.specs = geometry(max_degree, profile)
-        require(type(eager) is bool, 'unknown moment publication mode')
+        require(type(eager) is bool and type(matched_tail) is bool and not (eager and matched_tail),
+                'unknown moment publication mode')
+        self.specs = geometry(max_degree, profile, matched_tail)
         self.root.mkdir(parents=True, exist_ok=True)
         self.size = 0
         self.failed = False
@@ -139,13 +147,14 @@ class Writer:
             self.raw = create('raw').fileno()
             for k, (low, count, width) in enumerate(self.specs):
                 fd = create(f'band{k}').fileno()
-                handle = lib.paced_moment_new(width, low, count, fd, eager)
+                handle = lib.paced_moment_new(width, low, count, fd, eager or (matched_tail and k == 0))
                 if not handle:
                     raise ValueError('unsupported or unallocatable native NTT plan')
                 opened.callback(lib.paced_moment_free, handle)
                 self.handles.append(handle)
             config = create('format')
-            config.write(HEADER.pack(b'TLpace01', max_degree, PROFILES.index(profile), int(not eager)))
+            mode = 2 if matched_tail else int(not eager)
+            config.write(HEADER.pack(b'TLpace01', max_degree, PROFILES.index(profile), mode))
             self.reader = opened.enter_context(Reader(self.root))
             self._files = opened.pop_all()
             cleanup.pop_all()
