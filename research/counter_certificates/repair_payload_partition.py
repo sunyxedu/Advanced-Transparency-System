@@ -27,13 +27,14 @@ def ranges(shapes,cap):
             while cursor and shape[cursor-1]<=x:cursor-=1
             sizes.append(sizes[-1]+cursor)
         pref.append(sizes)
-    costs=[0]+[None]*end;prev=[None]*(end+1)
+    costs=[(0,0)]+[None]*end;prev=[None]*(end+1)
     for b in range(1,end+1):
         for a in range(b-1,max(-1,b-cap-1),-1):
             fee=max(row[b]-row[a] for row in pref)
             if fee>cap:break
-            if costs[a] is not None and (costs[b] is None or costs[a]+fee<costs[b]):
-                costs[b]=costs[a]+fee;prev[b]=a
+            if costs[a] is None:continue
+            proposal=costs[a][0]+fee,costs[a][1]+1
+            if costs[b] is None or proposal<costs[b]:costs[b]=proposal;prev[b]=a
     require(costs[-1] is not None,'a single repair column exceeds the work budget')
     bands=[];b=end
     while b:
