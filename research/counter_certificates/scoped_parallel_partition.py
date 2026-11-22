@@ -15,9 +15,9 @@ class Plan:
     changed_versions: int
 
 
-def lifetimes(rows):
-    """Return [birth,last input use) intervals for versions that can cross a replay cut."""
-    states, spans = {}, []
+def history(rows):
+    """Return paid-version candidate intervals, their contents, and the frame's first page values."""
+    states, spans, initial = {}, [], {}
     writes = 0
     for t, entry in enumerate(rows, 1):
         prev_page = -1
@@ -25,17 +25,25 @@ def lifetimes(rows):
             require(uint(page) and prev_page < page and digest(before) and digest(after),
                     "unordered footprint or invalid page digest")
             prev_page = page
+            if page not in states:
+                initial[page] = before
             value, birth, _ = states.get(page, (before, 0, 0))
             require(value == before, "page history disagrees between consecutive uses")
             if before == after:
                 states[page] = value, birth, t
             else:
                 if birth:
-                    spans.append((birth, t))
+                    spans.append((birth, t, before))
                 states[page] = after, t, t
                 writes += 1
-    spans.extend((birth, last) for _, birth, last in states.values() if 0 < birth < last)
-    return spans, len(states), writes
+    spans.extend((birth, last, value) for value, birth, last in states.values() if 0 < birth < last)
+    return spans, initial, writes
+
+
+def lifetimes(rows):
+    """Return [birth,last input use) intervals for versions that can cross a replay cut."""
+    spans, initial, writes = history(rows)
+    return [(birth, end) for birth, end, _ in spans], len(initial), writes
 
 
 def raw_version_keys(rows, cuts):
