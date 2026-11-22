@@ -31,7 +31,7 @@ def verify_split_bundle(host, image, receipt, quilt_host, claims_path, proof, pr
     subprocess.run([quilt_host,"verify",claims_path,proof],capture_output=True,check=True)
 
 
-def prepare(quilt, original, output):
+def prepare(quilt, original, output, receipts=()):
     claims = json.loads((quilt / "prepare.claims.json").read_bytes())
     proof = (quilt / "prepare.wire").read_bytes()
     parts = json.loads((original / "segments.json").read_bytes())
@@ -55,11 +55,23 @@ def prepare(quilt, original, output):
         (output / (name+".expected")).write_bytes(expected)
     (output / "seals.input").write_bytes(b"NQstep01\x02" + k + bytes(64) + tape + field(published_journal) + field(b""))
     (output / "seals.expected").write_bytes(b"NQseals1" + k + committed_pair)
+    if receipts:
+        require(len(receipts) == len(parts), "expected a real SDK segment receipt for every masked pair")
+        data = bytearray(b"NQrawi01\x00" + k + endpoints + tape + field(published_journal) + field(proof))
+        for file in receipts:
+            encoded = file.read_bytes()
+            # The locked SDK SegmentReceipt starts with its fixint bincode Vec<u32> seal.
+            length = 4*int.from_bytes(encoded[:8], "little")
+            require(4 <= length <= len(encoded)-8, "truncated original segment seal")
+            data.extend(field(encoded[8:8+length]))
+        (output / "raw.input").write_bytes(data)
+        (output / "raw.expected").write_bytes(b"NQrawp01\x00" + k + endpoints + committed_pair)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("quilt", "original", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--receipts", type=Path, nargs="+", default=())
     args = parser.parse_args()
-    prepare(args.quilt,args.original,args.output)
+    prepare(args.quilt,args.original,args.output,args.receipts)

@@ -8,9 +8,11 @@ publish = false
 stack-sha = ["dep:risc0-zkvm-platform"]
 recycling-heap = ["risc0-zkvm/heap-embedded-alloc"]
 native-scope = ["dep:anyhow", "dep:risc0-zkp"]
+raw-scope = ["native-scope", "dep:risc0-circuit-rv32im"]
 
 [dependencies]
 anyhow = { version = "1", optional = true }
+risc0-circuit-rv32im = { version = "=4.1.0", default-features = false, optional = true }
 risc0-zkp = { version = "=3.0.6", default-features = false, optional = true }
 risc0-zkvm = { version = "=3.1.0", default-features = false, features = ["std"] }
 risc0-zkvm-platform = { version = "=2.2.3", default-features = false, optional = true }
@@ -19,3 +21,8 @@ risc0-zkvm-platform = { version = "=2.2.3", default-features = false, optional =
 name = "scoped_native_anchor"
 path = "src/bin/scoped_native_anchor/main.rs"
 required-features = ["native-scope"]
+
+[[bin]]
+name = "scoped_native_raw"
+path = "src/bin/scoped_native_raw/main.rs"
+required-features = ["raw-scope"]
