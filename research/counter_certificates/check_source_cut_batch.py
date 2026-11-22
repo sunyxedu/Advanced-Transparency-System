@@ -3,12 +3,15 @@
 import argparse
 from dataclasses import replace
 from hashlib import sha256
+from io import BytesIO
 import json
 import os
 from pathlib import Path
 import re
 from struct import pack
 import subprocess
+import sys
+import tarfile
 from tempfile import TemporaryDirectory
 from time import perf_counter
 from types import SimpleNamespace
@@ -151,7 +154,25 @@ def run_command(host,args,env,log):
     return dict(user_cycles=int(found[1]),segments=int(found[2])) if found else {}
 
 
-def run(case,base,root,stock):
+def build_guest(base,root,revision):
+    revision=subprocess.check_output(['git','rev-parse',revision+'^{commit}'],text=True).strip()
+    rel=Path('research/counter_certificates/ct_semantic_vm')
+    archive=subprocess.check_output(['git','archive',revision,rel])
+    work=base/('rebuild-'+revision[:12]);work.mkdir(exist_ok=True,parents=True)
+    with tarfile.open(fileobj=BytesIO(archive)) as tar:tar.extractall(work,filter='data')
+    sys.path.insert(0,str((work/rel).resolve()))
+    from build_recursion import compile_layer
+    tools=(root/'ct-semantic-vm-2026-11-18').resolve()
+    os.environ['CARGO_NET_OFFLINE']='true'
+    image=compile_layer('step',None,None,(tools/'rust/bin/rustc',tools/'target/release/ct-semantic-host'),
+                        (base/'rv-target').resolve(),work.resolve(),'00'*32,binary='source_cut_batch')
+    binary=(work/'source_cut_batch.bin').read_bytes()
+    require(image=='904dcf3f3198670293c2f87b8ba8198a5e6a22a64b0d32209b1c9d01d980783f','different historical research guest')
+    (base/'source_cut_batch.bin').write_bytes(binary);(base/'source_cut_batch.id').write_text(image+'\n')
+    return dict(revision=revision,image=image,packaged_binary_sha256=sha256(binary).hexdigest())
+
+
+def run(case,base,root,stock,prove):
     end,cuts=CASES[case];dest=base/case;dest.mkdir(exist_ok=True,parents=True)
     s=build_case(case,end,root=root);real=[v.size for v in s.views['ordinary'][1:]]
     parent=root/'large-original-source-2026-11-22'/case/str(end)/'published'/str(len(real))/'source.receipt'
@@ -211,7 +232,14 @@ def run(case,base,root,stock):
         refuse(lambda:batch.read(s.trust.raw_image,s.trust.policy,sizes,claim[:-32]+bytes(32),ids,selected,proof))
     sealed={}
     if stock:
-        receipt=(dest/'child.receipt').read_bytes();image=(base/'source_cut_batch.id').read_text().strip()
+        image=(base/'source_cut_batch.id').read_text().strip()
+        if prove and not (dest/'child.receipt').is_file():
+            begin=perf_counter();pending=dest/'child.next'
+            run_command(s.host,['prove',stock_new,dest/'input',pending,'succinct',parent],env,dest/'prove.log')
+            elapsed=perf_counter()-begin
+            require(verified_journal(s.host,image,pending)==claim,'reproved catalogue does not match the original source')
+            pending.replace(dest/'child.receipt');(dest/'prove-seconds').write_text(str(elapsed)+'\n')
+        receipt=(dest/'child.receipt').read_bytes()
         assert verified_journal(s.host,image,dest/'child.receipt')==claim
         for name,ids in [('all',all_ids),('three',sub),('last',[len(rows)-1])]:
             selected=[rows[i] for i in ids];sizes=[v.size for v in selected];opening=batch.expose(rows,ids)
@@ -237,13 +265,15 @@ def run(case,base,root,stock):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('case',choices=tuple(CASES),nargs='?')
-    p.add_argument('--stock',action='store_true');p.add_argument('--family',type=int)
+    p.add_argument('--stock',action='store_true');p.add_argument('--prove',action='store_true')
+    p.add_argument('--build',metavar='GIT_REVISION');p.add_argument('--family',type=int)
     p.add_argument('--root',type=Path,default=Path('tmp'));p.add_argument('--base',type=Path,default=Path('tmp/batch-source-cut-2026-11-22'))
     p.add_argument('--read',type=Path);p.add_argument('--cut',type=int,action='append')
     a=p.parse_args()
-    if a.family:out=hard_family(a.family)
+    if a.build:out=build_guest(a.base,a.root,a.build)
+    elif a.family:out=hard_family(a.family)
     elif a.read:
         items,signed=verify_packet(a.case,a.cut,a.read.read_bytes(),(a.base/'source_cut_batch.id').read_text().strip(),a.root)
         out=dict(rows=[(j.hex(),r.hex()) for j,r in items],signed_size=signed[0],signed=signed[1].hex())
-    else:out=run(a.case,a.base,a.root,a.stock)
+    else:out=run(a.case,a.base,a.root,a.stock or a.prove,a.prove)
     print(json.dumps(out,sort_keys=True))
