@@ -5,7 +5,7 @@ from copy import deepcopy
 from hashlib import sha256
 import json
 import os
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile,TemporaryDirectory
 from pathlib import Path
 import subprocess
 import sys
@@ -50,9 +50,26 @@ def put(path,data):
     os.replace(temporary,path)
 
 
+def run_receiver(case,kind,qwire,response):
+    installed=public_config(case,kind)
+    public_files=[
+        Path('tmp/horizon-projection-2026-11-21')/(case+'128')/'trust',
+        Path('tmp/horizon-projection-2026-11-21')/('final-binary_issuances.id' if kind=='ordinary' else 'final-registered_rows.id'),
+        RANGE_HOME/'resume/alphabetic_ranges.id',RANGE_HOME/'alphabetic_source.id',
+        PREFIX_HOME/'alphabetic_source.id',SORTED_HOME/'approved/flat_sorted_source.id',
+        installed.host,installed.reader,installed.wasm,installed.notes]
+    with TemporaryDirectory() as empty:
+        for src in public_files:
+            local=Path(empty)/src
+            local.parent.mkdir(parents=True,exist_ok=True)
+            local.symlink_to(src.resolve())
+        return subprocess.run([sys.executable,READER.resolve(),case,kind,qwire.resolve(),response.resolve()],
+                              cwd=empty,capture_output=True)
+
+
 def checked_reader(case,kind,qwire,response,truth):
     start=perf_counter()
-    call=subprocess.run([sys.executable,READER,case,kind,qwire,response],capture_output=True)
+    call=run_receiver(case,kind,qwire,response)
     require(call.returncode==0,call.stderr.decode()[-2000:])
     # Compare every raw byte and occurrence in canonical order, not merely quantities or warm digests.
     assert call.stdout==truth
@@ -61,7 +78,7 @@ def checked_reader(case,kind,qwire,response,truth):
 
 
 def ensure_rejection(case,kind,qfile,path):
-    result=subprocess.run([sys.executable,READER,case,kind,qfile,path],capture_output=True)
+    result=run_receiver(case,kind,qfile,path)
     require(result.returncode!=0 and not result.stdout,'invalid altered historical input accepted by detached reader')
 
 
@@ -257,6 +274,39 @@ def run(case,count,arms,out,dataset,*,negatives=True):
     return report
 
 
+def isolated_saved(case,count,out,arms):
+    area=out/case/str(count)
+    info=json.loads((area/('results-'+'-'.join(sorted(arms))+'.json')).read_bytes())
+    verified={}
+    checks=0
+    for kind,profiles in info['profiles'].items():
+        for cohort,v in profiles.items():
+            where=area/kind/cohort
+            q,truth=where/'request',(where/'records.cbor').read_bytes()
+            assert sha256(q.read_bytes()).hexdigest()==v['request_sha256'] and sha256(truth).hexdigest()==v['expected_sha256']
+            distinct={}
+            for name,row in v['matched'].items():
+                if 'same_as' in row:
+                    continue
+                template=area/'original-genesis' if name=='original_genesis' else where/name
+                for enc in ('sw','br11'):
+                    path=template.with_suffix('.'+enc)
+                    stated=row[enc] if name=='original_genesis' else row['formats'][enc]
+                    actual=sha256(path.read_bytes()).hexdigest()
+                    assert actual==stated['sha256']
+                    if actual not in distinct:
+                        result=checked_reader(case,kind,q,path,truth)
+                        assert result['sha256']==actual
+                        distinct[actual]=dict(name=path.name,bytes=result['bytes'],answer=result['answer_sha256'])
+                        checks+=1
+            verified[kind+'/'+cohort]=distinct
+    result=dict(unique_request_message_checks=checks,
+                local_state='Each reader starts in an empty working directory with only installed code, verifier IDs, public log policy, and the supplied request/response.',
+                responses=verified)
+    (area/'isolated-read.json').write_text(json.dumps(result,indent=2)+'\n')
+    return result
+
+
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('case',choices=['sabre','go'])
@@ -264,5 +314,9 @@ if __name__=='__main__':
     p.add_argument('--arms',nargs='+',choices=['original','range','flat'],default=['original','range','flat'])
     p.add_argument('--out',type=Path,default=AREA)
     p.add_argument('--dataset',type=Path,default=SOURCE)
+    p.add_argument('--verify-saved',action='store_true')
     opt=p.parse_args()
-    run(opt.case,opt.end,set(opt.arms),opt.out,opt.dataset)
+    if opt.verify_saved:
+        print(isolated_saved(opt.case,opt.end,opt.out,set(opt.arms))['unique_request_message_checks'])
+    else:
+        run(opt.case,opt.end,set(opt.arms),opt.out,opt.dataset)
