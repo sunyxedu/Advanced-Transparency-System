@@ -20,9 +20,7 @@ import group_boundary_log as groups
 import online_slot_anchor as os_anchor
 import online_slot_dictionary as os_dict
 from original_extension_indexes import build_case
-import registered_rows
 import run_position_source as runs
-from scaled_go_direct_source import CALENDAR
 from shared_issuance_cover import Catalogue
 from shared_manifest_source import stored_frame
 from snapshot_hash_archive import Archive as FlatArchive
@@ -46,7 +44,16 @@ def large_source():
     views={'ordinary':list(vs.values())}
     assert views['ordinary'][:len(previous.views['ordinary'])]==previous.views['ordinary']
     bundles=[bank.issuance(i) for i in vs]
-    return SimpleNamespace(raw=raw,labels=labels,tree=tree,ordinary=bank,views=views,sources=actual,
+    # Group nodes already held by the original BI posting archive. No BG2 endpoint is asserted at 49k.
+    handles={}
+    for k,archive in bank.base.index.ends.items():
+        for part in archive.nodes:
+            if part is not None and part.left is None:
+                assert part.item.inputs==1
+                n=part.history
+                handles[k,n.ref.first]=n
+    retained=SimpleNamespace(group_nodes=handles)
+    return SimpleNamespace(raw=raw,labels=labels,tree=tree,ordinary=bank,grouped=retained,views=views,sources=actual,
                            catalogues={'ordinary':Catalogue(actual['ordinary'],bundles)},earlier=previous,
                            images=previous.images,trust=previous.trust,host=previous.host,
                            signature=signature,notes=previous.notes,wasm=previous.wasm,reader=previous.reader)

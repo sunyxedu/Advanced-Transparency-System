@@ -5,9 +5,9 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from check_scaled_go_trace import build
 from check_shared_window_service import open128
 from original_extension_indexes import build_case
+from flat_sorted_source import opened_group
 from run_position_projection import Work,decode,reveal
 from shared_manifest_source import stored_frame
 
@@ -27,6 +27,7 @@ def project(s):
         for k,node in rows:
             proof=reveal(node)
             runs=decode(node.ref,proof,work)
+            assert tuple(p for a,b in runs for p in range(a,b+1))==tuple(p for p,_ in opened_group(node))
             metrics['groups']+=1
             metrics['occurrences']+=node.ref.count
             metrics['ambiguous_groups']+=bool(proof)
@@ -42,12 +43,8 @@ def project(s):
 
 
 def big():
-    from types import SimpleNamespace
-    rows,tree,labels,bank,views,_,summary=build(Path('tmp/go-scaled-direct-2026-11-22'),save=False)
-    trust=SimpleNamespace(policy=bytes.fromhex(summary['signed_policy']))
-    # Retained BI tapes prove the manifest headers. Build original per-group node handles from signed raw preimages.
-    return SimpleNamespace(ordinary=bank,raw=rows,labels=labels,tree=tree,trust=trust,
-                           views={'ordinary':list(views.values())})
+    from measure_run_source_controls import large_source
+    return large_source()
 
 
 if __name__=='__main__':

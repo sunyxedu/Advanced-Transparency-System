@@ -1,12 +1,14 @@
 """Per-key coordinate and original opaque-slot update certificates at a simultaneous native carry."""
 
 import argparse
-from hashlib import sha256
 import json
 from pathlib import Path
 
 import authenticated_slot_kernel as slot
 from ct_cold_disclosure import TreeHash
+from monotone_graph import Reader
+from rank_page_cover import Directory
+from rank_envelope_batch import _raw_packet,_read_raw
 import nested_postings as hist
 import run_position_step as run
 
@@ -47,6 +49,34 @@ def family(d,height):
     return results
 
 
+def spread(h,b):
+    n,answers=2**h,2**b
+    step_size=n//answers
+    tree=Directory(TreeHash,True)
+    leaves={}
+    group=hist.Group()
+    for p in range(n):
+        raw=TreeHash.leaf(p.to_bytes(8,'big'))
+        tree.append_leaf(raw)
+        if p%step_size==0:
+            group.append(hist.Node.single(p,raw))
+            leaves[p]=raw
+    selected=sorted(leaves)
+    root=group.root()
+    # Every returned original value binds at its posting atom. The full chronological subtree needs no opaque siblings.
+    rebuilt=hist.Group()
+    for p in selected:rebuilt.append(hist.Node.single(p,leaves[p]))
+    assert rebuilt.root().ref==root.ref
+    wire=bytearray()
+    _raw_packet(tree.at(n),(),selected,{n:tree.root()},wire)
+    assert len(wire)==32*answers*(h-b)
+    r=Reader(bytes(wire))
+    _read_raw(n,(),selected,{n:tree.root()},leaves,r)
+    r.done()
+    return dict(raw_size=n,requested_values=answers,raw_sibling_hashes=len(wire)//32,
+                whole_payload_bound_posting_sibling_hashes=0)
+
+
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--height',type=int,default=10)
@@ -55,4 +85,6 @@ if __name__=='__main__':
     area=Path('tmp/run-source-control-2026-11-22')
     area.mkdir(parents=True,exist_ok=True)
     (area/'carry-family.json').write_text(json.dumps(out,indent=2)+'\n')
-    print([v[-1] for v in out.values()])
+    patterns=[spread(12,b) for b in (0,2,4,8,12)]
+    (area/'sparse-payload-family.json').write_text(json.dumps(patterns,indent=2)+'\n')
+    print([v[-1] for v in out.values()],patterns)
