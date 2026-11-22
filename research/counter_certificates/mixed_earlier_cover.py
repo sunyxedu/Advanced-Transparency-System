@@ -23,7 +23,6 @@ from pascal_packed_archive import Native,PackedView
 import pascal_packed_archive_link as rebracket
 import rank_envelope_batch as ranks
 import shared_issuance_cover as issued
-import shared_window_genesis as genesis
 import snapshot_hash_archive as index
 import snapshot_window_service as windows
 import sorted_batch_edit as edits
@@ -119,9 +118,13 @@ def propose(s,start,raw,advice,hashes):
 def partition(qs,rows,seam):
     by_key=defaultdict(list)
     for k,p,_ in rows:by_key[k].append(p)
+    return partition_positions(qs,by_key,seam)
+
+
+def partition_positions(qs,by_key,seam):
     earlier=[];uses=[];late=[]
     for k,lo,hi,last in qs:
-        found=by_key[k];a,b=bisect_left(found,max(lo,seam)),bisect_left(found,hi)
+        found=by_key.get(k,());a,b=bisect_left(found,max(lo,seam)),bisect_left(found,hi)
         hits=found[max(a,b-1) if last else a:b] if hi>seam else []
         late.append(hits)
         if lo<min(hi,seam) and not(last and hits):uses.append(len(earlier));earlier.append((k,lo,min(hi,seam),last))
