@@ -1,10 +1,7 @@
 """Joint integral optimization of chain boundaries, extra original hashes and shared Merkle frontiers."""
 
 from bisect import bisect_left
-
-import numpy as np
-from scipy.optimize import Bounds,LinearConstraint,milp
-from scipy.sparse import coo_matrix
+from math import inf
 
 from extended_successor import key_code
 from rank_page_cover import split_size
@@ -18,7 +15,7 @@ class Model:
     def var(self,lo=0,hi=1,price=0):
         i=len(self.price);self.price.append(price);self.lower.append(lo);self.upper.append(hi);return i
     def pay(self,i,v):self.price[i]+=v
-    def row(self,x,lo=-np.inf,hi=np.inf):
+    def row(self,x,lo=-inf,hi=inf):
         j=len(self.lo);self.lo.append(lo);self.hi.append(hi)
         for i,c in x:
             self.rows.append(j);self.cols.append(i);self.coeffs.append(c)
@@ -39,6 +36,9 @@ class Model:
         self.row([(z,1),(a,-1),(b,-1)],hi=0)
         return z
     def solve(self,limit):
+        import numpy as np
+        from scipy.optimize import Bounds,LinearConstraint,milp
+        from scipy.sparse import coo_matrix
         matrix=coo_matrix((self.coeffs,(self.rows,self.cols)),shape=(len(self.lo),len(self.price))).tocsc()
         arg=dict(mip_rel_gap=0.0,presolve=True)
         if limit is not None:arg['time_limit']=limit
@@ -77,7 +77,7 @@ def tree(model,n,anchors,eligible,word,work):
     visit(0,n,0,len(ranked))
 
 
-def solve(instance,*,hash_price=0,seconds=None,external=()):
+def integer_optimum(instance,*,hash_price=0,seconds=None,external=()):
     if type(hash_price) is not int or hash_price<0:raise ValueError('nonnegative integral hash tariff required')
     model=Model();ix=instance.index;w=instance.w;names=instance.names
     edges={};sites={};occ={};heads={};avail={};ghost={}
@@ -134,6 +134,13 @@ def solve(instance,*,hash_price=0,seconds=None,external=()):
             spans.append((start,j));j+=1
         result[k]=spans
     return result,info
+
+
+def solve(instance,*,hash_price=0,seconds=None,external=()):
+    if len(instance.mandatory)<=2 and (not external or not hash_price):
+        from ordered_successor_replay import solve as ordered
+        return ordered(instance,hash_price=hash_price,external=external)
+    return integer_optimum(instance,hash_price=hash_price,seconds=seconds,external=external)
 
 
 def cost(work,instance,hash_price):
