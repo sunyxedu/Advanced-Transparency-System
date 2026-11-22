@@ -2,21 +2,16 @@
 
 import argparse
 from bisect import bisect_right
-from hashlib import sha256
-from itertools import combinations
 import json
-from math import comb
 from pathlib import Path
 from random import Random
 from types import SimpleNamespace
 
-import check_shared_window_service as original
 from check_binary_batch_optimum import shapes
 from check_snapshot_hash_archive import source_frames
 import compact_snapshot_hash as compact
 from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
-import flat_sorted_source as flat
 from pascal_range_index import Layout,capacity,exact_height,parameters,worst_runs
 import shared_window_codec as codec
 from snapshot_hash_archive import Archive,read
@@ -100,6 +95,7 @@ def dataset(case,n):
 
 
 def sizes(q,raw,truth,layouts):
+    import pascal_range_wire as ordinal
     result={}
     for name,(layout,head) in layouts.items():
         p=layout.prove(q,raw)
@@ -109,6 +105,13 @@ def sizes(q,raw,truth,layouts):
         wire,_=codec.encode(pub)
         assert read(head,q,codec.decode(wire))==truth
         result[name]=dict(hidden=hidden,hash_joins=p[1].count(2),warm_bytes=len(wire))
+        if name!='original_flat':
+            mode=name if name in ('exact','rfc') else 'pascal'
+            groups={'eight':8,'thirtytwo':32}.get(name,1)
+            compact_ranks=ordinal.encode(head,q,p)
+            by_rank,_=codec.encode(compact_ranks)
+            assert ordinal.read(head,q,codec.decode(by_rank),mode=mode,groups=groups)==truth
+            result[name]['canonical_ordinal_bytes']=len(by_rank)
     return result
 
 
@@ -147,6 +150,8 @@ def evaluate(case,n,out):
                 empties.append((i-1,a,p+1,p+2))
             elif r>0:
                 empties.append((i-1,b,0,r))
+    from pascal_window_cost import native_directions,real_complete
+    directions['original_flat']=native_directions(native)
     def difficulty(entry):
         i=entry[0]
         return directions['rfc'][i][1]+directions['rfc'][i+1][0]
@@ -170,6 +175,17 @@ def evaluate(case,n,out):
         q=[(route(key),0,end,False) for key in selected]
         truth=tuple(tuple((i,raw[i]) for i in positions[k]) for k in selected)
         workloads[label]=sizes(q,raw,truth,store)
+    actual_ranges={}
+    route_windows={}
+    for name,d in directions.items():
+        actual_ranges[name],route_windows[name]=real_complete(keys,d)
+    for name in ('rfc','pascal','exact','original_flat'):
+        for k in (1,32):
+            choices=route_windows[name][:k]
+            q=[(route_,lo,hi,False) for _,_,route_,lo,hi in choices]
+            positions_by_route={route(key):pos for key,pos in positions.items()}
+            truth=tuple(tuple((i,raw[i]) for i in positions_by_route[key] if lo<=i<hi) for key,lo,hi,_ in q)
+            workloads[name+'_range_'+str(k)]=sizes(q,raw,truth,store)
     fronts={}
     for name in ('rfc','pascal','exact','eight','thirtytwo'):
         tree=store[name][0]
@@ -183,7 +199,7 @@ def evaluate(case,n,out):
         fronts[name]=by_k
     report=dict(raw_records=end,occurrences=len(rows),route_keys=len(names),calendars=len(calendar),
                 permitted_range_optimum=exact_height(len(rows)),origins=worst,raw_empty_windows=len(empties),
-                admissible_absent_costs=summary,attained_multi_bounds=fronts,matched_workloads=workloads,
+                admissible_absent_costs=summary,all_complete_windows=actual_ranges,attained_multi_bounds=fronts,matched_workloads=workloads,
                 newly_generated_layout_roots_are_replay=case=='large')
     (out/(case+str(end)+'.json')).write_text(json.dumps(report,indent=2,sort_keys=True)+'\n')
     return report
