@@ -20,7 +20,7 @@ def fingerprint(path):
 
 
 def build(folder,target,toolchain,revision,*,binary="online_slot_checkpoint",policy=None):
-    if binary not in ("online_slot_checkpoint","alphabetic_source","flat_sorted_source","alphabetic_ranges","sorted_edit_source","sorted_edit_raw","sorted_edit_edges","historical_layout_source","covering_history","causal_cover","seeded_causal_cover","range_shape_source","run_position_source","pascal_source","successor_source"):
+    if binary not in ("online_slot_checkpoint","alphabetic_source","flat_sorted_source","alphabetic_ranges","sorted_edit_source","sorted_edit_raw","sorted_edit_edges","historical_layout_source","covering_history","causal_cover","seeded_causal_cover","causal_cover_seed","range_shape_source","run_position_source","pascal_source","successor_source"):
         raise ValueError("unknown committed source guest")
     if policy is None:
         policy="00"*32
@@ -50,12 +50,14 @@ def build(folder,target,toolchain,revision,*,binary="online_slot_checkpoint",pol
     names=["Cargo.toml","Cargo.lock","step/Cargo.toml","checkpoint_carry.rs","checkpoint_hash.rs",
            "step/src/bin/monotone_graph/wire.rs"]
     names.extend(str(p.relative_to(vm)) for p in sorted((vm/"step/src/bin"/binary).glob("*.rs")))
-    if binary in ("sorted_edit_edges","historical_layout_source","covering_history","causal_cover","seeded_causal_cover"):
+    if binary in ("sorted_edit_edges","historical_layout_source","covering_history","causal_cover","seeded_causal_cover","causal_cover_seed"):
         names.extend("step/src/bin/sorted_edit_source/"+f for f in ("edit.rs","transition.rs"))
     if binary in ("covering_history","causal_cover","seeded_causal_cover"):
         names.append("step/src/bin/historical_layout_source/terms.rs")
-    if binary in ("causal_cover","seeded_causal_cover"):
+    if binary in ("causal_cover","seeded_causal_cover","causal_cover_seed"):
         names.append("step/src/bin/covering_history/capacities.rs")
+    if binary=="causal_cover_seed":
+        names.append("step/src/bin/causal_cover/shape.rs")
     if binary=="seeded_causal_cover":
         names.extend("step/src/bin/causal_cover/"+f for f in ("shape.rs","engine.rs"))
     report=dict(commit=commit,binary=binary,policy_parameter=policy,guest_image=image,sources={n:fingerprint(vm/n) for n in names},
@@ -74,7 +76,7 @@ if __name__=="__main__":
     p.add_argument("target",type=Path)
     p.add_argument("--toolchain",type=Path,default=Path("tmp/ct-semantic-vm-2026-11-18"))
     p.add_argument("--revision",default="HEAD")
-    p.add_argument("--binary",choices=("online_slot_checkpoint","alphabetic_source","flat_sorted_source","alphabetic_ranges","sorted_edit_source","sorted_edit_raw","sorted_edit_edges","historical_layout_source","covering_history","causal_cover","seeded_causal_cover","range_shape_source","run_position_source","pascal_source","successor_source"),default="online_slot_checkpoint")
+    p.add_argument("--binary",choices=("online_slot_checkpoint","alphabetic_source","flat_sorted_source","alphabetic_ranges","sorted_edit_source","sorted_edit_raw","sorted_edit_edges","historical_layout_source","covering_history","causal_cover","seeded_causal_cover","causal_cover_seed","range_shape_source","run_position_source","pascal_source","successor_source"),default="online_slot_checkpoint")
     p.add_argument("--policy-sha")
     args=p.parse_args()
     print(json.dumps(build(args.output.resolve(),args.target,args.toolchain,args.revision,binary=args.binary,policy=args.policy_sha),sort_keys=True))
