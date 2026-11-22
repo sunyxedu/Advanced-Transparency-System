@@ -18,6 +18,22 @@ def occurrence(k,p,h):
 EMPTY=(0,TreeHash.empty)
 
 
+def sampling(epoch,stride,top_level,budget):
+    if budget is None:
+        return stride,top_level
+    # A cold original point proof and its boundary lookups use only a constant
+    # number of paths per band. Round the gap down to keep successive grids nested.
+    levels=(epoch+1).bit_length()
+    wanted=max(1,((1+budget//(512*levels)).bit_length()-1)//2)
+    return 1<<(wanted.bit_length()-1),2*levels
+
+
+def sampled(level,stride,top,selected):
+    if selected is not None:
+        return level in selected
+    return level%stride==0 or level>=top
+
+
 class Versions:
     def __init__(self):
         self.dates=[]
@@ -51,15 +67,21 @@ class Head:
 
 class Archive:
     """A four-way insert-only B+ tree with a persistent topology and delayed batch hashing."""
-    def __init__(self,stride=1,top_level=1<<30):
+    def __init__(self,stride=1,top_level=1<<30,*,budget=None,levels=None):
         require(type(stride) is int and stride>0 and type(top_level) is int and top_level>=0,"invalid sampling levels")
-        self.stride,self.top_level=stride,top_level
+        require(budget is None or uint(budget),"invalid historical proof budget")
+        self.levels=None if levels is None else frozenset(levels)
+        require(self.levels is None or budget is None and all(uint(h) for h in self.levels),
+                "incompatible historical level selectors")
+        self.stride,self.top_level,self.budget=stride,top_level,budget
         self.pages=[Page(0,())]
+        self.level_pages={0:[0]}
         self.parents=[None]
         self.history=[Versions()]
         self.history[0].save(0,self.pages[0])
         self.samples=[Versions()]
-        self.samples[0].save(0,{(0,0):EMPTY})
+        if self.levels is None or 0 in self.levels:
+            self.samples[0].save(0,{(0,0):EMPTY})
         self.live=[EMPTY]
         self.raw_hashes={}
         self.terms={}
@@ -70,6 +92,7 @@ class Archive:
     def _new(self,page,parent,dirty):
         i=len(self.pages)
         self.pages.append(page)
+        self.level_pages.setdefault(page.level,[]).append(i)
         self.history.append(Versions())
         self.samples.append(Versions())
         self.live.append(EMPTY)
@@ -130,7 +153,8 @@ class Archive:
                 changed.add(pid)
                 pid=self.parents[pid]
         hashes=0
-        def refresh(pid):
+        stride,top=sampling(epoch,self.stride,self.top_level,self.budget)
+        def refresh(pid,stable_children=False):
             nonlocal hashes
             page=self.pages[pid]
             micro={}
@@ -140,7 +164,7 @@ class Archive:
                     value=EMPTY
                 elif n==1:
                     s=page.slots[a]
-                    if page.level and s in changed:
+                    if page.level and not stable_children and s in changed:
                         refresh(s)
                     value=self.live[s] if page.level else (1,self.terms[s])
                 else:
@@ -154,19 +178,31 @@ class Archive:
                     micro[a,n]=value
                 return value
             self.live[pid]=visit(0,len(page.slots))
-            if page.level%self.stride==0 or page.level>=self.top_level:
+            if sampled(page.level,stride,top,self.levels):
                 self.samples[pid].save(epoch,micro)
         if changed:
             refresh(self.root)
+        writes=hashes
+        if self.budget is not None:
+            old_stride,old_top=sampling(epoch-1,self.stride,self.top_level,self.budget)
+            if old_stride!=stride:
+                for level,ids in self.level_pages.items():
+                    if level%stride==0 and level%old_stride and level<old_top:
+                        for pid in ids:
+                            if pid not in changed:
+                                refresh(pid,True)
         n,value=self.live[self.root]
         head=Head(size,n,value,self.root)
         self.heads.append(head)
-        self.work.append(dict(occurrences=len(seen),edited_pages=len(dirty),hashed_pages=len(changed),internal_hashes=hashes))
+        self.work.append(dict(occurrences=len(seen),edited_pages=len(dirty),hashed_pages=len(changed),
+                              internal_hashes=writes,resampling_hashes=hashes-writes))
         return head
 
-    def snapshot(self,epoch):
+    def snapshot(self,epoch,*,levels=None):
         require(uint(epoch) and epoch<len(self.heads),"unknown source release")
-        return Snapshot(self,epoch)
+        require(levels is None or self.levels is None and self.budget is None and self.stride==1,
+                "an arbitrary sampling simulation requires the complete native archive")
+        return Snapshot(self,epoch,levels=levels)
 
     def storage(self):
         sample_maps=[v for log in self.samples for v in log.values]
@@ -177,12 +213,14 @@ class Archive:
 
 
 class Snapshot:
-    def __init__(self,archive,epoch):
+    def __init__(self,archive,epoch,*,levels=None):
         self.archive,self.epoch=archive,epoch
         self.head=archive.heads[epoch]
         self.hashes=0
         self.memo={}
         self.reads={}
+        self.stride,self.top_level=sampling(epoch,archive.stride,archive.top_level,archive.budget)
+        self.levels=archive.levels if levels is None else levels
 
     def page(self,pid):
         if pid not in self.reads:
@@ -199,7 +237,7 @@ class Snapshot:
         if cell in self.memo:
             return self.memo[cell]
         value=None
-        if p.level%self.archive.stride==0 or p.level>=self.archive.top_level:
+        if sampled(p.level,self.stride,self.top_level,self.levels):
             value=self.archive.samples[pid].at(self.epoch).get((a,n))
         if value is None:
             if not n:
@@ -299,7 +337,36 @@ def validate(k,lo,hi,last,n):
             "invalid original query bounds")
 
 
+def answer_positions(head,requests,positive,keys,ranks):
+    positions=[]
+    for k,lo,hi,last in requests:
+        validate(k,lo,hi,last,head.size)
+        if positive:
+            a=bisect_left(keys,(k,lo))
+            require(hi==lo+1 and a<len(keys) and keys[a]==(k,lo),"missing promised positive window")
+            positions.append((lo,))
+            continue
+        if lo==hi:
+            positions.append(())
+            continue
+        a=bisect_left(keys,(k,lo))
+        b=bisect_left(keys,(k,hi))
+        before=(b-1 if last else a-1)
+        left=ranks[before] if before>=0 else -1
+        right=ranks[b] if b<len(keys) else head.count
+        require(right-left-1==(0 if last else b-a),"hidden original occurrence could change the answer")
+        positions.append(tuple(p for _,p in keys[max(a,b-1) if last else a:b]))
+    return positions
+
+
 def read(head,requests,packet):
+    if type(packet) is list and packet and packet[0] in (b"BHpack01",b"BHpack02"):
+        from compact_snapshot_hash import read_compact
+        return read_compact(head,requests,packet)
+    return _read(head,requests,packet)
+
+
+def _read(head,requests,packet,prehashed=None):
     require(type(packet) is list and len(packet)==3 and packet[0] in (b"BHquery1",b"BHposit1"),"invalid sorted history proof")
     positive=packet[0]==b"BHposit1"
     _,proof,raw=packet
@@ -341,26 +408,9 @@ def read(head,requests,packet):
         require(not pending and stack==[(head.count,head.digest)],"different original sorted head")
     if head.count==0:
         require(head.digest==TreeHash.empty,"wrong empty sorted state")
-    positions=[]
-    for k,lo,hi,last in requests:
-        validate(k,lo,hi,last,head.size)
-        if positive:
-            a=bisect_left(keys,(k,lo))
-            require(hi==lo+1 and a<len(keys) and keys[a]==(k,lo),"missing promised positive window")
-            positions.append((lo,))
-            continue
-        if lo==hi:
-            positions.append(())
-            continue
-        a=bisect_left(keys,(k,lo))
-        b=bisect_left(keys,(k,hi))
-        before=(b-1 if last else a-1)
-        left=ranks[before] if before>=0 else -1
-        right=ranks[b] if b<len(keys) else head.count
-        require(right-left-1==(0 if last else b-a),"hidden original occurrence could change the answer")
-        positions.append(tuple(p for _,p in keys[max(a,b-1) if last else a:b]))
+    positions=answer_positions(head,requests,positive,keys,ranks)
     wanted=sorted({p for answer in positions for p in answer})
-    require(len(raw)==len(wanted) and all(type(v) is bytes and TreeHash.leaf(v)==leaves[p] for p,v in zip(wanted,raw)),
+    require(len(raw)==len(wanted) and all(type(v) is bytes and (TreeHash.leaf(v) if prehashed is None else prehashed[p])==leaves[p] for p,v in zip(wanted,raw)),
             "unbound original output bytes")
     result=dict(zip(wanted,raw))
     return tuple(tuple((p,result[p]) for p in answer) for answer in positions)
