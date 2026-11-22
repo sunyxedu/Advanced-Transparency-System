@@ -65,13 +65,14 @@ EMPTY=Key(0,0,NO_FRONT,NO_BAG,None)
 
 class Access:
     """One ordered opening stream. New cells and repeated reads of an old cell are free on the wire."""
-    def __init__(self,*,archive=None,packet=None,join=hist.join):
+    def __init__(self,*,archive=None,packet=None,join=hist.join,disclose=True):
         require((archive is None)!=(packet is None),"ambiguous slot-cell prover/reader mode")
         self.archive=archive
         self.reader=Reader(packet) if archive is None else None
         self.known={}
         self.out=bytearray()
         self.joiner=join
+        self.disclose=disclose
         self.reads=self.writes=self.joins=self.pushes=self.pops=0
 
     def load(self,kind,address):
@@ -79,7 +80,8 @@ class Access:
             if self.reader is None:
                 value=self.archive.get(address)
                 require(type(value) is bytes and len(value)==SIZES[kind],"unavailable earlier frontier cell")
-                self.out.extend(value)
+                if self.disclose:
+                    self.out.extend(value)
             else:
                 value=self.reader.take(SIZES[kind])
             require(sha256(kind+value).digest()==address,"unbound earlier frontier or skew cell")

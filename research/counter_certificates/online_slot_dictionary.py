@@ -3,9 +3,11 @@
 from copy import copy
 from dataclasses import dataclass
 from struct import pack
+from threading import RLock
 
 import authenticated_slot_kernel as slots
 import binary_historical_control as binary
+from checkpoint_manifest import Manifest
 from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as caps
@@ -184,13 +186,52 @@ def advance(source,old,packet,*,expected=None,old_aux=None,new_aux=None):
     return tip
 
 
-def replay(source,packets,*,expected=None):
+def replay(source,packets,*,expected=None,through=None):
     """Cold verification from the authenticated source genesis; return a locally established tip."""
     tip=genesis(source)
     for packet in packets:
         tip=advance(source,tip,packet)
-    require(expected is None or tip==expected,"incorrect end of the slot replay")
+    require((expected is None or tip==expected) and (through is None or tip.view.epoch==through),
+            "incorrect end of the slot replay")
     return tip
+
+
+def retained(source,original_frames=None,*,through=None):
+    """Rebuild with a full local dictionary. Only the original source evidence is received."""
+    if through is None:
+        through=source.epochs
+    require(uint(through) and through<=source.epochs,"unknown retained-state horizon")
+    if original_frames is None:
+        require(source.projection is not None,"original issued frame openings required")
+        original_frames=([b"",b""] for _ in range(through))
+    frames=iter(original_frames)
+    missing=object()
+    directory=joint.JointDirectory()
+    archive={}
+    keys={}
+    history=Directory(TreeHash,True)
+    saved=[genesis(source)]
+    for e in range(1,through+1):
+        proof=next(frames,missing)
+        require(proof is not missing,"missing original frame for retained verifier")
+        previous,current,rows=source.rows(e,proof)
+        require(saved[-1].view.source_pin()==previous.underlying(),"disconnected original publication")
+        access=slots.Access(archive=archive,disclose=False)
+        heads={}
+        for k,g in rows:
+            require(k not in heads and previous.size<=g.first<=g.last<current.size,"repeated or misplaced original key")
+            key=slots.append(keys.get(k,slots.EMPTY),g,access)
+            keys[k]=key
+            heads[k]=key.head(source.scope,k)
+        access.store()
+        if heads:
+            ordered=sorted(heads)
+            directory.node=joint.merge(directory.node,ordered,[pat.leaf(k,heads[k]) for k in ordered],0,len(ordered))
+        view=View(*current.underlying(),directory.root)
+        history.append_leaf(issued(source.scope,view))
+        saved.append(Checkpoint(source.scope,view,history.root()))
+    require(next(frames,missing) is missing,"extra source frame beyond the retained horizon")
+    return tuple(saved)
 
 
 def _path(packet):
@@ -264,9 +305,11 @@ def read(source,tip,request,packet):
     return _nested(summary,lo,hi,last,posting)
 
 
-def cold_read(kind,trust,image,host,receipt,signed,notes,packets,request,proof,*,normalized=None,expected=None):
+def cold_read(kind,trust,image,host,receipt,signed,notes,packets,request,proof,*,normalized=None,expected=None,through=None):
     source=Source.cold(kind,trust,image,host,receipt,signed,notes,normalized=normalized)
-    tip=replay(source,packets,expected=expected)
+    if through is None:
+        through=source.epochs if expected is None else expected.view.epoch
+    tip=replay(source,packets,expected=expected,through=through)
     return read(source,tip,request,proof)
 
 
@@ -280,16 +323,24 @@ class Publisher:
         self.checkpoints=[genesis(source)]
         self.map_roots=[None]
         self.packets=[]
+        self.lock=RLock()
 
     def publish(self,manifest,handles):
         """Keep historical native subtrees for answering; only original descriptors enter the verified transition."""
+        with self.lock:
+            return self._publish(manifest,handles)
+
+    def _publish(self,manifest,handles):
         source=self.source
         old=self.checkpoints[-1]
         e=old.view.epoch+1
+        require(e<=source.epochs and type(manifest) is Manifest and manifest.base==old.view.size
+                and manifest.policy==source.verified[0].policy,"nonconsecutive original manifest")
         src=source.frame_proof(e,self.catalogue,manifest)
         previous,current,rows=source.rows(e,src)
         handles=tuple(handles)
-        require(old.view.source_pin()==previous.underlying() and tuple((k,v.ref) for k,v in handles)==rows,
+        require(old.view.source_pin()==previous.underlying() and current.size==manifest.base+manifest.count
+                and manifest.rows==rows and tuple((k,v.ref) for k,v in handles)==rows,
                 "producer handle differs from a certified source group")
         units=dict(handles)
         changes={}
@@ -338,10 +389,15 @@ class Publisher:
         return new,wire,dict(reads=access.reads,writes=access.writes,joins=access.joins,pushes=access.pushes,pops=access.pops,
                              patricia=len(proof),old_keys=len(before),old_cells=len(access.out),history=len(peaks),wire=len(wire))
 
-    def prove(self,request):
+    def prove(self,request,*,through=None):
+        with self.lock:
+            return self._prove(request,len(self.checkpoints)-1 if through is None else through)
+
+    def _prove(self,request,through):
         e,size,_,name,lo,hi,last,_=request
-        tip=self.checkpoints[-1]
-        require(uint(e) and e<=tip.view.epoch,"unavailable historical slot head")
+        require(uint(through) and through<len(self.checkpoints) and uint(e) and e<=through,
+                "unavailable historical slot cover")
+        tip=self.checkpoints[through]
         view=self.checkpoints[e].view
         old,path=(b"",[]) if e in (0,tip.view.epoch) else (
             view.wire(),list(inclusion_path(self.history.at(tip.view.epoch),e-1)))
