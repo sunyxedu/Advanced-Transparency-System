@@ -145,7 +145,12 @@ def verify(trust,journal,signed,cut,packet,notes=None):
     decoded.done()
     require(next(chunk,None) is None and base==end and head==journal[52:] and result is not None,
             "witness does not open the whole approved original source")
-    n,h=signed_link(trust.origin,signed,SimpleNamespace(size=end,raw=fold(tuple(v for _,v in peaks))),notes)
+    raw_root=fold(tuple(v for _,v in peaks))
+    if type(signed) is list and len(signed)==2:
+        from shared_window_genesis_head import read_digest
+        n,h=read_digest(trust.origin,end,raw_root,signed,notes)
+    else:
+        n,h=signed_link(trust.origin,signed,SimpleNamespace(size=end,raw=raw_root),notes)
     return result,(n,h)
 
 
