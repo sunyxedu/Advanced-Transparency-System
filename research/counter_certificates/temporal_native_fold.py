@@ -72,7 +72,7 @@ class PatriciaHistory:
 class Row:
     ordinal:int
     born:int
-    live:bytes
+    live:bytes|None
     retired:int|None
     dead:bytes|None
 
