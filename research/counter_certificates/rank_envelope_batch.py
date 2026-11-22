@@ -35,6 +35,20 @@ class Windows:
     def count(self, a, b):
         return self.rank(b)-self.rank(a) if a<b else 0
 
+    def latest(self, lo, hi):
+        j=bisect_left(self.starts,hi)-1
+        if j>=0:
+            p=min(hi,self.ends[j])-1
+            if p>=lo:
+                return p
+        return None
+
+    def overlap(self, lo, hi):
+        j=bisect_right(self.ends,lo)
+        while j<len(self.starts) and self.starts[j]<hi:
+            yield max(lo,self.starts[j]),min(hi,self.ends[j])
+            j+=1
+
 
 class Demand:
     def __init__(self, requests, positions, pins):
@@ -361,6 +375,12 @@ def encode(cut,forests,requests,claimed,pins,records,tariff=Tariff(),*,choice=No
             bitmap[j//8] |= 1 << (j%8)
     out.extend(bitmap)
     _raw_packet(cut,cuts,selected,pins,out)
+    _post_packet(forests,keys,opened,out)
+    stats.update(bytes=len(out),table_bytes=fixed_table_bytes,raw_openings=len(selected))
+    return bytes(out),stats
+
+
+def _post_packet(forests,keys,opened,out):
     for k in keys:
         for root in forests[k]:
             stack=[(root,True)]
@@ -376,8 +396,6 @@ def encode(cut,forests,requests,claimed,pins,records,tariff=Tariff(),*,choice=No
                     out.append(3)
                     left,right=node.children
                     stack.extend(((right,False),(left,False)))
-    stats.update(bytes=len(out),table_bytes=fixed_table_bytes,raw_openings=len(selected))
-    return bytes(out),stats
 
 
 def read(n,forests,requests,pins,packet):

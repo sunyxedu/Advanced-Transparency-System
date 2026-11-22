@@ -7,6 +7,7 @@ from random import Random
 from ct_cold_disclosure import TreeHash
 import nested_postings as hist
 import rank_envelope_batch as joint
+import rank_inferred_batch as inferred
 from rank_page_cover import Directory
 
 
@@ -84,6 +85,9 @@ def tiny(rng):
         wire,s=joint.encode(tree.at(5),roots,queries,claimed,pins,raw,t)
         result,m=joint.read(5,refs,queries,pins,wire)
         assert result==expected and opt==s["score"]==t.byte*(len(wire)-m["table_bytes"])+t.hash*m["hashes"]
+        inferred_wire,s=inferred.encode(tree.at(5),roots,queries,claimed,pins,raw,t)
+        result,m=inferred.read(5,refs,queries,pins,inferred_wire)
+        assert result==expected and s["cost"]==t.byte*(len(inferred_wire)-m["table_bytes"])+t.hash*m["hashes"]
     return tested
 
 
@@ -115,6 +119,15 @@ def edges():
         altered=wire[:i]+bytes([wire[i]^1])+wire[i+1:]
         try:
             result=joint.read(21,refs,requests,pins,altered)[0]
+        except ValueError:
+            continue
+        assert result==expected
+    inferred_wire,_=inferred.encode(tree.at(21),roots,requests,claimed,pins,raw)
+    assert inferred.read(21,refs,requests,pins,inferred_wire)[0]==expected
+    for i in range(len(inferred_wire)):
+        altered=inferred_wire[:i]+bytes([inferred_wire[i]^1])+inferred_wire[i+1:]
+        try:
+            result=inferred.read(21,refs,requests,pins,altered)[0]
         except ValueError:
             continue
         assert result==expected
