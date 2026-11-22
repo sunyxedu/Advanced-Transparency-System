@@ -60,6 +60,39 @@ class Work:
     disjoint_scopes: int = 0
 
 
+class Builder:
+    """Stream disjoint, address-ordered Patricia fragments, optionally retaining just the root."""
+
+    def __init__(self, suite, *, retain, work):
+        self.suite, self.retain, self.work = suite, retain, work
+        self.nodes, self.operators = [], []
+        self.previous = None
+
+    def _reduce(self):
+        self.operators.pop()
+        right = self.nodes.pop()
+        result = self.suite._join(self.nodes[-1], right, self.work)
+        self.nodes[-1] = result if self.retain else self.suite._opaque(result.summary)
+
+    def push(self, node):
+        current = node.entering
+        require(current.count > 0, "empty Patricia fragment")
+        if self.previous is not None:
+            require(self.previous.base + (1 << self.previous.height) <= current.base,
+                    "overlapping or unordered stream fragments")
+            height = (self.previous.base ^ current.base).bit_length()
+            while self.operators and self.operators[-1] < height:
+                self._reduce()
+            self.operators.append(height)
+        self.nodes.append(node if self.retain else self.suite._opaque(node.summary))
+        self.previous = current if self.retain else self.nodes[-1].entering
+
+    def finish(self):
+        while self.operators:
+            self._reduce()
+        return self.nodes[0] if self.nodes else self.suite.empty
+
+
 class Suite:
     def __init__(self, scope, bits=22):
         require(digest(scope) and type(bits) is int and 1 <= bits <= 63, "invalid scoped page universe")
@@ -135,27 +168,12 @@ class Suite:
     def build(self, pages, *, work=None):
         """Build both canonical Patricia trees in linear work once page indices are sorted."""
         work = Work() if work is None else work
-        nodes, operators = [], []
-        previous = -1
-
-        def reduce_pair():
-            operators.pop()
-            right = nodes.pop()
-            nodes[-1] = self._join(nodes[-1], right, work)
-
+        builder = Builder(self, retain=True, work=work)
         for index, before, after in pages:
-            require(uint(index) and previous < index < 1 << self.bits and digest(before) and digest(after),
-                    "unsorted page footprint or invalid digest")
-            if previous >= 0:
-                height = (previous ^ index).bit_length()
-                while operators and operators[-1] < height:
-                    reduce_pair()
-                operators.append(height)
-            nodes.append(self._opaque(Desc(index, 0, 1, before, after)))
-            previous = index
-        while operators:
-            reduce_pair()
-        return nodes[0] if nodes else self.empty
+            require(uint(index) and index < 1 << self.bits and digest(before) and digest(after),
+                    "invalid page index or digest")
+            builder.push(self._opaque(Desc(index, 0, 1, before, after)))
+        return builder.finish()
 
     def _merge(self, left, right, split, work):
         a, b = left.entering, right.entering
