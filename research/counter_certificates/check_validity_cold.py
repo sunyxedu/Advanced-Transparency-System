@@ -18,6 +18,8 @@ import validity_source as protocol
 from validity_history import History
 from validity_code_lengths import Weighted
 from validity_cold_receiver import IMAGES, BASE, BH, HOST
+from age_core_recode import SharedCores
+from explicit_validity_path import attach
 import external_prefix_caps as caps
 from native_crossover_reader import carriage
 import raw_window_replay as replay
@@ -31,7 +33,11 @@ def check(a):
     home=a.root/a.case/str(a.end)/a.job
     meta=json.loads((home/'job.json').read_bytes())
     cert=(home/'receipt').read_bytes()
-    layout=History([(k,p,archive.raw_hashes[p]) for k,p in sorted(archive.terms)])
+    pair=divmod(int(a.program[-2:]),10) if a.program.startswith('compact') else None
+    layout=History([(k,p,archive.raw_hashes[p]) for k,p in sorted(archive.terms)],uniform=bool(pair or meta.get('uniform')))
+    if pair:
+        layout=SharedCores(layout,*pair)
+        parent=Path(meta['assumptions'][0]).read_bytes()
     if a.program=='weighted':layout=Weighted(layout,a.end,extra=meta['extra'])
     baseline=Path('tmp/native-source-crossover-2026-11-22')/a.case/str(a.end)
     baseline=next(baseline.glob('results-flat-original-range.json'),baseline/'results-flat-range.json')
@@ -58,9 +64,13 @@ def check(a):
             gold=caps.encode(truth)
             assert sha256(gold).hexdigest()==ref['expected_sha256']
             prices={}
-            for choice in (('shared',) if a.program=='weighted' else ('basic','shared')):
-                packet=protocol.build(s,m,layout,kind,q,compact=choice=='shared')
-                wire,br,_=carriage([b'AVcold01',cert,signature,[prior,packet]])
+            choices=('shared','explicit','direct') if pair else ('shared',) if a.program=='weighted' else ('basic','shared')
+            for choice in choices:
+                packet=protocol.build(s,m,layout,kind,q,compact=choice!='basic')
+                if choice=='explicit':packet[-1]=attach(layout,packet[-1])
+                if choice=='direct':
+                    wire,br,_=carriage([b'AVdirect',parent,signature,[prior,packet,b''.join(layout.cells)]])
+                else:wire,br,_=carriage([b'AVcold01',cert,signature,[prior,packet]])
                 label=kind+'-'+name+('-'+choice)
                 request_file=home/(label+'.req')
                 request_file.write_bytes(req)
@@ -88,7 +98,7 @@ def check(a):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('case');p.add_argument('end',type=int);p.add_argument('job')
-    p.add_argument('--program',choices=('static','step','weighted'),default='static')
+    p.add_argument('--program',choices=('static','step','weighted','compact31','compact23'),default='static')
     p.add_argument('--root',type=Path,default=Path('tmp/age-validity-2026-11-22'))
     a=p.parse_args()
     print(json.dumps(check(a),sort_keys=True))
