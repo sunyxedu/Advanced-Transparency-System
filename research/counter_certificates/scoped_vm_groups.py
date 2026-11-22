@@ -218,7 +218,7 @@ def verified_group(host, profile, po2, raw, count, ports):
 
 
 def verify(path, profile, po2, pre, expected_exit, host, max_cycles=None, max_pages=None, *,
-           attachment=None, fragment_closure=False):
+           attachment=None, fragment_closure=False, streaming_host=None):
     """Cold verifier for a single supplied dictionary packet and one pinned original pre-state."""
     suite = wire.scope_domain(profile, po2)
     ports, roots = Ports(), []
@@ -233,6 +233,7 @@ def verify(path, profile, po2, pre, expected_exit, host, max_cycles=None, max_pa
             peak_pages, peak_cycles = max(peak_pages,d), max(peak_cycles,consumed)
             if a.groups > 1:
                 roots.append(suite.build(rows, work=leaf_work).summary)
+                rows = ()
         extra = a.footer()
         siblings = a.siblings
         wire_bytes = path.stat().st_size
@@ -240,15 +241,21 @@ def verify(path, profile, po2, pre, expected_exit, host, max_cycles=None, max_pa
             from scoped_vm_absolute import Frontier
             footer, sidecar = attachment
             require(not extra and not siblings, "duplicate outer memory evidence")
-            extra = footer.read_bytes()
-            with sidecar.open("rb") as stream:
-                opening = Frontier(stream, 1)
-                expected, siblings = opening.next()
-                opening.finish()
-            require(expected == pre, "different starting image in compressed native closure")
-            wire_bytes += len(extra) + sidecar.stat().st_size
+            if streaming_host is None:
+                extra = footer.read_bytes()
+                with sidecar.open("rb") as stream:
+                    opening = Frontier(stream, 1)
+                    expected, siblings = opening.next()
+                    opening.finish()
+                require(expected == pre, "different starting image in compressed native closure")
+            wire_bytes += footer.stat().st_size + sidecar.stat().st_size
         residual = {}
-        if a.groups > 1 and fragment_closure:
+        if streaming_host is not None:
+            import scoped_vm_stream_anchor as streamed
+            require(attachment is not None and fragment_closure, "streamed attachment needs partial fragment evidence")
+            anchored, residual = streamed.attach(suite, roots, rows, footer, sidecar, pre, a.post,
+                                                  joins, boundary_work, streaming_host)
+        elif a.groups > 1 and fragment_closure:
             import scoped_vm_fragment_closure as fragments
             rows, residual = fragments.verify(suite, roots, extra, joins, boundary_work)
         elif a.groups > 1:
@@ -260,19 +267,21 @@ def verify(path, profile, po2, pre, expected_exit, host, max_cycles=None, max_pa
                     "different final joined memory disclosure")
         else:
             require(not extra, "extra evidence beyond a directly executed single footprint")
-        anchored = wire.attach(host, pre, a.post, rows, siblings)
+        if streaming_host is None:
+            anchored = wire.attach(host, pre, a.post, rows, siblings)
         require((max_cycles is None or peak_cycles <= max_cycles) and (max_pages is None or peak_pages <= max_pages),
                 "verified individual worker exceeded its resource budget")
         costs = dict(ports.counts(), wire_bytes=wire_bytes, dictionary=a.dictionary,
                      group_initial_page_reads=a.requests, groups=a.groups, peak_pages=peak_pages,
                      peak_cycles=peak_cycles, anchor=anchored,
-                     ending_disclosure_and_stitch_bytes=len(extra), leaf_work=asdict(leaf_work),
+                     ending_disclosure_and_stitch_bytes=attachment[0].stat().st_size if attachment else len(extra),
+                     leaf_work=asdict(leaf_work),
                      join_work=asdict(joins), disclosure_work=asdict(boundary_work), **residual)
         return Frame(ports.finish(pre, a.post, expected_exit, a.journal), a.journal, costs)
 
 
 def verify_pair(out, label, profile, po2, pre, expected_exit, host, max_cycles, max_pages, *,
-                pooled=False, fragment_closure=False):
+                pooled=False, fragment_closure=False, streaming_host=None):
     require(not fragment_closure or pooled, "fragment closure requires its detached attachment")
     prefix = "anchored-" if pooled else ""
     paths = [out / f"{prefix}{label}-{kind}.rv" for kind in ("version", "content")]
@@ -281,7 +290,7 @@ def verify_pair(out, label, profile, po2, pre, expected_exit, host, max_cycles, 
     bounded = label != "whole"
     actual = verify(paths[1], profile, po2, pre, expected_exit, host,
                     max_cycles if bounded else None, max_pages if bounded else None,
-                    attachment=closure, fragment_closure=fragment_closure)
+                    attachment=closure, fragment_closure=fragment_closure, streaming_host=streaming_host)
     # This additional audit proves the second file has the same native execution and join evidence.
     with ExitStack() as stack:
         a, b = [stack.enter_context(reader(path, po2)) for path in paths]

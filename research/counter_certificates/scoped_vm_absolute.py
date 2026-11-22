@@ -108,20 +108,24 @@ class Frontier:
         self.stream, self.width = stream, id_bytes(self.count) if self.count else 0
         self.used = 0
 
-    def next(self):
+    def begin(self):
         pre, count = wire.take(self.stream, 32), wire.number(self.stream)
         require(count <= wire.PAGES, "oversized original frontier")
         if not self.count:
-            return pre, [wire.take(self.stream, 32) for _ in range(count)]
-        values = []
-        for _ in range(count):
-            index = wire.number(self.stream, self.width)
-            require(index < self.count and index <= self.used, "invalid native frontier reference")
-            self.used += index == self.used
-            value = pread(self.stream.fileno(), 32, self.start+32*index)
-            require(len(value) == 32, "truncated shared SDK subtree")
-            values.append(value)
-        return pre, values
+            return pre, (wire.take(self.stream,32) for _ in range(count))
+        def values():
+            for _ in range(count):
+                index = wire.number(self.stream, self.width)
+                require(index < self.count and index <= self.used, "invalid native frontier reference")
+                self.used += index == self.used
+                value = pread(self.stream.fileno(), 32, self.start+32*index)
+                require(len(value) == 32, "truncated shared SDK subtree")
+                yield value
+        return pre, values()
+
+    def next(self):
+        pre, values = self.begin()
+        return pre, list(values)
 
     def finish(self):
         require(self.used == self.count and not self.stream.read(1), "unused native frontier entries")

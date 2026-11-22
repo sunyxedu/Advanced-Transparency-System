@@ -189,7 +189,7 @@ def build_fragments(args):
 
 
 def scoped_readers(args, stack, profiles):
-    if args.action == "flat" or args.action.startswith(("group-", "anchors-", "pooled-", "fragments-")):
+    if args.action == "flat" or args.action.startswith(("group-", "anchors-", "pooled-", "fragments-", "stream-")):
         return dict.fromkeys(profiles)
     action = "scope-check" if args.action == "scoped" else "scope-check-cover"
     return {role: stack.enter_context(scoped.native_checker(args.host, p, args.po2, action))
@@ -248,6 +248,12 @@ def read_packet(args, _unused_folder, name, profile, pre, expected_exit, check):
         return groups.verify_pair(args.output / name, args.action.removeprefix("fragments-"), profile, args.po2,
                                   pre, expected_exit, args.host, args.max_cycles, args.max_pages,
                                   pooled=True, fragment_closure=True)
+    if args.action.startswith("stream-"):
+        import scoped_vm_groups as groups
+        require(args.streamed_anchor, "provide the streamed native anchor executable")
+        return groups.verify_pair(args.output / name, args.action.removeprefix("stream-"), profile, args.po2,
+                                  pre, expected_exit, args.host, args.max_cycles, args.max_pages,
+                                  pooled=True, fragment_closure=True, streaming_host=args.streamed_anchor)
     if args.action.startswith("group-"):
         import scoped_vm_groups as groups
         return groups.verify_pair(args.output / name, args.action.removeprefix("group-"), profile, args.po2,
@@ -404,6 +410,17 @@ def group_summary(out):
                     require(f["wire_bytes"]-v["wire_bytes"] == f["ending_disclosure_and_stitch_bytes"]+outer-v["native_reference_bytes"]
                             and f["fits_budget"] == v["fits_budget"], "different fragment/native worker comparison")
             reports["fragments-" + kind] = fragmented
+        path = out / f"stream-{kind}.json"
+        if path.exists():
+            streamed = json.loads(path.read_bytes())
+            if "fragments-" + kind in reports:
+                for label, frame in streamed["frames"].items():
+                    prior = reports["fragments-" + kind]["frames"][label]
+                    require(frame["anchor"] == prior["anchor"] and frame["wire_bytes"] == prior["wire_bytes"]
+                            and frame["version_wire_bytes"] == prior["version_wire_bytes"]
+                            and frame["maximum_pending_intervals"] <= 23 and frame["native_depth"] == 22,
+                            "streaming changed an authenticated result, its wire or the depth bound")
+            reports["stream-"+kind] = streamed
     for result in reports.values():
         compare(result, control)
     totals = {}
@@ -459,6 +476,19 @@ def group_mutations(args):
                 changed.append(label)
             else:
                 raise AssertionError("accepted changed independently supplied group data: " + label)
+        if args.streamed_anchor:
+            inputs = args.output / "source-1" / "anchored-planned-content.rv"
+            footer = args.output / "source-1" / "fragments-planned.closure"
+            outer = args.output / "source-1" / "anchored-whole.refs"
+            for label, suffix, end in (("stream-extra-disclosure", b"0", None), ("stream-incomplete-disclosure", b"", -1)):
+                target.write_bytes(footer.read_bytes()[:end] + suffix)
+                try:
+                    groups.verify(inputs, profile, args.po2, pre, "pause", args.host, args.max_cycles, args.max_pages,
+                                  attachment=(target, outer), fragment_closure=True, streaming_host=args.streamed_anchor)
+                except ValueError:
+                    changed.append(label)
+                else:
+                    raise AssertionError("accepted altered streamed closing data")
     return dict(rejected=changed)
 
 
@@ -469,7 +499,8 @@ def main():
                                       "group-summary", "group-mutations", "build-absolute", "shared-absolute",
                                       "build-anchors", "anchors-planned", "anchors-greedy", "anchors-singleton", "anchors-whole",
                                       "pooled-planned", "pooled-greedy", "pooled-singleton", "pooled-whole",
-                                      "build-fragments", "fragments-planned", "fragments-greedy", "fragments-singleton", "fragments-whole"))
+                                      "build-fragments", "fragments-planned", "fragments-greedy", "fragments-singleton", "fragments-whole",
+                                      "stream-planned", "stream-greedy", "stream-singleton", "stream-whole"))
     p.add_argument("case", choices=("ct", "go", "counter"))
     for name in ("artifacts", "corpus", "verifier", "reader", "wasm", "host", "output"):
         p.add_argument(name, type=Path)
@@ -479,6 +510,7 @@ def main():
     p.add_argument("--cuts", type=int, nargs="+", required=True)
     p.add_argument("--max-cycles", type=int)
     p.add_argument("--max-pages", type=int)
+    p.add_argument("--streamed-anchor", type=Path)
     args = p.parse_args()
     if args.max_cycles is None:
         args.max_cycles = 4 << args.po2
