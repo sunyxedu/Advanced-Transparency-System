@@ -95,6 +95,32 @@ def native():
     return results
 
 
+def native_bulk():
+    from check_rank_payload_cover import build_fixture
+    import rank_envelope_batch as joint
+    import rank_inferred_batch as inferred
+    raw,tree,pins,nodes,refs,_,queries,claim = build_fixture(4,list(combinations(range(4),2)),guards=True)
+    results=[]
+    for derive in (False,True):
+        def match(actual):
+            assert {k:tuple(v) for k,v in actual.items()} == refs
+        roots={k:(None,)*len(v) for k,v in refs.items()} if derive else refs
+        for tariff in (joint.Tariff(),joint.Tariff(1,4)):
+            _,_,exact=joint.plan(nodes,queries,claim,pins,len(raw),tariff,bulk=True,derive_roots=derive)
+            _,_,stats=joint.plan(nodes,queries,claim,pins,len(raw),tariff,bulk=True,derive_roots=derive,rounded=True)
+            assert stats["certified_lower"]<=exact["score"]<=stats["score"]
+            packet,measured=inferred.encode(tree.at(len(raw)),nodes,queries,claim,pins,raw,tariff,
+                                            strategy="mixed",derive_roots=derive,bulk=True,rounded=True)
+            answers,actual=inferred.read(len(raw),roots,queries,pins,packet,bind_roots=match if derive else None)
+            assert all(answers[key,size,lo,hi,last]==tuple((p,raw[p]) for p in claim[key])
+                       for key,rs in queries.items() for size,lo,hi,last in rs)
+            score=tariff.byte*(actual["bytes"]-actual["table_bytes"])+tariff.hash*actual["hashes"]
+            assert score==measured["cost"]
+            results.append(dict(derived=derive,lower=stats["certified_lower"],fixed_optimum=exact["score"],
+                                fixed_actual=stats["score"],wire=score))
+    return results
+
+
 def run():
     rng=Random(5332)
     models=[physical(rng) for _ in range(100)]
@@ -121,7 +147,8 @@ def run():
         selected,r,actual=round_routes(m,8,x)
         assert r==rounds and m.value(selected)==actual and 16*actual<=3*r*m.value(x,8)
     assert fractional
-    return dict(models=len(models),fractional_lp=fractional,triangle_optimum=brute(odd_cover()),native=native())
+    return dict(models=len(models),fractional_lp=fractional,triangle_optimum=brute(odd_cover()),
+                native=native(),bulk=native_bulk())
 
 
 if __name__ == "__main__":

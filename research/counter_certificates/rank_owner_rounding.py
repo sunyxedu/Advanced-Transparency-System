@@ -14,17 +14,33 @@ class OpeningModel:
     fixed: tuple
     groups: tuple
     base: int
+    additional: tuple = ()
+
+    def implications(self):
+        n = len(self.tariffs)
+        result = [(v,p,v) for v,p in enumerate(self.parents) if p >= 0]
+        result.extend((v,p,n+i) for i,(v,p) in enumerate(self.additional))
+        return result
+
+    def prerequisites(self):
+        incoming = [[] for _ in self.tariffs]
+        for v,p,_ in self.implications():
+            require(0 <= p < v < len(incoming) and self.trees[v] == self.trees[p],
+                    "invalid within-tree implication")
+            incoming[v].append(p)
+        return incoming
 
     def allowed(self):
         n = len(self.tariffs)
         require(len(self.parents) == len(self.trees) == len(self.fixed) == n and type(self.base) is int,
                 "invalid tree exposure model")
+        incoming = self.prerequisites()
         allowed = [True]*n
         for v, parent in enumerate(self.parents):
             require(parent == -1 or 0 <= parent < v and self.trees[parent] == self.trees[v],
                     "invalid tree parent")
             require(self.fixed[v] in (-1,0,1), "invalid fixed opening")
-            allowed[v] = self.fixed[v] != 0 and (parent < 0 or allowed[parent])
+            allowed[v] = self.fixed[v] != 0 and all(allowed[p] for p in incoming[v])
             require(allowed[v] or self.fixed[v] != 1, "inconsistent fixed tree path")
         for group in self.groups:
             require(group and len({self.trees[v] for v in group}) == len(group)
@@ -35,22 +51,21 @@ class OpeningModel:
         require(len(x) == len(self.tariffs) and all(type(a) is int and 0 <= a <= unit for a in x),
                 "invalid fractional exposure")
         require(all(parent < 0 or x[v] <= x[parent] for v,parent in enumerate(self.parents))
+                and all(x[v] <= x[p] for v,p in self.additional)
                 and all(v < 0 or a == v*unit for a,v in zip(x,self.fixed,strict=True))
                 and all(sum(x[v] for v in group) >= unit for group in self.groups), "invalid route constraints")
         return self.base*unit + sum(c*a for c,a in zip(self.tariffs,x,strict=True))
 
     def dual(self, unit, edges, cover):
         """Any nonnegative multiplier vector gives a lower bound, including after pricing roundoff."""
-        require(type(unit) is int and unit > 0 and len(edges) == len(self.tariffs)
+        require(type(unit) is int and unit > 0 and len(edges) == len(self.tariffs)+len(self.additional)
                 and len(cover) == len(self.groups) and all(type(v) is int and v >= 0 for v in (*edges,*cover)),
                 "invalid lower-bound prices")
         offset, coefficients = unit*self.base + sum(cover), [unit*c for c in self.tariffs]
-        for v,parent in enumerate(self.parents):
-            if parent >= 0:
-                coefficients[v] += edges[v]
-                coefficients[parent] -= edges[v]
-            else:
-                require(edges[v] == 0, "priced a nonexistent tree edge")
+        require(all(edges[v] == 0 for v,p in enumerate(self.parents) if p < 0), "priced a nonexistent tree edge")
+        for v,parent,slot in self.implications():
+            coefficients[v] += edges[slot]
+            coefficients[parent] -= edges[slot]
         for price, group in zip(cover,self.groups,strict=True):
             for v in group:
                 coefficients[v] -= price
@@ -70,13 +85,12 @@ def propose(model, *, precision=20):
     if not n:
         return unit, (), (), ()
     rows, cols, data, edge_vars = [], [], [], []
-    for v,parent in enumerate(model.parents):
-        if parent >= 0:
-            i = len(edge_vars)
-            rows.extend((i,i))
-            cols.extend((v,parent))
-            data.extend((1,-1))
-            edge_vars.append(v)
+    for v,parent,slot in model.implications():
+        i = len(edge_vars)
+        rows.extend((i,i))
+        cols.extend((v,parent))
+        data.extend((1,-1))
+        edge_vars.append(slot)
     for i, group in enumerate(model.groups, len(edge_vars)):
         rows.extend([i]*len(group))
         cols.extend(group)
@@ -96,13 +110,13 @@ def propose(model, *, precision=20):
         if short > 0:
             best = max((v for v in group if allowed[v]), key=x.__getitem__)
             x[best] += short
+    incoming = model.prerequisites()
     for v in reversed(range(n)):
-        parent = model.parents[v]
-        if parent >= 0:
+        for parent in incoming[v]:
             x[parent] = max(x[parent],x[v])
     model.value(x,unit)
     values = [max(0,int(-float(v)*unit)) for v in result.ineqlin.marginals]
-    edges = [0]*n
+    edges = [0]*(n+len(model.additional))
     for v,price in zip(edge_vars,values[:len(edge_vars)],strict=True):
         edges[v] = price
     return unit, tuple(x), tuple(edges), tuple(values[len(edge_vars):])
@@ -196,8 +210,14 @@ def native_model(native, raw, post, options, wanted, prebound, constant):
         trees[v] = (0,)
     for (key,root,_),v in post.items():
         trees[v], inverted[v] = (1,key,root), True
+    # Bulk completion flags are emitted after their child prerequisites. They
+    # use the same complemented polarity and threshold as those descendants.
+    for a,b in native.arcs:
+        if trees[b] is None and trees[a] is not None:
+            require(inverted[a], "unknown auxiliary raw-tree variable")
+            trees[b],inverted[b] = trees[a],True
     require(all(t is not None for t in trees), "unpriced route variable")
-    fixed, parents = [-1]*n, [-1]*n
+    fixed, parents, additional = [-1]*n, [-1]*n, []
     for v,flag in native.fixed:
         value = int(bool(flag) ^ inverted[v])
         require(fixed[v] in (-1,value), "inconsistent native route")
@@ -209,11 +229,13 @@ def native_model(native, raw, post, options, wanted, prebound, constant):
             require((a,b) in pairs, "unknown cross-tree constraint")
         else:
             child,parent = (b,a) if inverted[a] else (a,b)
-            require(parents[child] in (-1,parent), "several native tree parents")
-            parents[child] = parent
+            if parents[child] < 0:
+                parents[child] = parent
+            elif parents[child] != parent:
+                additional.append((child,parent))
     tariffs = tuple(-c if f else c for c,f in zip(native.costs,inverted,strict=True))
     base = constant + sum(c for c,f in zip(native.costs,inverted,strict=True) if f)
-    return OpeningModel(tariffs,tuple(parents),tuple(trees),tuple(fixed),groups,base),inverted
+    return OpeningModel(tariffs,tuple(parents),tuple(trees),tuple(fixed),groups,base,tuple(additional)),inverted
 
 
 def approximate(native, raw, post, options, wanted, prebound, constant, *, precision=20,
