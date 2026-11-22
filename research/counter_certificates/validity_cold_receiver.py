@@ -1,5 +1,6 @@
 """Read one certified old semantic answer using only the installed verifying code and original public keys."""
 
+from hashlib import sha256
 from dataclasses import replace
 import argparse
 from pathlib import Path
@@ -63,5 +64,6 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('case','kind','profile'):p.add_argument(name)
     p.add_argument('request',type=Path);p.add_argument('response',type=Path);p.add_argument('extra',type=int)
-    a=p.parse_args()
-    sys.stdout.buffer.write(caps.encode(read(a.case,a.kind,a.profile,a.request.read_bytes(),a.response.read_bytes(),a.extra)))
+    p.add_argument('--answer-digests',action='store_true');a=p.parse_args()
+    answers=read(a.case,a.kind,a.profile,a.request.read_bytes(),a.response.read_bytes(),a.extra)
+    sys.stdout.buffer.write(caps.encode([sha256(caps.encode(v)).digest() for v in answers] if a.answer_digests else answers))

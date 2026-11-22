@@ -25,7 +25,7 @@ from native_crossover_reader import carriage
 import raw_window_replay as replay
 import shared_window_codec as codec
 import shared_window_genesis_head as signed
-from shared_window_service import pack_questions
+from shared_window_service import pack_questions,read_questions
 
 
 def check(a):
@@ -45,11 +45,20 @@ def check(a):
     store,_,_,_,_,notes=config(a.case)
     files={store/'trust',HOST,notes,BH,BASE,IMAGES[a.program]}
     results={}
-    for kind in (('raw',) if meta['authority']=='raw' else ('ordinary','grouped')):
-        for many in (False,True):
+    roles=('raw',) if meta['authority']=='raw' else ('ordinary',) if a.all else ('ordinary','grouped')
+    for kind in roles:
+        for many in ((None,) if a.all else (False,True)):
             name='complete_popular' if many else 'rare_latest_and_absence'
-            ref=prior_run['profiles']['ordinary' if kind=='raw' else kind][name]
-            qs=questions(s,'ordinary' if kind=='raw' else kind,many)
+            if a.all:
+                assert kind=='ordinary'
+                area=Path('tmp/shared-successor-facts-2026-11-22')/(a.case+str(a.end))
+                prior_control=json.loads((area/'full-original-controls/checked.json').read_bytes())
+                qs=read_questions(codec.decode((area/'mixed-ordinary/all-request').read_bytes()))
+                name='all'
+                ref=dict(expected_sha256=prior_control['answer_vector_sha256'],matched={})
+            else:
+                ref=prior_run['profiles']['ordinary' if kind=='raw' else kind][name]
+                qs=questions(s,'ordinary' if kind=='raw' else kind,many)
             if kind=='raw':
                 q=[v[1:-1] for v in qs]
                 truth=replay.answers(s.raw,s.labels,q)
@@ -61,7 +70,7 @@ def check(a):
                 req,_=codec.encode(pack_questions(q))
                 prior=compact_claim(kind,s.sources[kind],q)
                 signature=s.signature
-            gold=caps.encode(truth)
+            gold=caps.encode([sha256(caps.encode(t)).digest() for t in truth] if a.all else truth)
             assert sha256(gold).hexdigest()==ref['expected_sha256']
             prices={}
             choices=('shared','explicit','direct') if pair else ('shared',) if a.program=='weighted' else ('basic','shared')
@@ -83,7 +92,7 @@ def check(a):
                             dest=Path(temp)/f;dest.parent.mkdir(parents=True,exist_ok=True);dest.symlink_to(f.resolve())
                         now=perf_counter()
                         proc=subprocess.run([sys.executable,Path(__file__).with_name('validity_cold_receiver.py').resolve(),
-                             a.case,kind,a.program,request_file.resolve(),path.resolve(),str(meta.get('extra',0))],cwd=temp,capture_output=True,check=True)
+                             a.case,kind,a.program,request_file.resolve(),path.resolve(),str(meta.get('extra',0)),*(['--answer-digests'] if a.all else [])],cwd=temp,capture_output=True,check=True)
                         elapsed=perf_counter()-now
                         assert proc.stdout==gold
                     prices[label+'/'+enc]=dict(bytes=len(payload),hash=sha256(payload).hexdigest(),
@@ -91,13 +100,14 @@ def check(a):
             results[kind+'/'+name]=dict(alternatives=prices,raw_direct_bytes=min(ref['matched']['original_genesis'][b]['bytes']
                                           for b in ('sw','br11')) if 'original_genesis' in ref['matched'] else None,
                                         requests=len(q),results=sum(map(len,truth)))
-    (home/'detached-prices.json').write_text(json.dumps(results,indent=2,sort_keys=True)+'\n')
+    (home/('detached-all.json' if a.all else 'detached-prices.json')).write_text(json.dumps(results,indent=2,sort_keys=True)+'\n')
     return {k:min(p['bytes'] for p in v['alternatives'].values()) for k,v in results.items()}
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('case');p.add_argument('end',type=int);p.add_argument('job')
+    p.add_argument('--all',action='store_true')
     p.add_argument('--program',choices=('static','step','weighted','compact31','compact23'),default='static')
     p.add_argument('--root',type=Path,default=Path('tmp/age-validity-2026-11-22'))
     a=p.parse_args()
