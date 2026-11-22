@@ -6,12 +6,11 @@ from pathlib import Path
 from random import Random
 from time import perf_counter
 from bench_temporal_native_source import inputs
-from check_shared_window_genesis import config
 from check_public_repair_service import wire,unwire
 import external_prefix_caps as caps
 from historical_blob_files import publish,Stored
 from prefix_moment_archive import ROOT
-from public_repair_service import original_replay,sheet_wire
+from public_repair_service import sheet_wire
 from shared_window_service import read_questions
 import shared_window_codec as codec
 import shared_window_genesis as genesis
@@ -21,7 +20,7 @@ from universal_row_repair import BlobSheets,symbols
 
 
 def run(a):
-    trust_store,trust,_,wasm,reader,go=config('go');home=ROOT/'large-public';home.mkdir(parents=True,exist_ok=True)
+    home=ROOT/'large-public';home.mkdir(parents=True,exist_ok=True)
     dates,input_file,request,gold=inputs('large',a.role,'archive')
     n=dates[-1];q=read_questions(codec.decode(request.read_bytes()))
     if a.action=='verify':
