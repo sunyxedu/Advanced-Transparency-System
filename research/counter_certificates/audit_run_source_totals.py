@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 import json
+import re
 from pathlib import Path
 
 from check_run_source_proof import ROOT
@@ -43,7 +44,11 @@ def main():
                     digest=sha256(cert.read_bytes()).hexdigest()
                     hist=where/'all-histories.json'; all_hist=load(hist) if hist.is_file() else None
                     assert digest==proof.get('receipt_sha256',proof.get('sha256'))
-                    status[tag]=dict(receipt_sha256=digest,bytes=cert.stat().st_size,checked_histories=all_hist)
+                    sdk=(where/'prove.log').read_text()
+                    measured={k:int(v) for k,v in re.findall(r'(user_cycles|total_cycles|segments|receipt_bytes)=(\d+)',sdk)}
+                    assert measured['receipt_bytes']==cert.stat().st_size
+                    status[tag]=dict(receipt_sha256=digest,bytes=cert.stat().st_size,stock_sdk_costs=measured,
+                                     checked_histories=all_hist)
             if (controls/'OSlot.receipt').is_file():
                 status['payload_OSlot']=dict(bytes=(controls/'OSlot.receipt').stat().st_size,
                     sha256=sha256((controls/'OSlot.receipt').read_bytes()).hexdigest(),
