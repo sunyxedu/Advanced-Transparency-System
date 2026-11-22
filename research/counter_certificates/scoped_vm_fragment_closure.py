@@ -81,12 +81,14 @@ def encode_fragments(suite, nodes):
     return bytes(data)
 
 
-def prepare(out, profile, po2):
+def prepare(out, profile, po2, *, labels=None):
     suite = wire.scope_domain(profile, po2)
     rows = load_rows(out / "leaf-rows.jsonl")
     cuts_by_label = json.loads((out / "partitions.json").read_bytes())["cuts"]
     seen = {}
     for label, ends in cuts_by_label.items():
+        if labels is not None and label not in labels:
+            continue
         path = out / f"fragments-{label}.closure"
         signature = tuple(ends)
         if signature in seen:

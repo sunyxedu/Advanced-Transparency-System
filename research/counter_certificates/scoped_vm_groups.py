@@ -59,13 +59,16 @@ def common_wire(flat):
         return count, wire.take(f, end-start)
 
 
-def prepare(out, legacy, profile, po2, max_cycles, max_pages):
+def prepare(out, legacy, profile, po2, max_cycles, max_pages, *, requested_cuts=None):
     rows = load_rows(out / "leaf-rows.jsonl")
     native = json.loads((legacy / "segments.json").read_bytes())
     cycles = [s["cycles"] + s["paging"] for s in native]
     count, common = common_wire(out / "flat.rv")
     require(count == len(rows) == len(cycles), "incomplete original group")
-    schedules, plan = allocations(rows, cycles, max_cycles, max_pages)
+    if requested_cuts is None:
+        schedules, plan = allocations(rows, cycles, max_cycles, max_pages)
+    else:
+        schedules, plan = {"priced": tuple(requested_cuts)}, None
     suite = wire.scope_domain(profile, po2)
     built = {}
     for label, cuts in schedules.items():
@@ -137,8 +140,15 @@ def prepare(out, legacy, profile, po2, max_cycles, max_pages):
                         stream.write(data)
                 stream.write(extra)
         built[cuts] = label
-    (out / "partitions.json").write_text(json.dumps(dict(max_cycles=max_cycles, max_pages=max_pages,
-                                                        plan=asdict(plan), cuts=schedules), indent=2) + "\n")
+    manifest = out / "partitions.json"
+    if plan is None:
+        catalog = json.loads(manifest.read_bytes())
+        require(catalog["max_cycles"] == max_cycles and catalog["max_pages"] == max_pages,
+                "requested partition uses different worker constraints")
+        catalog["cuts"].update(schedules)
+    else:
+        catalog = dict(max_cycles=max_cycles, max_pages=max_pages, plan=asdict(plan), cuts=schedules)
+    manifest.write_text(json.dumps(catalog, indent=2) + "\n")
 
 
 class Reader:

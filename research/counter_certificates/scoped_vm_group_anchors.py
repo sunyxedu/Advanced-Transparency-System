@@ -39,10 +39,10 @@ def make_inputs(original, output, closure, po2):
         return tuple(cuts)
 
 
-def prepare(out, legacy, po2, host):
+def prepare(out, legacy, po2, host, *, labels=("whole", "planned", "greedy", "singleton")):
     sources = original_parts(legacy)
     saved = {}
-    for label in ("whole", "planned", "greedy", "singleton"):
+    for label in labels:
         cuts = None
         for sharing in ("content", "version"):
             original = out / f"{label}-{sharing}.rv"

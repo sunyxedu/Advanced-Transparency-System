@@ -188,6 +188,26 @@ def build_fragments(args):
             fragments.prepare(args.output/f"{role}-{i}", profile, args.po2)
 
 
+def build_priced(args):
+    import scoped_vm_fragment_closure as fragments
+    import scoped_vm_group_anchors as anchors
+    import scoped_vm_groups as groups
+    profiles = pins(args)
+    choices = json.loads(args.schedules.read_bytes())
+    require(type(choices) is dict, "expected a schedule by original role and frame")
+    for role, trace in (("source", f"boot-{args.case}-trace"), ("directory", f"portable-dir-{args.case}")):
+        for i in range(len(args.cuts) + (role == "source")):
+            name = f"{role}-{i}"
+            dest = args.output/name
+            catalog = json.loads((dest/"partitions.json").read_bytes())
+            cuts = choices.pop(name, catalog["cuts"]["planned"])
+            groups.prepare(dest, args.artifacts/trace/str(i), profiles[role], args.po2,
+                           args.max_cycles,args.max_pages,requested_cuts=cuts)
+            anchors.prepare(dest,args.artifacts/trace/str(i),args.po2,args.host,labels=("priced",))
+            fragments.prepare(dest,profiles[role],args.po2,labels=("priced",))
+    require(not choices,"schedule names a nonexistent original publication")
+
+
 def scoped_readers(args, stack, profiles):
     if args.action == "flat" or args.action.startswith(("group-", "anchors-", "pooled-", "fragments-", "stream-")):
         return dict.fromkeys(profiles)
@@ -374,7 +394,9 @@ def group_summary(out):
     legacy = out / "shared-absolute.json"
     if legacy.exists():
         reports["shared-absolute"] = json.loads(legacy.read_bytes())
-    for kind in ("planned", "greedy", "singleton", "whole"):
+    if (out/"group-priced.json").exists():
+        reports["priced"] = json.loads((out/"group-priced.json").read_bytes())
+    for kind in ("planned", "greedy", "singleton", "whole", "priced"):
         path = out / f"anchors-{kind}.json"
         if path.exists():
             anchored = json.loads(path.read_bytes())
@@ -505,7 +527,8 @@ def main():
                                       "pooled-planned", "pooled-greedy", "pooled-singleton", "pooled-whole",
                                       "build-fragments", "fragments-planned", "fragments-greedy", "fragments-singleton", "fragments-whole",
                                       "stream-planned", "stream-greedy", "stream-singleton", "stream-whole",
-                                      "build-seals", "strict-seals", "seal-mutations"))
+                                      "build-seals", "strict-seals", "seal-mutations", "build-priced", "group-priced",
+                                      "anchors-priced", "fragments-priced", "stream-priced"))
     p.add_argument("case", choices=("ct", "go", "counter"))
     for name in ("artifacts", "corpus", "verifier", "reader", "wasm", "host", "output"):
         p.add_argument(name, type=Path)
@@ -521,6 +544,7 @@ def main():
     p.add_argument("--quilt-wire", type=Path)
     p.add_argument("--masked", type=Path)
     p.add_argument("--native-quilt", type=Path)
+    p.add_argument("--schedules", type=Path)
     args = p.parse_args()
     if args.max_cycles is None:
         args.max_cycles = 4 << args.po2
@@ -540,6 +564,10 @@ def main():
         return
     if args.action == "build-fragments":
         build_fragments(args)
+        return
+    if args.action == "build-priced":
+        require(args.schedules is not None,"supply published-frame cut lists")
+        build_priced(args)
         return
     if args.action in ("build-seals","strict-seals","seal-mutations"):
         require(args.sealed_frame in {f"{role}-{i}" for role in ("source","directory")
