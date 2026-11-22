@@ -28,6 +28,8 @@ class History:
         self.joins=0
         self.publication_joins=0
         self.groups=0
+        self.published_size=0
+        self.published=None
 
     def _merge(self,left,right):
         self.joins+=1
@@ -85,6 +87,8 @@ class History:
     def root(self):
         if self.layout is not None:
             return self.cached[self.plan.root] if self.plan is not None else None
+        if self.published_size==self.size:
+            return self.published
         tail=None
         bits=self.size
         while bits:
@@ -92,4 +96,5 @@ class History:
             peak=self.peaks[bit.bit_length()-1]
             tail=peak if tail is None else self._head_join(peak,tail)
             bits-=bit
-        return tail
+        self.published_size,self.published=self.size,tail
+        return self.published

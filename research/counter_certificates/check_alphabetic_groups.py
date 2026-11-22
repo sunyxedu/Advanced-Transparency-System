@@ -50,6 +50,7 @@ def run():
             groups=tuple(groups)
             tree=add(groups)
             actual=profile(tree.root())
+            tree.root()
             assert tree.joins+tree.publication_joins==len(groups)-1
             higher=add(groups,diagonal)
             relaxed=profile(higher.root())
