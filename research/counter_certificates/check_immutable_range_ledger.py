@@ -4,7 +4,7 @@ from itertools import product
 from random import Random
 
 from immutable_range_ledger import Frame, Tariff, Plan, bounded, price, blocks
-from immutable_range_lws import two_ranges
+from immutable_range_lws import two_range_frontier, two_ranges
 
 
 def synthetic(rows):
@@ -69,6 +69,11 @@ def check():
             fast = two_ranges(c,q,singletons=mandatory)
             assert fast.cost==quadratic(c,q,mandatory)
             assert all(fast.parents[t-1]==0 for t in mandatory)
+            frontier=two_range_frontier(c)
+            for k,point in frontier.items():
+                assert sum(point.depths())==2*n-k and price(c,point.parents)==point.cost
+            for uniform in (0,4,17):
+                assert min(p.cost+uniform*(2*n-k) for k,p in frontier.items())==two_ranges(c,[uniform]*n).cost
             ordinary = two_ranges(c,q)
             ds = bounded(c,min(n+1,4),q)
             if 2 in ds:

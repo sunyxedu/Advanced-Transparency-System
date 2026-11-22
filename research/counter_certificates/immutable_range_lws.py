@@ -87,3 +87,42 @@ def two_ranges(tariff, weights=None, *, singletons=(), stats=None):
     plan = Plan(tuple(parents),f[-1])
     assert price(tariff,plan.parents,weights) == plan.cost
     return plan
+
+
+def two_range_frontier(tariff):
+    """For each exact number of one-range prefixes, minimize native build blocks.
+
+    A plan with k bins uses exactly 2E-k original range assumptions across all
+    prefix fusions. The layered bin DP has a Monge matrix at every fixed k.
+    """
+    n=tariff.epochs
+    if not n:
+        return {0:Plan((),0)}
+    direct=[0]+[tariff.interval(0,s) for s in range(1,n+1)]
+    prev=[0]+[direct[1]+tariff.star(1,j) for j in range(1,n+1)]
+    choices=[None,[0]*(n+1)]
+    first=(0,)+(1,)*(n-1)
+    results={1:Plan(first,prev[n])}
+    for k in range(2,n+1):
+        def val(j,i):
+            if i>=j:
+                return 1,i
+            return 0,prev[i]+direct[i+1]+tariff.star(i+1,j)
+        args=left_minima(range(k,n+1),range(k-1,n),val)
+        step=[0]*(n+1)
+        now=[0]*(n+1)
+        for j,i in args.items():
+            now[j]=val(j,i)[1]
+            step[j]=i
+        choices.append(step)
+        p=[-1]*n
+        j=n
+        for d in reversed(range(1,k+1)):
+            i=choices[d][j]
+            p[i]=0
+            p[i+1:j]=[i+1]*(j-i-1)
+            j=i
+        assert j==0
+        results[k]=Plan(tuple(p),now[n])
+        prev=now
+    return results
