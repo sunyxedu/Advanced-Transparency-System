@@ -241,8 +241,58 @@ def guarded(vertices, edges):
                 checked_encodings=examined,prices=prices)
 
 
+def general_sets(universe, family):
+    """Small native members of the growing-hash family, including unequal original set sizes."""
+    d = 1 << (max(map(len,family))-1).bit_length()
+    sets = tuple(f"s{i}".encode() for i in range(len(family)))
+    ask = tuple(f"e{i}".encode() for i in range(universe))
+    dummy = tuple(f"h{i}".encode() for i in range(d))
+    edge_positions = [16*(i+1)+1 for i in range(universe)]
+    base = 16*(universe+1)
+    extra_positions = list(range(base,base+d))
+    labels = {p:sorted([ask[i]]+[s for s,subset in zip(sets,family,strict=True) if i in subset])
+              for i,p in enumerate(edge_positions)}
+    for i,p in enumerate(extra_positions):
+        labels[p] = sorted([dummy[i]]+[s for s,subset in zip(sets,family,strict=True) if i<d-len(subset)])
+    next_pos = base+d
+    for s in sets:
+        labels[next_pos] = [s]
+        next_pos+=1
+    for key in ask:
+        for _ in range(3):
+            labels[next_pos] = [key]
+            next_pos+=1
+    t=1 << next_pos.bit_length()
+    n=2*t
+    labels[n-1]=[b"later"]
+    raw=[source_record(i,labels.get(i,())) for i in range(n)]
+    tree,pins,arch,_=audited_history(raw,(t,n))
+    keys=(*sets,*ask,*dummy)
+    refs=directory_read(arch.states[-1].state.mapping,keys,directory(arch,keys))
+    nodes={key:(arch.base.index.ends[route(key)].top.history,) for key in keys}
+    assert all(tuple(v.ref for v in value)==refs[key] for key,value in nodes.items())
+    pairs=dict(zip((*ask,*dummy),(*edge_positions,*extra_positions),strict=True))
+    queries={key:[(t,0,1,False)] for key in sets} | {key:[(t,p,p+1,False)] for key,p in pairs.items()}
+    claim={key:() for key in sets} | {key:(p,) for key,p in pairs.items()}
+    count=next(len(c) for k in range(len(family)+1) for c in combinations(family,k)
+               if {e for subset in c for e in subset}==set(range(universe)))
+    cost=32+d*(8+2)+8
+    assert d*(8+2)-1 < 32 and cost < 3*32
+    wire,_=joint.encode(tree.at(n),nodes,queries,claim,pins,raw)
+    answers,stats=joint.read(n,refs,queries,pins,wire)
+    assert all(answers[key,size,lo,hi,last]==tuple((p,raw[p]) for p in claim[key])
+               for key,rs in queries.items() for size,lo,hi,last in rs)
+    actual=stats["bytes"]-stats["table_bytes"]
+    initial=8+(len(pairs)+7)//8+32+len(keys)
+    assert actual==initial+cost*count and stats["raw_openings"]==0
+    return dict(universe=universe,padded=d,original_sizes=tuple(pins),sets=len(sets),cover=count,
+                activation=cost,fixed_structural_bytes=initial,structural_bytes=actual)
+
+
 if __name__ == "__main__":
     cases=((4,list(combinations(range(4),2))), (6,[(i,j) for i in range(3) for j in range(3,6)]),
            (6,[(0,1),(1,2),(0,2),(3,4),(4,5),(3,5),(0,3),(1,4),(2,5)]))
-    print(json.dumps(dict(literal=[check(n,g) for n,g in cases], bulk=[guarded(n,g) for n,g in cases]),
+    examples=[general_sets(2,((0,1),(0,),(1,))),general_sets(3,((0,1),(1,2),(0,),(2,)))]
+    print(json.dumps(dict(literal=[check(n,g) for n,g in cases], bulk=[guarded(n,g) for n,g in cases],
+                          set_cover=examples),
                      sort_keys=True))
