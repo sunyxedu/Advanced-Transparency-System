@@ -40,6 +40,37 @@ CASES=('previous-210','mixed-256','tip-single')
 POLICIES={'full':'minimax-55','gap39':'minimax-28','gap157':'minimax-14','none':'minimax-0'}
 
 
+def experiment(individual):
+    if individual:
+        policies={'full':'minimax-55','levels39':'minimax-28','individual39':'individual/gap39',
+                  'zero-pruned':'individual/all'}
+        return ROOT/'individual-producer',policies,('certified-128-dense',*CASES)
+    return AREA,POLICIES,CASES
+
+
+def check_caps(full,actual,pool,selector,model):
+    from historical_digest_cache import Terms
+    from snapshot_archive_shapes import Shapes
+    if selector.startswith('individual/'):
+        if 'dag' not in model:
+            model['dag']=Terms(full)
+        dag=model['dag']
+        retained={pool[i:i+32] for i in range(0,len(pool),32)}
+        saved={dag.ids[h] for h in retained}
+        for expected,loaded in zip(full.samples,actual.samples,strict=True):
+            for epoch,cells in zip(expected.dates,expected.values,strict=True):
+                assert loaded.at(epoch)=={k:v for k,v in cells.items() if v[1] in retained}
+        fresh,worst,total=dag.evaluate(saved)
+        epoch,rank,maximum=dag.witness(fresh,worst)
+        population=sum(total[r] for r in dag.roots)
+    else:
+        if 'shapes' not in model:
+            model['shapes']=Shapes(full)
+        maximum,population,epoch,rank=model['shapes'].singles(set(actual.levels))
+    return dict(max_single_joins=maximum,joins_all_historical_positives=population,
+                all_historical_positive_queries=sum(h.count for h in full.heads),worst_epoch=epoch,worst_rank=rank)
+
+
 def field(data):
     return pack('>I',len(data))+data
 
@@ -87,8 +118,9 @@ def unpack_program(blob):
     return result
 
 
-def prepare():
-    AREA.mkdir(parents=True,exist_ok=True)
+def prepare(individual=False):
+    area,policies,cases=experiment(individual)
+    area.mkdir(parents=True,exist_ok=True)
     raw,tree,labels,_,views,_,info=source.build(ORIGINAL,save=False)
     a=Archive()
     for n,items in zip(CALENDAR,source_frames(raw,labels,CALENDAR),strict=True):
@@ -112,9 +144,10 @@ def prepare():
                 original_sorted_receipt_bytes=receipt.stat().st_size,sorted_receipt_image=image,records=len(raw),shared_raw_body_bytes=sum(map(len,raw)),experimental_heads=len(a.heads),
                 held_original_sizes=info['physical_held_sizes'],signed_size=71661705,policies={},tasks={})
     report['heads']=[[h.size,h.count,h.digest.hex(),h.page] for h in a.heads]
-    (AREA/'raw').write_bytes(pack('>I',len(raw))+b''.join(field(x) for x in raw))
+    (area/'raw').write_bytes(pack('>I',len(raw))+b''.join(field(x) for x in raw))
     restored=None
-    for key,name in POLICIES.items():
+    model={}
+    for key,name in policies.items():
         src=(ROOT/(name+'.archive')).read_bytes()
         store=disk.load(src,raw,sha256(src).digest())
         assert store.heads==a.heads
@@ -122,8 +155,11 @@ def prepare():
         pool=src[16+packed:]
         report['policies'][key]=dict(levels=sorted(store.levels),archive_bytes=len(src),physical_meta_bytes=packed,
                                      hash_pool_bytes=len(pool),inflated_metadata=zstandard.frame_content_size(src[16:16+packed]),sha256=sha256(src).hexdigest())
+        if individual:
+            report['policies'][key].update(check_caps(a,store,pool,name,model))
+            assert report['policies'][key]['max_single_joins']==(39 if key in ('levels39','individual39') else 0)
         if key=='full': restored=store
-    for case in CASES:
+    for case in cases:
         qs=read_questions(codec.decode((ORIGINAL/case/'request').read_bytes()))
         checks=caps.decode((ORIGINAL/case/'golden').read_bytes())
         pins={n:h for _,n,h,*_ in qs}
@@ -137,12 +173,13 @@ def prepare():
         trace=Reader(bytes(rawlink))
         ranks._read_raw(len(raw),geometry,(),unpaid,{},trace)
         trace.done()
+        cover=bisect_left([0,*CALENDAR],max((r[5] for r in qs if r[4]<r[5]),default=0))
         for mode in ('historical','cover'):
             name=case+'-'+mode
             groups=defaultdict(list)
             order=defaultdict(list)
             for j,(i,n,_,k,lo,hi,last,_) in enumerate(qs):
-                ep=i if mode=='historical' else bisect_left([0,*CALENDAR],max((r[5] for r in qs if r[4]<r[5]),default=0))
+                ep=i if mode=='historical' else cover
                 groups[ep].append((route(k),lo,hi,last))
                 order[ep].append(j)
             tasks=sorted(groups)
@@ -160,20 +197,21 @@ def prepare():
                 assert all(sha256(caps.encode(row)).digest()==checks[j] for row,j in zip(found,order[ep],strict=True))
                 py_tasks.append([ep,[list(q) for q in rows],order[ep]])
             gold=program(plain)
-            (AREA/(name+'.job')).write_bytes(wire)
-            (AREA/(name+'.gold')).write_bytes(gold)
+            (area/(name+'.job')).write_bytes(wire)
+            (area/(name+'.gold')).write_bytes(gold)
             # Integer route encodings may exceed CBOR's native 64-bit domain. Store explicit fixed-width keys.
-            (AREA/(name+'.service')).write_bytes(caps.encode([bytes(rawlink),sorted(unpaid.items()),checks,
+            (area/(name+'.service')).write_bytes(caps.encode([bytes(rawlink),sorted(unpaid.items()),checks,
                 [[ep,[[k.to_bytes(32,'big'),l,h,f] for k,l,h,f in q],o] for ep,q,o in py_tasks]]))
             report['tasks'][name]=dict(queries=len(qs),roots=tasks,expected=sha256(gold).hexdigest(),
                                        raw_link_bytes=len(rawlink),native_program_bytes=len(gold))
-    (AREA/'fixture.json').write_text(json.dumps(report,indent=2)+'\n')
+    (area/'fixture.json').write_text(json.dumps(report,indent=2)+'\n')
     return report
 
 
-def timed(policy,native=False,rotation=0):
-    info=json.loads((AREA/'fixture.json').read_bytes())
-    r=Reader((AREA/'raw').read_bytes())
+def timed(policy,native=False,rotation=0,*,individual=False):
+    area,policies,_=experiment(individual)
+    info=json.loads((area/'fixture.json').read_bytes())
+    r=Reader((area/'raw').read_bytes())
     original=[r.take(r.number(4)) for _ in range(r.number(4))]
     r.done()
     start=perf_counter()
@@ -183,13 +221,13 @@ def timed(policy,native=False,rotation=0):
     raw_load=perf_counter()-start
     t=perf_counter()
     if native:
-        child=subprocess.Popen([AREA/'native-disk',ROOT/(POLICIES[policy]+'.archive'),AREA/'raw','serve'],
+        child=subprocess.Popen([area/'native-disk',ROOT/(policies[policy]+'.archive'),area/'raw','serve'],
                                env=dict(os.environ,SAMPLED_ARCHIVE_PIN=info['policies'][policy]['sha256']),
                                stdin=subprocess.PIPE,stdout=subprocess.PIPE)
         assert child.stdout.read(8)==b'BHready1'
         heads=[Head(n,s,bytes.fromhex(h),p) for n,s,h,p in info['heads']]
     else:
-        data=(ROOT/(POLICIES[policy]+'.archive')).read_bytes()
+        data=(ROOT/(policies[policy]+'.archive')).read_bytes()
         a=disk.load(data,original,bytes.fromhex(info['policies'][policy]['sha256']))
         heads=a.heads
     result=dict(restore_seconds=perf_counter()-t,shared_raw_tree_seconds=raw_load,tasks={})
@@ -197,9 +235,9 @@ def timed(policy,native=False,rotation=0):
     start=rotation%len(sequence)
     for name in sequence[start:]+sequence[:start]:
         expected=info['tasks'][name]
-        link,pins,golden,jobs=caps.decode((AREA/(name+'.service')).read_bytes())
+        link,pins,golden,jobs=caps.decode((area/(name+'.service')).read_bytes())
         clean=[(epoch,[(int.from_bytes(k,'big'),lo,hi,last) for k,lo,hi,last in q],o) for epoch,q,o in jobs]
-        request=(AREA/(name+'.job')).read_bytes()
+        request=(area/(name+'.job')).read_bytes()
         start=perf_counter()
         plain=[]
         hashes=pages=0
@@ -247,8 +285,9 @@ def timed(policy,native=False,rotation=0):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('action',choices=['prepare',*POLICIES])
+    p.add_argument('action',choices=sorted({'prepare',*POLICIES,*experiment(True)[1]}))
     p.add_argument('--native',action='store_true')
     p.add_argument('--rotation',type=int,default=0)
+    p.add_argument('--individual',action='store_true')
     opt=p.parse_args()
-    print(json.dumps(prepare() if opt.action=='prepare' else timed(opt.action,opt.native,opt.rotation),sort_keys=True))
+    print(json.dumps(prepare(opt.individual) if opt.action=='prepare' else timed(opt.action,opt.native,opt.rotation,individual=opt.individual),sort_keys=True))
