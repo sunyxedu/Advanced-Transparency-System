@@ -89,7 +89,7 @@ def all_batches(archive,facts,bank,size):
     assert min(delta)>=0
     reports['native-patricia-mmb-with-same-key-tag']=dict(max_excess=max(delta),attaining_k=delta.index(max(delta))+1,
                                                            attains_optimum=delta.count(0),worst_single=actual[0],all_leaves=actual[-1])
-    return dict(occurrences=n,keys=len(heights),thresholds=len(cat.tiers),unique_menus=len(cat.ids),
+    return dict(occurrences=n,keys=len(heights),thresholds=len(cat.tiers),unique_menus=len(cat.ids),cover=cat.cover_stats,
                 native_menu_joins=len(cat.joins),independent_each_root_joins=len(cat.ids)*(len(heights)-1),
                 construction_seconds=prep,branches=reports)
 
@@ -124,8 +124,8 @@ def warm(archive,views,cover,tree,raw,requests,gold):
     return prices
 
 
-def run(src,prior,out):
-    rows,tree,labels,bank,views,_,_=previous.build(src)
+def run(src,prior,out,prune=False):
+    rows,tree,labels,bank,views,_,_=previous.build(src,save=False)
     trust,_,_,_,_,_,_=original()
     checked=json.loads((prior/'summary.json').read_text())
     assert checked['application_held_sizes']==[0,16,20,128] and checked['source_records']==len(rows)==49152
@@ -133,7 +133,8 @@ def run(src,prior,out):
     data={}
     for sid,baseline in checked['indices'].items():
         cover=int(sid)
-        archive=service.Publisher(SimpleNamespace(trust=trust,views={'ordinary':[views[i] for i in range(cover+1)]},raw=rows,labels=labels))
+        archive=service.Publisher(SimpleNamespace(trust=trust,views={'ordinary':[views[i] for i in range(cover+1)]},raw=rows,labels=labels),
+                                  minimize_menu=prune)
         facts,roots=source_check.source_oracle(trust,rows,labels,CALENDAR[:cover])
         assert (archive.directory.root(),keyed.root(archive.weighted))==roots
         assert [h.hex() for h in roots]==[baseline['balanced_root'],baseline['alphabetic_root']]
@@ -154,5 +155,6 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for a in ('source','prior','output'):
         p.add_argument(a,type=Path)
+    p.add_argument('--prune',action='store_true')
     v=p.parse_args()
-    run(v.source,v.prior,v.output)
+    run(v.source,v.prior,v.output,v.prune)

@@ -12,14 +12,13 @@ import check_shared_window_service as controls
 from ct_balance_log import route
 from ct_semantic_index import verified_journal
 import external_prefix_caps as caps
-from packed_digit_runs import require
 import shared_window_codec as codec
 
 
-def check(s,case,folder,action):
+def check(s,case,folder,action,prune=False):
     home=folder/case
     home.mkdir(parents=True,exist_ok=True)
-    pub=source.Publisher(s)
+    pub=source.Publisher(s,minimize_menu=prune)
     kinds=("ordinary","grouped")
     certified=[(bytes.fromhex(s.images[k]),verified_journal(s.host,s.images[k],s.receipts[k])) for k in kinds]
     data,expected=pub.job(certified,menu=True)
@@ -40,6 +39,7 @@ def check(s,case,folder,action):
     report=dict(actual_signed_size=s.sources["ordinary"][2],prefix=pub.size,unique_roots=len(pub.menu.ids),
                 thresholds=len(pub.menu.tiers),distinct_menu_joins=len(pub.menu.joins),
                 separate_joins=(len(pub.keys)-1)*len(pub.menu.ids),witness_bytes=len(pub.menu.witness()),workloads={})
+    report["cover"]=pub.menu.cover_stats
     gold=controls.load(s.graph,'answers')
     for name,(ids,other) in controls.workloads(s,case).items():
         q=([s.requests['ordinary'][i] for i in ids] if ids is not None else
@@ -89,5 +89,6 @@ if __name__=='__main__':
     p.add_argument('action',choices=('prove','execute','check'))
     p.add_argument('case',choices=('go','sabre'))
     p.add_argument('folder',type=Path)
+    p.add_argument('--prune',action='store_true')
     a=p.parse_args()
-    check(controls.open128(a.case),a.case,a.folder,a.action)
+    check(controls.open128(a.case),a.case,a.folder,a.action,a.prune)

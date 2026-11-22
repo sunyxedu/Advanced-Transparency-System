@@ -1,6 +1,7 @@
 """Serve historical queries from source-authenticated indivisible occurrence groups and original issued roots."""
 
 from bisect import bisect_left
+from collections import Counter
 from dataclasses import dataclass
 from functools import cached_property
 from hashlib import sha256
@@ -44,10 +45,17 @@ def _posting_join(a,b):
 
 
 class Publisher:
-    def __init__(self,s):
+    def __init__(self,s,*,minimize_menu=False):
         self.policy=s.trust.policy
+        self.minimize_menu=minimize_menu
         self.frames=[]
         histories={}
+        self.group_sizes=Counter()
+        self.fork_heights=Counter()
+        def merge(a,b):
+            result=_posting_join(a,b)
+            self.fork_heights[result[1]]+=1
+            return result
         views=s.views["ordinary"]
         chain=sha256(b"CPCHAIN0").digest()
         for i,(a,b) in enumerate(zip(views,views[1:])):
@@ -57,7 +65,8 @@ class Publisher:
             chain=sha256(b"CPCHAIN1"+chain+header.statement).digest()
             for key,node in rows:
                 if key not in histories:
-                    histories[key]=History(_posting_join)
+                    histories[key]=History(merge)
+                self.group_sizes[node.ref.count]+=1
                 height=(node.ref.count-1).bit_length()
                 histories[key].append((node,height),height)
         finished={k:h.root() for k,h in histories.items()}
@@ -76,8 +85,23 @@ class Publisher:
 
     @cached_property
     def menu(self):
-        return layout_menu.Catalogue([entry(k,self.roots[k].ref) for k in self.keys],
-                                     [3*self.heights[k]+3 for k in self.keys])
+        heights=[3*self.heights[k]+3 for k in self.keys]
+        leaves=[entry(k,self.roots[k].ref) for k in self.keys]
+        if not self.minimize_menu or not self.keys:
+            return layout_menu.Catalogue(leaves,heights)
+        from weighted_occurrence_profile import canonical,positive_parts
+        hist=Counter()
+        for size,count in self.group_sizes.items():
+            for level,amount in canonical(size)[1]:
+                hist[level]+=amount*count
+        for h,count in self.fork_heights.items():
+            for d in range(3):
+                hist[1+3*h-d]+=count
+        for h in heights:
+            hist[h]+=1
+            hist[h-1]+=1
+        population=sum(k*v for k,v in self.group_sizes.items())
+        return layout_menu.Catalogue(leaves,heights,base=positive_parts(hist),positions=population)
 
     def job(self,certified,*,weighted=False,menu=False):
         require(1<=len(certified)<=2,"one or two certified native origins required")
@@ -263,11 +287,15 @@ def expand_claim(kind,trust,requests,compact,claim):
     return tag+bytes((2,p.bits))+p.scope+trust.raw_image+old.wire()+end.wire()
 
 
-def build_proof(cut,records,archive,q,pins,tariff,weighted,layout_index=None):
-    keys=[int.from_bytes(k,"big") for k in q]
+def history_proof(cut,records,archive,q,pins,tariff):
     forests={k:([archive.roots[int.from_bytes(k,"big")]] if int.from_bytes(k,"big") in archive.roots else []) for k in q}
     wanted={k:joint.batch_positions(forests[k],windows) for k,windows in q.items()}
-    body,price=inferred.encode(cut,forests,q,wanted,pins,records,tariff,derive_roots=True,bulk=True)
+    return inferred.encode(cut,forests,q,wanted,pins,records,tariff,derive_roots=True,bulk=True)
+
+
+def build_proof(cut,records,archive,q,pins,tariff,weighted,layout_index=None):
+    keys=[int.from_bytes(k,"big") for k in q]
+    body,price=history_proof(cut,records,archive,q,pins,tariff)
     directory=archive.opening(keys,weighted=weighted,layout_index=layout_index)
     if layout_index is not None:
         opening=archive.menu.opening(layout_index)
@@ -350,6 +378,9 @@ def read_positive(kind,verified,requests,packet):
 
 
 def read(kind,verified,requests,packet):
+    if type(packet) is list and packet and packet[0] in (b"ASsplit2",b"ASsplit3"):
+        from alphabetic_mixed_windows import read as mixed_read
+        return mixed_read(kind,verified,requests,packet)
     if type(packet) is list and packet and packet[0] in (b"ASposit1",b"ASposit2",b"ASposit3"):
         return read_positive(kind,verified,requests,packet)
     require(type(packet) is list and len(packet)==4 and packet[0] in (b"ASquery1",b"ASquery2",b"ASquery3"),"invalid alphabetic historical query")
