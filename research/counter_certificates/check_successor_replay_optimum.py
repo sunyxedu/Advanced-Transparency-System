@@ -61,7 +61,37 @@ def main():
             compact,_=ex.make(problem,p,raw,compact=True,hash_price=weight)
             assert ex.read(len(ps),len(a.names),a.occ.root(),a.term.root(),asks,n,problem.known,packet)==ex.read(len(ps),len(a.names),a.occ.root(),a.term.root(),asks,n,problem.known,compact)
             checked+=1
-    print(checked,'exact tariff optimizations vs',feasible,'feasible chain schedules')
+    # Every local optimum cuts at the demanded one-event window/gap. Joint replay
+    # borrows a shared digest and shares the chronological proof paths.
+    raw=[bytes([p]) for p in range(10)]
+    rows=[(1,0),(1,4),(1,5),(1,7),(3,0),(3,3),(3,5),(3,6)]
+    ix=Index([(k,p,TreeHash.leaf(raw[p])) for k,p in rows])
+    tasks={1:[(4,5,False)],3:[(2,3,False)]}
+    problem=ex.Instance(ix,tasks,10,{})
+    options=[list(plans(len(ix.by_key[k]),problem.mandatory[k])) for k in tasks]
+    alone=[]
+    for k,pp in zip(tasks,options,strict=True):
+        local=ex.Instance(ix,{k:tasks[k]},10,{})
+        prices=[cost(ex.make(local,{k:choice},raw)[1],local,0) for choice in pp]
+        alone.append([v for v,score in zip(pp,prices,strict=True) if score==min(prices)])
+    def price(candidates):
+        return min(cost(ex.make(problem,dict(zip(tasks,schedule,strict=True)),raw)[1],problem,0)
+                   for schedule in product(*candidates))
+    independent,global_best=price(alone),price(options)
+    assert (independent,global_best)==(173,112) and len(options[0])*len(options[1])==1512
+    winning,stats=solve(problem);assert stats['optimal'] and stats['score']==global_best
+    encoded,_=ex.make(problem,winning,raw)
+    values=ex.read(len(rows),2,ix.occ.root(),ix.term.root(),tasks,10,{},encoded)
+    assert values[1,4,5,False]==((4,raw[4]),) and values[3,2,3,False]==()
+    external=[(p,k) for k,p in rows if k==1]
+    partial=ex.Instance(ix,{3:tasks[3]},10,{p:TreeHash.leaf(raw[p]) for p,k in external})
+    plan,stats=solve(partial,external=external)
+    _,actual=ex.make(partial,plan,raw,outside=external)
+    assert stats['optimal'] and cost(actual,partial,0)==stats['score']==min(
+        cost(ex.make(partial,{3:pp},raw,outside=external)[1],partial,0) for pp in options[1])
+    print(checked,'random exact tariff checks,',feasible,'random plans,',1512,
+          'exhaustive shared plans. Independent versus joint tariff',independent,global_best)
+
 
 
 if __name__=='__main__':main()

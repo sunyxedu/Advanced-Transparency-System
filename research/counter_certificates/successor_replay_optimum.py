@@ -1,8 +1,6 @@
 """Joint integral optimization of chain boundaries, extra original hashes and shared Merkle frontiers."""
 
 from bisect import bisect_left
-from collections import defaultdict
-from itertools import chain
 
 import numpy as np
 from scipy.optimize import Bounds,LinearConstraint,milp
@@ -79,7 +77,7 @@ def tree(model,n,anchors,eligible,word,work):
     visit(0,n,0,len(ranked))
 
 
-def solve(instance,*,hash_price=0,seconds=None):
+def solve(instance,*,hash_price=0,seconds=None,external=()):
     if type(hash_price) is not int or hash_price<0:raise ValueError('nonnegative integral hash tariff required')
     model=Model();ix=instance.index;w=instance.w;names=instance.names
     edges={};sites={};occ={};heads={};avail={};ghost={}
@@ -118,6 +116,10 @@ def solve(instance,*,hash_price=0,seconds=None):
         i=ix.head_id.get(k,0);heads[i]=model.one
         model.pay(model.one,instance.gap_row_cost(k))
     for i,v in heads.items():model.pay(v,hash_price*(1 if not ix.names and i==0 else 2))
+    for p,k in external:
+        if hash_price or k in instance.mandatory or (k,p) not in ix.occ_id:
+            raise ValueError('external BI prefix is restricted to independent byte-priced source facts')
+        avail[ix.occ_id[k,p]]=model.one
     tree(model,len(ix.rows),occ,avail,w,hash_price)
     tree(model,len(ix.names)+1,heads,{},w,hash_price)
     x,info=model.solve(seconds)
