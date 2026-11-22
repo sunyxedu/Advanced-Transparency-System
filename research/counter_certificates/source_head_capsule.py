@@ -44,15 +44,38 @@ def record(i,n,raw,chain):
     return TreeHash.leaf(b"SHview01"+pack(">IQ",i,n)+raw+chain)
 
 
+@dataclass(frozen=True,slots=True)
+class Header:
+    base:int
+    count:int
+    groups:int
+    names:bytes
+    tiles:tuple
+    statement:bytes
+
+    @classmethod
+    def original(cls,policy,statement,tiles):
+        require(type(statement) is bytes and len(statement)==124 and statement[:8]==b"CPSRC001" and
+                statement[8:40]==policy,"wrong original frame or policy")
+        base=int.from_bytes(statement[40:48],"big")
+        count=int.from_bytes(statement[48:56],"big")
+        groups=int.from_bytes(statement[56:60],"big")
+        require(0<count<=1<<20 and len(tiles)==len(aligned_widths(base,base+count)) and all(map(digest,tiles))
+                and sha256(b"CPRAWS01"+pack(">I",len(tiles))+b"".join(tiles)).digest()==statement[60:92],
+                "different native tile list")
+        return cls(base,count,groups,statement[92:],tuple(tiles),statement)
+
+
 class Publisher:
     def __init__(self,trust,tree,frames):
-        self.trust,self.tree,self.frames=trust,tree,frames
+        self.trust,self.tree=trust,tree
+        self.frames=tuple(m if type(m) is Header else Header.original(trust.policy,m.statement(),m.roots) for m in frames)
         self.catalogue=Directory(TreeHash,True)
         self.states=[GENESIS]
-        for i,m in enumerate(frames,1):
+        for i,m in enumerate(self.frames,1):
             old=self.states[-1]
-            require(not m.tree_catalogue and m.base==old.size and m.policy==trust.policy,"different raw source ABI")
-            chain=sha256(b"CPCHAIN1"+old.chain+m.statement()).digest()
+            require(m.base==old.size and m.statement[8:40]==trust.policy,"different raw source ABI")
+            chain=sha256(b"CPCHAIN1"+old.chain+m.statement).digest()
             n=m.base+m.count
             raw=tree.at(n).root
             self.catalogue.append_leaf(record(i,n,raw,chain))
@@ -70,7 +93,7 @@ class Publisher:
                 pos+=width
         parts.append(pack(">I",b-a))
         for m in self.frames[a:b]:
-            parts.extend((pack(">II",m.count,len(m.rows)),m.statement()[-32:],*m.roots))
+            parts.extend((pack(">II",m.count,m.groups),m.names,*m.tiles))
         return b"".join(parts),b"SHclaim1"+self.trust.raw_image+self.trust.policy+start.wire()+end.wire()
 
     def proof(self,index,stop=None):
@@ -82,20 +105,24 @@ class Publisher:
         return pack(">Q",s.size)+s.raw+s.chain+b"".join(inclusion_path(self.catalogue.at(stop),index-1))
 
     def many(self,indices):
-        last=self.states[-1]
-        chosen=tuple(sorted(set(indices)-{0,last.epoch}))
-        require(all(uint(i) and 0<i<last.epoch for i in chosen),"unissued source cut")
-        out=bytearray()
-        for i in chosen:
-            s=self.states[i]
-            out.extend(pack(">Q",s.size)+s.raw+s.chain)
-        if chosen:
-            cut=self.catalogue.at(last.epoch)
-            def outside(a,w):
-                if (a,w)!=(last.epoch-1,1):
-                    out.extend(cut.subroot(a,w))
-            visit(last.epoch,[(i-1,i) for i in chosen],outside,lambda _:None,lambda _a,_b:None)
-        return bytes(out)
+        return prove_records(self.states,self.catalogue,indices)
+
+
+def prove_records(states,catalogue,indices):
+    last=states[-1]
+    chosen=tuple(sorted(set(indices)-{0,last.epoch}))
+    require(all(uint(i) and 0<i<last.epoch for i in chosen),"unissued source cut")
+    out=bytearray()
+    for i in chosen:
+        s=states[i]
+        out.extend(pack(">Q",s.size)+s.raw+s.chain)
+    if chosen:
+        cut=catalogue.at(last.epoch)
+        def outside(a,w):
+            if (a,w)!=(last.epoch-1,1):
+                out.extend(cut.subroot(a,w))
+        visit(last.epoch,[(i-1,i) for i in chosen],outside,lambda _:None,lambda _a,_b:None)
+    return bytes(out)
 
 
 @dataclass(frozen=True)
@@ -138,11 +165,15 @@ def at(source,index,proof):
 
 
 def many(source,indices,proof):
-    last=source.state
+    return read_records(source.state,source.state.history,indices,proof,GENESIS,record)
+
+
+def read_records(last,expected,indices,proof,genesis,leaf):
+    indices=tuple(indices)
     require(all(uint(i) and i<=last.epoch for i in indices),"unissued source checkpoints")
     result={}
     if 0 in indices:
-        result[0]=0,GENESIS.raw,GENESIS.chain
+        result[0]=0,genesis.raw,genesis.chain
     if last.epoch in indices:
         result[last.epoch]=last.size,last.raw,last.chain
     chosen=sorted(set(indices)-{0,last.epoch})
@@ -152,12 +183,12 @@ def many(source,indices,proof):
         n,raw,chain=r.number(8),r.take(32),r.take(32)
         require(i<=n<last.size,"impossible original source release")
         result[i]=n,raw,chain
-        leaves[i-1]=record(i,n,raw,chain)
+        leaves[i-1]=leaf(i,n,raw,chain)
     if leaves:
         def outside(a,w):
-            return record(last.epoch,last.size,last.raw,last.chain) if (a,w)==(last.epoch-1,1) else r.take(32)
+            return leaf(last.epoch,last.size,last.raw,last.chain) if (a,w)==(last.epoch-1,1) else r.take(32)
         actual=visit(last.epoch,[(i-1,i) for i in chosen],outside,leaves.__getitem__,TreeHash.join)
-        require(actual==last.history,"unbound source checkpoint set")
+        require(actual==expected,"unbound source checkpoint set")
     r.done()
     return result
 
