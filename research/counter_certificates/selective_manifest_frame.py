@@ -30,6 +30,26 @@ def _forest(hashes):
     return sha256(b"CPRAWS01"+pack(">I",len(hashes))+b"".join(hashes)).digest()
 
 
+def cut_header(m):
+    """The issued journal's two flat fields suffice to recover this frame's raw and ordinal extent."""
+    return bytes([int(m.tree_catalogue)])+varint(m.count)+varint(len(m.rows))+m.statement()[-64:]
+
+
+def cut_bounds(source, views, i, reader):
+    require(isinstance(source,registered_rows.VerifiedGroupSource) and i>0 and i in views,
+            "no original grouped issuance for the event range")
+    cut=views[i].cut
+    version=reader.number(1)
+    count,terms=compact.natural(reader),compact.natural(reader)
+    require(version<=1 and 0<count<=min(cut.size,1<<20) and terms<=cut.events and terms<1<<24,
+            "invalid original frame extent")
+    base=cut.size-count
+    tag=b"CPSRC002" if version else b"CPSRC001"
+    statement=tag+source[0].policy+pack(">QQI",base,count,terms)+reader.take(64)
+    require(sha256(statement).digest()==cut.journal,"frame geometry differs from the original issued manifest")
+    return base,cut.events-terms,cut
+
+
 def _base(source, views, i):
     require(uint(i) and i>0 and i in views, "missing authenticated original frame endpoint")
     grouped = isinstance(source,registered_rows.VerifiedGroupSource)

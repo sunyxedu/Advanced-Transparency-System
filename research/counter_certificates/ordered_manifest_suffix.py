@@ -2,6 +2,7 @@
 
 from bisect import bisect_left
 from dataclasses import dataclass, replace
+from functools import cached_property
 
 from causal_graph_cells import emit, finish, frame_seed
 import compact_manifest_projection as compact
@@ -11,7 +12,7 @@ from ct_semantic_index import key_bytes, varint
 from monotone_graph import Reader
 from packed_digit_runs import require
 import registered_rows
-from selective_manifest_frame import Opened, _read_rows, _rows
+from selective_manifest_frame import Opened, _read_rows, _rows, cut_bounds, cut_header
 from vindex_history import uint
 
 
@@ -47,10 +48,14 @@ class Suffix:
     complete: bool
     first_name: bytes | None
 
+    @cached_property
+    def routed(self):
+        return frozenset(k for k,_ in self.frame.rows)
+
     def excludes(self, name):
         """Positive row uniqueness is independent of the authenticated frontier in raw name order."""
         key=route(name)
-        return (self.complete or self.first_name is not None and name>=self.first_name) and all(k!=key for k,_ in self.frame.rows)
+        return (self.complete or self.first_name is not None and name>=self.first_name) and key not in self.routed
 
 
 class Archive:
@@ -64,19 +69,20 @@ class Archive:
         self.distances=distances(n,numerator,denominator)
         self.anchors={}
         at=set(self.distances)|{n}
-        value=frame_seed(source[0].scope,i,old,new)
+        self.seed=value=frame_seed(source[0].scope,i,old,new)
         for j,row in enumerate(m.rows):
             if n-j in at:
                 self.anchors[n-j]=value
             value=_advance(value,(row,))
         require(finish(value)==new.tape,"original rows do not open their end-of-frame state")
 
-    def prove(self, length, public_names, payloads, *, extra=None, positions=None, required=(), name_guard=True):
+    def prove(self, length, public_names, payloads, *, extra=None, positions=None, required=(), name_guard=True,
+              single_cut=False):
         m=self.m
         n=len(m.rows)
         require(0<length<=n, "invalid source suffix length")
         names=tuple(public_names)
-        out=bytearray(b"SWtail01"+varint(length))
+        out=bytearray((b"SWtail02"+cut_header(m) if single_cut else b"SWtail01")+varint(length))
         if length<n:
             d=self.distances[bisect_left(self.distances,length)]
             out.extend(_advance(self.anchors[d],m.rows[n-d:n-length]))
@@ -90,22 +96,29 @@ class Archive:
                     out.extend(varint(2+j))
             else:
                 out.extend(varint(0))
+        elif single_cut:
+            out.extend(self.seed)
         pool=compact.Pool([route(name) for name in names],payloads,extra or {})
         out.extend(_rows(pool,replace(m,rows=m.rows[n-length:]),self.i,positions or {},set(required)))
         return bytes(out)
 
 
 def verify(source, views, i, evidence, public_names, payloads, *, extra=None, ordered_scope=None):
-    old,new=_bounds(source,views,i)
     r=Reader(evidence)
-    require(r.take(8)==b"SWtail01","wrong source suffix format")
+    tag=r.take(8)
+    require(tag in (b"SWtail01",b"SWtail02"),"wrong source suffix format")
+    if tag==b"SWtail01":
+        old,new=_bounds(source,views,i)
+        base,first_event=old.size,old.events
+    else:
+        base,first_event,new=cut_bounds(source,views,i,r)
     length=compact.natural(r)
-    n=new.events-old.events
+    n=new.events-first_event
     require(0<length<=n,"invalid certified suffix extent")
     names=tuple(public_names)
     first=None
     if length==n:
-        value=frame_seed(source[0].scope,i,old,new)
+        value=r.take(32) if tag==b"SWtail02" else frame_seed(source[0].scope,i,old,new)
     else:
         value=r.take(32)
         which=compact.natural(r)
@@ -122,9 +135,9 @@ def verify(source, views, i, evidence, public_names, payloads, *, extra=None, or
                 first=names[which-2]
             require(key_bytes(first),"invalid original group name")
     pool=compact.Pool([route(name) for name in names],payloads,extra or {})
-    rows,expanded=_read_rows(pool,old.size,new.size-old.size,length,i,r)
+    rows,expanded=_read_rows(pool,base,new.size-base,length,i,r)
     r.done()
     require(len({k for k,_ in rows})==length and finish(_advance(value,rows))==new.tape,
             "different original grouped suffix")
     require(first is None or route(first)==rows[0][0],"lexical guard does not open the first disclosed group")
-    return Suffix(Opened(i,old.size,new.size,rows,expanded),length==n,first)
+    return Suffix(Opened(i,base,new.size,rows,expanded),length==n,first)

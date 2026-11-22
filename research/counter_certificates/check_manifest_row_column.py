@@ -136,6 +136,13 @@ def frame_checks(data,kind,source,cert,manifests):
                         reject(lambda:suffix.verify(source,views,e,w,queries,{}))
                     reject(lambda:suffix.verify(source,views,e,w[:-1],queries,{},ordered_scope=source[0].scope))
                     cases+=1
+                lone={e:views[e]}
+                w=s.prove(n,queries,{},single_cut=True)
+                seen=suffix.verify(source,lone,e,w,queries,{},ordered_scope=source[0].scope)
+                assert seen.frame.rows==m.rows[-n:] and seen.complete==(n==len(m.rows))
+                changed=w[:20]+bytes([w[20]^1])+w[21:]
+                reject(lambda:suffix.verify(source,lone,e,changed,queries,{},ordered_scope=source[0].scope))
+                cases+=1
             if len(m.rows)>1:
                 known=(b"!absent",b"~absent")
                 proof=s.prove(1,known,{})
