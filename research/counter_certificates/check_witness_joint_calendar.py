@@ -12,6 +12,7 @@ from time import perf_counter
 from check_witness_deadline_optimum import brute,depths
 from scaled_go_direct_source import CALENDAR
 from witness_joint_calendar import optimal
+from witness_fast_calendar import optimal_fast
 from witness_subtree_deadlines import plan
 
 
@@ -60,6 +61,10 @@ def exhaustive():
         costs=[]
         for eager in (False,True):
             best=minimum(heads,d,h,prices,local,mandatory,eager)
+            if not eager:
+                try:quick=optimal_fast(heads,d,h,head_cost=prices,subtree_cost=local,mandatory=mandatory).cost
+                except ValueError:quick=None
+                assert quick==best,(heads,d,h,prices,local,mandatory,quick,best)
             try:out=optimal(heads,d,h,head_cost=prices,subtree_cost=local,mandatory=mandatory,eager=eager)
             except ValueError:
                 assert best is None;continue
@@ -69,7 +74,16 @@ def exhaustive():
         if len(costs)==2:
             assert costs[0]<=costs[1]
             if costs[0]<costs[1] and non_eager is None:non_eager=dict(heads=heads,deadlines=d,height=h,prices=prices,local=local,costs=costs)
-    return dict(joint_feasible_optima=checks,problems=len(problems),exercised_maximum_nondominated_labels=max_labels,
+    for _ in range(300):
+        n=rng.randrange(9,65);heads=[(2*i,i) for i in range(1,n+1) if i==n or rng.randrange(4)]
+        d=[2*(i+1)+rng.randrange(8,34) for i in range(n)];h=rng.randrange(7);prices={i:rng.randrange(1,12) for _,i in heads}
+        local=rng.randrange(1,8);mandatory={i for _,i in heads if rng.randrange(9)==0}
+        try:reference=optimal(heads,d,h,head_cost=prices,subtree_cost=local,mandatory=mandatory).cost
+        except ValueError:reference=None
+        try:fast=optimal_fast(heads,d,h,head_cost=prices,subtree_cost=local,mandatory=mandatory).cost
+        except ValueError:fast=None
+        assert fast==reference,(n,heads,d,h,prices,local,mandatory,fast,reference)
+    return dict(joint_feasible_optima=checks,problems=len(problems),additional_accelerated_crosschecks=300,exercised_maximum_nondominated_labels=max_labels,
                 cheaper_delayed_example=non_eager,closed_form_checks=family())
 
 
@@ -81,6 +95,8 @@ def comparison():
         for h in (0,2,4,6,8):
             for label,alpha,beta in [('equal',1,1),('one_log_three_witnesses',4,3)]:
                 t=perf_counter();best=optimal(candidates,d,h,head_cost=alpha,subtree_cost=beta);elapsed=perf_counter()-t
+                start=perf_counter();accelerated=optimal_fast(candidates,d,h,head_cost=alpha,subtree_cost=beta);fast_time=perf_counter()-start
+                assert best.cost==accelerated.cost
                 eager=optimal(candidates,d,h,head_cost=alpha,subtree_cost=beta,eager=True)
                 sample={}
                 for g in (1,4,16):
@@ -89,6 +105,7 @@ def comparison():
                     except ValueError:sample[g]=None;continue
                     sample[g]=dict(full=len(reference),extra=len(s.seals),total=alpha*len(reference)+beta*len(s.seals))
                 out[f'{slack}-{h}-{label}']=dict(exact=asdict(best),eager=asdict(eager),comparison=sample,
+                    fast_time=fast_time,fast_transitions=accelerated.transitions,
                     measured_planning_seconds=elapsed,absolute_deadline='release+slack'+('+16*(zero_based_issuance%5)' if slack else ''))
     return out
 
