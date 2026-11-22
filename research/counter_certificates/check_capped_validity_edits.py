@@ -6,11 +6,13 @@ from hashlib import sha256
 import json
 from pathlib import Path
 from random import Random
+from struct import pack
 from types import SimpleNamespace
 
 from age_biased_catalogue import geometry
 import capped_validity_edits as update
 from capped_age_catalogue import boundary,capped_geometry,CappedCatalogue
+import checkpoint_manifest as manifests
 from check_extended_source_queries import questions
 from check_pascal_source_queries import reject
 from check_shared_window_service import wanted,open128
@@ -18,8 +20,10 @@ from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
 from ct_semantic_index import verified_journal
 import external_prefix_caps as caps
+import fork_checkpoint as carry
 from omega_age_catalogue import omega_mass_run
 from original_extension_indexes import build_case
+from rank_page_cover import Directory
 import shared_issuance_cover as issued
 from shared_window_service import release
 from validity_history import History,Nodes
@@ -98,6 +102,21 @@ def authenticated(s,kind,source,receipt,images,step):
     return live,dict(issuer=code.hex(),stock_receipt_sha256=sha256(receipt.read_bytes()).hexdigest(),bytes=receipt.stat().st_size)
 
 
+def save_edit(where,prior,after,wire):
+    where.mkdir(exist_ok=True,parents=True)
+    (where/'capped.edit').write_bytes(wire)
+    pins=dict(old_count=prior.count,old_original=prior.original.hex(),old_capped=prior.capped.hex(),
+              new_count=after.count,new_original=after.original.hex())
+    (where/'public-pins.json').write_text(json.dumps(pins,sort_keys=True)+'\n')
+
+
+def read_detached(pins,edit):
+    p=json.loads(pins.read_text())
+    prior=update.Roots(p['old_count'],bytes.fromhex(p['old_original']),bytes.fromhex(p['old_capped']))
+    result,work=update.verify(prior,p['new_count'],bytes.fromhex(p['new_original']),edit.read_bytes(),stats=True)
+    return dict(new_count=result.count,new_capped=result.capped.hex(),sparse=work)
+
+
 def actual(case,begin,end,base,root,out):
     s=build_case(case,end,root=root);prior=open128(case,temporary=root) if begin==128 else build_case(case,begin,root=root)
     images=tuple(bytes.fromhex(p.read_text().strip()) for p in [base/'approved/age_validity_source.id',base/'step-approved/age_validity_step.id',root/'flat-sorted-source-2026-11-22/approved/flat_sorted_source.id'])
@@ -115,7 +134,7 @@ def actual(case,begin,end,base,root,out):
         actual_tip,_=authenticated(s,kind,base,current,images,True);bound=replace(actual_tip,uniform=shape,root=trusted.capped)
         qs=s.requests[kind];body=official.build(s,src,b,kind,qs);answers=official.read(kind,bound,qs,body);assert tuple(answers)==tuple(wanted(s,qs))
         queries[kind]=dict(questions=len(qs),returned=sum(map(len,answers)),actual_signed_size=actual_tip.native[2],literal_query_evidence_bytes=len(caps.encode(body)))
-    where=out/(case+str(end));where.mkdir(exist_ok=True,parents=True);(where/'old-age-bootstrap').write_bytes(cold_seed);(where/'capped.edit').write_bytes(wire)
+    where=out/(case+str(end));save_edit(where,auth_old,after,wire);(where/'old-age-bootstrap').write_bytes(cold_seed)
     # The last opaque byte is not a new issuer and cannot replace the original proof or any old retained node.
     if wire:
         bad=wire[:-1]+bytes([wire[-1]^1]);reject(lambda:update.verify(auth_old,len(new),end_state.root,bad))
@@ -125,11 +144,72 @@ def actual(case,begin,end,base,root,out):
                 separately_certified_original_required=True,old_capped_initialized_from_verified_full_previous_age=True,queries=queries)
 
 
+def moving_go(base,root,out):
+    start,end,epoch=16,144,1
+    s=build_case('go',end,root=root)
+    images=tuple(bytes.fromhex(p.read_text().strip()) for p in (
+        base/'approved/age_validity_source.id',base/'step-approved/age_validity_step.id',
+        root/'flat-sorted-source-2026-11-22/approved/flat_sorted_source.id'))
+    bootstrap,step,flat=images
+    newer,receipt_new=authenticated(s,'ordinary',base,base/'go/144/from128-native/receipt',images,True)
+    path=s.catalogues['ordinary'].prove([epoch])
+    states,clocks=issued.verify_with_clocks(newer.native,[epoch],path)
+    n,raw,_=release('ordinary',states[epoch]);assert n==start
+    old_carry=root/'recursive-source-2026-11-20/source-go/1/source.receipt'
+    original=verified_journal(s.host,s.trust.raw_image.hex(),old_carry)
+    assert original==carry.source_journal(s.trust.policy,start,epoch,clocks[epoch])
+
+    # A single original CPSRC001 manifest binds every named position and the raw frontier.
+    witness=caps.encode([[TreeHash.leaf(row) for row in s.raw[:start]],[list(v) for v in s.labels[:start]]])
+    leaves,labels=caps.decode(witness)
+    manifest,_=manifests.from_leaves(s.trust.policy,0,leaves,labels)
+    assert carry.append(carry.EMPTY_CHAIN,manifest.statement())==clocks[epoch]
+    raw_tree=Directory(TreeHash,True)
+    for leaf in leaves:raw_tree.append_leaf(leaf)
+    assert raw_tree.at(start).root==raw
+    old_history=History(sorted((route(k),i,h) for i,(h,names) in enumerate(zip(leaves,labels,strict=True)) for k in set(names)))
+    old=tuple(v.digest() for v in old_history.objects)
+
+    # This independent stock kernel omits an internal issuer. We verified its original issuer,
+    # the old raw pin, and the full normalized old frame separately above.
+    kernel=base/'go/144/genesis16/receipt'
+    core=stepped.unwrap(verified_journal(s.host,step.hex(),kernel),step,bootstrap,flat,allow_core=True)
+    computed=(b'AVcore01'+b'\1\0'+bytes(32)+s.trust.policy+pack('>IQ',epoch,start)+raw+clocks[epoch]
+              +pack('>IIQ',len(old_history.rows),len(old_history.keys),len(old))+old_history.root)
+    assert core==computed
+    new=tuple(v.digest() for v in history(s).objects)
+    old_roots,wire,after,work=update.make(old,new)
+    prior=update.bootstrap(len(old),old_history.root,b''.join(old))
+    assert prior==old_roots and newer.count==len(new) and update.verify(prior,newer.count,newer.root,wire)==after
+    assert after.capped==Nodes(new,capped_geometry(len(new))).root
+    assert work['old_middle']<work['new_middle'] and work['moved_old_separately']>0
+    offset=28+72*work['rewrites']+32*work['append']
+    bad=wire[:offset]+bytes([wire[offset]^1])+wire[offset+1:]
+    reject(lambda:update.verify(prior,newer.count,newer.root,bad))
+    folder=out/'go16-to144';save_edit(folder,prior,after,wire)
+    (folder/'whole-earlier-original-frame').write_bytes(witness)
+    def receipt_info(p):
+        return dict(bytes=p.stat().st_size,sha256=sha256(p.read_bytes()).hexdigest())
+    return dict(case='go',previous_size=start,size=end,old_original_carry=receipt_info(old_carry),
+                old_age_core=receipt_info(kernel),new_original=receipt_new,old_source_policy=s.trust.policy.hex(),
+                old_original_carry_image=s.trust.raw_image.hex(),old_chain=clocks[epoch].hex(),old_raw=raw.hex(),
+                old_actual_signed_size=newer.native[2],old_native_issuance_path_bytes=len(path),
+                one_original_manifest_opening_bytes=len(witness),old_occurrences=len(old_history.rows),old_keys=len(old_history.keys),
+                old_count=prior.count,old_age=prior.original.hex(),old_capped=prior.capped.hex(),new_age=newer.root.hex(),
+                new_capped=after.capped.hex(),new_full_vector_bytes=32*len(new),old_bootstrap_from_known_frame_additional_bytes=0,
+                sparse=work,moved_leaf_mutation_rejected=True,wire_sha256=sha256(wire).hexdigest())
+
+
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--case',choices=('go','sabre'));p.add_argument('--root',type=Path,default=Path('tmp'))
+    p=argparse.ArgumentParser(description=__doc__);mode=p.add_mutually_exclusive_group()
+    mode.add_argument('--case',choices=('go','sabre'));mode.add_argument('--moving-go',action='store_true')
+    mode.add_argument('--read',nargs=2,metavar=('TRUSTED_PUBLIC_PINS','EDIT'),type=Path)
+    p.add_argument('--root',type=Path,default=Path('tmp'))
     p.add_argument('--source',type=Path,default=Path('tmp/age-validity-2026-11-22'));p.add_argument('--out',type=Path,default=Path('tmp/capped-validity-edits-2026-11-22'))
     a=p.parse_args();a.out.mkdir(exist_ok=True,parents=True)
-    if a.case:
+    if a.read:res=read_detached(*a.read)
+    elif a.moving_go:res=moving_go(a.source,a.root,a.out)
+    elif a.case:
         start,stop=(128,144) if a.case=='go' else (256,464);res=actual(a.case,start,stop,a.source,a.root,a.out)
     else:res=dict(depth=envelope(),sparse=artificial())
     print(json.dumps(res,sort_keys=True))
