@@ -37,14 +37,20 @@ class Plan:
 
     @classmethod
     def choose(cls, horizon, budget, queries=1, *, windows=False):
+        return min(cls.options(horizon, budget, queries, windows=windows),
+                   key=lambda plan: (plan.perfect_words + plan.suffix_words, -plan.suffix_allowance))
+
+    @classmethod
+    def options(cls, horizon, budget, queries=1, *, windows=False):
+        """All feasible dyadic widths under the uniform worst-case join bound."""
         require(uint(horizon) and uint(budget) and uint(queries) and queries
                 and type(windows) is bool, 'bad archive horizon or query budget')
         if budget >= max(0, horizon - 1):
             width = 1 << max(1, horizon.bit_length())
-            return cls(horizon, budget, queries, windows, width, horizon.bit_length(), 0, 0)
+            yield cls(horizon, budget, queries, windows, width, horizon.bit_length(), 0, 0)
+            return
         histogram = popcounts_through(horizon)
         boundaries = queries * (2 if windows else 1)
-        candidates = []
         for level in range(1, max(2, horizon.bit_length() + 1)):
             width = 1 << level
             allowance = budget - perfect_allowance(width, boundaries)
@@ -53,17 +59,15 @@ class Plan:
             blocks = horizon // width
             perfect = 2 * blocks - blocks.bit_count()
             ragged = suffix_words(histogram, allowance)
-            candidates.append((perfect + ragged, -allowance, width, perfect, ragged))
-        _, neg_allowance, width, perfect, ragged = min(candidates)
-        return cls(horizon, budget, queries, windows, width, -neg_allowance, perfect, ragged)
+            yield cls(horizon, budget, queries, windows, width, allowance, perfect, ragged)
 
 
-def write_archive(plan, leaves, perfect, suffix, publish):
-    """Write the two fixed-width streams while calculating every original root once.
+def write_archive(plan, leaves, perfect, suffix, publish, *, issued=None):
+    """Write both digest streams while producing roots on the supplied calendar.
 
-    leaves supplies original RFC leaf digests in order. publish(size, digest) receives
-    each real root for the caller's checkpoint policy. Storage and signing of the
-    input leaves or authenticated heads are the caller's responsibility.
+    leaves supplies original RFC leaf digests in order. If issued(size) is true,
+    publish(size, digest) receives the ordinary checkpoint root. None selects every
+    size. Other cuts only compute suffixes selected for the historical cache.
     """
     require(perfect.tell() == suffix.tell() == 0, 'archive output must start at zero')
     peaks = []
@@ -80,12 +84,17 @@ def write_archive(plan, leaves, perfect, suffix, publish):
             if width >= plan.width:
                 perfect.write(node)
         peaks.append((width, node))
-        for depth in reversed(range(len(peaks) - 1)):
+        issue = issued is None or issued(seen)
+        # The shallowest paid suffix is at period. All later depths in this
+        # fold are produced on the way to it. A root requires depth zero.
+        stop = 0 if issue else period
+        for depth in reversed(range(stop, len(peaks) - 1)):
             node = TreeHash.join(peaks[depth][1], node)
             folds += 1
             if depth and depth % period == 0:
                 suffix.write(node)
-        publish(seen, node)
+        if issue:
+            publish(seen, node)
     require(seen == plan.horizon and perfect.tell() == 32 * plan.perfect_words
             and suffix.tell() == 32 * plan.suffix_words, 'incomplete archive')
     return carry, folds
@@ -135,7 +144,9 @@ class Cut:
         return TreeHash.join(self._perfect(start, half), self._perfect(start + half, half))
 
     def subroot(self, start, size):
+        require(uint(start) and uint(size) and size and start + size <= self.n, 'bad native subtree')
         if not size & (size - 1):
+            require(start % size == 0, 'unaligned perfect subtree')
             return self._perfect(start, size)
         require(start and start + size == self.n, 'expected proper historical RFC suffix')
         terminal = self.n.bit_count() - 1
