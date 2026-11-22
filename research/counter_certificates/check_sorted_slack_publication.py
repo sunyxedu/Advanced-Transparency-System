@@ -41,6 +41,19 @@ def field_incidence(B, p, period, b):
     return worst
 
 
+def isolating_batch(n, b, slack):
+    """One requested batch size forces this scale, even if each batch size may choose its own root."""
+    assert n % b == 0 and b >= 2 and (b & (b-1)) == 0
+    m, j = n//b, b.bit_length()-1
+    k = 3*m//4
+    price = lambda level: k*level+((n-1)>>level)
+    actual = minimax_internal_hashes(n,k)
+    assert price(j) == actual
+    assert (price(j-1)-actual,price(j+1)-actual) == (m-k,k-m//2)
+    assert min(price(level)-actual for level in range(n.bit_length()+1) if level != j) > slack
+    return k
+
+
 def deficit_dp(rows, b, slack):
     """Relax real contours to all nondecreasing columns of cumulative deficits."""
     side = slack*b+1
@@ -320,7 +333,9 @@ def run(B,periods,slack):
         good = max(0,value-2*slack*b*b)
         lower = good*(L//b-1)
         assert lower <= len(observed[b])
-        profiles.append(dict(scale=b, max_pair_collisions_per_field_period=worst,
+        isolating = [isolating_batch(n,b,slack) for n in sizes[1:b+1]]
+        profiles.append(dict(scale=b, isolating_batches_at_first_releases=isolating,
+                             max_pair_collisions_per_field_period=worst,
                              exact_relaxed_phase_count=value, obligatory_old_nodes_lower=lower,
                              actual_unique_exact_RFC_old_nodes=len(observed[b])))
     assert len(set(sizes)) == len(sizes)
