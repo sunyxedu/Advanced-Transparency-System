@@ -36,6 +36,21 @@ def parent(left, right):
     return out
 
 
+class Frontier(Manager):
+    """Compute the archive's current typed root with only the live belt peaks, regions and pair stack."""
+    class Domain:
+        empty=None
+        join=staticmethod(parent)
+
+    def __init__(self):
+        super().__init__(self.Domain,False,(1<<64)-1)
+
+    def append_leaf(self, ref):
+        require(type(ref) is hist.Ref,"invalid terminal group reference")
+        self._append_value(one(ref))
+        return self.root
+
+
 def close(parts, ops):
     require(type(ops) is bytes and len(ops) == max(0, 2*len(parts)-1), "invalid terminal merge length")
     stack, pos = [], 0

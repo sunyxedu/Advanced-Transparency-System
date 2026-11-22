@@ -48,18 +48,18 @@ class Arena:
 
 @dataclass
 class Peak:
-    root: bytes
+    root: object
     height: int
     previous: object
     region: object
-    range_root: bytes
+    range_root: object
 
 
 @dataclass
 class Region:
     previous: object
     last_peak: int
-    belt_root: bytes
+    belt_root: object
 
 
 class Manager:
@@ -97,7 +97,12 @@ class Manager:
                           self.join(self.regions.get(item.previous).belt_root,right))
 
     def append_leaf(self,root):
-        assert type(root) is bytes and len(root) == 32 and self.count < self.limit
+        assert type(root) is bytes and len(root) == 32
+        self._append_value(root)
+
+    def _append_value(self,root):
+        """Apply the original topology to an already validated value in this manager's domain."""
+        assert self.count < self.limit
         before = self.joins
         leaf = self.peaks.insert(Peak(root,0,self.head,None,root))
         if self.head is not None and not self.split_after(self.head,0):
