@@ -180,8 +180,16 @@ def build_group_anchors(args):
             anchors.prepare(args.output / f"{role}-{i}", args.artifacts / trace / str(i), args.po2, args.host)
 
 
+def build_fragments(args):
+    import scoped_vm_fragment_closure as fragments
+    profiles = pins(args)
+    for role, profile in profiles.items():
+        for i in range(len(args.cuts) + (role == "source")):
+            fragments.prepare(args.output/f"{role}-{i}", profile, args.po2)
+
+
 def scoped_readers(args, stack, profiles):
-    if args.action == "flat" or args.action.startswith(("group-", "anchors-", "pooled-")):
+    if args.action == "flat" or args.action.startswith(("group-", "anchors-", "pooled-", "fragments-")):
         return dict.fromkeys(profiles)
     action = "scope-check" if args.action == "scoped" else "scope-check-cover"
     return {role: stack.enter_context(scoped.native_checker(args.host, p, args.po2, action))
@@ -235,6 +243,11 @@ def read_packet(args, _unused_folder, name, profile, pre, expected_exit, check):
         import scoped_vm_groups as groups
         return groups.verify_pair(args.output / name, args.action.removeprefix("pooled-"), profile, args.po2,
                                   pre, expected_exit, args.host, args.max_cycles, args.max_pages, pooled=True)
+    if args.action.startswith("fragments-"):
+        import scoped_vm_groups as groups
+        return groups.verify_pair(args.output / name, args.action.removeprefix("fragments-"), profile, args.po2,
+                                  pre, expected_exit, args.host, args.max_cycles, args.max_pages,
+                                  pooled=True, fragment_closure=True)
     if args.action.startswith("group-"):
         import scoped_vm_groups as groups
         return groups.verify_pair(args.output / name, args.action.removeprefix("group-"), profile, args.po2,
@@ -380,6 +393,17 @@ def group_summary(out):
                             packed["ending_disclosure_and_stitch_bytes"]+outer-native["native_reference_bytes"],
                             "inconsistent like-for-like grouped proof comparison")
             reports["pooled-" + kind] = result
+        path = out / f"fragments-{kind}.json"
+        if path.exists():
+            fragmented = json.loads(path.read_bytes())
+            for group, f in fragmented["frames"].items():
+                native = reports.get("absolute-" + kind)
+                outer = (out/group/"anchored-whole.refs").stat().st_size
+                if native:
+                    v = native["frames"][group]
+                    require(f["wire_bytes"]-v["wire_bytes"] == f["ending_disclosure_and_stitch_bytes"]+outer-v["native_reference_bytes"]
+                            and f["fits_budget"] == v["fits_budget"], "different fragment/native worker comparison")
+            reports["fragments-" + kind] = fragmented
     for result in reports.values():
         compare(result, control)
     totals = {}
@@ -444,7 +468,8 @@ def main():
                                       "build-groups", "group-planned", "group-greedy", "group-singleton", "group-whole",
                                       "group-summary", "group-mutations", "build-absolute", "shared-absolute",
                                       "build-anchors", "anchors-planned", "anchors-greedy", "anchors-singleton", "anchors-whole",
-                                      "pooled-planned", "pooled-greedy", "pooled-singleton", "pooled-whole"))
+                                      "pooled-planned", "pooled-greedy", "pooled-singleton", "pooled-whole",
+                                      "build-fragments", "fragments-planned", "fragments-greedy", "fragments-singleton", "fragments-whole"))
     p.add_argument("case", choices=("ct", "go", "counter"))
     for name in ("artifacts", "corpus", "verifier", "reader", "wasm", "host", "output"):
         p.add_argument(name, type=Path)
@@ -470,6 +495,9 @@ def main():
         return
     if args.action == "build-anchors":
         build_group_anchors(args)
+        return
+    if args.action == "build-fragments":
+        build_fragments(args)
         return
     if args.action in ("group-summary", "group-mutations"):
         result = group_summary(args.output) if args.action == "group-summary" else group_mutations(args)
