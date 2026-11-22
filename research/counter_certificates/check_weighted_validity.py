@@ -20,27 +20,44 @@ from validity_code_lengths import Weighted
 from validity_history import History
 import validity_source as source
 import weighted_validity_source as weighted
+import omega_validity_source as omega
 
 
 def run(a):
     s,m,old=config(a)
     dated=History([(k,p,old.raw_hashes[p]) for k,p in sorted(old.terms)])
-    index=Weighted(dated,a.end,a.extra)
-    build=a.root/'weight-approved'
-    image=(build/'weighted_validity.id').read_text().strip()
+    universal=a.profile=='omega'
+    index=omega.OmegaTable(dated) if universal else Weighted(dated,a.end,a.extra)
+    name='omega_validity' if universal else 'weighted_validity'
+    build=a.root/('omega-approved' if universal else 'weight-approved')
+    image=(build/(name+'.id')).read_text().strip()
     base=bytes.fromhex((a.root/'approved/age_validity_source.id').read_text().strip())
     bh=bytes.fromhex(Path('tmp/flat-sorted-source-2026-11-22/approved/flat_sorted_source.id').read_text().strip())
+    step=bytes.fromhex((a.root/'step-approved/age_validity_step.id').read_text().strip()) if universal else None
+    identities=(bytes.fromhex(image),base,step,bh)
     d=a.root/a.case/str(a.end)/a.job
     if a.action=='prepare':
         d.mkdir(parents=True,exist_ok=True)
         parent=d.parent/a.parent
         j=json.loads((parent/'job.json').read_bytes())
-        origin=verified_journal(s.host,base.hex(),parent/'receipt')
-        data,out=weighted.transfer(base,origin,index,a.extra)
+        source_type='step' if j['image']==(step.hex() if step else '') else 'static'
+        origin=verified_journal(s.host,(step if source_type=='step' else base).hex(),parent/'receipt')
+        parents=[str(parent/'receipt')]
+        stats={}
+        if universal:
+            prior=previous=None
+            if a.previous:
+                earlier=d.parent/a.previous
+                previous=verified_journal(s.host,image,earlier/'receipt')
+                parents.append(str(earlier/'receipt'))
+                prior=History([v for v in dated.rows if v[1]<a.start])
+            data,out,stats=omega.make(identities,source_type,origin,previous,prior,dated)
+        else:
+            data,out=weighted.transfer(base,origin,index,a.extra)
         if (d/'receipt').exists() and (d/'input').read_bytes()!=data:raise ValueError('different sealed source')
         (d/'expected').write_bytes(out);(d/'input').write_bytes(data)
-        meta=dict(host=str(s.host),image=image,binary=str(build/'weighted_validity.bin'),
-                assumptions=[str(parent/'receipt')],authority=j['authority'],extra=a.extra,object_count=len(index.objects))
+        meta=dict(host=str(s.host),image=image,binary=str(build/(name+'.bin')),
+                assumptions=parents,authority=j['authority'],extra=a.extra,object_count=len(index.objects),profile=a.profile,**stats)
         (d/'job.json').write_text(json.dumps(meta,indent=2,sort_keys=True)+'\n')
         return meta
     meta=json.loads((d/'job.json').read_bytes())
@@ -56,8 +73,12 @@ def run(a):
             else:
                 parts=[cert,compact_claim(kind,s.sources[kind],q),s.signature]
                 issuer=s.images[kind];truth=original.wanted(s,q)
-            state=weighted.bind(kind,s.trust,base,bh,issuer,s.notes,q,parts,journal,extra=a.extra)
-            reject(lambda:weighted.bind(kind,s.trust,base,bh,issuer,s.notes,q,parts,journal,extra=a.extra+1))
+            if universal:
+                state=omega.bind(kind,s.trust,identities,issuer,s.notes,q,parts,journal)
+                reject(lambda:omega.bind(kind,s.trust,(bytes(32),*identities[1:]),issuer,s.notes,q,parts,journal))
+            else:
+                state=weighted.bind(kind,s.trust,base,bh,issuer,s.notes,q,parts,journal,extra=a.extra)
+                reject(lambda:weighted.bind(kind,s.trust,base,bh,issuer,s.notes,q,parts,journal,extra=a.extra+1))
             packet=source.build(s,m,index,kind,q,compact=True);wire,_=codec.encode(packet)
             answer=source.read(kind,state,q,codec.decode(wire))
             assert list(answer)==list(truth)
@@ -74,6 +95,8 @@ if __name__=='__main__':
     p.add_argument('action',choices=('prepare','execute','prove','verify'))
     p.add_argument('case');p.add_argument('end',type=int);p.add_argument('job')
     p.add_argument('--parent',default='bh');p.add_argument('--extra',type=int,default=0)
+    p.add_argument('--profile',choices=('weighted','omega'),default='weighted')
+    p.add_argument('--start',type=int,default=0);p.add_argument('--previous')
     p.add_argument('--threads',type=int,default=12)
     p.add_argument('--root',type=Path,default=Path('tmp/age-validity-2026-11-22'));a=p.parse_args()
     print(json.dumps(execute(a) if a.action in ('execute','prove') else run(a),sort_keys=True))

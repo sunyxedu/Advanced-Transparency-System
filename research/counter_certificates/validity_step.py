@@ -109,18 +109,19 @@ def derive(old_n,old_distinct,old_size,rows,order,anchors,lookups):
     return patches,added,old_distinct+len(initial)
 
 
-def overlay(old_n,old_root,originals,patches,added,sibling):
-    if not added:
-        require(not patches,'unexpected no-op edit');return old_root
+def overlay(old_n,old_root,originals,patches,added,sibling,*,scheme=geometry,leaf=None):
+    if not added and not patches:
+        return old_root
     changed=sorted(patches)
-    g=geometry(old_n+len(added))
+    g=scheme(old_n+len(added))
+    hashed=(lambda v:v.digest()) if leaf is None else leaf
     def visit(i,j,lo,hi):
         if j<=old_n and lo==hi:
             h=old_root if (i,j)==(0,old_n) else sibling(i,j)
             return j-i,h,h
         if j==i+1:
-            if i<old_n:return 1,originals[i].digest(),patches[i].digest()
-            return 0,None,added[i-old_n].digest()
+            if i<old_n:return 1,hashed(originals[i]),hashed(patches[i])
+            return 0,None,hashed(added[i-old_n])
         m=g.split(i,j);p=bisect_left(changed,m,lo,hi)
         a,x,xx=visit(i,m,lo,p);b,y,yy=visit(m,j,p,hi)
         old=branch(a,x,b,y) if a and b else x if a else y
