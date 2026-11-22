@@ -16,7 +16,7 @@ pub struct Cut {
     pub siblings: Vec<Digest>,
 }
 
-fn pair(left: Digest, right: Digest) -> Digest {
+pub(crate) fn pair(left: Digest, right: Digest) -> Digest {
     let mut cells = [BabyBearElem::ZERO; CELLS];
     for (i, (&a, &b)) in left.as_words().iter().zip(right.as_words()).enumerate() {
         cells[i] = BabyBearElem::new(b);
@@ -26,17 +26,17 @@ fn pair(left: Digest, right: Digest) -> Digest {
     Digest::new(std::array::from_fn(|i| cells[i].as_u32()))
 }
 
-fn canonical(digest: &Digest) -> bool {
+pub(crate) fn canonical(digest: &Digest) -> bool {
     digest.as_words().iter().all(|&v| v < 2_013_265_921)
 }
 
-enum Position {
+pub(crate) enum Position {
     Open(usize),
     Opaque(u32),
     Join,
 }
 
-fn schedule<T>(pages: &[(u32, T)]) -> Result<Vec<Position>> {
+pub(crate) fn schedule<T>(pages: &[(u32, T)]) -> Result<Vec<Position>> {
     fn walk<T>(pages: &[(u32, T)], next: &mut usize, node: u32, start: u32, size: u32,
             out: &mut Vec<Position>) -> Result<()> {
         if *next == pages.len() || pages[*next].0 >= start+size {
