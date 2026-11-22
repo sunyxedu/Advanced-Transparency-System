@@ -36,9 +36,49 @@ def project(record):
     return names
 
 
-def build_fixture(vertices, edges, *, guards=False):
+def audited_history(raw, cuts):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+    n = len(raw)
+    assert cuts and cuts[-1]==n
+    tree = Directory(TreeHash, True)
+    for item in raw:
+        tree.append_leaf(TreeHash.leaf(item))
+    sk = Ed25519PrivateKey.from_private_bytes(sha256(b"public local-test signing key").digest())
+    pins = {}
+    for size in cuts:
+        digest = tree.at(size).root
+        message = b"rank-cover/original/v1"+pack(">Q",size)+digest
+        sk.public_key().verify(sk.sign(message), message)
+        pins[size] = digest
+
+    # A fully disclosing source auditor runs the prescribed parser on the original
+    # bytes under both mandatory heads. No purported proving-system receipt is used.
+    policy = sha256(b"rank-cover/v1/ordered-length-delimited-labels").digest()
+    image = sha256(b"rank-cover/v1/public-replay").digest()
+    trust = Trust("local-rank-cover",policy,carry.EMPTY_CHAIN,image,n.bit_length()+1,"local-replay",(0,0,2))
+    p = trust.rules()
+    arch = binary.Archive(p,trust,tree,raw)
+    chain, begin, manifests = carry.EMPTY_CHAIN, 0, []
+    for end in cuts:
+        record_rows = raw[begin:end]
+        names = [project(item) for item in record_rows]
+        mft, _ = manifest.make(policy,begin,record_rows,names)
+        statement = mft.statement()
+        after = carry.append(chain,statement)
+        arch.append(SimpleNamespace(before=chain,after=after,journal=statement),record_rows,names)
+        assert arch.states[-1].state.size == end and arch.states[-1].state.raw == pins[end]
+        manifests.append(mft)
+        chain, begin = after, end
+    native, _ = arch.job()
+    assert from_binary_job(trust,native) == tuple(manifests)
+    source = p, arch.states[-1], n, pins[n]
+    for i in range(1,len(cuts)+1):
+        assert binary.at(source,*arch.issuance(i)) == arch.states[i].state
+    return tree,pins,arch,source
+
+
+def build_fixture(vertices, edges, *, guards=False):
     m = len(edges)
     vertex = tuple(f"v{i:04x}".encode() for i in range(vertices))
     requester = tuple(f"z{i:04x}".encode() for i in range(m))
@@ -67,41 +107,8 @@ def build_fixture(vertices, edges, *, guards=False):
     n = 2*t
     labels[n-1] = [b"new-unqueried-key"]
     raw = [source_record(i,labels.get(i,())) for i in range(n)]
-    tree = Directory(TreeHash, True)
-    for item in raw:
-        tree.append_leaf(TreeHash.leaf(item))
-    sk = Ed25519PrivateKey.from_private_bytes(sha256(b"public local-test signing key").digest())
-    pins = {}
-    for size in (t,n):
-        digest = tree.at(size).root
-        message = b"rank-cover/original/v1"+pack(">Q",size)+digest
-        sk.public_key().verify(sk.sign(message), message)
-        pins[size] = digest
-
-    # A fully disclosing source auditor runs the prescribed parser on the original
-    # bytes under both mandatory heads. No purported proving-system receipt is used.
-    policy = sha256(b"rank-cover/v1/ordered-length-delimited-labels").digest()
-    image = sha256(b"rank-cover/v1/public-replay").digest()
-    trust = Trust("local-rank-cover",policy,carry.EMPTY_CHAIN,image,n.bit_length()+1,"local-replay",(0,0,2))
-    p = trust.rules()
-    arch = binary.Archive(p,trust,tree,raw)
-    chain, begin, manifests = carry.EMPTY_CHAIN, 0, []
-    for end in (t,n):
-        record_rows = raw[begin:end]
-        names = [project(item) for item in record_rows]
-        mft, _ = manifest.make(policy,begin,record_rows,names)
-        statement = mft.statement()
-        after = carry.append(chain,statement)
-        arch.append(SimpleNamespace(before=chain,after=after,journal=statement),record_rows,names)
-        assert arch.states[-1].state.size == end and arch.states[-1].state.raw == pins[end]
-        manifests.append(mft)
-        chain, begin = after, end
-    native, _ = arch.job()
-    assert from_binary_job(trust,native) == tuple(manifests)
+    tree,pins,arch,_ = audited_history(raw,(t,n))
     assert arch.states[1].state.mapping != arch.states[2].state.mapping
-    source = p, arch.states[-1], n, pins[n]
-    for i in (1,2):
-        assert binary.at(source,*arch.issuance(i)) == arch.states[i].state
     queries = {key:[(t,0,1,False)] for key in vertex}
     queries.update({key:[(t,p,p+1,False)] for key,p in zip(requester,positions,strict=True)})
     claim = {key:() for key in vertex} | {key:(pos,) for key,pos in zip(requester,positions,strict=True)}
