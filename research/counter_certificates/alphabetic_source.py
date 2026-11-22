@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from alphabetic_group_history import History
 import binary_historical_control as binary
 from checkpoint_buffer import compact_ref
+from checkpoint_service import State
 from compact_manifest_projection import natural
 from ct_balance_log import route
 from ct_cold_disclosure import TreeHash, visit
@@ -28,6 +29,7 @@ import registered_rows as groups
 import shared_issuance_cover as issued
 import shared_manifest_source as source
 from shared_window_service import checked_requests
+from vindex_history import digest
 
 
 def entry(key,ref):
@@ -180,6 +182,47 @@ def join_claims(kind,trust,prior_image,prior,claim,signed,notes):
     return Verified(native,size,raw,count,root)
 
 
+def _known_mapping(requests,epoch):
+    values={q[7] for q in requests if q[0]==epoch}
+    require(len(values)<=1 and all(map(digest,values)),"conflicting held terminal mappings")
+    return next(iter(values),None)
+
+
+def compact_claim(kind,native,requests):
+    state=native[1]
+    known=_known_mapping(requests,state.index)
+    mapping=state.state.mapping if kind=="ordinary" else state.root
+    require(known is None or known==mapping,"changed held end of the native history")
+    body=b"ASold001"+(mapping if known is None else b"")+state.history
+    if kind=="grouped":
+        c=state.cut
+        body+=varint(c.events)+varint(c.rows)+c.journal+c.tape
+    return body
+
+
+def expand_claim(kind,trust,requests,compact,claim):
+    require(kind in ("ordinary","grouped"),"unknown original source format")
+    r=Reader(claim)
+    require(r.take(8)==b"ASclaim1" and r.take(32)==trust.policy,"wrong alphabetic source")
+    size,epoch,chain,raw=r.number(8),r.number(4),r.take(32),r.take(32)
+    p=trust.rules()
+    b=Reader(compact)
+    require(b.take(8)==b"ASold001","incorrect compact native issuance")
+    root=_known_mapping(requests,epoch)
+    if root is None:
+        root=b.take(32)
+    history=b.take(32)
+    if kind=="ordinary":
+        tag,old=b"BIclaim1",binary.genesis(p)
+        end=binary.Endpoint(epoch,State(size,raw,root),chain,history)
+    else:
+        tag,old=b"BGclaim2",groups.genesis(p)
+        cut=groups.Cut(size,natural(b),natural(b),raw,chain,b.take(32),b.take(32))
+        end=groups.State(epoch,root,cut,history)
+    b.done()
+    return tag+bytes((2,p.bits))+p.scope+trust.raw_image+old.wire()+end.wire()
+
+
 def build(s,archive,kind,requests,tariff=joint.Tariff()):
     q,pins=original_queries(requests,archive.size,archive.raw)
     keys=[int.from_bytes(k,"big") for k in q]
@@ -210,4 +253,6 @@ def cold(kind,trust,outer_image,prior_image,host,notes,requests,context,body):
         path=Path(tmp)/"alphabetic.receipt"
         path.write_bytes(proof)
         journal=verified_journal(host,outer_image,path)
+    if prior[:8]==b"ASold001":
+        prior=expand_claim(kind,trust,requests,prior,journal)
     return read(kind,join_claims(kind,trust,prior_image,prior,journal,signed,notes),requests,body)

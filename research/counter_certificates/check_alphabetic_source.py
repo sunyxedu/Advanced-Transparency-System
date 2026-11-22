@@ -57,7 +57,12 @@ def run(s,case,folder,action):
             if action!="execute":
                 context=caps.encode([(root/"receipt").read_bytes(),certified[j][1],s.signature])
                 assert service.cold(kind,s.trust,image,s.images[kind],s.host,s.notes,requests,context,decoded)[0]==truth
-                price.update(context=len(context),cold=len(context)+len(physical))
+                minimal=service.compact_claim(kind,s.sources[kind],requests)
+                assert service.expand_claim(kind,s.trust,requests,minimal,expected)==certified[j][1]
+                small=caps.encode([(root/"receipt").read_bytes(),minimal,s.signature])
+                assert service.cold(kind,s.trust,image,s.images[kind],s.host,s.notes,requests,small,decoded)[0]==truth
+                price.update(context=len(context),cold=len(context)+len(physical),compact_context=len(small),
+                             compact_cold=len(small)+len(physical),native_claim_bytes=len(minimal))
             if kind=="ordinary":
                 comp,_=ordinary.build(s,q)
                 wire,_=transport.encode(caps.decode(comp))
