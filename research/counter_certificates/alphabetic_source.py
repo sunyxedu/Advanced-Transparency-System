@@ -296,6 +296,11 @@ def expand_claim(kind,trust,requests,compact,claim):
     r=Reader(claim)
     require(r.take(8) in (b"ASclaim1",b"ASclaim2",b"ASclaim3") and r.take(32)==trust.policy,"wrong alphabetic source")
     size,epoch,chain,raw=r.number(8),r.number(4),r.take(32),r.take(32)
+    return expand_endpoint(kind,trust,requests,compact,size,epoch,chain,raw)
+
+
+def expand_endpoint(kind,trust,requests,compact,size,epoch,chain,raw):
+    require(kind in ("ordinary","grouped"),"unknown original source format")
     p=trust.rules()
     b=Reader(compact)
     require(b.take(8)==b"ASold001","incorrect compact native issuance")
