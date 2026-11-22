@@ -7,11 +7,12 @@ publish = false
 [workspace]
 
 [features]
-stack-sha = []
+stack-sha = ["dep:risc0-zkvm-platform"]
 carry-reference = []
 
 [dependencies]
 risc0-zkvm = { version = "=3.1.0", default-features = false, features = ["std", "heap-embedded-alloc"] }
+risc0-zkvm-platform = { version = "=2.2.3", default-features = false, optional = true }
 wasmi = { version = "=0.46.0", default-features = false, features = ["prefer-btree-collections"] }
 
 [profile.release]
