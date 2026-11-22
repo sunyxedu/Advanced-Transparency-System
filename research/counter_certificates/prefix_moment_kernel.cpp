@@ -11,7 +11,13 @@ constexpr Word G = 7;
 
 static Word add(Word a, Word b) { return a >= P-b ? a-(P-b) : a+b; }
 static Word sub(Word a, Word b) { return a >= b ? a-b : P-(b-a); }
-static Word mul(Word a, Word b) { return Word(Wide(a)*b % P); }
+static Word mul(Word a, Word b) {
+    const Wide x=Wide(a)*b;
+    const Word hi=Word(x>>64),lo=Word(x);
+    // 2^64 = 2^32-1 in this field. Folding the high half gives
+    // low32(hi)*(2^32-1)-high32(hi), with both terms already below P.
+    return add(sub(lo>=P ? lo-P : lo,hi>>32),Word(std::uint32_t(hi))*0xffffffffULL);
+}
 static Word power(Word a, Word e) {
     Word r=1;
     while (e) { if (e&1) r=mul(r,a); a=mul(a,a); e>>=1; }
@@ -124,6 +130,14 @@ static Poly reciproc(const Poly& a,std::size_t n) {
 static Poly remainder(const Poly& f,const Poly& g) {
     if (f.size()<g.size())return f;
     const auto count=f.size()-g.size()+1;
+    if (g.size()<=24 || count<=6) {
+        Poly a=f;const Word inv=power(g.back(),P-2);
+        for (std::size_t q=count;q--;) {
+            const Word lead=mul(a[q+g.size()-1],inv);
+            for (std::size_t j=0;j+1<g.size();++j)a[j+q]=sub(a[j+q],mul(lead,g[j]));
+        }
+        a.resize(g.size()-1);return a;
+    }
     Poly a(f.rbegin(),f.rbegin()+count);
     Poly b(g.rbegin(),g.rbegin()+std::min(count,g.size()));
     Poly quot=product(a,reciproc(b,count));quot.resize(count);
@@ -145,12 +159,13 @@ struct RepairTree {
     const std::vector<Cluster>& runs;
     const Poly& powers;
     const Poly& inv_factors;
+    Word base,inv_base;
     std::vector<Part> nodes;
 
     int build(std::size_t lo,std::size_t hi) {
         if (hi-lo==1) {
             const auto& r=runs[lo];Poly d(r.length+1);d[0]=1;
-            const Word negative_base=sub(0,power(G,r.first));
+            const Word negative_base=sub(0,power(base,r.first));
             for (std::size_t j=1;j<=r.length;++j) {
                 Word ratio=mul(negative_base,powers[j-1]);
                 ratio=mul(mul(ratio,sub(1,powers[r.length-j+1])),inv_factors[j-1]);
@@ -169,7 +184,8 @@ struct RepairTree {
         const auto& node=nodes[k];
         if (node.left<0) {
             const auto& r=runs[node.run];
-            if (geometric(f.data(),f.size(),0,r.first,result.data()+r.offset,r.length,0,power(G,P-2))<0)
+            if (r.length==1) {result[r.offset]=f.empty()?0:f[0];return;}
+            if (geometric(f.data(),f.size(),0,r.first,result.data()+r.offset,r.length,0,inv_base)<0)
                 throw std::bad_alloc();
         } else {
             evaluate(node.left,remainder(f,nodes[node.left].divisor),result);
@@ -194,7 +210,7 @@ extern "C" int prefix_restore(const Word* ids,const Word* moments,std::size_t n,
             powers[i]=mul(powers[i-1],G);factors[i-1]=sub(1,powers[i]);
         }
         Poly inv=inverses(factors);
-        RepairTree tree{runs,powers,inv,{}};
+        RepairTree tree{runs,powers,inv,G,power(G,P-2),{}};
         const int root=tree.build(0,runs.size());
         const auto& d=tree.nodes[root].divisor;
         Poly num=product(d,Poly(moments,moments+n));num.resize(n);
@@ -211,4 +227,50 @@ extern "C" int prefix_restore(const Word* ids,const Word* moments,std::size_t n,
         }
         return int(runs.size());
     } catch (const std::bad_alloc&) {return -1;}
+}
+
+extern "C" int prefix_eval_selected(const Word* input,std::size_t n,Word start,
+                                    const Word* degrees,std::size_t count,Word* out) {
+    if(!count)return 0;
+    if(!n){std::fill(out,out+count,0);return 0;}
+    if(n>Word(1)<<30 || count>Word(1)<<30 || start>=P-1 || n>P-1-start)return -1;
+    for(std::size_t j=0;j<count;++j)
+        if(degrees[j]>=P-1 || (j && degrees[j]<=degrees[j-1]))return -1;
+    try {
+        const Word width=degrees[count-1]-degrees[0]+1;
+        if(width<=3*count && width+n-1<=(Word(1)<<32)){
+            Poly v(width);
+            if(geometric(input,n,start,degrees[0],v.data(),width,0,G)<0)return -1;
+            for(std::size_t j=0;j<count;++j)out[j]=v[degrees[j]-degrees[0]];
+            return 1;
+        }
+        if(count<=12 || n<=6){
+            for(std::size_t j=0;j<count;++j){
+                Word point=power(G,degrees[j]),v=0;
+                for(std::size_t i=n;i--;)v=add(input[i],mul(point,v));
+                out[j]=mul(v,power(point,start));
+            }
+            return 0;
+        }
+        std::vector<Cluster> runs;
+        for(std::size_t j=0;j<count;++j){
+            if(j && degrees[j]==degrees[j-1]+1)++runs.back().length;
+            else runs.push_back({degrees[j],1,j});
+        }
+        std::size_t top=0;
+        for(const auto& run:runs)top=std::max(top,run.length);
+        const Word inverse=power(G,P-2);
+        Poly powers(top+1,1),factors(top);
+        for(std::size_t j=1;j<=top;++j){powers[j]=mul(powers[j-1],inverse);factors[j-1]=sub(1,powers[j]);}
+        Poly inv=inverses(factors);
+        RepairTree tree{runs,powers,inv,inverse,G,{}};
+        int root=tree.build(0,runs.size());Poly v(count);
+        tree.evaluate(root,remainder(Poly(input,input+n),tree.nodes[root].divisor),v);
+        Word step=power(G,start);
+        for(const auto& run:runs){
+            Word phase=power(step,run.first);
+            for(std::size_t j=run.offset;j<run.offset+run.length;++j){out[j]=mul(v[j],phase);phase=mul(phase,step);}
+        }
+        return 2;
+    } catch(const std::bad_alloc&){return -1;}
 }
