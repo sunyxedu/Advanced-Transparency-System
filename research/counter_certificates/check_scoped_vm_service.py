@@ -157,8 +157,17 @@ def build(args):
                                  profiles[role], args.po2, args.host, replay)
 
 
+def build_groups(args):
+    import scoped_vm_groups as groups
+    profiles = pins(args)
+    for role, trace in (("source", f"boot-{args.case}-trace"), ("directory", f"portable-dir-{args.case}")):
+        for i in range(len(args.cuts) + (role == "source")):
+            groups.prepare(args.output / f"{role}-{i}", args.artifacts / trace / str(i), profiles[role],
+                           args.po2, args.max_cycles, args.max_pages)
+
+
 def scoped_readers(args, stack, profiles):
-    if args.action == "flat":
+    if args.action == "flat" or args.action.startswith("group-"):
         return dict.fromkeys(profiles)
     action = "scope-check" if args.action == "scoped" else "scope-check-cover"
     return {role: stack.enter_context(scoped.native_checker(args.host, p, args.po2, action))
@@ -201,6 +210,10 @@ def genesis_frame(args, _unused_trace, name, profile, pre, expected_exit, check)
 
 
 def read_packet(args, _unused_folder, name, profile, pre, expected_exit, check):
+    if args.action.startswith("group-"):
+        import scoped_vm_groups as groups
+        return groups.verify_pair(args.output / name, args.action.removeprefix("group-"), profile, args.po2,
+                                  pre, expected_exit, args.host, args.max_cycles, args.max_pages)
     if args.action == "flat":
         return wire.persistent_flat(args.output / name / "flat.rv", profile, args.po2, pre,
                                     expected_exit, args.host)
@@ -306,9 +319,73 @@ def summarize(out):
                 output_bytes=sum(q["output_bytes"] for q in queries), query_responses=sum(q["queries"] for q in queries))
 
 
+def group_summary(out):
+    reports = {kind: json.loads((out / f"group-{kind}.json").read_bytes())
+               for kind in ("planned", "greedy", "singleton", "whole")}
+    control = json.loads((out / "baseline.json").read_bytes())
+    for result in reports.values():
+        compare(result, control)
+    totals = {}
+    for kind, result in reports.items():
+        roles = result["frames"]
+        intervals = []
+        for i, external_pin in enumerate(result["signed_link_bytes"]):
+            release = [roles[f"source-{i+1}"], roles[f"directory-{i}"]]
+            intervals.append(dict(original_cut=result["releases"][i], signed_link=external_pin,
+                                  groups=sum(g["groups"] for g in release),
+                                  content_bytes=sum(g["wire_bytes"] for g in release),
+                                  version_bytes=sum(g["version_wire_bytes"] for g in release),
+                                  largest_worker_pages=max(g["peak_pages"] for g in release),
+                                  largest_worker_cycles=max(g["peak_cycles"] for g in release),
+                                  roles_over_budget=sum(not g["fits_budget"] for g in release)))
+        boot = roles["source-0"]
+        cold = {}
+        for name, key in (("content", "wire_bytes"), ("version", "version_wire_bytes")):
+            cost = boot[key]
+            cold[name] = []
+            for row in intervals:
+                cost += row[name + "_bytes"] + row["signed_link"]
+                cold[name].append(cost)
+        totals[kind] = dict(bootstrap_content_bytes=boot["wire_bytes"], bootstrap_version_bytes=boot["version_wire_bytes"],
+                            bootstrap_groups=boot["groups"], bootstrap_fits_budget=boot["fits_budget"],
+                            publications=intervals, all_cold_bytes=cold)
+    return totals
+
+
+def group_mutations(args):
+    import scoped_vm_groups as groups
+    profile = pins(args)["source"]
+    control = json.loads((args.output / "baseline.json").read_bytes())
+    pre = bytes.fromhex(control["boot"])
+    path = args.output / "source-1" / "planned-content.rv"
+    with groups.reader(path, args.po2) as parsed:
+        table = parsed.start
+        first_reference = parsed.packet.tell() + 12
+        width = parsed.width
+        assert parsed.dictionary > 1 and width > 0
+    with TemporaryDirectory() as directory:
+        target = Path(directory) / "single-packet"
+        good = path.read_bytes()
+        changed = []
+        cases = [("invalid-initial-version", good[:first_reference] + b"\xff"*width + good[first_reference+width:]),
+                 ("mutated-page-body", good[:table] + bytes([good[table] ^ 1]) + good[table+1:]),
+                 ("trailing-joint-data", good+b"x"), ("changed-public-output", good[:48] + bytes([good[48]^1])+good[49:])]
+        for label, packet in cases:
+            target.write_bytes(packet)
+            try:
+                groups.verify(target, profile, args.po2, pre, "pause", args.host, args.max_cycles, args.max_pages)
+            except ValueError:
+                changed.append(label)
+            else:
+                raise AssertionError("accepted changed independently supplied group data: " + label)
+    return dict(rejected=changed)
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=("baseline", "build", "scoped", "flat", "cover", "genesis", "mutations", "summary"))
+    p.add_argument("action", choices=("baseline", "build", "scoped", "flat", "cover", "genesis", "mutations", "summary",
+                                      "build-groups", "group-planned", "group-greedy", "group-singleton", "group-whole",
+                                      "group-summary", "group-mutations"))
     p.add_argument("case", choices=("ct", "go", "counter"))
     for name in ("artifacts", "corpus", "verifier", "reader", "wasm", "host", "output"):
         p.add_argument(name, type=Path)
@@ -316,9 +393,23 @@ def main():
     p.add_argument("--po2", type=int, required=True)
     p.add_argument("--mode", type=int, choices=(4, 9), default=9)
     p.add_argument("--cuts", type=int, nargs="+", required=True)
+    p.add_argument("--max-cycles", type=int)
+    p.add_argument("--max-pages", type=int)
     args = p.parse_args()
+    if args.max_cycles is None:
+        args.max_cycles = 4 << args.po2
+    if args.max_pages is None:
+        args.max_pages = 1 << (args.po2 - 9)
     if args.action == "build":
         build(args)
+        return
+    if args.action == "build-groups":
+        build_groups(args)
+        return
+    if args.action in ("group-summary", "group-mutations"):
+        result = group_summary(args.output) if args.action == "group-summary" else group_mutations(args)
+        (args.output / (args.action + ".json")).write_text(json.dumps(result, indent=2) + "\n")
+        print(args.case, args.action, len(result))
         return
     if args.action == "mutations":
         result = negative_checks(args)
