@@ -59,9 +59,10 @@ def open_earlier(s,image,ctx):
     return end
 
 
-def read(s,qs,origin,packet,state,program,tool):
-    require(type(packet) is list and len(packet)==9 and packet[0]==b'MXstate1' and type(state) is list and len(state)==2
-            and all(type(v) is bytes for v in state),'bad original running-state response')
+def read(s,qs,origin,packet,state,program,tool,*,terminal_receipt=None):
+    require(type(packet) is list and len(packet)==9 and packet[0]==b'MXstate1','bad original running-state response')
+    require((terminal_receipt is None and type(state) is list and len(state)==2 and all(type(v) is bytes for v in state))
+            or (type(terminal_receipt) is bytes and state is None),'unknown original source authority')
     _,n,claimed,note,links,raw,advice,config,early_proof=packet
     require(type(config) is list and len(config)==2,'unrecognized stock frame advice');pad,dictionary=config
     require(type(raw) is list and len(raw)==n-origin.size and 0<len(raw)<=1<<20 and all(type(v) is bytes for v in raw),'bad original suffix scope')
@@ -69,15 +70,23 @@ def read(s,qs,origin,packet,state,program,tool):
     pins,upper,_=raw_queries.sizes(qs);require(upper<=n and pins.setdefault(origin.size,origin.raw)==origin.raw and pins.setdefault(n,claimed)==claimed,'disconnected original raw pin')
     points=list(range(origin.size,n));h={i:TreeHash.leaf(v) for i,v in zip(points,raw,strict=True)}
     r=Reader(links);raw_joins=ranks._read_raw(n,ranks._params(n,pins),points,pins,h,r);r.done()
-    classes=[]
+    classes=[] if terminal_receipt is None else None
     rows,_,expected=frames.derive(s,origin.size,raw,[len(raw)],origin.chain,origin.epoch,advice,h,native_classes=classes)
-    if advice is None:
+    if terminal_receipt is not None:
+        require(pad==0 and dictionary is None,'irrelevant live frame advice in terminal source proof')
+    elif advice is None:
         require(dictionary is None and len(classes)==1,'surplus candidate source class dictionary');dictionary=classes[0]
     with TemporaryDirectory() as tmp:
-        p=Path(tmp);(p/'single-prefix.bin').write_bytes(state[0]);(p/'memory.delta').write_bytes(state[1]);(p/'private.tape').write_bytes(form_tape(origin.size,raw,pad,dictionary));(p/'expected.journal').write_bytes(expected)
-        proc=subprocess.run([tool,'verify-one',s.trust.raw_image.hex(),program,'19','80000000000',p],capture_output=True)
-        require(proc.returncode==0,'the bound original machine disagrees with the tail proposal: '+proc.stderr.decode(errors='replace'))
-    actual=json.loads(proc.stdout);require(bytes.fromhex(actual['execution']['journal'])==expected,'wrong actual halted original journal')
+        p=Path(tmp)
+        if terminal_receipt is None:
+            (p/'single-prefix.bin').write_bytes(state[0]);(p/'memory.delta').write_bytes(state[1]);(p/'private.tape').write_bytes(form_tape(origin.size,raw,pad,dictionary));(p/'expected.journal').write_bytes(expected)
+            proc=subprocess.run([tool,'verify-one',s.trust.raw_image.hex(),program,'19','80000000000',p],capture_output=True)
+            require(proc.returncode==0,'the bound original machine disagrees with the tail proposal: '+proc.stderr.decode(errors='replace'))
+            actual=json.loads(proc.stdout);require(bytes.fromhex(actual['execution']['journal'])==expected,'wrong actual halted original journal')
+        else:
+            f=p/'terminal.receipt';f.write_bytes(terminal_receipt)
+            require(verified_journal(s.host,s.trust.raw_image.hex(),f)==expected,'the later genuine source contradicts the guess')
+            actual=None
     norm=[(route(k),lo,hi,last) for _,_,k,lo,hi,last in qs];early,uses,late=split.partition(norm,rows,origin.size)
     if early:before=index.read(origin.active_band,early,early_proof)
     else:require(early_proof is None,'unused earlier proof');before=()
