@@ -4,10 +4,13 @@ import argparse
 from dataclasses import dataclass
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 
 import alphabetic_range_service as ranges
+import alphabetic_source as alphabetic
 from check_extension_crossover import brotli_bytes
 from check_shared_window_genesis import config
+from ct_semantic_index import verified_journal
 import external_prefix_caps as caps
 from packed_digit_runs import require
 import rank_batch_service as binary
@@ -66,7 +69,7 @@ def full_calendar(requests):
         require(endpoints.setdefault(i,(n,h,aux))==(n,h,aux),'conflicting original issuance pins')
     require(sorted(endpoints)==list(range(len(endpoints))) and endpoints[0][0]==0,'complete historical calendar required')
     dates=[endpoints[i][0] for i in range(1,len(endpoints))]
-    require(dates==sorted(set(dates)) and dates[0]>0,'invalid pinned release sequence')
+    require(dates==sorted(set(dates)) and bool(dates) and dates[0]>0,'invalid pinned release sequence')
     return dates
 
 
@@ -88,8 +91,18 @@ def read(installed,kind,qwire,response):
         prior,packet=proof
         context=caps.encode([cert,prior,signature])
         if tag==RANGE:
-            return ranges.cold(kind,installed.trust,installed.fused,installed.interval,installed.original,
-                               installed.host,installed.notes,q,context,packet,prefix_image=installed.prefix)[0]
+            # The installed fusion image also understands earlier source modes. Bind this named arm to v3.
+            with TemporaryDirectory() as temp:
+                path=Path(temp)/'source.receipt'
+                path.write_bytes(cert)
+                journal=verified_journal(installed.host,installed.fused,path)
+            require(journal.startswith(b'ARcover3'),'expected snapshot-resumed native range source')
+            common=ranges._common(journal,installed.interval,installed.prefix)
+            if prior.startswith(b'ASold001'):
+                prior=alphabetic.expand_claim(kind,installed.trust,q,prior,common)
+            approved=ranges.bind_source(kind,installed.trust,installed.interval,installed.original,prior,journal,
+                                        signature,installed.notes,prefix_image=installed.prefix)
+            return ranges.read(kind,approved,q,packet)[0]
         return flat.cold(kind,installed.trust,installed.flat,installed.original,installed.host,installed.notes,q,context,packet)
     if tag==b'RCorig01':
         return source.cold(kind,installed.trust,installed.host,installed.notes,q,caps.encode([tag,cert,signature,proof]))[0]
