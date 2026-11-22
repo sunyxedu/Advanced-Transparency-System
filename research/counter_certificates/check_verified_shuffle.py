@@ -4,7 +4,7 @@ from itertools import permutations,combinations
 from random import Random
 import json
 
-from cache_reorder_lanes import greene,select
+from cache_reorder_lanes import allocation,budgeted,greene,select
 from verified_stream_shuffle import Tails,make,validate,route_steps
 
 
@@ -15,7 +15,7 @@ def width(order):
 
 
 def run():
-    counts=0
+    checks=0
     for n in range(7):
         src=[bytes([i]) for i in range(n)]
         for order in permutations(range(n)):
@@ -26,7 +26,7 @@ def run():
                 r=[rank[i] for i in range(n)]
                 picked=select(r,b)
                 assert width([v for i,v in enumerate(r) if i in picked])<=b
-                assert len(picked)==sum(greene(r,b));counts+=1
+                assert len(picked)==sum(greene(r,b));checks+=1
     rng=Random(456);weighted=0
     for n in range(1,11):
         for _ in range(10):
@@ -36,6 +36,18 @@ def run():
                 best=max(sum(cost[i] for i in s) for k in range(n+1) for s in combinations(range(n),k)
                          if width([r[i] for i in s])<=b)
                 assert sum(cost[i] for i in take)==best;weighted+=1
+    budgets=0
+    for n in range(1,9):
+        for _ in range(7):
+            v=list(range(n));rng.shuffle(v)
+            u=list(reversed(v))
+            for s in range(n+1):
+                remote,w=budgeted(v,s)
+                expected=min(width([v[i] for i in ids]) for ids in combinations(range(n),n-s))
+                assert len(remote)==n-s and w==width([v[i] for i in sorted(remote)])==expected
+                shared,counts=allocation([u,v],s)
+                goal=min(max(budgeted(u,x)[1],budgeted(v,s-x)[1]) for x in range(s+1))
+                assert shared==goal and sum(counts)==s;budgets+=1
     # Karrenbauer et al.'s two-queue obstruction, B_4^2. Every possible first-stage shuffle still has width >=3.
     seq=[3,2,1,6,5,4,9,8,7,0];best=len(seq);seen=set()
     def merge(l,r,pre):
@@ -51,7 +63,7 @@ def run():
     best=min(map(width,seen))
     target=sorted(range(len(seq)),key=seq.__getitem__)
     assert best==3 and len(route_steps(target,2))==3
-    return dict(exhaustive=counts,weighted=weighted,hard_first_stage_options=len(seen),best_remaining_width=best)
+    return dict(exhaustive=checks,weighted=weighted,cache_budgets=budgets,hard_first_stage_options=len(seen),best_remaining_width=best)
 
 
 if __name__=='__main__':print(json.dumps(run()))

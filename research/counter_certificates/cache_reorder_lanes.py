@@ -98,3 +98,39 @@ def select(permutation,b,weights=None):
     for v in exits:graph.arc(v,sink,1)
     graph.flows(source,sink,b)
     return {i for i,edge in enumerate(taken) if edge[2]==0}
+
+
+def allocation(permutations,slots):
+    """Exact minimum largest one-stage width for disjoint streams sharing a fixed total exception allowance."""
+    require(type(slots) is int and slots>=0,'invalid total cache slots')
+    if slots>=sum(map(len,permutations)):return 0,list(map(len,permutations))
+    if not slots:
+        width=0
+        for v in permutations:
+            tails=Tails()
+            for value in v:tails.insert(value)
+            width=max(width,len(tails.items))
+        return width,[0]*len(permutations)
+    shapes=[greene(v,len(v)) for v in permutations]
+    missing=[len(v) for v in permutations]
+    allowed=min(slots,sum(missing));w=0
+    while sum(missing)>allowed:
+        for j,shape in enumerate(shapes):
+            if w<len(shape):missing[j]-=shape[w]
+        w+=1
+    # Any additional local exceptions preserve the width guarantee.
+    spare=allowed-sum(missing)
+    for j,v in enumerate(permutations):
+        extra=min(spare,len(v)-missing[j])
+        missing[j]+=extra;spare-=extra
+    return w,missing
+
+
+def budgeted(permutation,slots):
+    """Choose exactly the allowed number of exceptions, and minimize the resulting remote width."""
+    n=len(permutation);width,counts=allocation([permutation],slots)
+    keep=n-counts[0]
+    if not keep:return set(),0
+    chosen=select(permutation,width)
+    # All subsets of a b-chain union are still b-chain unions.
+    return set(sorted(chosen)[:keep]),width
