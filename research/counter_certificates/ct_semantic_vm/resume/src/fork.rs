@@ -1,4 +1,8 @@
 //! Reuse honest SystemSplit receipts. Every published result passes the standard Halted(0) verifier.
+#[path = "source_extension.rs"]
+pub mod extension;
+#[path = "source_hybrid.rs"]
+pub mod hybrid;
 use anyhow::{ensure,Context,Result};
 use crate::epoch_forest::Runs;
 use risc0_binfmt::{ByteAddr,MemoryImage,ProgramBinary};
