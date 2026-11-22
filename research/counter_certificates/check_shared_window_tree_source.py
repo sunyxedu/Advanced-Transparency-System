@@ -24,6 +24,7 @@ import fork_checkpoint as fork
 from monotone_graph import Reader
 from packed_digit_runs import require
 import rank_envelope_batch as rank
+from rank_page_cover import Directory
 from rfc_catalog_query import consistency_path
 import rfc_source_batch as rfc
 import scoped_vm_service as replay
@@ -284,9 +285,10 @@ def routed_read(kind,source,side,q,packet):
     native_views=issuer.verify(source,list(range(source[1].index+1)),packet[1])
     sessions.checked_requests(kind,q,source,native_views)
     sizes=[sessions.release(kind,native_views[i])[0] for i in range(len(native_views))]
-    frames=list(zip(sizes, [b-a for a,b in zip(sizes,sizes[1:])]))
+    frames=[(a,b-a) for a,b in zip(sizes,sizes[1:])]
     peaks=(raw,) if n and n.bit_count()==1 else tuple(packet[2])
-    require(not packet[2] if n and n.bit_count()==1 else True,"redundant raw peak disclosure")
+    if n.bit_count()==1:
+        require(not packet[2],"redundant raw peak disclosure")
     require(routed.original_root(n,raw_stack,peaks)==raw,"the derived index used a different native original root")
     jobs,pins=grouped_jobs(q)
     require(pins.setdefault(n,raw)==raw,"different final raw pin")
@@ -358,9 +360,179 @@ def routed_source(out):
     return costs
 
 
+def projection_from_replay(wire, approved, pinned_code, reader, original_inputs, original_journals):
+    """Recover the complete position table from bytes already needed for verified full-VM replay."""
+    tag,program,regions,release_proof=codec.decode(wire)
+    require(tag==b"SWrawV22" and type(regions) is list and type(release_proof) is bytes,
+            "invalid shared V2 replay")
+    code=pinned_code if program is None else program
+    require(type(code) is bytes and sha256(code).digest()==approved,"unapproved V2 mapper")
+    boot=b"CPBOOT01"+len(code).to_bytes(4,"little")+code
+    require(original_inputs[0]==boot and original_journals[0]==b"CPWASM01"+approved
+            and len(regions)+1==len(original_inputs)==len(original_journals),"different replay boot or release count")
+    table=Directory(TreeHash,True)
+    labels,rows,ends=[],[],[0]
+    with TemporaryDirectory() as scratch:
+        wasm=Path(scratch)/"policy.wasm"
+        wasm.write_bytes(code)
+        with policy(reader,wasm,approved) as project:
+            for i,region in enumerate(regions,1):
+                require(type(region) is list and region and all(type(v) is bytes for v in region),
+                        "bad V2 source records")
+                base=len(rows)
+                require(manifest.raw_input(base,region,tree_catalogue=True)==original_inputs[i],
+                        "shared raw records disagree with the actual VM input")
+                names=project(region)
+                m,_=manifest.make(approved,base,region,names,tree_catalogue=True)
+                require(m.statement()==original_journals[i],"wrong reconstructed verified V2 group catalogue")
+                for item in region:
+                    table.append_leaf(TreeHash.leaf(item))
+                rows.extend(region)
+                labels.extend(names)
+                ends.append(len(rows))
+    return SimpleNamespace(raw=rows,labels=labels),table,ends,release_proof
+
+
+def full_projection_control(kind, source, catalogue, through, issued, regions, policy_id, code, reader,
+                            actual_inputs, actual_journals):
+    """The complete native input is also an answer payload dictionary. Default to the earliest covering cut."""
+    required=sorted(set(range(through+1))|set(issued))
+    opening=catalogue.prove(required)
+    body=[b"SWrawV22",None,regions[:through],opening]
+    cached=codec.encode(body)[0]
+    fetched=codec.encode([body[0],code,*body[2:]])[0]
+    require(codec.decode(fetched)==[body[0],code,*codec.decode(cached)[2:]],
+            "fetched V2 proof differs from the local-code variant")
+    projection,tree,ends,paid_opening=projection_from_replay(
+        cached,policy_id,code,reader,actual_inputs[:through+1],actual_journals[:through+1])
+    views=issuer.verify(source,required,paid_opening)
+    for i,n in enumerate(ends):
+        size,h,_=sessions.release(kind,views[i])
+        require(n==size and h==tree.at(n).root,"replayed raw prefix differs from original native issuance")
+    return projection,tree,views,cached,fetched
+
+
+def source128(case, out):
+    """Evaluate the native V2 tree root on exactly the earlier source cuts by paid direct replay."""
+    data=open128(case)
+    new=Path("tmp/packed-word-trace-2026-11-21")
+    program=new/"v2-images/policy.bin"
+    runner=Path("tmp/scoped-vm-source-2026-11-22/rv/scoped_prefix_vm")
+    profile=vm.Profile.prepare(runner,program,out/"public-abi")
+    require(profile.proof_image.hex()==(new/"v2-images/source.id").read_text().strip(),"unexpected universal V2 image")
+    policy_id=data.trust.policy
+    po2=19
+    code=data.wasm.read_bytes()
+    require(sha256(code).digest()==policy_id,"incorrect pinned source code")
+    ends=[s.size for s in data.views["ordinary"][1:]]
+    groups,manifests,_=data_frames("source-v2",policy_id,data.tree,data.raw,data.labels,ends)
+    boot_tape=b"CPBOOT01"+len(code).to_bytes(4,"little")+code
+    frame_wires=[manifest.raw_input(m.base,data.raw[m.base:m.base+m.count],tree_catalogue=True) for m in manifests]
+    journals=[b"CPWASM01"+policy_id]+[m.statement() for m in manifests]
+    inputs=[boot_tape]+frame_wires
+    source_packet=caps.encode([b"V2rawrun",inputs,journals])
+    (out/"source.input").write_bytes(source_packet)
+    tag,input_from_wire,public=caps.decode(source_packet)
+    require(tag==b"V2rawrun" and len(input_from_wire)==len(public)==len(ends)+1 and
+            public[0]==b"CPWASM01"+policy_id,"invalid full-source evidence")
+    pre=profile.root
+    operations=[]
+    with replay.framed_checker([runner,"scope-genesis",program,str(po2),"pause"]) as check:
+        for ordinal,(private,journal) in enumerate(zip(input_from_wire,public,strict=True)):
+            row=check(private)
+            require(row["pre"]==pre.hex() and row["before"]==replay.ZERO_PORT and row["exit"]=="pause"
+                    and row["image"]==profile.proof_image.hex() and row["profile"]==profile.abi.hex()
+                    and row["po2"]==po2 and row["after"]["offset"]==row["input_size"]==len(private)
+                    and row["output"]==vm.output_digest(journal).hex(),"wrong actual V2 replay, port or journal")
+            pre=bytes.fromhex(row["post"])
+            if ordinal:
+                require(journal[:40]==b"CPSRC002"+policy_id and
+                        int.from_bytes(journal[40:48],"big")+int.from_bytes(journal[48:56],"big")==ends[ordinal-1],
+                        "wrong source-frame cutoff")
+            operations.append({k:row[k] for k in ("cycles","paging","segments")})
+    meta=[(int.from_bytes(j[40:48],"big"),int.from_bytes(j[48:56],"big"),int.from_bytes(j[56:60],"big"),j[-32:])
+          for j in public[1:]]
+    # Validate the actual hash of each aligned root list and the raw prefix under every retained native issuance.
+    stack=[]
+    base=0
+    for body,journal in zip(input_from_wire[1:],public[1:],strict=True):
+        reader=Reader(body)
+        require(reader.number(8)==base,"different source input base")
+        tagged=int.from_bytes(reader.take(4),"little")
+        count=tagged-(1<<31)
+        require(0<count<=1<<20 and int.from_bytes(journal[40:48],"big")==base
+                and int.from_bytes(journal[48:56],"big")==count,"original source frame has different extent or format")
+        leaves=[TreeHash.leaf(reader.take(int.from_bytes(reader.take(4),"little"))) for _ in range(count)]
+        reader.done()
+        widths=rfc.aligned_widths(base,base+count)
+        raw_roots=rfc.build_roots(leaves,rfc.phase(base,count))
+        require(sha256(b"CPRAWS01"+len(widths).to_bytes(4,"big")+b"".join(raw_roots)).digest()==journal[60:92],
+                "unbound raw roots in the V2 source")
+        for w,h in zip(widths,raw_roots,strict=True):
+            rfc.push_aligned(stack,w,h)
+        base+=count
+        require(rfc.fold([x for _,x in stack])==data.tree.at(base).root,"different original signed prefix")
+    results={}
+    samples=workloads(data,case)
+    compressed_source=codec.encode([b"V2rawrun",input_from_wire,public])[0]
+    cached=codec.encode([b"V2rawrun",input_from_wire[1:],public])[0]
+    regions=[list(data.raw[a:b]) for a,b in zip([0]+ends,ends)]
+    for kind in ("ordinary","grouped"):
+        cases={}
+        fixed=caps.encode([data.receipts[kind].read_bytes(),data.signature])
+        source=sessions.original_source(kind,data.trust,data.images[kind],data.host,data.notes,fixed)
+        projections={}
+        for name,(ids,extra) in samples.items():
+            q=[data.requests[kind][i] for i in ids] if ids is not None else [
+                [*r[:-1],sessions.release(kind,data.views[kind][r[0]])[2]] for r in extra]
+            indices=sorted({r[0] for r in q}|{source[1].index})
+            opening=data.catalogues[kind].prove(indices)
+            trusted=issuer.verify(source,indices,opening)
+            sessions.checked_requests(kind,q,source,trusted)
+            for i,state in trusted.items():
+                n,h,_=sessions.release(kind,state)
+                require(n==([0]+ends)[i] and h==data.tree.at(n).root,"mismatched original native release")
+            expected=wanted(data,q)
+            maximum=max((r[1] for r in q),default=0)
+            through=bisect_left([0]+ends,maximum)
+            schedule=(through,tuple(sorted(set(indices)|set(range(through+1)))))
+            if schedule not in projections:
+                projections[schedule]=full_projection_control(
+                    kind,source,data.catalogues[kind],through,indices,regions,policy_id,code,data.reader,
+                    input_from_wire,public)
+            projection,checked_tree,checked_views,local_wire,fetched_wire=projections[schedule]
+            (out/(kind+"-"+name+"-full-raw-cached")).write_bytes(local_wire)
+            (out/(kind+"-"+name+"-full-raw-fetched")).write_bytes(fetched_wire)
+            actual_pins=sessions.checked_requests(kind,q,source,checked_views)
+            require(all(checked_tree.at(n).root==h for n,h in actual_pins.items()) and wanted(projection,q)==expected,
+                    "fully shared replay returned a different original historical answer")
+            keypart,needed,_=query_packet("source-v2",groups,data.tree,data.raw,q,expected)
+            packet,options=codec.encode([opening,keypart])
+            actual_open,actual=codec.decode(packet)
+            require(actual_open==opening,"different original view receipt")
+            rows,info=answer("source-v2",meta,128,data.tree.at(128).root,q,actual)
+            require(rows==expected,"wrong 128-record original source answer")
+            (out/(kind+"-"+name)).write_bytes(packet)
+            cases[name]=dict(queries=len(q),wire=len(packet),transport=options,old_source_receipt_and_signature=len(fixed),
+                             only_selected_native_issuances=len(opening),source_group_fields=len(caps.encode(keypart[1])),
+                             frames_with_demand=sum(bool(v) for v in needed),rank=info,
+                             full_coalesced_source_frames=through,
+                             full_coalesced_wire=len(fixed)+len(fetched_wire),
+                             full_coalesced_wire_if_wasm_installed=len(fixed)+len(local_wire),
+                             standalone_full_wire=len(fixed)+len(packet)+len(compressed_source),
+                             standalone_full_wire_if_wasm_installed=len(fixed)+len(packet)+len(cached))
+        results[kind]=cases
+    result=dict(verified_external_head=data.sources["ordinary"][2],original_cuts=ends,raw_records=128,
+                source_image=profile.proof_image.hex(),source_authority="actual full deterministic V2 VM replay",
+                source_wire_uncompressed=len(source_packet),source_operations=operations,
+                preinstalled_program_bytes=program.stat().st_size,wasm_bytes=len(code),results=results)
+    (out/"source128.json").write_text(json.dumps(result,indent=2)+"\n")
+    return result
+
+
 def main():
     cli=argparse.ArgumentParser()
-    cli.add_argument("case",choices=("ct","go","counter","routed-sabre"))
+    cli.add_argument("case",choices=("ct","go","counter","routed-sabre","v2-sabre128","v2-go128"))
     cli.add_argument("out",type=Path)
     args=cli.parse_args()
     args.out.mkdir(parents=True,exist_ok=True)
@@ -368,6 +540,9 @@ def main():
         result=routed_source(args.out)
         (args.out/"routed.json").write_text(json.dumps(result,indent=2)+"\n")
         print({kind:result[kind]["results"]["dense"]["cold"] for kind in result})
+    elif args.case.startswith("v2-"):
+        result=source128("sabre" if args.case=="v2-sabre128" else "go",args.out)
+        print(args.case,{k:v["dense"]["wire"] for k,v in result["results"].items()})
     else:
         result=v2(args.case,args.out)
         result["negative_controls"]=malformed()
