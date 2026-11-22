@@ -67,7 +67,7 @@ class Head:
 
 class Archive:
     """A four-way insert-only B+ tree with a persistent topology and delayed batch hashing."""
-    def __init__(self,stride=1,top_level=1<<30,*,budget=None,levels=None):
+    def __init__(self,stride=1,top_level=1<<30,*,budget=None,levels=None,bulk=True):
         require(type(stride) is int and stride>0 and type(top_level) is int and top_level>=0,"invalid sampling levels")
         require(budget is None or uint(budget),"invalid historical proof budget")
         self.levels=None if levels is None else frozenset(levels)
@@ -84,6 +84,8 @@ class Archive:
             self.samples[0].save(0,{(0,0):EMPTY})
         self.live=[EMPTY]
         self.raw_hashes={}
+        self.bulk=bulk
+        self.locations={}
         self.terms={}
         self.root=0
         self.heads=[Head(0,0,TreeHash.empty,0)]
@@ -100,31 +102,74 @@ class Archive:
         dirty.add(i)
         return i
 
-    def _insert(self,pid,key,dirty):
+    def _guides(self,keys):
+        """Locate every old predecessor in one multisearch before the original batch changes any pages."""
+        guides=[None]*len(keys)
+        visits=0
+        todo=[(self.root,0,len(keys))] if keys else []
+        while todo:
+            pid,lo,hi=todo.pop()
+            page=self.pages[pid]
+            visits+=1
+            if page.level==0:
+                for i in range(lo,hi):
+                    j=bisect_left(page.slots,keys[i])
+                    if j:
+                        guides[i]=page.slots[j-1]
+                    else:
+                        # Every other leaf begins with the fence of a non-first child above it.
+                        require(pid==0,"incorrect old B+ separator")
+            else:
+                begin=lo
+                for sep,child in zip(page.separators,page.slots):
+                    end=bisect_left(keys,sep,begin,hi)
+                    if begin<end:
+                        todo.append((child,begin,end))
+                    begin=end
+                if begin<hi:
+                    todo.append((page.slots[-1],begin,hi))
+        return guides,visits
+
+    def _leaf_for(self,key):
+        pid=self.root
+        walked=1
+        while self.pages[pid].level:
+            page=self.pages[pid]
+            pid=page.slots[bisect_right(page.separators,key)]
+            walked+=1
+        return pid,walked
+
+    def _insert_at(self,pid,key,dirty):
         page=self.pages[pid]
         slots=list(page.slots)
-        separators=list(page.separators)
-        if page.level==0:
-            slots.insert(bisect_left(slots,key),key)
-        else:
-            at=bisect_right(separators,key)
-            child=self._insert(slots[at],key,dirty)
-            if child is None:
-                return None
-            fence,other=child
-            slots.insert(at+1,other)
+        slots.insert(bisect_left(slots,key),key)
+        separators=[]
+        self.locations[key]=pid
+        while True:
+            dirty.add(pid)
+            if len(slots)<=4:
+                self.pages[pid]=Page(page.level,tuple(slots),tuple(separators))
+                return
+            fence=separators[1] if page.level else slots[2]
+            self.pages[pid]=Page(page.level,tuple(slots[:2]),tuple(separators[:1]))
+            parent=self.parents[pid]
+            right=self._new(Page(page.level,tuple(slots[2:]),tuple(separators[2:])),parent,dirty)
+            for item in slots[2:]:
+                if page.level:
+                    self.parents[item]=right
+                else:
+                    self.locations[item]=right
+            if parent is None:
+                self.root=self._new(Page(page.level+1,(pid,right),(fence,)),None,dirty)
+                self.parents[pid]=self.parents[right]=self.root
+                return
+            page=self.pages[parent]
+            slots=list(page.slots)
+            separators=list(page.separators)
+            at=slots.index(pid)
+            slots.insert(at+1,right)
             separators.insert(at,fence)
-        dirty.add(pid)
-        if len(slots)<=4:
-            self.pages[pid]=Page(page.level,tuple(slots),tuple(separators))
-            return None
-        fence=separators[1] if page.level else slots[2]
-        self.pages[pid]=Page(page.level,tuple(slots[:2]),tuple(separators[:1]))
-        right=self._new(Page(page.level,tuple(slots[2:]),tuple(separators[2:])),self.parents[pid],dirty)
-        if page.level:
-            for child_id in slots[2:]:
-                self.parents[child_id]=right
-        return fence,right
+            pid=parent
 
     def publish(self,size,records):
         require(uint(size) and size>self.heads[-1].size,"non-increasing original source size")
@@ -138,14 +183,20 @@ class Archive:
         epoch=len(self.heads)
         dirty=set()
         self.raw_hashes.update(values)
-        for key,raw in sorted(seen.items()):
-            self.terms[key]=occurrence(*key,raw)
-            old=self.root
-            other=self._insert(old,key,dirty)
-            if other:
-                fence,right=other
-                self.root=self._new(Page(self.pages[old].level+1,(old,right),(fence,)),None,dirty)
-                self.parents[old]=self.parents[right]=self.root
+        keys=sorted(seen)
+        guides,searches=self._guides(keys) if self.bulk else (None,0)
+        previous=None
+        for i,key in enumerate(keys):
+            self.terms[key]=occurrence(*key,seen[key])
+            if guides is not None:
+                old=guides[i]
+                pred=previous if previous is not None and (old is None or previous>old) else old
+                pid=self.locations[pred] if pred is not None else 0
+            else:
+                pid,work=self._leaf_for(key)
+                searches+=work
+            self._insert_at(pid,key,dirty)
+            previous=key
         changed=set()
         for pid in dirty:
             self.history[pid].save(epoch,self.pages[pid])
@@ -195,7 +246,7 @@ class Archive:
         head=Head(size,n,value,self.root)
         self.heads.append(head)
         self.work.append(dict(occurrences=len(seen),edited_pages=len(dirty),hashed_pages=len(changed),
-                              internal_hashes=writes,resampling_hashes=hashes-writes))
+                              internal_hashes=writes,resampling_hashes=hashes-writes,routing_pages=searches))
         return head
 
     def snapshot(self,epoch,*,levels=None):
@@ -306,7 +357,7 @@ class Snapshot:
             work(p,0,0,len(self.page(p).slots),0,len(ranks))
         return out
 
-    def prove(self,requests,records,*,positive_only=False):
+    def prove_by_rank(self,requests,records,*,positive_only=False):
         """Requests are (routed key, lower inclusive raw index, upper exclusive raw index, latest flag)."""
         need=set()
         outputs=set()
@@ -330,6 +381,107 @@ class Snapshot:
             need.update(selected)
             need.update(x for x in guards if 0<=x<self.head.count)
         return [b"BHposit1" if positive_only else b"BHquery1",self._cut(sorted(need)),[records[p] for p in sorted(outputs)]]
+
+    def neighbors(self,key):
+        pid=self.head.page
+        path=[]
+        while self.page(pid).level:
+            page=self.page(pid)
+            j=bisect_right(page.separators,key)
+            path.append((page,j))
+            pid=page.slots[j]
+        leaf=self.page(pid)
+        j=bisect_left(leaf.slots,key)
+        def adjacent(direction):
+            for page,child in reversed(path):
+                i=child+direction
+                if 0<=i<len(page.slots):
+                    neighbor=self.page(page.slots[i])
+                    edge=-1 if direction<0 else 0
+                    while neighbor.level:
+                        neighbor=self.page(neighbor.slots[edge])
+                    return neighbor.slots[edge]
+            return None
+        left=leaf.slots[j-1] if j else adjacent(-1)
+        right=leaf.slots[j] if j<len(leaf.slots) else adjacent(1)
+        return left,right
+
+    def _members(self,lo,hi):
+        todo=[self.head.page]
+        while todo:
+            page=self.page(todo.pop())
+            if page.level:
+                a=bisect_right(page.separators,lo)
+                b=bisect_left(page.separators,hi)
+                todo.extend(reversed(page.slots[a:b+1]))
+            else:
+                yield from page.slots[bisect_left(page.slots,lo):bisect_left(page.slots,hi)]
+
+    def _key_cut(self,keys):
+        out=[]
+        def visit(pid,a,n,lo,hi):
+            p=self.page(pid)
+            if lo==hi:
+                size,h=self.summary(pid,a,n)
+                out.append([0,size,h])
+            elif n==1:
+                key=p.slots[a]
+                if p.level:
+                    visit(key,0,len(self.page(key).slots),lo,hi)
+                else:
+                    require(hi==lo+1 and keys[lo]==key,"unknown original positive occurrence")
+                    k,pos=key
+                    out.append([1,k.to_bytes(32,"big"),pos,self.archive.raw_hashes[pos]])
+            else:
+                m=split_size(n)
+                split=p.separators[a+m-1] if p.level else p.slots[a+m]
+                j=bisect_left(keys,split,lo,hi)
+                out.append(2)
+                visit(pid,a,m,lo,j)
+                visit(pid,a+m,n-m,j,hi)
+        if keys:
+            require(self.head.count>0,"positive occurrence requested at empty head")
+            r=self.head.page
+            visit(r,0,len(self.page(r).slots),0,len(keys))
+        return out
+
+    def prove(self,requests,records,*,positive_only=False):
+        from rank_envelope_batch import Windows
+        need=set()
+        outputs=set()
+        bounds={}
+        windows={}
+        for k,lo,hi,last in requests:
+            validate(k,lo,hi,last,self.head.size)
+            if positive_only:
+                require(hi==lo+1,"positive proof requires one raw position")
+                need.add((k,lo));outputs.add(lo)
+                continue
+            if lo==hi:
+                continue
+            for p in ((hi,) if last else (lo,hi)):
+                if (k,p) not in bounds:
+                    bounds[k,p]=self.neighbors((k,p))
+            before,after=bounds[k,hi]
+            if after is not None:
+                need.add(after)
+            if last:
+                if before is not None:
+                    need.add(before)
+                    if before[0]==k and before[1]>=lo:
+                        outputs.add(before[1])
+            else:
+                guard=bounds[k,lo][0]
+                if guard is not None:
+                    need.add(guard)
+                windows.setdefault(k,[]).append((lo,hi))
+        for k,ranges in windows.items():
+            union=Windows(ranges)
+            for lo,hi in zip(union.starts,union.ends):
+                for item in self._members((k,lo),(k,hi)):
+                    need.add(item);outputs.add(item[1])
+        return [b"BHposit1" if positive_only else b"BHquery1",self._key_cut(sorted(need)),
+                [records[p] for p in sorted(outputs)]]
 
 
 def validate(k,lo,hi,last,n):

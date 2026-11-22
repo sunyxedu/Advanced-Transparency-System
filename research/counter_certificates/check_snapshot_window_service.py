@@ -29,12 +29,13 @@ def reject(fn):
     raise AssertionError("accepted altered original source evidence")
 
 
-def real(s,case,receipts,out):
+def real(s,case,receipts,out,label=None):
     out.mkdir(parents=True,exist_ok=True)
     members=Archive(1)
     material=flat.Material(s,members)
     image=(receipts/'approved/flat_sorted_source.id').read_text().strip()
-    file=receipts/case/'receipt'
+    label=case if label is None else label
+    file=receipts/label/'receipt'
     proof=file.read_bytes()
     statement=verified_journal(s.host,image,file)
     golden=small.load(s.graph,'answers')
@@ -45,6 +46,13 @@ def real(s,case,receipts,out):
     keys=sorted({q[3] for q in s.requests['ordinary']})
     sets['late-pin-early-window']=(None,[[last.epoch,last.size,last.raw,k,0,first.size,last_only,None]
                                          for k in keys for last_only in (False,True)])
+    if label!=case:
+        hit=next(k for row in reversed(s.labels[:last.size]) for k in row)
+        missing=b"not-in-this-verified-source.example"
+        require_missing=all(missing not in v for v in s.labels[:last.size])
+        assert require_missing
+        sets['new-latest']=(None,[[last.epoch,last.size,last.raw,hit,128,last.size,True,None]])
+        sets['new-absence']=(None,[[last.epoch,last.size,last.raw,missing,0,last.size,False,None]])
     metrics={}
     for name,(ids,extra) in sets.items():
         ordinary=([s.requests['ordinary'][i] for i in ids] if ids is not None else
@@ -75,7 +83,7 @@ def real(s,case,receipts,out):
             costs[kind]=choices
         metrics[name]=costs
     result=dict(records=material.cuts[-1].size,signed=approved.native[2],receipt=len(proof),workloads=metrics)
-    (out/(case+'-sessions.json')).write_text(json.dumps(result,sort_keys=True)+'\n')
+    (out/(label+'-sessions.json')).write_text(json.dumps(result,sort_keys=True)+'\n')
     return {n:min(x['cold'] for x in d['ordinary'].values()) for n,d in metrics.items()}
 
 
@@ -136,5 +144,14 @@ if __name__=='__main__':
     p.add_argument('case',choices=('large','sabre','go'))
     p.add_argument('--receipts',type=Path,default=Path('tmp/flat-sorted-source-2026-11-22'))
     p.add_argument('--out',type=Path,default=Path('tmp/sampled-native-archive-2026-11-22'))
+    p.add_argument('--end',type=int)
     args=p.parse_args()
-    print(json.dumps(big(args.out) if args.case=='large' else real(small.open128(args.case),args.case,args.receipts,args.out),sort_keys=True))
+    args.out.mkdir(parents=True,exist_ok=True)
+    if args.end is not None:
+        from original_extension_indexes import build_case
+        result=real(build_case(args.case,args.end),args.case,args.receipts,args.out,args.case+str(args.end))
+    elif args.case=='large':
+        result=big(args.out)
+    else:
+        result=real(small.open128(args.case),args.case,args.receipts,args.out)
+    print(json.dumps(result,sort_keys=True))

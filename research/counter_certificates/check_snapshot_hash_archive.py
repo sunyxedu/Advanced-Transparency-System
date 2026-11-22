@@ -77,6 +77,7 @@ def tiny():
                     result=[(i,raw[i]) for i in range(x,y) if k in labels[i]]
                     truth=(tuple(result[-1:] if last else result),)
                     packet=snap.prove(q,raw)
+                    assert packet==a.snapshot(t).prove_by_rank(q,raw)
                     assert read(h,q,packet)==truth
                     if truth[0]:
                         altered=[packet[0],packet[1],list(packet[2])]
