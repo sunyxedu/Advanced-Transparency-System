@@ -5,7 +5,7 @@ import json
 
 from banded_peak_log import Layout, verify_batch
 from binary_batch_cost import minimax_internal_hashes
-from buffered_belt_log import BufferedLayout, BufferedLog, verify_shared
+from buffered_belt_log import BufferedLayout, BufferedLog, verify_monitor, verify_shared
 from check_banded_peak_log import cut_counts, extra, reject
 from ct_cold_disclosure import TreeHash
 from rank_page_cover import Directory
@@ -63,6 +63,37 @@ def growth_boundaries():
     assert maximum <= BufferedLog.STEPS + 7 and widths == {2, 4, 8, 16, 32}
     return dict(heads=len(log.leaves), widths=sorted(widths), historical_boundaries=len(saved),
                 maximum_per_append=maximum)
+
+
+def monitoring():
+    layout = BufferedLayout()
+    log = BufferedLog(layout)
+    heads = [log.root]
+    for i in range(8192):
+        heads.append(log.append(i.to_bytes(4, "big")))
+    digests = local_peak = boundary_peak = cases = 0
+    for n in range(1, len(heads)):
+        for m in sorted({n-1, n // 11 if n % 251 == 0 else n-1, max(0, n-5), n}):
+            packet = log.monitor_link(m, n)
+            verify_monitor(layout, m, heads[m], n, heads[n], packet)
+            cases += 1
+            if m == n - 1:
+                digests += len(packet)
+                if layout.partition(n)[:2] == layout.partition(m)[:2]:
+                    local_peak = max(local_peak, len(packet))
+                else:
+                    boundary_peak = max(boundary_peak, len(packet))
+            if n % 31 == 0:
+                reject(lambda: verify_monitor(layout, m, heads[m], n, heads[n], packet + (b"X" * 32,)))
+                reject(lambda: verify_monitor(layout, m, heads[m], n, b"Y" * 32, packet))
+                if packet:
+                    reject(lambda: verify_monitor(layout, m, heads[m], n, heads[n], packet[:-1]))
+                    for j in {0, len(packet)-1}:
+                        changed = (*packet[:j], b"Z" * 32, *packet[j+1:])
+                        reject(lambda: verify_monitor(layout, m, heads[m], n, heads[n], changed))
+    assert boundary_peak > local_peak
+    return dict(heads=len(heads)-1, verified_links=cases, sequential_digests=digests,
+                maximum_within_block=local_peak, maximum_crossing_block=boundary_peak)
 
 
 def run(limit):
@@ -124,6 +155,6 @@ def run(limit):
 
 
 if __name__ == "__main__":
-    print(json.dumps(dict(symbolic_cutoffs=symbolic(), growth=growth_boundaries(),
+    print(json.dumps(dict(symbolic_cutoffs=symbolic(), growth=growth_boundaries(), monitor=monitoring(),
                           cases=[run(n) for n in (3, 17, 255, 4096)]),
                      sort_keys=True))

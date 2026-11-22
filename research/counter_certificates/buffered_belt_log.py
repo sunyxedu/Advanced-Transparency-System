@@ -5,7 +5,7 @@ from heapq import merge
 
 from banded_peak_log import Block, Layout, folded, visit
 from ct_cold_disclosure import TreeHash
-from linear_belt import Manager, Topology
+from linear_belt import Manager, Topology, common_cut
 from packed_digit_runs import require
 from rfc_source_batch import aligned_widths
 from vindex_history import digest, uint
@@ -106,6 +106,46 @@ def verify_shared(old_layout, old_size, old_root, new_layout, new_size, new_root
     require(root(old) == old_root and root(new) == new_root, "different original prefixes")
 
 
+def active_cut(start, old_length, new_length):
+    new = Topology(new_length)
+    if not old_length:
+        return [belt_block(start, new.root)]
+    return [belt_block(start, item) for item in common_cut(Topology(old_length), new)]
+
+
+def verify_monitor(layout, old_size, old_root, new_size, new_root, proof):
+    old_prefix, frozen, old_tail = layout.partition(old_size)
+    new_prefix, new_frozen, new_tail = layout.partition(new_size)
+    require(old_size <= new_size and digest(old_root) and digest(new_root) and type(proof) is tuple,
+            "invalid monitor link")
+    if old_size == new_size or (old_prefix, frozen) != (new_prefix, new_frozen):
+        return verify_shared(layout, old_size, old_root, layout, new_size, new_root, proof)
+    start = old_prefix + frozen
+    pieces = active_cut(start, old_tail, new_tail)
+    require(len(proof) == bool(start) + len(pieces) and all(map(digest, proof)), "wrong active belt link")
+    anchor = proof[0] if start else None
+    values = proof[bool(start):]
+
+    def root(length):
+        if not length:
+            return anchor if start else TreeHash.empty
+        cursor = 0
+
+        def close(node):
+            nonlocal cursor
+            piece = pieces[cursor]
+            if (node.start, node.size) == (piece.start, piece.size):
+                cursor += 1
+                return values[cursor - 1]
+            left, right = node.children()
+            return TreeHash.join(close(left), close(right))
+
+        tail = close(belt_at(start, length))
+        return TreeHash.join(anchor, tail) if start else tail
+
+    require(root(old_tail) == old_root and root(new_tail) == new_root, "incorrect active belt extension")
+
+
 class BufferedLog:
     # Each block costs B leaf visits, <=B-1+log N carries and <=log N peak visits.
     STEPS = 6
@@ -184,3 +224,15 @@ class BufferedLog:
         if old_layout == new_layout and old_size == new_size:
             return ()
         return tuple(self._subroot(Block(start, width)) for start, width in common_parts(old, new))
+
+    def monitor_link(self, old_size, new_size):
+        require(uint(old_size) and uint(new_size) and old_size <= new_size <= len(self.leaves),
+                "unavailable monitor head")
+        prefix, frozen, old_tail = self.layout.partition(old_size)
+        new_prefix, new_frozen, new_tail = self.layout.partition(new_size)
+        if old_size == new_size or (prefix, frozen) != (new_prefix, new_frozen):
+            return self.link(self.layout, old_size, self.layout, new_size)
+        start = prefix + frozen
+        nodes = [self.layout.tree(start)] if start else []
+        nodes.extend(active_cut(start, old_tail, new_tail))
+        return tuple(self._subroot(node) for node in nodes)
