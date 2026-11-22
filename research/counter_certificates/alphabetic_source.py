@@ -32,7 +32,8 @@ import registered_rows as groups
 import shared_issuance_cover as issued
 import shared_manifest_source as source
 from shared_window_service import checked_requests,release
-from vindex_history import digest
+from vindex_history import digest, uint
+from rfc_source_batch import aligned_widths
 import weighted_group_dictionary as weighted_keys
 
 
@@ -45,7 +46,7 @@ def _posting_join(a,b):
 
 
 class Publisher:
-    def __init__(self,s,*,minimize_menu=False):
+    def __init__(self,s,*,minimize_menu=False,first=0,stop=None,entering_chain=None):
         self.policy=s.trust.policy
         self.minimize_menu=minimize_menu
         self.frames=[]
@@ -57,8 +58,16 @@ class Publisher:
             self.fork_heights[result[1]]+=1
             return result
         views=s.views["ordinary"]
-        chain=sha256(b"CPCHAIN0").digest()
-        for i,(a,b) in enumerate(zip(views,views[1:])):
+        stop=len(views)-1 if stop is None else stop
+        require(uint(first) and uint(stop) and first<=stop<len(views),"unavailable original source range")
+        self.first,self.stop,self.base=first,stop,views[first].size
+        empty=sha256(b"CPCHAIN0").digest()
+        if entering_chain is None:
+            entering_chain=s.ordinary.states[first].vm if first else empty
+        require(digest(entering_chain) and (first or entering_chain==empty),"different source range genesis")
+        self.entering_chain=chain=entering_chain
+        for i in range(first,stop):
+            a,b=views[i:i+2]
             header,rows=source.stored_frame(s,i,a.size,b.size,rows=True)
             self.frames.append(pack(">II",header.count,header.groups)+b"".join(header.tiles)+
                                b"".join(k.to_bytes(32,"big")+compact_ref(node.ref) for k,node in rows))
@@ -80,7 +89,7 @@ class Publisher:
             self.directory.append_leaf(value)
             weighted.append((value,self.heights[k]))
         self.weighted=weighted_keys.tree(weighted)
-        self.size,self.raw,self.chain=views[-1].size,views[-1].raw,chain
+        self.size,self.raw,self.chain=views[stop].size,views[stop].raw,chain
         self.graft_hashes=sum(h.joins+h.publication_joins for h in histories.values())
 
     @cached_property
@@ -104,7 +113,7 @@ class Publisher:
         return layout_menu.Catalogue(leaves,heights,base=positive_parts(hist),positions=population)
 
     def job(self,certified,*,weighted=False,menu=False):
-        require(1<=len(certified)<=2,"one or two certified native origins required")
+        require(self.first==0 and 1<=len(certified)<=2,"a static source proof requires genesis and native origins")
         version=b"3" if menu else b"2" if weighted else b"1"
         claim=b"ASclaim"+version+self.policy+pack(">QI",self.size,len(self.frames))+self.chain+self.raw
         claim+=pack(">Q",len(self.keys))+self.directory.root()
@@ -116,6 +125,24 @@ class Publisher:
         ids=b"".join(image+sha256(journal).digest() for image,journal in certified)
         job=b"ASinput"+version+self.policy+bytes([len(certified)])+b"".join(image+field(journal) for image,journal in certified)
         return job+pack(">I",len(self.frames))+b"".join(self.frames)+(self.menu.witness() if menu else b""),claim+ids
+
+    def range_job(self):
+        require(self.first<self.stop,"empty source range")
+        initial=pack(">IQ",self.first,self.base)+self.entering_chain
+        terminal=pack(">IQ",self.stop,self.size)+self.chain
+        rows=[]
+        base=self.base
+        for frame in self.frames:
+            count=int.from_bytes(frame[:4],"big")
+            pieces=len(aligned_widths(base,base+count))
+            edge=8+32*pieces
+            forest=sha256(b"CPRAWS01"+pack(">I",pieces)+frame[8:edge]).digest()
+            rows.append(frame[:8]+forest+frame[edge:])
+            base+=count
+        require(base==self.size,"disconnected stored source frames")
+        claim=(b"ARclaim1"+self.policy+initial+terminal+pack(">Q",len(self.keys))+self.directory.root()
+               +weighted_keys.root(self.weighted))
+        return b"ARinput1"+self.policy+initial+pack(">I",len(rows))+b"".join(rows),claim
 
     def opening(self,wanted,*,weighted=False,layout_index=None):
         q=sorted(set(wanted))

@@ -115,11 +115,12 @@ fn main() {
     env::stdin().read_to_end(&mut data).unwrap();
     let mut r = Input(&data);
     let version = match r.take(8) {
-        b"ASinput1" => 1, b"ASinput2" => 2, b"ASinput3" => 3, _ => panic!("invalid source version"),
+        b"ASinput1" => 1, b"ASinput2" => 2, b"ASinput3" => 3, b"ARinput1" => 4,
+        _ => panic!("invalid source version"),
     };
     let policy = r.hash();
-    let claims = r.byte();
-    assert!((1..=2).contains(&claims));
+    let range=version==4;
+    let claims = if range {0} else {let amount=r.byte(); assert!((1..=2).contains(&amount)); amount};
     let mut certified = Vec::new();
     for _ in 0..claims {
         let image = r.hash();
@@ -128,26 +129,40 @@ fn main() {
         certified.extend(image);
         certified.extend(hash(journal));
     }
+    let first=if range {r.u32()} else {0};
+    let first_size=if range {r.u64()} else {0};
+    let first_chain=if range {r.hash()} else {hash(b"CPCHAIN0")};
+    if range {
+        assert_eq!(first==0,first_size==0);
+        assert!(u64::from(first)<=first_size);
+        if first==0 {assert_eq!(first_chain,hash(b"CPCHAIN0"));}
+    }
     let epochs = r.u32();
-    let mut size = 0u64;
+    assert!(!range || (epochs>0 && first.checked_add(epochs).is_some()));
+    let mut size = first_size;
     let mut raw = Vec::new();
     let mut groups = BTreeMap::<Hash,Slots<Group>>::new();
-    let mut chain = hash(b"CPCHAIN0");
+    let mut chain = first_chain;
     for _ in 0..epochs {
         let base = size;
         let len = r.u32();
         let terms = r.u32();
         assert!((1..=1<<20).contains(&len));
         let end = base.checked_add(u64::from(len)).unwrap();
-        let mut tiles = Vec::new();
-        while size < end {
-            let height = (end-size).ilog2().min(size.trailing_zeros());
-            let value = r.hash();
-            tiles.extend(value);
-            push_raw(&mut raw,height,value);
-            size += 1u64<<height;
-        }
-        let forest=h(b"CPRAWS01", &[&((tiles.len()/32) as u32).to_be_bytes(),&tiles]);
+        let forest=if range {
+            size=end;
+            r.hash()
+        } else {
+            let mut tiles = Vec::new();
+            while size < end {
+                let height = (end-size).ilog2().min(size.trailing_zeros());
+                let value = r.hash();
+                tiles.extend(value);
+                push_raw(&mut raw,height,value);
+                size += 1u64<<height;
+            }
+            h(b"CPRAWS01", &[&((tiles.len()/32) as u32).to_be_bytes(),&tiles])
+        };
         let start=r.0;
         for _ in 0..terms {
             let key = r.hash();
@@ -175,6 +190,17 @@ fn main() {
         if version==3 {
             layouts.push((layouts.len() as u64,1u64,leaf));
         }
+    }
+    if range {
+        r.done();
+        let mut journal=b"ARclaim1".to_vec();
+        journal.extend(policy);
+        journal.extend(first.to_be_bytes()); journal.extend(first_size.to_be_bytes()); journal.extend(first_chain);
+        journal.extend((first+epochs).to_be_bytes()); journal.extend(size.to_be_bytes()); journal.extend(chain);
+        journal.extend(keys.to_be_bytes()); journal.extend(root(dictionary));
+        journal.extend(weighted_keys.root(key_branch).map_or_else(|| hash(b""),|(_,h)|h));
+        env::commit_slice(&journal);
+        return;
     }
     let mut journal=(match version {1=>b"ASclaim1",2=>b"ASclaim2",_=>b"ASclaim3"}).to_vec();
     journal.extend(policy);
