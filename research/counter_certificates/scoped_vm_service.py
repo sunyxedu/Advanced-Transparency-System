@@ -16,10 +16,8 @@ ZERO_PORT = {"offset": 0, "a0": 0, "a1": 0}
 
 
 @contextmanager
-def native_checker(host, profile, po2, action):
-    require(sha256(profile.path.read_bytes()).digest() == profile.abi, "changed trusted RV ABI")
-    with subprocess.Popen([host, action, profile.path, str(po2)], stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE) as proc:
+def framed_checker(command):
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         def check(body):
             require(type(body) is bytes and 0 < len(body) < 1 << 32, "invalid RV packet")
             proc.stdin.write(pack(">I", len(body)) + body)
@@ -33,6 +31,11 @@ def native_checker(host, profile, po2, action):
         finally:
             proc.stdin.close()
         require(proc.wait() == 0, "native RV verifier exited unsuccessfully")
+
+
+def native_checker(host, profile, po2, action):
+    require(sha256(profile.path.read_bytes()).digest() == profile.abi, "changed trusted RV ABI")
+    return framed_checker([host, action, profile.path, str(po2)])
 
 
 class Ports:

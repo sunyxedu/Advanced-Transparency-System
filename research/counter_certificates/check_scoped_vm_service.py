@@ -165,6 +165,41 @@ def scoped_readers(args, stack, profiles):
             for role, p in profiles.items()}
 
 
+def genesis_readers(args, stack, _profiles):
+    program = args.artifacts / "built-portable"
+    return {role: stack.enter_context(scoped.framed_checker([args.host, "scope-genesis", program / binary,
+                                                             str(args.po2), kind]))
+            for role, binary, kind in (("source", "policy.bin", "pause"),
+                                       ("directory", "checkpoint_portable.bin", "halt"))}
+
+
+def genesis_frame(args, _unused_trace, name, profile, pre, expected_exit, check):
+    role, index = name.split("-")
+    files = args.artifacts / ("frames-" + args.case)
+    stem = files / "boot" if name == "source-0" else files / str(int(index) - (role == "source")) / role
+    data, journal = stem.with_suffix(".input").read_bytes(), stem.with_suffix(".journal").read_bytes()
+    # Full sequential verifier has the pinned original program and all earlier frame inputs.
+    record = args.output / name / "genesis.rv"
+    record.parent.mkdir(exist_ok=True)
+    record.write_bytes(b"RVfull01" + wire.field(data) + wire.field(journal))
+    with record.open("rb") as packet:
+        require(wire.take(packet, 8) == b"RVfull01", "wrong fully stateful input codec")
+        private = wire.read_field(packet, (1 << 32) - 1)
+        public = wire.read_field(packet, 1024)
+        require(not packet.read(1), "trailing complete replay inputs")
+    info = check(private)
+    require(info["pre"] == pre.hex() and info["profile"] == profile.abi.hex()
+            and info["image"] == profile.proof_image.hex() and info["po2"] == args.po2
+            and info["before"] == scoped.ZERO_PORT and info["after"]["offset"] == len(private)
+            and info["input_size"] == len(private) and info["exit"] == expected_exit
+            and info["output"] == vm.output_digest(public).hex(), "different full-program release")
+    costs = {k: info[k] for k in ("cycles", "paging", "segments")}
+    if "pages" in info:
+        costs["page_visits"] = info["pages"]
+    return scoped.Frame(info, public, dict(costs, wire_bytes=record.stat().st_size,
+                                          private_bytes=len(private), journal_bytes=len(public)))
+
+
 def read_packet(args, _unused_folder, name, profile, pre, expected_exit, check):
     if args.action == "flat":
         return wire.persistent_flat(args.output / name / "flat.rv", profile, args.po2, pre,
@@ -181,7 +216,7 @@ def compare(result, control):
                 "mode", "po2", "releases", "boot", "views", "queries"):
         require(result[key] == control[key], f"different original service result for {key}")
     for name, frame in result["frames"].items():
-        for key in ("segments", "cycles", "paging", "page_visits"):
+        for key in (k for k in ("segments", "cycles", "paging", "page_visits") if k in frame):
             require(frame[key] == control["frames"][name][key], f"different {key} for frame {name}")
 
 
@@ -232,9 +267,12 @@ def negative_checks(args):
 
 def summarize(out):
     reports = {name: json.loads((out / (name + ".json")).read_bytes()) for name in ("baseline", "scoped", "flat")}
+    if (out / "genesis.json").exists():
+        reports["genesis"] = json.loads((out / "genesis.json").read_bytes())
     control = reports["baseline"]
-    for name in ("scoped", "flat"):
-        compare(reports[name], control)
+    for name, result in reports.items():
+        if name != "baseline":
+            compare(result, control)
     frames, cold = {}, {name: [] for name in reports}
     for role in control["frames"]:
         old, tree, flat = (reports[name]["frames"][role] for name in ("baseline", "scoped", "flat"))
@@ -270,7 +308,7 @@ def summarize(out):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=("baseline", "build", "scoped", "flat", "cover", "mutations", "summary"))
+    p.add_argument("action", choices=("baseline", "build", "scoped", "flat", "cover", "genesis", "mutations", "summary"))
     p.add_argument("case", choices=("ct", "go", "counter"))
     for name in ("artifacts", "corpus", "verifier", "reader", "wasm", "host", "output"):
         p.add_argument(name, type=Path)
@@ -294,6 +332,9 @@ def main():
         return
     if args.action == "baseline":
         result = evaluate(args, baseline_readers, baseline_frame)
+    elif args.action == "genesis":
+        result = evaluate(args, genesis_readers, genesis_frame)
+        compare(result, json.loads((args.output / "baseline.json").read_bytes()))
     else:
         result = evaluate(args, scoped_readers, read_packet)
         compare(result, json.loads((args.output / "baseline.json").read_bytes()))
