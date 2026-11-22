@@ -97,7 +97,7 @@ def candidate_labels(case,rows,wasm,journal,local):
     return [tuple(k.encode() for k in ks) for ks in labels],json.loads((local/'language-run.json').read_bytes())
 
 
-def read(case,q,packet,*,physical=False,native_issuer=False,observe=None):
+def read(case,q,packet,*,physical=False,native_issuer=False,observe=None,received_program=None,received_wasm=None):
     require(type(packet) is list and len(packet)==12 and packet[0]==b'LSraw001','unknown language source transfer')
     _,prefix,delta,oldhead,oldquery,oldsignal,oldreceipt,dates,layout,tape,newsignal,seed=packet
     require(seed in ('single','sparse','endorsed') and type(physical) is bool,'invalid original seed membership')
@@ -111,6 +111,12 @@ def read(case,q,packet,*,physical=False,native_issuer=False,observe=None):
     raw=genesis.records(tape,layout,n-c)
     with TemporaryDirectory() as tmp:
         local=Path(tmp)
+        if received_program is not None:
+            require(type(received_program) is bytes,'missing original source executable')
+            program=local/'original.bin';program.write_bytes(received_program)
+        if received_wasm is not None:
+            require(type(received_wasm) is bytes and sha256(received_wasm).digest()==trust.policy,'different received original Wasm policy')
+            wasm=local/'original.wasm';wasm.write_bytes(received_wasm)
         if seed=='endorsed':
             from check_source_cut_transport import restore
             require(oldreceipt==b'','redundant unverified original issuer disclosure')

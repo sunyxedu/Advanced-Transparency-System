@@ -126,27 +126,35 @@ def receive(case,kind,qfile,file,dates):
     trust,program,wasm,notes=service.locations(case);q=read_questions(codec.decode(qfile.read_bytes()));data=file.read_bytes()
     import request_dictionary_transport as conditional
     if data.startswith(conditional.TAG):data=conditional.decode(data,qfile.read_bytes(),q,kind=='genesis')
-    if kind=='genesis':
+    if kind in ('genesis','fetched-genesis'):
         if data.startswith(b'GRB'):data=genesis.TAG+data[3:4]+brotli_bytes(data[4:],compress=False)
         return genesis.read(trust,'ordinary',dates,q,data,config(case)[4],wasm,notes,transport_batch=256)
     obs={}
-    ans=service.read(case,q,parts.decode(data) if data.startswith(parts.TAG) else caps.decode(data[3:]) if data.startswith(b'CU0') else extended_decode(data) if data.startswith(b'CU1') else decode(data),physical=kind=='native-isa',native_issuer=kind=='endorsed-issuer',observe=obs)
+    body=parts.decode(data) if data.startswith(parts.TAG) else caps.decode(data[3:]) if data.startswith(b'CU0') else extended_decode(data) if data.startswith(b'CU1') else decode(data)
+    program=module=None
+    if kind=='fetched-endorsed':
+        assert len(body)==4 and body[0]==b'LSload01'
+        _,body,program,module=body
+    ans=service.read(case,q,body,physical=kind=='native-isa',native_issuer=kind=='endorsed-issuer',
+                     observe=obs,received_program=program,received_wasm=module)
     return ans,obs
 
 
-def detached(case,kind,qfile,wire,dates,stats):
+def detached(case,kind,qfile,wire,dates,stats,*,core=None):
     store,_,_,wasm,mapper,notes=config(case);_,program,_,_=service.locations(case)
     public={store/'trust',program,program.parent/'source.id',notes,wasm,mapper,service.NATIVE,service.ROOT/'reader',service.PROFILES/case/'profile.json'}
     if kind=='native-isa':public.add(service.PHYSICAL)
-    if kind in ('endorsed','endorsed-issuer'):public.update([service.ROOT/'language_source_authority.id',store.parent/'final-binary_issuances.id'])
+    if kind in ('endorsed','endorsed-issuer','fetched-endorsed'):public.update([service.ROOT/'language_source_authority.id',store.parent/'final-binary_issuances.id'])
     if kind=='endorsed-issuer':
         import handoff_original_bi as issuer
         public.update([issuer.TOOL,issuer.ORIGINAL/'final-binary_issuances.bin'])
     if kind=='language-old-BI':public|={store.parent/'final-binary_issuances.id',Path('tmp/ct-semantic-vm-2026-11-18/target/release/ct-semantic-host')}
+    if kind.startswith('fetched-'):public-={wasm,program}
     with TemporaryDirectory() as scratch:
         for f in public:
             target=Path(scratch)/f;target.parent.mkdir(parents=True,exist_ok=True);target.symlink_to(f.resolve())
         cmd=[sys.executable,Path(__file__).resolve(),'receive',case,kind,'--request',qfile.resolve(),'--packet',wire.resolve(),'--stats',stats.resolve(),'--dates',*map(str,dates)]
+        if core is not None:cmd=['taskset','-c',str(core),*cmd]
         return subprocess.run(cmd,capture_output=True,cwd=scratch)
 
 
