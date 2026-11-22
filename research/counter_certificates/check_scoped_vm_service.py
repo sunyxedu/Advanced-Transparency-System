@@ -173,8 +173,15 @@ def build_absolute(args):
             absolute.prepare(args.output / f"{role}-{i}", args.artifacts / trace / str(i), args.po2)
 
 
+def build_group_anchors(args):
+    import scoped_vm_group_anchors as anchors
+    for role, trace in (("source", f"boot-{args.case}-trace"), ("directory", f"portable-dir-{args.case}")):
+        for i in range(len(args.cuts) + (role == "source")):
+            anchors.prepare(args.output / f"{role}-{i}", args.artifacts / trace / str(i), args.po2, args.host)
+
+
 def scoped_readers(args, stack, profiles):
-    if args.action == "flat" or args.action.startswith("group-"):
+    if args.action == "flat" or args.action.startswith(("group-", "anchors-", "pooled-")):
         return dict.fromkeys(profiles)
     action = "scope-check" if args.action == "scoped" else "scope-check-cover"
     return {role: stack.enter_context(scoped.native_checker(args.host, p, args.po2, action))
@@ -220,6 +227,14 @@ def read_packet(args, _unused_folder, name, profile, pre, expected_exit, check):
     if args.action == "shared-absolute":
         import scoped_vm_absolute as absolute
         return absolute.verify_pair(args.output / name, args.po2, pre, expected_exit, check, args.max_cycles, args.max_pages)
+    if args.action.startswith("anchors-"):
+        import scoped_vm_group_anchors as anchors
+        return anchors.verify_pair(args.output / name, args.action.removeprefix("anchors-"), profile, args.po2,
+                                   pre, expected_exit, args.host, args.max_cycles, args.max_pages)
+    if args.action.startswith("pooled-"):
+        import scoped_vm_groups as groups
+        return groups.verify_pair(args.output / name, args.action.removeprefix("pooled-"), profile, args.po2,
+                                  pre, expected_exit, args.host, args.max_cycles, args.max_pages, pooled=True)
     if args.action.startswith("group-"):
         import scoped_vm_groups as groups
         return groups.verify_pair(args.output / name, args.action.removeprefix("group-"), profile, args.po2,
@@ -336,6 +351,35 @@ def group_summary(out):
     legacy = out / "shared-absolute.json"
     if legacy.exists():
         reports["shared-absolute"] = json.loads(legacy.read_bytes())
+    for kind in ("planned", "greedy", "singleton", "whole"):
+        path = out / f"anchors-{kind}.json"
+        if path.exists():
+            anchored = json.loads(path.read_bytes())
+            for group, a in anchored["frames"].items():
+                partial = reports[kind]["frames"][group]
+                gap = 32*partial["anchor"]["siblings"] + partial["ending_disclosure_and_stitch_bytes"] - a["native_reference_bytes"]
+                require(all(partial[k] == a[k] for k in ("groups","peak_pages","peak_cycles","fits_budget","group_initial_page_reads"))
+                        and gap == partial["wire_bytes"] - a["wire_bytes"] == partial["version_wire_bytes"] - a["version_wire_bytes"],
+                        "costs do not match across the same native worker partition")
+            reports["absolute-" + kind] = anchored
+        path = out / f"pooled-{kind}.json"
+        if path.exists():
+            result = json.loads(path.read_bytes())
+            for group, packed in result["frames"].items():
+                partial = reports[kind]["frames"][group]
+                outer = (out/group/"anchored-whole.refs").stat().st_size
+                adjustment = outer-32*partial["anchor"]["siblings"]
+                require(all(packed[k] == partial[k] for k in ("groups","peak_pages","peak_cycles","anchor"))
+                        and packed["wire_bytes"]-partial["wire_bytes"] == adjustment
+                        and packed["version_wire_bytes"]-partial["version_wire_bytes"] == adjustment,
+                        "pooled native outer authentication changed the worker inputs")
+                other = reports.get("absolute-" + kind)
+                if other:
+                    native = other["frames"][group]
+                    require(packed["wire_bytes"]-native["wire_bytes"] ==
+                            packed["ending_disclosure_and_stitch_bytes"]+outer-native["native_reference_bytes"],
+                            "inconsistent like-for-like grouped proof comparison")
+            reports["pooled-" + kind] = result
     for result in reports.values():
         compare(result, control)
     totals = {}
@@ -398,7 +442,9 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("action", choices=("baseline", "build", "scoped", "flat", "cover", "genesis", "mutations", "summary",
                                       "build-groups", "group-planned", "group-greedy", "group-singleton", "group-whole",
-                                      "group-summary", "group-mutations", "build-absolute", "shared-absolute"))
+                                      "group-summary", "group-mutations", "build-absolute", "shared-absolute",
+                                      "build-anchors", "anchors-planned", "anchors-greedy", "anchors-singleton", "anchors-whole",
+                                      "pooled-planned", "pooled-greedy", "pooled-singleton", "pooled-whole"))
     p.add_argument("case", choices=("ct", "go", "counter"))
     for name in ("artifacts", "corpus", "verifier", "reader", "wasm", "host", "output"):
         p.add_argument(name, type=Path)
@@ -421,6 +467,9 @@ def main():
         return
     if args.action == "build-absolute":
         build_absolute(args)
+        return
+    if args.action == "build-anchors":
+        build_group_anchors(args)
         return
     if args.action in ("group-summary", "group-mutations"):
         result = group_summary(args.output) if args.action == "group-summary" else group_mutations(args)
