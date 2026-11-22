@@ -38,13 +38,23 @@ class PatriciaHistory:
     def _close(self):
         bit,left=self.pending.pop()
         self.pending_runs-=len(left)
-        def join(a,b):
-            self.visits+=1
-            if a is None:return b
-            if b is None:return a
-            self.forks+=1
-            return patricia.fork_hash(bit,a,b)
-        self.series=changes(left,self.series,0,join)
+        right=self.series
+        early,late=(left,right) if left[0][0]<=right[0][0] else (right,left)
+        when=late[0][0]
+        cut=len(early)
+        while cut and early[cut-1][0]>=when:cut-=1
+        # The older, still-unary prefix remains in its original array. Only the forked suffix moves.
+        suffix=early[cut:];del early[cut:]
+        old=early[-1][1] if early else None
+        i=j=0;other=None
+        while i<len(suffix) or j<len(late):
+            t=min(suffix[i][0] if i<len(suffix) else late[j][0],late[j][0] if j<len(late) else suffix[i][0])
+            if i<len(suffix) and suffix[i][0]==t:old=suffix[i][1];i+=1
+            if j<len(late) and late[j][0]==t:other=late[j][1];j+=1
+            a,b=(old,other) if early is left else (other,old)
+            self.visits+=1;self.forks+=1
+            early.append((t,patricia.fork_hash(bit,a,b)))
+        self.series=early
         self.peak_runs=max(self.peak_runs,self.pending_runs+len(self.series))
 
     def add(self,key,series):
@@ -89,12 +99,14 @@ class RowHistory:
         enter=bisect_left(self.counts,start+2*width-1)
         parent=start-start%(2*width)
         leave=bisect_left(self.counts,parent+4*width-1)
-        j=0
+        j=0;previous=None;cached=None
         for t in range(enter,leave):
             while j+1<len(series) and series[j+1][0]<=t:j+=1
             require(series and series[j][0]<=t,'missing original peak value')
-            self.headers[t]=self.suite.header(h,series[j][1],self.headers[t])
-            self.header_count+=1
+            inputs=series[j][1],self.headers[t]
+            if inputs!=previous:
+                cached=self.suite.header(h,*inputs);previous=inputs;self.header_count+=1
+            self.headers[t]=cached
 
     def add(self,entry):
         require(entry.ordinal==self.n and 0<=entry.born<len(self.counts),'invalid chronological forest row')
@@ -122,7 +134,7 @@ class RowHistory:
 
     def finish(self):
         require(not self.counts or self.n==self.counts[-1],'wrong original forest extent')
-        return [self.suite.root(n,v) for n,v in zip(self.counts,self.headers,strict=True)]
+        return distinct_runs(zip(self.counts,self.headers,strict=True),self.suite.root)
 
 
 def collect(groups,epochs,counts,policy,keep_row,*,ordinary=True,grouped=True):
@@ -163,8 +175,18 @@ def collect(groups,epochs,counts,policy,keep_row,*,ordinary=True,grouped=True):
         bi_merge_steps=bi.visits,bi_frontier_runs=bi.peak_runs,birth_forks=birth.forks,birth_frontier_runs=birth.peak_runs)
 
 
-def finish_rows(rows,counts,policy,registry):
-    history=RowHistory(forest.Suite(policy.scope),counts)
+def distinct_runs(arguments,compute):
+    values=[];last=None;value=None
+    for args in arguments:
+        if args!=last:
+            value=compute(*args);last=args
+        values.append(value)
+    return values
+
+
+def finish_rows(rows,counts,policy,registry,*,scheduled=True):
+    from temporal_peak_schedule import ScheduledRows
+    history=(ScheduledRows if scheduled else RowHistory)(forest.Suite(policy.scope),counts)
     for row in rows:history.add(row)
-    roots=[combined(policy,r,b) for r,b in zip(history.finish(),registry,strict=True)]
+    roots=distinct_runs(zip(history.finish(),registry,strict=True),lambda r,b:combined(policy,r,b))
     return roots,dict(row_forks=history.forks,row_headers=history.header_count,row_frontier_runs=history.peak_runs)
