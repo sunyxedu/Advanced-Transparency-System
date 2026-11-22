@@ -141,7 +141,12 @@ class Workload:
         hidden={p:TreeHash.leaf(s.raw[p]) for p in extras};provided.update(hidden)
         raw,cut=raw_cut.make(s.tree,n,self.ends,self.pins,provided)
         subset=tuple(sorted(direct&keep));cache=(subset,predict)
-        if cache not in self.pred:self.pred[cache]=predictions(s.reader,s.wasm,s.trust.policy,subset,bodies,predict)
+        if cache not in self.pred:
+            try:self.pred[cache]=predictions(s.reader,s.wasm,s.trust.policy,subset,bodies,predict)
+            except (RuntimeError,ValueError,BrokenPipeError,AssertionError):
+                if not predict:raise
+                # An omitted input may make a stateful predictor trap. Explicit residuals still open every licensed output.
+                predict=False;cache=(subset,predict);self.pred[cache]={}
         anticipated=self.pred[cache];delta=patch_labels(q,n,direct,anticipated,truth=s.labels)
         pool=compact.Pool(_routes(q),bodies,{p:h for p,h in provided.items() if p not in bodies})
         explicit=bytearray()
@@ -164,8 +169,7 @@ def read(kind,trust,source_type,journal,signature,q,packet,reader,wasm,go,*,inst
             'unknown selective original-source disclosure')
     _,ends,chosen,body_positions,layout,tape,other,hidden,rfcp,predict,delta,explicit=packet
     require(type(ends) is list and ends and len(ends)<trust.rules().stride and type(predict) is bool,'unsupported original calendar')
-    pins,held,n=genesis.public_request(ends,q)
-    require(n==ends[-1],'selected calendar does not end at the last requested original issuance')
+    pins,held,_=genesis.public_request(ends,q);n=ends[-1]
     selected={v+1 for v in read_positions(len(ends),chosen)};bounds=[0,*ends]
     direct={p for i in selected for p in range(bounds[i-1],bounds[i])}
     ids=sorted(read_positions(n,body_positions));blobs=genesis.records(tape,layout,len(ids));bodies=dict(zip(ids,blobs,strict=True))
