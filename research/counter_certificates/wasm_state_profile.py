@@ -108,13 +108,14 @@ def compile_host(out):
     require(src.count(b'package wasmhost')==1 and src.count(b'bgCtx := context.Background()')==1,'unexpected original runtime')
     observed=src.replace(b'package wasmhost',b'package main').replace(b'bgCtx := context.Background()',b'bgCtx := guardedRuntimeContext(context.Background())')
     code=Path(__file__).with_name('wasm_boundary_reader.go.in').read_bytes()
+    bridge=Path(__file__).with_name('wasm_image_handoff.go.in').read_bytes()
     with TemporaryDirectory() as tmp:
-        d=Path(tmp);(d/'host.go').write_bytes(observed);(d/'state.go').write_bytes(code)
+        d=Path(tmp);(d/'host.go').write_bytes(observed);(d/'state.go').write_bytes(code);(d/'handoff.go').write_bytes(bridge)
         (d/'go.mod').write_bytes(pinned('go.mod'));(d/'go.sum').write_bytes(pinned('go.sum'))
         subprocess.run([go,'build','-mod=readonly','-trimpath','-buildvcs=false','-o',(out/'reader').resolve(),'.'],cwd=d,
                        env=dict(os.environ,GOWORK='off',GOPROXY='off',GOTOOLCHAIN='go1.27.4'),check=True)
     result=dict(original_host=sha256(src).hexdigest(),instrumented_host=sha256(observed).hexdigest(),
-                shim=sha256(code).hexdigest(),compiled=sha256((out/'reader').read_bytes()).hexdigest(),host_revision=PIN)
+                shim=sha256(code).hexdigest(),native_handoff=sha256(bridge).hexdigest(),compiled=sha256((out/'reader').read_bytes()).hexdigest(),host_revision=PIN)
     (out/'boundary-host.json').write_text(json.dumps(result,indent=2)+'\n')
     return result
 

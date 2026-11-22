@@ -430,6 +430,8 @@ func main() {
 	must(e)
 	compile := time.Since(begin).Seconds()
 	switch *mode {
+	case "rv-handoff", "rv-compare":
+		language(*dir,mock,prof,rows,*mode == "rv-compare")
 	case "bench":
 		bench(*dir, src, mock, prof, rows, compile)
 	case "emit":

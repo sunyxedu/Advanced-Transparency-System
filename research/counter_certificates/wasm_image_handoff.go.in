@@ -1,0 +1,58 @@
+// Consume the fixed, already authenticated wasm2c module/linear state emitted by the original native decision reader.
+package main
+
+import (
+    "bytes"
+    "encoding/json"
+    "fmt"
+    "path/filepath"
+    "time"
+
+    "github.com/tetratelabs/wazero/api"
+)
+
+type rvLanguageState struct {
+    LinearBytes int `json:"linear_bytes"`
+    LinearHash string `json:"linear_sha256"`
+    Globals []uint64 `json:"globals"`
+    Ptr uint32 `json:"ptr"`
+    Fds uint32 `json:"fds"`
+}
+
+func language(dir string,module []byte,profile Profile,rows [][]byte,compare bool) {
+    var entered rvLanguageState
+    must(json.Unmarshal(file(filepath.Join(dir,"state.json")),&entered))
+    memory:=file(filepath.Join(dir,"linear.memory"))
+    ensure(len(memory)==entered.LinearBytes && len(memory)%65536==0 && len(memory)<=64<<20 &&
+        finger(memory)==entered.LinearHash && entered.Fds==7 && len(entered.Globals)==len(profile.Globals),"invalid locally derived language state")
+    started:=time.Now()
+    w:=fresh(module);defer w.close()
+    inst:=w.runner.inst
+    ensure(entered.Ptr==inst.staticInPtr,"different original singleton slab")
+    outputs:=make([][]string,len(rows))
+    if compare {
+        w.process(rows,outputs)
+        old:=capture(w.runner,profile)
+        eqData:=bytes.Equal(old.borrowed,memory)
+        eqGlobals:=fmt.Sprint(old.g)==fmt.Sprint(entered.Globals)
+        jsonfile(filepath.Join(dir,"language-equality.json"),map[string]any{"records":len(rows),"exact_memory":eqData,"exact_globals":eqGlobals,
+            "host_memory":finger(old.borrowed),"rv_memory":entered.LinearHash,"host_globals":old.g,"rv_globals":entered.Globals,"effects":w.effect.calls})
+        ensure(eqData && eqGlobals,"RISC-V language state differs from the approved chronological WASM runtime")
+        return
+    }
+    old:=inst.mem.Size()
+    ensure(uint64(old)<=uint64(len(memory)),"received earlier memory size")
+    if old<uint32(len(memory)) {_,ok:=inst.mem.Grow((uint32(len(memory))-old)/65536);ensure(ok,"language memory refused growth")}
+    ensure(inst.mem.Write(0,memory),"invalid restored original memory")
+    for j,idx:=range profile.Globals {
+        g,ok:=inst.mod.ExportedGlobal(fmt.Sprintf("__direct_original_g_%d",idx)).(api.MutableGlobal)
+        ensure(ok && (profile.Types[j]!="i32" || entered.Globals[j]<1<<32),"different mutable original global")
+        g.Set(entered.Globals[j])
+    }
+    restored:=capture(w.runner,profile)
+    ensure(bytes.Equal(memory,restored.borrowed) && fmt.Sprint(restored.g)==fmt.Sprint(entered.Globals),"incomplete language state")
+    w.process(rows,outputs)
+    jsonfile(filepath.Join(dir,"language-labels.json"),outputs)
+    jsonfile(filepath.Join(dir,"language-run.json"),map[string]any{"records":len(rows),"seconds":time.Since(started).Seconds(),
+        "effects":w.effect.calls,"ending_memory":finger(capture(w.runner,profile).borrowed),"labels":labelHash(outputs)})
+}
