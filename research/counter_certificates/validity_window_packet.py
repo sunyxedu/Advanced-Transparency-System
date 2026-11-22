@@ -181,7 +181,12 @@ def read(count,root,uniform,requests,packet,source_size):
         require(i<count,'unknown occurrence certificate')
         points[i]=obj.digest();anchors.append(obj)
     require(all(components.values()),'unanchored disclosed chain component')
-    verify_points(count,uniform,points,path,root)
+    if type(path) is list:
+        from explicit_validity_path import verify
+        require(len(path)==3 and path[0]==b'AVcuts01','unexpected explicit native layout')
+        verify(count,points,path[1],path[2],root)
+    else:
+        verify_points(count,uniform,points,path,root)
     assigned=assign(anchors,requests)
     require({i for i in assigned if i is not None}==set(range(len(anchors))),'unused historical evidence')
     known={}

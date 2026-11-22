@@ -1,6 +1,7 @@
 """Exercise original-time boundaries, stale occurrences, gap splits, sparse edits and static recodings."""
 
 from copy import deepcopy
+from explicit_validity_path import attach
 from hashlib import sha256
 from itertools import product
 from random import Random
@@ -34,6 +35,13 @@ def test():
             checked+=len(q)
         q=[(8,1,7,False),(9,0,3,False),(14,0,3,True),(4,3,8,True)]
         obj=packet.build(material,q,raw)
+        if shape:
+            explicit=attach(material,obj)
+            assert run(q,explicit)==tuple(map(expect,q))
+            changed=deepcopy(explicit);changed[3][1]=bytes([0])+changed[3][1]
+            reject(lambda:run(q,changed))
+            changed=deepcopy(explicit);changed[3][1]+=bytes([1])
+            reject(lambda:run(q,changed))
         for x in range(len(obj[1])):
             wrong=deepcopy(obj)
             wrong[1][x][4]=7 if wrong[1][x][4]!=7 else 5

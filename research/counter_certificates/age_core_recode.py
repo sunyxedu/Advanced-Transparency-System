@@ -164,6 +164,16 @@ def transfer(base,journal,index,pair,*,rounded=True):
             (b'AVround2' if rounded else b'AVcores1')+base+field(journal)+bytes(pair)+index.root)
 
 
+class LicensedShape:
+    def __init__(self,n,pair,rounded):
+        self.count=n
+        self.pair=pair
+        self.rounded=rounded
+
+    def split(self,i,j):
+        return geometry(self.count,*self.pair,self.rounded).split(i,j)
+
+
 def bind(kind,trust,base,bh,issuer,notes,requests,parts,journal,pair,*,rounded=True):
     from dataclasses import replace
     from monotone_graph import Reader
@@ -172,6 +182,6 @@ def bind(kind,trust,base,bh,issuer,notes,requests,parts,journal,pair,*,rounded=T
     require(r.take(8)==(b'AVround2' if rounded else b'AVcores1') and r.take(32)==base,'unexpected historical program')
     checked=source.bind(kind,trust,bh,issuer,notes,requests,parts,r.take(r.number(4)))
     require(checked.uniform is True and r.take(2)==bytes(pair),'different source layout or guarantees')
-    result=replace(checked,root=r.take(32),uniform=geometry(checked.count,*pair,rounded))
+    result=replace(checked,root=r.take(32),uniform=LicensedShape(checked.count,pair,rounded))
     r.done()
     return result

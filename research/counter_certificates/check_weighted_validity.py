@@ -22,6 +22,7 @@ import validity_source as source
 import weighted_validity_source as weighted
 import omega_validity_source as omega
 import age_core_recode as cores
+from explicit_validity_path import attach
 
 
 def run(a):
@@ -95,10 +96,13 @@ def run(a):
             packet=source.build(s,m,index,kind,q,compact=True);wire,_=codec.encode(packet)
             answer=source.read(kind,state,q,codec.decode(wire))
             assert list(answer)==list(truth)
+            if pair:
+                explicit=packet.copy();explicit[-1]=attach(index,packet[-1]);sent,_=codec.encode(explicit)
+                assert source.read(kind,state,q,codec.decode(sent))==answer
             if label in ('sparse','mixed'):
                 corrupt=codec.decode(wire);corrupt[-1][3]+=bytes(32)
                 reject(lambda:source.read(kind,state,q,corrupt))
-            result[kind+'/'+label]=dict(queries=len(q),returned=sum(map(len,answer)),warm=len(wire),sha256=sha256(wire).hexdigest())
+            result[kind+'/'+label]=dict(queries=len(q),returned=sum(map(len,answer)),warm=len(wire),explicit_count_bytes=len(sent) if pair else None,sha256=sha256(wire).hexdigest())
     (d/'queries.json').write_text(json.dumps(result,indent=2,sort_keys=True)+'\n')
     return result
 
