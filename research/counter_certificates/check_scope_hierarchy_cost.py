@@ -124,6 +124,31 @@ def balanced_arities():
     return checks
 
 
+def temporal_discrepancies():
+    """Independently count disagreements by chronological merges and by per-address multiproofs."""
+    counts = 0
+    for h in range(1, 5):
+        n = 1 << h
+        for pattern in range(1, 1 << n):
+            active = {i for i in range(n) if pattern & (1 << i)}
+            runs = sum(i - 1 not in active for i in active)
+            per_depth = []
+            for depth in range(h):
+                length = n >> depth
+                total = 0
+                for start in range(0, n, length):
+                    half = length // 2
+                    left = bool(pattern & (((1 << half) - 1) << start))
+                    right = bool(pattern & (((1 << half) - 1) << (start + half)))
+                    total += left != right
+                assert total <= min(1 << depth, 2*runs)
+                per_depth.append(total)
+            unary = len(prefixes(active, h)) - len(active) + 1
+            assert sum(per_depth) == unary
+            counts += 1
+    return counts
+
+
 def proof_cost(height, chosen, cached):
     """Literal inside-block hash evaluations, with free leaves and reusable saved digests."""
     target = (1 << height) + chosen
@@ -157,5 +182,5 @@ def historic_budget():
 
 
 if __name__ == "__main__":
-    print(json.dumps(dict(arbitrary=arbitrary_scopes(), historical=historic_budget(),
+    print(json.dumps(dict(arbitrary=arbitrary_scopes(), historical=historic_budget(), temporal=temporal_discrepancies(),
                           balanced=balanced_arities(), **exact_shapes()), sort_keys=True))
