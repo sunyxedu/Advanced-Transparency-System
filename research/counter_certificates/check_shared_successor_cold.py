@@ -49,6 +49,15 @@ def flip(data):
 
 def modified(msg):
     tag=msg[0]
+    altered=deepcopy(msg);signed=caps.decode(altered[2])
+    if type(signed[0]) is dict:
+        signed[0]['timestamp']+=1
+    else:
+        note=bytearray(signed[0]);i=note.rfind(b'=',0,len(note)-1)
+        i=i-3 if i>=3 else len(note)-6
+        note[i]=ord('B') if note[i]==ord('A') else ord('A');signed[0]=bytes(note)
+    altered[2]=caps.encode(signed)
+    yield 'signed-origin',altered
     if tag==b'QXfullB1':
         part=msg[3]
         if part[7]:v=deepcopy(msg);v[3][7][0]=flip(v[3][7][0]);yield 'output-body',v

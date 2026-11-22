@@ -1,6 +1,7 @@
 """Measure cross-index sibling reconstruction on the same genuine history selection and identical source receipts."""
 
 import argparse
+from copy import deepcopy
 from hashlib import sha256
 import json
 
@@ -11,6 +12,7 @@ from check_shared_native_histories import ROOT
 from check_shared_successor import material
 from check_shared_successor_cold import detached,modified
 import external_prefix_caps as caps
+import extended_successor as chain
 import mixed_successor_histories as mixed
 from native_crossover_reader import carriage
 import shared_native_histories as native
@@ -47,6 +49,27 @@ def run(case,n):
                     failures=detached(case,'ordinary',request,bad)
                     assert failures.returncode!=0,(case,n,kind)
                     negative[kind]=failures.stderr.decode().splitlines()[-1]
+                if 'wrong-valid-preimage' not in negative:
+                    compact,fields=chain.unpack(body[9]);refs=fields[6]
+                    width=chain.width(len(ix.rows),len(ix.names),n)
+                    for at in range(width,len(refs),2*width):
+                        hit=False;start=int.from_bytes(refs[at:at+width],'big')
+                        for shift in (-1,1):
+                            value=start+shift
+                            if not 0<=value<1<<(8*width):continue
+                            ff=list(fields);ff[6]=refs[:at]+value.to_bytes(width,'big')+refs[at+width:]
+                            alt=deepcopy(body);alt[9]=chain.packed(ff,compact)
+                            try:mixed.read(sc,s.sources['ordinary'],q,alt)
+                            except ValueError as rej:
+                                if str(rej)!='different immutable chronological fact':continue
+                            else:raise ValueError('accepted a different native sibling preimage')
+                            packet=deepcopy(decoded);packet[3][3]=alt
+                            bad=out/'wrong-valid-preimage';bad.write_bytes(codec.encode(packet)[0])
+                            result=detached(case,'ordinary',request,bad)
+                            require_rejection=result.stderr.decode().splitlines()[-1]
+                            assert result.returncode!=0 and require_rejection.endswith('different immutable chronological fact')
+                            negative['wrong-valid-preimage']=require_rejection;hit=True;break
+                        if hit:break
             costs[label]=dict(warm=len(warm),standard=len(z),brotli11=len(b),sha_blocks=meter['blocks'],**work,**reader)
     report=dict(questions=len(q),answer_vector_sha256=sha256(gold).hexdigest(),rows=costs,rejections=negative)
     (out/'checked.json').write_text(json.dumps(report,indent=2)+'\n');print(report,flush=True)
