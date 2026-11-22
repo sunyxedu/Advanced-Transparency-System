@@ -222,11 +222,14 @@ def read_protected(kind,trust,approved_flat_image,approved_native_image,question
     from pathlib import Path
     from tempfile import TemporaryDirectory
     from ct_balance_log import route
+    from external_prefix_caps import decode
     from rfc_catalog_query import verify_consistency
 
     require(type(packet) is list and len(packet)==9 and packet[0]==b"BHcold01","invalid flat cold packet")
     _,receipt,prior,signature,cut_wire,cut_path,native_proof,consistency,body=packet
     require(type(receipt) is bytes and receipt,"missing genuine source receipt")
+    if type(signature) is bytes:
+        signature=decode(signature)
     with TemporaryDirectory() as tmp:
         filename=Path(tmp)/"flat.receipt"
         filename.write_bytes(receipt)
