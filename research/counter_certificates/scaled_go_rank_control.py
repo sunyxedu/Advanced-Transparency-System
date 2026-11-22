@@ -23,7 +23,8 @@ def group_queries(views,cover,requests):
     pins={actual.size:actual.raw}
     normalized=[]
     for i,n,h,k,lo,hi,last,aux in requests:
-        require(i in views and n<=views[i].size and views[i].mapping==aux and hi<=n<=actual.size,
+        require(uint(i) and i in views and uint(n) and n<=views[i].size and views[i].mapping==aux and digest(h)
+                and type(k) is bytes and uint(lo) and uint(hi) and lo<=hi<=n<=actual.size and type(last) is bool,
                 'different held historical rank window')
         if n in known:
             require(known[n]==h,'different known original raw pin')
@@ -45,6 +46,7 @@ def directory(node,ids):
 
 def restore(proof,routes,items,root):
     keyed=set(routes)
+    require(len(keyed)==len(routes)==len(items),'colliding or incomplete original routed keys')
     def parse(x,parent):
         if x is None:
             require(parent<0,'invalid empty Patricia child')
