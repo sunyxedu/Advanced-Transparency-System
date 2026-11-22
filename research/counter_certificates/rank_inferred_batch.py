@@ -16,6 +16,7 @@ def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,str
     modes=("mixed","raw","posting") if strategy=="best" else (strategy,)
     best=None
     solves=0
+    bounds=[]
     for mode in modes:
         selected,opened,stats=joint.plan(forests,requests,claimed,pins,cut.n,tariff,payload_source=mode,
                                          derive_roots=derive_roots,extra_cuts=extra_cuts,bulk=bulk,rounded=rounded)
@@ -24,7 +25,10 @@ def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,str
         solves+=stats["cuts"]
         if best is None or cost<best[0]:
             best=cost,selected,opened
-        if mode=="mixed" and uniform:
+        if rounded:
+            discount=((len(wanted)+7)//8 if mode!="mixed" or strategy!="best" else 0)
+            bounds.append(stats["certified_lower"]+(1-discount)*tariff.byte)
+        if mode=="mixed" and uniform and not rounded:
             break
     cost,selected,opened=best
     out=bytearray((b"RBroots2" if derive_roots else b"RBinfer2") if bulk else
@@ -48,7 +52,10 @@ def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,str
                 bitmap[j//8] |= 1 << (j%8)
         out.extend(bitmap)
     joint._raw_packet(cut,cuts,selected,pins,out)
-    return bytes(out),dict(cost=cost,cuts=solves,bytes=len(out),table_bytes=table_bytes,raw_openings=len(selected))
+    stats=dict(cost=cost,cuts=solves,bytes=len(out),table_bytes=table_bytes,raw_openings=len(selected))
+    if rounded:
+        stats["certified_lower"]=min(bounds)
+    return bytes(out),stats
 
 
 def _sketch(reader,expected,n,certain,ambiguous,bulk_width):

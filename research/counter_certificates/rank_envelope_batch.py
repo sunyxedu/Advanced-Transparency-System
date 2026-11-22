@@ -350,11 +350,11 @@ def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source
     common_hashes=len(wanted)+sum(t.bit_count()-1 for t in pins if 0<t<n)
     constant=fixed_cost+common_bytes*tariff.byte+common_hashes*tariff.hash
     if rounded:
-        require(not bulk,"rounding guarantee applies to the literal frontier tariff")
         from rank_owner_rounding import approximate
         value,selection,stats=approximate(model,raw,post,options,wanted,prebound,constant)
-        return (tuple(p for p in wanted if selection[raw[p,1]]),
-                {a for a,i in post.items() if not selection[i]},
+        opened={a for a,i in post.items() if not selection[i]}
+        opened.update(a for a,i in bonuses.items() if not selection[i])
+        return (tuple(p for p in wanted if selection[raw[p,1]]),opened,
                 dict(stats,score=value+constant,cuts=0,variables=len(model.costs)))
     multiple=sorted((p for p in wanted if p not in prebound and len(options[p])>1),key=lambda p:len(options[p]))
     best=choice=None
