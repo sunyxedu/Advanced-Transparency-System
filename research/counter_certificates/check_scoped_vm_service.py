@@ -209,7 +209,7 @@ def build_priced(args):
 
 
 def scoped_readers(args, stack, profiles):
-    if args.action == "flat" or args.action.startswith(("group-", "anchors-", "pooled-", "fragments-", "stream-")):
+    if args.action == "flat" or args.action.startswith(("group-", "anchors-", "pooled-", "fragments-", "stream-", "workers-")):
         return dict.fromkeys(profiles)
     if args.action in ("mixed-masked","mixed-fixed","mixed-joined"):
         import scoped_vm_mixed as mixed
@@ -258,6 +258,11 @@ def genesis_frame(args, _unused_trace, name, profile, pre, expected_exit, check)
 
 
 def read_packet(args, _unused_folder, name, profile, pre, expected_exit, check):
+    if args.action.startswith("workers-"):
+        import scoped_vm_worker_rows as workers
+        require(args.streamed_anchor,"provide the native streaming coordinator")
+        return workers.verify_pair(args.output/name,args.action.removeprefix("workers-"),profile,args.po2,pre,
+                                   expected_exit,args.host,args.streamed_anchor,args.max_cycles,args.max_pages)
     if args.action in ("mixed-masked","mixed-fixed","mixed-joined") and name == args.sealed_frame:
         import scoped_vm_mixed as mixed
         return mixed.check(args.output/name/(args.action + ".rv"),profile,args.po2,pre,expected_exit,check,
@@ -469,6 +474,18 @@ def group_summary(out):
                             and frame["maximum_pending_intervals"] <= 23 and frame["native_depth"] == 22,
                             "streaming changed an authenticated result, its wire or the depth bound")
             reports["stream-"+kind] = streamed
+        path = out/f"workers-{kind}.json"
+        if path.exists():
+            workers = json.loads(path.read_bytes())
+            for label, work in workers["frames"].items():
+                sibling = reports.get("fragments-"+kind, reports.get("stream-"+kind))
+                if sibling:
+                    prior = sibling["frames"][label]
+                    require(prior["wire_bytes"]-work["wire_bytes"] == prior["ending_disclosure_and_stitch_bytes"]
+                            and prior["version_wire_bytes"]-work["version_wire_bytes"] == prior["ending_disclosure_and_stitch_bytes"]
+                            and all(work[k]==prior[k] for k in ("groups","peak_cycles","peak_pages","anchor")),
+                            "different workers or hidden network cost in coordinator control")
+            reports["workers-"+kind] = workers
     for result in reports.values():
         compare(result, control)
     totals = {}
@@ -593,6 +610,7 @@ def main():
                                       "anchors-priced", "fragments-priced", "stream-priced", "build-mixed-masked",
                                       "build-mixed-fixed", "mixed-masked", "mixed-fixed", "user-mutations", "fixed-mutations",
                                       "mixed-summary", "build-mixed-joined", "mixed-joined",
+                                      "workers-planned", "workers-greedy", "workers-singleton", "workers-whole", "workers-priced",
                                       "joined-mutations"))
     p.add_argument("case", choices=("ct", "go", "counter"))
     for name in ("artifacts", "corpus", "verifier", "reader", "wasm", "host", "output"):
