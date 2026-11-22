@@ -52,6 +52,8 @@ def detached(case,kind,mode,out,original,root,request,response,*,expected_end=No
     native=(root/"horizon-projection-2026-11-21"/("final-binary_issuances.id" if kind=="ordinary" else "final-registered_rows.id")).read_text().strip()
     image=(out/"pascal_source.id").read_text().strip();bh=(original/"approved/flat_sorted_source.id").read_text().strip()
     asked=unpack(request);value=unpack(response)
+    require(type(value) is list and len(value) in (3,5) and type(value[0]) is bytes,
+            "invalid immutable query response")
     require(type(asked) is list and len(asked)==4 and asked[0]==b"PVasks01" and type(asked[1]) is int and asked[1]>0
             and type(asked[2]) is bytes and len(asked[2])==32 and (expected_end is None or asked[1]==expected_end),
             "incorrect caller-pinned original snapshot")
@@ -59,13 +61,12 @@ def detached(case,kind,mode,out,original,root,request,response,*,expected_end=No
     def selected(approved):
         require(approved.anchor.last.size==end and sha256(approved.anchor.wire()).digest()==pin,
                 "different genuine original source issuance")
-    if value[0]==b"PVwindow":
+    if value[0] in (b"PVwindow",b"PVisrank"):
+        require(len(value)==3,"unexpected immutable query fields")
         approved=source.context(kind,trust,image,bh,native,host,notes,value[1],mode)
         selected(approved.original)
-        return source.read_query(approved,sessions.read_questions(req),value[2])
-    if value[0]==b"PVisrank":
-        approved=source.context(kind,trust,image,bh,native,host,notes,value[1],mode)
-        selected(approved.original)
+        if value[0]==b"PVwindow":return source.read_query(approved,sessions.read_questions(req),value[2])
+        require(type(req) is list and len(req)==2,"missing requested rank interval")
         return read_range(approved.head,*req,value[2])
     require(value[0] in (b"BVisrank",b"BVwindow") and len(value)==5,"different historical query message")
     with TemporaryDirectory() as tmp:
@@ -73,6 +74,7 @@ def detached(case,kind,mode,out,original,root,request,response,*,expected_end=No
         actual=source.flat.cold(kind,trust,bh,path,native,value[2],caps.decode(value[3]),host,notes)
     selected(actual)
     if value[0]==b"BVisrank":
+        require(type(req) is list and len(req)==2,"missing requested rank interval")
         return read_range(actual.anchor.last,*req,value[4])
     return old.read(actual,sessions.read_questions(req),value[4])
 
