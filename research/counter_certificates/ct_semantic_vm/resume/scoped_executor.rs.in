@@ -1,7 +1,7 @@
 /// Local projection of just one original segment. The page values and control
 /// output describe a conditional state transfer; no full image root is asserted.
 pub struct ScopedRun {
-    pub pages: Vec<(u32, risc0_binfmt::Page)>,
+    pub pages: Vec<(u32, risc0_binfmt::Page, risc0_binfmt::Page)>,
     pub user_cycles: u64,
     pub paging_cycles: u64,
     pub terminate: Option<TerminateState>,
@@ -9,7 +9,7 @@ pub struct ScopedRun {
 }
 
 impl<S: Syscall> Executor<'_, '_, S> {
-    pub fn run_scoped(&mut self, pages: &[(u32, risc0_binfmt::Page)], segment_po2: usize,
+    pub fn run_scoped(&mut self, pages: &mut std::collections::BTreeMap<u32, risc0_binfmt::Page>, segment_po2: usize,
                       max_insn_cycles: usize, budget: u32) -> Result<ScopedRun> {
         anyhow::ensure!((15..=20).contains(&segment_po2) && budget > 0 && self.trace.is_empty(),
                         "invalid scoped segment or exposed trace");
@@ -20,13 +20,13 @@ impl<S: Syscall> Executor<'_, '_, S> {
         // PagedMemory::new loads these two register files from one incoming
         // page before a resume. Initialize the same registers from the supplied bytes.
         let registers = MACHINE_REGS_ADDR.waddr().page_idx();
-        let i = pages.binary_search_by_key(&registers, |p| p.0).ok().context("missing register page")?;
-        self.pager.image.pages = pages.iter().cloned().collect();
+        let register_page = pages.get(&registers).context("missing register page")?;
         for index in 0..REG_MAX {
             for base in [MACHINE_REGS_ADDR.waddr(), USER_REGS_ADDR.waddr()] {
-                self.pager.store_register(base, index, pages[i].1.load(base + index));
+                self.pager.store_register(base, index, register_page.load(base + index));
             }
         }
+        self.pager.image.pages = std::mem::take(pages);
         self.reset();
         self.pager.scope_times.clear();
         self.pager.scope_stamp = 0;
@@ -55,14 +55,22 @@ impl<S: Syscall> Executor<'_, '_, S> {
         }
         self.pager.scope_stamp += 1;
         Risc0Machine::suspend(self)?;
+        // Until commit, dirty bytes are in the page cache. Save references
+        // to the preimages of the actual accesses, including real zero pages.
+        let mut old = Vec::with_capacity(self.pager.scope_times.len());
+        for &address in self.pager.scope_times.keys() {
+            old.push((address,self.pager.image.pages.get(&address).context("missing original page")?.clone()));
+        }
         self.pager.commit();
+        anyhow::ensure!(old.len() == self.pager.scope_times.len(), "unmetered page introduced by register commit");
         let paging_cycles = self.pager.scoped_cycles(last + 1);
         anyhow::ensure!(self.cycles.user + paging_cycles <= limit, "scoped resource bound exceeded");
         let mut touched = Vec::with_capacity(self.pager.scope_times.len());
-        for &address in self.pager.scope_times.keys() {
+        for (address, before) in old {
             let page = self.pager.image.pages.get(&address).context("missing final working page")?;
-            touched.push((address, page.clone()));
+            touched.push((address, before, page.clone()));
         }
+        *pages = std::mem::take(&mut self.pager.image.pages);
         Ok(ScopedRun { pages: touched, user_cycles: self.cycles.user, paging_cycles,
                        terminate: self.terminate_state, output: self.output_digest })
     }

@@ -7,6 +7,9 @@ use risc0_zkvm::sha::{Impl, Sha256};
 
 #[path = "vm_scope_engine.rs"]
 mod engine;
+#[path = "vm_flat.rs"]
+mod flat_file;
+pub use flat_file::flat;
 
 const TAG: [u8; 8] = *b"RVscop01";
 
