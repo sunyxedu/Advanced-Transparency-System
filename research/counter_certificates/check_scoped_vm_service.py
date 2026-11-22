@@ -211,7 +211,7 @@ def build_priced(args):
 def scoped_readers(args, stack, profiles):
     if args.action == "flat" or args.action.startswith(("group-", "anchors-", "pooled-", "fragments-", "stream-")):
         return dict.fromkeys(profiles)
-    if args.action in ("mixed-masked","mixed-fixed"):
+    if args.action in ("mixed-masked","mixed-fixed","mixed-joined"):
         import scoped_vm_mixed as mixed
         def checked(profile):
             replay = stack.enter_context(scoped.native_checker(args.host,profile,args.po2,"scope-check-safe"))
@@ -258,11 +258,12 @@ def genesis_frame(args, _unused_trace, name, profile, pre, expected_exit, check)
 
 
 def read_packet(args, _unused_folder, name, profile, pre, expected_exit, check):
-    if args.action in ("mixed-masked","mixed-fixed") and name == args.sealed_frame:
+    if args.action in ("mixed-masked","mixed-fixed","mixed-joined") and name == args.sealed_frame:
         import scoped_vm_mixed as mixed
         return mixed.check(args.output/name/(args.action + ".rv"),profile,args.po2,pre,expected_exit,check,
-                           args.host,args.masked,args.native_quilt,fixed=args.action == "mixed-fixed")
-    if args.action in ("mixed-masked","mixed-fixed"):
+                           args.host,args.masked,args.native_quilt,fixed=args.action != "mixed-masked",
+                           joined=args.action == "mixed-joined")
+    if args.action in ("mixed-masked","mixed-fixed","mixed-joined"):
         scratch = [0]*4
         def monitored(packet):
             checked = check(packet)
@@ -542,10 +543,13 @@ def group_mutations(args):
 def mixed_summary(out):
     control = json.loads((out/"baseline.json").read_bytes())
     results = {}
-    for kind in ("mixed-masked","mixed-fixed"):
+    kinds = ["mixed-masked","mixed-fixed"]
+    if (out/"mixed-joined.json").exists():
+        kinds.append("mixed-joined")
+    for kind in kinds:
         result = json.loads((out/(kind+".json")).read_bytes())
         compare(result,control)
-        selected = [(g,v) for g,v in result["frames"].items() if "guarded_user_splits" in v]
+        selected = [(g,v) for g,v in result["frames"].items() if "guarded_user_splits" in v or "protected_user_intervals" in v]
         require(len(selected)==1,"expected one independently guarded application frame")
         name, frame = selected[0]
         old = control["frames"][name]
@@ -558,7 +562,8 @@ def mixed_summary(out):
                              scratch_checked_fallback_segments=sum(v.get("scratch_checked_segments",v.get("replayed_segments",0))
                                                                    for v in result["frames"].values()),
                              full_cold_release_bytes=cumulative, original_frame_segments=old["segments"],
-                             authenticated_user_splits=frame["guarded_user_splits"],
+                             authenticated_user_splits=frame.get("guarded_user_splits"),
+                             protected_user_intervals=frame.get("protected_user_intervals"),
                              full_target_frame_bytes=frame["wire_bytes"],
                              strict_host_payload_fields=frame["fallback_scope_fields"],
                              receipt_file_bytes=frame["receipt_files"], native_seal_bytes=frame["native_seal_bytes"],
@@ -568,7 +573,7 @@ def mixed_summary(out):
                              original_paging_in_omitted_splits=old["paging"]-frame["replayed_paging"],
                              actual_verified_fallback_guest_cycles=frame["replayed_guest_cycles"],
                              actual_verified_fallback_paging=frame["replayed_paging"])
-    m,f = results.values()
+    m,f = results["mixed-masked"],results["mixed-fixed"]
     require(all(m[k]==f[k] for k in ("frame","confirmed_raw_query_digest","authenticated_user_splits",
                                      "strict_host_payload_fields","original_guest_cycles_in_omitted_splits",
                                      "original_paging_in_omitted_splits")), "different fallback computations")
@@ -587,7 +592,8 @@ def main():
                                       "build-seals", "strict-seals", "seal-mutations", "build-priced", "group-priced",
                                       "anchors-priced", "fragments-priced", "stream-priced", "build-mixed-masked",
                                       "build-mixed-fixed", "mixed-masked", "mixed-fixed", "user-mutations", "fixed-mutations",
-                                      "mixed-summary"))
+                                      "mixed-summary", "build-mixed-joined", "mixed-joined",
+                                      "joined-mutations"))
     p.add_argument("case", choices=("ct", "go", "counter"))
     for name in ("artifacts", "corpus", "verifier", "reader", "wasm", "host", "output"):
         p.add_argument(name, type=Path)
@@ -659,22 +665,25 @@ def main():
             (args.output/"seal-mutations.json").write_text(json.dumps(rejected) + "\n")
             print(args.case, "rejected", len(rejected))
             return
-    if args.action in ("build-mixed-masked","build-mixed-fixed","mixed-masked","mixed-fixed","user-mutations","fixed-mutations"):
+    if args.action in ("build-mixed-masked","build-mixed-fixed","build-mixed-joined","mixed-masked","mixed-fixed",
+                       "mixed-joined","user-mutations","fixed-mutations","joined-mutations"):
         import scoped_vm_mixed as mixed
         require(args.sealed_frame in {f"{role}-{i}" for role in ("source","directory")
                                       for i in range(len(args.cuts)+(role == "source"))}, "unknown guarded release")
         if args.action.startswith("build-"):
             role,index = args.sealed_frame.split("-")
             trace = f"boot-{args.case}-trace" if role == "source" else f"portable-dir-{args.case}"
-            is_fixed = args.action == "build-mixed-fixed"
+            is_fixed = args.action != "build-mixed-masked"
             require(args.pure_first is not None and args.pure_count is not None and
                     (args.fixed_guard if is_fixed else args.receipt_prefix and args.quilt_wire),
                     "supply the selected contiguous guarded run and its native evidence")
             mixed.build(args.output/args.sealed_frame,args.artifacts/trace/index,args.pure_first,args.pure_count,
-                        args.receipt_prefix,args.quilt_wire,args.fixed_guard if is_fixed else None,args.host)
+                        args.receipt_prefix,args.quilt_wire,args.fixed_guard if is_fixed else None,args.host,
+                        joined=args.action=="build-mixed-joined")
             return
-        require(args.masked and (args.action in ("mixed-fixed","fixed-mutations") or args.native_quilt), "missing SDK verifiers")
-        if args.action in ("user-mutations","fixed-mutations"):
+        require(args.masked and (args.action in ("mixed-fixed","mixed-joined","fixed-mutations","joined-mutations") or args.native_quilt),
+                "missing SDK verifiers")
+        if args.action in ("user-mutations","fixed-mutations","joined-mutations"):
             role, index = args.sealed_frame.split("-")
             profile = pins(args)[role]
             baseline = json.loads((args.output/"baseline.json").read_bytes())
@@ -682,16 +691,17 @@ def main():
             if role == "source" and int(index):
                 before = bytes.fromhex(baseline["boot"]) if int(index) == 1 else vm.View.decode(
                         bytes.fromhex(baseline["views"][int(index)-2])).continuation
-            fixed = args.action == "fixed-mutations"
-            packet = args.output/args.sealed_frame/("mixed-fixed.rv" if fixed else "mixed-masked.rv")
+            joined = args.action == "joined-mutations"
+            fixed = args.action != "user-mutations"
+            packet = args.output/args.sealed_frame/("mixed-joined.rv" if joined else "mixed-fixed.rv" if fixed else "mixed-masked.rv")
             failures = []
             with TemporaryDirectory() as tmp, scoped.native_checker(args.host,profile,args.po2,"scope-check-safe") as replay:
-                for label, body in mixed.changed_evidence(packet, fixed):
+                for label, body in mixed.changed_evidence(packet, fixed, joined=joined):
                     dest = Path(tmp)/"changed"
                     dest.write_bytes(body)
                     try:
                         mixed.check(dest,profile,args.po2,before,"pause" if role == "source" else "halt",replay,
-                                    args.host,args.masked,args.native_quilt,fixed=fixed)
+                                    args.host,args.masked,args.native_quilt,fixed=fixed,joined=joined)
                     except ValueError:
                         failures.append(label)
                     else:
