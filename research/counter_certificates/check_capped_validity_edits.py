@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 from age_biased_catalogue import geometry
 import capped_validity_edits as update
+import capped_validity_recode as recode
 from capped_age_catalogue import boundary,capped_geometry,CappedCatalogue
 import checkpoint_manifest as manifests
 from check_extended_source_queries import questions
@@ -65,6 +66,8 @@ def artificial():
                 fresh=old+[v(i) for i in range(n,n+more)]
                 for i in rng.sample(range(n),min(n,count)):fresh[i]=v(-i-101)
                 prev,wire,after,stats=update.make(old,fresh);expected=update.dense(fresh,geometry)[1];cap=update.dense(fresh,capped_geometry)[1]
+                shared,control=same_target(fresh,expected,cap)
+                assert control['wire_bytes']<=32*len(fresh)
                 assert update.bootstrap(n,prev.original,b''.join(old))==prev
                 assert update.verify(prev,len(fresh),expected,wire,stats=True)==(after,stats) and after.capped==cap
                 if old or fresh:
@@ -85,6 +88,18 @@ def artificial():
                         i=28+72*stats['rewrites']+32*more;bad=wire[:i]+bytes([wire[i]^1])+wire[i+1:];reject(lambda:update.verify(prev,len(fresh),expected,bad));motion+=1
                 checks+=1
     return dict(transitions=checks,old_moved_hash_mutations=motion)
+
+
+def same_target(leaves,source,cap):
+    n=len(leaves);nodes,original=update.dense(leaves,geometry);assert original==source
+    packet=recode.make(n,lambda i,j:nodes[i,j])
+    assert recode.read(n,source,packet)==cap
+    if packet:
+        bad=packet[:-1]+bytes([packet[-1]^1]);reject(lambda:recode.read(n,source,bad))
+        reject(lambda:recode.read(n,source,packet[:-1]))
+    blocks=len(recode.plan(n).blocks)
+    return packet,dict(geometric_common_blocks=blocks,wire_bytes=len(packet),disclosed_hashes=len(packet)//32,
+                       native_joins=2*max(0,blocks-1),sha256=sha256(packet).hexdigest())
 
 
 def history(s):
@@ -135,12 +150,13 @@ def actual(case,begin,end,base,root,out):
         qs=s.requests[kind];body=official.build(s,src,b,kind,qs);answers=official.read(kind,bound,qs,body);assert tuple(answers)==tuple(wanted(s,qs))
         queries[kind]=dict(questions=len(qs),returned=sum(map(len,answers)),actual_signed_size=actual_tip.native[2],literal_query_evidence_bytes=len(caps.encode(body)))
     where=out/(case+str(end));save_edit(where,auth_old,after,wire);(where/'old-age-bootstrap').write_bytes(cold_seed)
+    shared,control=same_target(new,end_state.root,trusted.capped);(where/'current-age-fragments').write_bytes(shared)
     # The last opaque byte is not a new issuer and cannot replace the original proof or any old retained node.
     if wire:
         bad=wire[:-1]+bytes([wire[-1]^1]);reject(lambda:update.verify(auth_old,len(new),end_state.root,bad))
     return dict(case=case,previous_size=begin,size=end,old_original=orig_old,new_original=orig_new,
                 old_age=small.root.hex(),new_age=end_state.root.hex(),old_capped=cached.capped.hex(),new_capped=trusted.capped.hex(),
-                old_bootstrap_bytes=len(cold_seed),fresh_full_vector_bytes=32*len(new),sparse=stats,wire_sha256=sha256(wire).hexdigest(),
+                old_bootstrap_bytes=len(cold_seed),fresh_full_vector_bytes=32*len(new),fresh_common_fragments=control,sparse=stats,wire_sha256=sha256(wire).hexdigest(),
                 separately_certified_original_required=True,old_capped_initialized_from_verified_full_previous_age=True,queries=queries)
 
 
@@ -188,6 +204,7 @@ def moving_go(base,root,out):
     reject(lambda:update.verify(prior,newer.count,newer.root,bad))
     folder=out/'go16-to144';save_edit(folder,prior,after,wire)
     (folder/'whole-earlier-original-frame').write_bytes(witness)
+    shared,control=same_target(new,newer.root,after.capped);(folder/'current-age-fragments').write_bytes(shared)
     def receipt_info(p):
         return dict(bytes=p.stat().st_size,sha256=sha256(p.read_bytes()).hexdigest())
     return dict(case='go',previous_size=start,size=end,old_original_carry=receipt_info(old_carry),
@@ -197,7 +214,7 @@ def moving_go(base,root,out):
                 one_original_manifest_opening_bytes=len(witness),old_occurrences=len(old_history.rows),old_keys=len(old_history.keys),
                 old_count=prior.count,old_age=prior.original.hex(),old_capped=prior.capped.hex(),new_age=newer.root.hex(),
                 new_capped=after.capped.hex(),new_full_vector_bytes=32*len(new),old_bootstrap_from_known_frame_additional_bytes=0,
-                sparse=work,moved_leaf_mutation_rejected=True,wire_sha256=sha256(wire).hexdigest())
+                sparse=work,fresh_common_fragments=control,moved_leaf_mutation_rejected=True,wire_sha256=sha256(wire).hexdigest())
 
 
 if __name__=='__main__':
