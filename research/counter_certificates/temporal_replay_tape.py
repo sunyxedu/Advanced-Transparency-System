@@ -95,6 +95,8 @@ class Tape:
         self.envelope=Limited(stream,limit);self.layout=layout;self.count=count;self.scratch=scratch
         require(self.envelope.byte()==0x83,'unexpected genesis packet')
         self.evidence=cbor_value(self.envelope)
+        require(type(self.evidence) is list and len(self.evidence)==2 and type(self.evidence[1]) is bytes
+                and len(self.evidence[1])%32==0,'incorrect signed raw prefix evidence')
         size=number(self.envelope,self.envelope.byte(),2)
         require(size<=self.envelope.left,'oversized original framing')
         self.tape=Limited(self.envelope,size)
