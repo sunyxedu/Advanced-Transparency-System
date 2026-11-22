@@ -141,16 +141,22 @@ class Approved:
 def bind(kind,trust,approved_native_image,prior_journal,flat_journal,signed,notes):
     """Use only a flat journal already verified against the independently approved guest image."""
     anchor=Anchor.parse(flat_journal)
+    native=bind_authorities(kind,trust,approved_native_image,prior_journal,anchor.policy,anchor.last,
+                            anchor.certified,signed,notes)
+    return Approved(anchor,kind,native)
+
+
+def bind_authorities(kind,trust,approved_native_image,prior_journal,source_policy,cut,certified,signed,notes):
+    """Check the original signed endpoint and role against an already verified source statement."""
     policy=trust.rules()
-    require(anchor.policy==trust.policy and trust.parts[2]==2 and policy.initial_vm==INITIAL
-            and (bytes.fromhex(approved_native_image),sha256(prior_journal).digest()) in anchor.certified,
+    require(source_policy==trust.policy and trust.parts[2]==2 and policy.initial_vm==INITIAL
+            and (bytes.fromhex(approved_native_image),sha256(prior_journal).digest()) in certified,
             "different original flat-source policy or native issuer")
     require(kind in ("ordinary","grouped"),"unsupported original source")
     r=Reader(prior_journal)
     require(r.take(8)==(b"BIclaim1" if kind=="ordinary" else b"BGclaim2")
             and r.take(2)==bytes((2,policy.bits)) and r.take(32)==policy.scope and r.take(32)==trust.raw_image,
             "wrong original native issuer profile")
-    cut=anchor.last
     if kind=="ordinary":
         old,end=ordinary.Endpoint.parse(r),ordinary.Endpoint.parse(r)
         require(old==ordinary.genesis(policy) and (end.index,end.state.size,end.state.raw,end.vm)==
@@ -163,7 +169,7 @@ def bind(kind,trust,approved_native_image,prior_journal,flat_journal,signed,note
     require(0<cut.epoch<policy.stride,"invalid native source endpoint")
     n,raw=signed_link(trust.origin,signed,cut,notes)
     native=(policy,end,n,raw) if kind=="ordinary" else grouped.VerifiedGroupSource(policy,end,n,raw)
-    return Approved(anchor,kind,native)
+    return native
 
 
 def cold(kind,trust,approved_flat_image,receipt,approved_native_image,prior_journal,signed,host,notes):

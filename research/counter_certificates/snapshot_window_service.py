@@ -61,7 +61,9 @@ def build(s,material,archive,kind,requests,*,mode="window",compact_proof=True):
     raw=bytearray()
     ranks._raw_packet(s.tree.at(last.size),ranks._params(last.size,pins),(),pins,raw)
     result=[b"BQcovers",cover,branch,s.catalogues[kind].prove(ids),bytes(raw),rows]
-    return result,dict(rehashed=snapshot.hashes,old_pages=len(snapshot.reads))
+    pages=getattr(snapshot,'reads',None)
+    joins=getattr(snapshot,'hashes',getattr(snapshot,'reconstruction_joins',None))
+    return result,dict(rehashed=joins,old_pages=len(pages) if pages is not None else None)
 
 
 def read(approved,requests,packet):
