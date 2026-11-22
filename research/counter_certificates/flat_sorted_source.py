@@ -225,8 +225,14 @@ def read_protected(kind,trust,approved_flat_image,approved_native_image,question
     from external_prefix_caps import decode
     from rfc_catalog_query import verify_consistency
 
-    require(type(packet) is list and len(packet)==9 and packet[0]==b"BHcold01","invalid flat cold packet")
-    _,receipt,prior,signature,cut_wire,cut_path,native_proof,consistency,body=packet
+    require(type(packet) is list and packet,"invalid flat cold packet")
+    tip=packet[0]==b"BHtip001"
+    if tip:
+        require(len(packet)==6,"invalid flat terminal packet")
+        _,receipt,prior,signature,consistency,body=packet
+    else:
+        require(len(packet)==9 and packet[0]==b"BHcold01","invalid flat historical packet")
+        _,receipt,prior,signature,cut_wire,cut_path,native_proof,consistency,body=packet
     require(type(receipt) is bytes and receipt,"missing genuine source receipt")
     if type(signature) is bytes:
         signature=decode(signature)
@@ -234,7 +240,12 @@ def read_protected(kind,trust,approved_flat_image,approved_native_image,question
         filename=Path(tmp)/"flat.receipt"
         filename.write_bytes(receipt)
         approved=cold(kind,trust,approved_flat_image,filename,approved_native_image,prior,signature,host,notes)
-    cut,original_mapping=_linked_cut(approved,cut_wire,cut_path,native_proof)
+    if tip:
+        cut=approved.anchor.last
+        native_terminal=approved.native[1]
+        original_mapping=native_terminal.state.mapping if kind=="ordinary" else native_terminal.root
+    else:
+        cut,original_mapping=_linked_cut(approved,cut_wire,cut_path,native_proof)
     require(type(question) in (tuple,list) and len(question)==8,"invalid original application query")
     epoch,size,raw,key,lo,hi,last,mapping=question
     require(uint(epoch) and epoch==cut.epoch and uint(size) and digest(raw) and digest(mapping)

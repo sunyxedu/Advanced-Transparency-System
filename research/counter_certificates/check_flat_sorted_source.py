@@ -143,7 +143,15 @@ def check_answers(s,archive,material,approved,receipt,prior,image,kind,folder):
             signed=caps.encode(s.signature) if type(s.signature[0]) is dict else s.signature
             packet=[b"BHcold01",receipt.read_bytes(),prior,signed,cut_wire,list(cut_path),source_proof,
                     list(consistency_path(s.tree.at(cut.size),q[1])),one]
-            physical,_=codec.encode(packet)
+            historical_wire,_=codec.encode(packet)
+            physical=historical_wire
+            shared,_=codec.encode([cut_wire,list(cut_path),source_proof,packet[7],one])
+            if i==len(epoch_proofs)-1:
+                tip=[b"BHtip001",receipt.read_bytes(),prior,signed,packet[7],one]
+                terminal_wire,_=codec.encode(tip)
+                if len(terminal_wire)<len(physical):
+                    physical=terminal_wire
+                    shared,_=codec.encode([packet[7],one])
             got=flat.read_protected(kind,s.trust,image,s.images[kind],q,codec.decode(physical),s.host,s.notes,pages.read)
             assert got==expected[j]
             suffix=('-q'+str(j)) if cut.size>128 and i==len(epoch_proofs)-1 else ''
@@ -155,10 +163,14 @@ def check_answers(s,archive,material,approved,receipt,prior,image,kind,folder):
                 wrong[-1]=bytes([q[-1][0]^1])+q[-1][1:]
                 reject(lambda:flat.read_protected(kind,s.trust,image,s.images[kind],wrong,codec.decode(physical),
                                                   s.host,s.notes,pages.read))
-            shared,_=codec.encode([cut_wire,list(cut_path),source_proof,packet[7],one])
+                if codec.decode(physical)[0]==b"BHtip001":
+                    prior_epoch=[i-1,*q[1:]]
+                    reject(lambda:flat.read_protected(kind,s.trust,image,s.images[kind],prior_epoch,
+                                                      codec.decode(physical),s.host,s.notes,pages.read))
             event_wire,_=codec.encode(one)
             examples.append(dict(epoch=i,question_ordinal=j,wire_bytes=len(physical),positions=len(got),
                                  original_positions=[pos for pos,_ in got],artifact=artifact.name,
+                                 general_historical_wire_bytes=len(historical_wire),
                                  source_context_cached_bytes=len(shared),flat_head_cached_bytes=len(event_wire),
                                  flat_verifier_sha=native_sha,archive_reconstruction_hashes=fresh.hashes,
                                  original_size=q[1],sorted_leaf_count=cut.count))
