@@ -36,6 +36,35 @@ def symbolic():
     return checks
 
 
+def growth_boundaries():
+    layout = BufferedLayout()
+    log = BufferedLog(layout, domain=Counted)
+    ordinary = Directory(TreeHash, True)
+    saved, maximum = {}, 0
+    widths = set()
+    stops = {v + offset for v in (4, 16, 256, 65536) for offset in (-1, 0, 1)}
+    for i in range(65537):
+        raw = i.to_bytes(4, "big")
+        before = Counted.calls
+        issued = log.append(raw)
+        maximum = max(maximum, Counted.calls - before)
+        ordinary.append_leaf(TreeHash.leaf(raw))
+        widths.add(layout.width_at(i))
+        n = i + 1
+        if n in stops:
+            saved[n] = issued
+            indices = (0, n - 1)
+            verify_batch(layout, n, issued, indices, (bytes(4), raw), log.prove_batch(n, indices))
+            verify_shared(layout, n, issued, Layout(), n, ordinary.root(),
+                          log.link(layout, n, Layout(), n))
+    for n, issued in saved.items():
+        verify_shared(layout, n, issued, layout, len(log.leaves), log.root,
+                      log.link(layout, n, layout, len(log.leaves)))
+    assert maximum <= BufferedLog.STEPS + 7 and widths == {2, 4, 8, 16, 32}
+    return dict(heads=len(log.leaves), widths=sorted(widths), historical_boundaries=len(saved),
+                maximum_per_append=maximum)
+
+
 def run(limit):
     p, rfc = BufferedLayout(limit), Layout()
     log, ordinary = BufferedLog(p, domain=Counted), Directory(TreeHash, True)
@@ -95,5 +124,6 @@ def run(limit):
 
 
 if __name__ == "__main__":
-    print(json.dumps(dict(symbolic_cutoffs=symbolic(), cases=[run(n) for n in (3, 17, 255, 4096)]),
+    print(json.dumps(dict(symbolic_cutoffs=symbolic(), growth=growth_boundaries(),
+                          cases=[run(n) for n in (3, 17, 255, 4096)]),
                      sort_keys=True))
