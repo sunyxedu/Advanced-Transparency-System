@@ -75,10 +75,12 @@ class PackedArchive:
         self.cells=[None]*capacity
         self.counts=[0]*(2*self.blocks)
         self.ends=[None]*(2*self.blocks)
+        self.geometry=self._slot_geometry(capacity)
+
+    def _slot_geometry(self,capacity):
         if self.mode=='range':
-            self.geometry=_range_master(capacity,self.groups)
-        else:
-            self.geometry=adjacent_tree([SlotTree(i,i+1) for i in range(self.blocks)],_parent)
+            return _range_master(capacity,self.groups)
+        return adjacent_tree([SlotTree(i,i+1) for i in range(self.blocks)],_parent)
 
     def _directory(self,first,stop):
         base=self.blocks
