@@ -211,6 +211,12 @@ def build_priced(args):
 def scoped_readers(args, stack, profiles):
     if args.action == "flat" or args.action.startswith(("group-", "anchors-", "pooled-", "fragments-", "stream-")):
         return dict.fromkeys(profiles)
+    if args.action in ("mixed-masked","mixed-fixed"):
+        import scoped_vm_mixed as mixed
+        def checked(profile):
+            replay = stack.enter_context(scoped.native_checker(args.host,profile,args.po2,"scope-check-safe"))
+            return lambda data: mixed.safe(replay(data))
+        return {role: checked(profile) for role,profile in profiles.items()}
     action = "scope-check" if args.action in ("scoped", "strict-seals") else "scope-check-cover"
     return {role: stack.enter_context(scoped.native_checker(args.host, p, args.po2, action))
             for role, p in profiles.items()}
@@ -252,6 +258,21 @@ def genesis_frame(args, _unused_trace, name, profile, pre, expected_exit, check)
 
 
 def read_packet(args, _unused_folder, name, profile, pre, expected_exit, check):
+    if args.action in ("mixed-masked","mixed-fixed") and name == args.sealed_frame:
+        import scoped_vm_mixed as mixed
+        return mixed.check(args.output/name/(args.action + ".rv"),profile,args.po2,pre,expected_exit,check,
+                           args.host,args.masked,args.native_quilt,fixed=args.action == "mixed-fixed")
+    if args.action in ("mixed-masked","mixed-fixed"):
+        scratch = [0]*4
+        def monitored(packet):
+            checked = check(packet)
+            for i,v in enumerate(checked["schedule_scratch"]):
+                scratch[i] += v
+            return checked
+        frame = wire.check_frame(args.output/name/"scoped.rv", wire.SCOPED, profile, args.po2,
+                                 pre, expected_exit, args.host, monitored)
+        return scoped.Frame(frame.statement, frame.journal,
+                            dict(frame.costs, scratch=scratch, scratch_checked_segments=frame.costs["segments"]))
     if args.action == "strict-seals" and name == args.sealed_frame:
         import scoped_vm_seals as seals
         return seals.read(args.output/name/"sealed.rv", profile, args.po2, pre, expected_exit,
@@ -518,6 +539,42 @@ def group_mutations(args):
     return dict(rejected=changed)
 
 
+def mixed_summary(out):
+    control = json.loads((out/"baseline.json").read_bytes())
+    results = {}
+    for kind in ("mixed-masked","mixed-fixed"):
+        result = json.loads((out/(kind+".json")).read_bytes())
+        compare(result,control)
+        selected = [(g,v) for g,v in result["frames"].items() if "guarded_user_splits" in v]
+        require(len(selected)==1,"expected one independently guarded application frame")
+        name, frame = selected[0]
+        old = control["frames"][name]
+        cumulative = []
+        wire_bytes = result["frames"]["source-0"]["wire_bytes"]
+        for i, link in enumerate(result["signed_link_bytes"]):
+            wire_bytes += result["frames"][f"source-{i+1}"]["wire_bytes"] + result["frames"][f"directory-{i}"]["wire_bytes"] + link
+            cumulative.append(wire_bytes)
+        results[kind] = dict(frame=name, confirmed_raw_query_digest=result["queries"]["transcript"],
+                             scratch_checked_fallback_segments=sum(v.get("scratch_checked_segments",v.get("replayed_segments",0))
+                                                                   for v in result["frames"].values()),
+                             full_cold_release_bytes=cumulative, original_frame_segments=old["segments"],
+                             authenticated_user_splits=frame["guarded_user_splits"],
+                             full_target_frame_bytes=frame["wire_bytes"],
+                             strict_host_payload_fields=frame["fallback_scope_fields"],
+                             receipt_file_bytes=frame["receipt_files"], native_seal_bytes=frame["native_seal_bytes"],
+                             external_dispatch_guard_fields=frame["dispatch_guard_fields"],
+                             native_join_attachment=frame["final_attachment"],
+                             original_guest_cycles_in_omitted_splits=old["cycles"]-frame["replayed_guest_cycles"],
+                             original_paging_in_omitted_splits=old["paging"]-frame["replayed_paging"],
+                             actual_verified_fallback_guest_cycles=frame["replayed_guest_cycles"],
+                             actual_verified_fallback_paging=frame["replayed_paging"])
+    m,f = results.values()
+    require(all(m[k]==f[k] for k in ("frame","confirmed_raw_query_digest","authenticated_user_splits",
+                                     "strict_host_payload_fields","original_guest_cycles_in_omitted_splits",
+                                     "original_paging_in_omitted_splits")), "different fallback computations")
+    return results
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("action", choices=("baseline", "build", "scoped", "flat", "cover", "genesis", "mutations", "summary",
@@ -528,7 +585,9 @@ def main():
                                       "build-fragments", "fragments-planned", "fragments-greedy", "fragments-singleton", "fragments-whole",
                                       "stream-planned", "stream-greedy", "stream-singleton", "stream-whole",
                                       "build-seals", "strict-seals", "seal-mutations", "build-priced", "group-priced",
-                                      "anchors-priced", "fragments-priced", "stream-priced"))
+                                      "anchors-priced", "fragments-priced", "stream-priced", "build-mixed-masked",
+                                      "build-mixed-fixed", "mixed-masked", "mixed-fixed", "user-mutations", "fixed-mutations",
+                                      "mixed-summary"))
     p.add_argument("case", choices=("ct", "go", "counter"))
     for name in ("artifacts", "corpus", "verifier", "reader", "wasm", "host", "output"):
         p.add_argument(name, type=Path)
@@ -545,6 +604,9 @@ def main():
     p.add_argument("--masked", type=Path)
     p.add_argument("--native-quilt", type=Path)
     p.add_argument("--schedules", type=Path)
+    p.add_argument("--pure-first", type=int)
+    p.add_argument("--pure-count", type=int)
+    p.add_argument("--fixed-guard", type=Path)
     args = p.parse_args()
     if args.max_cycles is None:
         args.max_cycles = 4 << args.po2
@@ -597,6 +659,46 @@ def main():
             (args.output/"seal-mutations.json").write_text(json.dumps(rejected) + "\n")
             print(args.case, "rejected", len(rejected))
             return
+    if args.action in ("build-mixed-masked","build-mixed-fixed","mixed-masked","mixed-fixed","user-mutations","fixed-mutations"):
+        import scoped_vm_mixed as mixed
+        require(args.sealed_frame in {f"{role}-{i}" for role in ("source","directory")
+                                      for i in range(len(args.cuts)+(role == "source"))}, "unknown guarded release")
+        if args.action.startswith("build-"):
+            role,index = args.sealed_frame.split("-")
+            trace = f"boot-{args.case}-trace" if role == "source" else f"portable-dir-{args.case}"
+            is_fixed = args.action == "build-mixed-fixed"
+            require(args.pure_first is not None and args.pure_count is not None and
+                    (args.fixed_guard if is_fixed else args.receipt_prefix and args.quilt_wire),
+                    "supply the selected contiguous guarded run and its native evidence")
+            mixed.build(args.output/args.sealed_frame,args.artifacts/trace/index,args.pure_first,args.pure_count,
+                        args.receipt_prefix,args.quilt_wire,args.fixed_guard if is_fixed else None,args.host)
+            return
+        require(args.masked and (args.action in ("mixed-fixed","fixed-mutations") or args.native_quilt), "missing SDK verifiers")
+        if args.action in ("user-mutations","fixed-mutations"):
+            role, index = args.sealed_frame.split("-")
+            profile = pins(args)[role]
+            baseline = json.loads((args.output/"baseline.json").read_bytes())
+            before = profile.root
+            if role == "source" and int(index):
+                before = bytes.fromhex(baseline["boot"]) if int(index) == 1 else vm.View.decode(
+                        bytes.fromhex(baseline["views"][int(index)-2])).continuation
+            fixed = args.action == "fixed-mutations"
+            packet = args.output/args.sealed_frame/("mixed-fixed.rv" if fixed else "mixed-masked.rv")
+            failures = []
+            with TemporaryDirectory() as tmp, scoped.native_checker(args.host,profile,args.po2,"scope-check-safe") as replay:
+                for label, body in mixed.changed_evidence(packet, fixed):
+                    dest = Path(tmp)/"changed"
+                    dest.write_bytes(body)
+                    try:
+                        mixed.check(dest,profile,args.po2,before,"pause" if role == "source" else "halt",replay,
+                                    args.host,args.masked,args.native_quilt,fixed=fixed)
+                    except ValueError:
+                        failures.append(label)
+                    else:
+                        raise AssertionError("accepted malformed guarded source: "+label)
+            (args.output/(args.action + ".json")).write_text(json.dumps(failures)+"\n")
+            print(args.case, args.action, len(failures))
+            return
     if args.action in ("group-summary", "group-mutations"):
         result = group_summary(args.output) if args.action == "group-summary" else group_mutations(args)
         (args.output / (args.action + ".json")).write_text(json.dumps(result, indent=2) + "\n")
@@ -611,6 +713,11 @@ def main():
         result = summarize(args.output)
         (args.output / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result["cumulative_cold_witness_and_signed_links"]))
+        return
+    if args.action == "mixed-summary":
+        result = mixed_summary(args.output)
+        (args.output/"mixed-summary.json").write_text(json.dumps(result,indent=2)+"\n")
+        print(args.case,args.action)
         return
     if args.action == "baseline":
         result = evaluate(args, baseline_readers, baseline_frame)
