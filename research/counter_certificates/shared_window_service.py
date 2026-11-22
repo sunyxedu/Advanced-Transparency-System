@@ -10,6 +10,7 @@ from ct_cold_disclosure import TreeHash
 import external_prefix_caps as caps
 import group_boundary_log as groups
 from packed_digit_runs import require
+from rank_page_cover import Directory
 import registered_rows as registered
 import shared_issuance_cover as catalogue
 import shared_window_inputs as raw
@@ -33,6 +34,29 @@ def original_source(kind, trust, image, host, sumdb, context):
             return binary.verify_source(trust,image,[path],host,parts[1],sumdb)
         require(kind=="grouped","unknown source receipt")
         return registered.verify_source(trust,image,[path],host,parts[1],sumdb,grouped=True,joint_births=True)
+
+
+def pack_questions(requests):
+    keys = sorted({r[3] for r in requests}); key_id = {k:i for i,k in enumerate(keys)}
+    pins = sorted({(r[1],r[2]) for r in requests}); pin_id = {p:i for i,p in enumerate(pins)}
+    issued = sorted({(r[0],r[7]) for r in requests}); ids = {v:i for i,v in enumerate(issued)}
+    return [keys,pins,issued,[[ids[i,aux],pin_id[n,h],key_id[k],lo,hi,int(last)] for i,n,h,k,lo,hi,last,aux in requests]]
+
+
+def read_questions(packet):
+    require(type(packet) is list and len(packet)==4 and all(type(s) is list for s in packet),"bad query tables")
+    keys,pins,issued,fields = packet
+    require(all(type(k) is bytes for k in keys) and keys==sorted(set(keys)),"invalid shared keys")
+    for table in (pins,issued):
+        require(all(type(q) is list and len(q)==2 and uint(q[0]) and digest(q[1]) for q in table)
+                and all(a[0]<b[0] for a,b in zip(table,table[1:])), "inconsistent native root table")
+    result = []
+    for q in fields:
+        require(type(q) is list and len(q)==6 and all(map(uint,q)), "wrong query field")
+        j,p,k,lo,hi,last = q
+        require(j<len(issued) and p<len(pins) and k<len(keys) and lo<=hi<=pins[p][0] and last<2,"wrong shared window selector")
+        result.append([issued[j][0],pins[p][0],pins[p][1],keys[k],lo,hi,bool(last),issued[j][1]])
+    return result
 
 
 def checked_requests(kind, requests, source, views):
@@ -93,12 +117,44 @@ class Coverage:
         return tuple((p,self.values[p]) for p in self.positions[a:b])
 
 
-def verify(kind, source, requests, packet):
+def verify(kind, source, requests, packet, *, project=None):
     require(type(packet) is list and packet, "missing shared historical session")
     tag = packet[0]
     keys = sorted({q[3] for q in requests})
     needed = {q[0] for q in requests}
     needed.add(source[1].index)
+    if tag == b"SWraw001":
+        require(project is not None and len(packet)==4 and uint(packet[2]) and packet[2]<=source[1].index
+                and type(packet[3]) is list, "invalid full-replay request or missing approved source mapper")
+        target, records = packet[2:]
+        needed.update(range(target+1))
+        views = catalogue.verify(source,sorted(needed),packet[1])
+        pins = checked_requests(kind,requests,source,views)
+        require(len(records) == release(kind,views[target])[0] and max(pins,default=0) <= len(records),
+                "raw replay does not reach every supplied pin")
+        image = Directory(TreeHash, True)
+        positions = {k:[] for k in keys}
+        for i in range(1,target+1):
+            stop,expected,_ = release(kind,views[i])
+            before = image.count
+            region = records[before:stop]
+            require(stop>before and all(type(v) is bytes for v in region), "incorrect original replay extent")
+            labels = project(region)
+            require(len(labels)==len(region),"incomplete approved source projection")
+            for p,(v,names) in enumerate(zip(region,labels,strict=True),before):
+                image.append_leaf(TreeHash.leaf(v))
+                for k in set(names):
+                    if k in positions:
+                        positions[k].append(p)
+            require(image.root()==expected,"raw replay disagrees with original published source")
+        require(all(image.at(p).root == h for p,h in pins.items()),"different independent original raw pin")
+        answers = []
+        for _,_,_,key,lo,hi,latest,_ in requests:
+            values = positions[key]
+            a,b = bisect_left(values,lo),bisect_left(values,hi)
+            chosen = values[b-1:b] if latest and a<b else values[a:b]
+            answers.append(tuple((p,records[p]) for p in chosen))
+        return answers
     if tag == b"SWind001":
         require(len(packet)==3 and type(packet[2]) is list and len(packet[2])==len(requests),
                 "incorrect independent opening count")
@@ -167,6 +223,12 @@ class Prover:
     def individual(self, requests, bodies):
         ids = sorted({q[0] for q in requests} | {self.source[1].index})
         return [b"SWind001",self.catalogue.prove(ids),bodies]
+
+    def replay(self, requests):
+        n = max((q[1] for q in requests),default=0)
+        i = next(i for i,v in enumerate(self.views) if release(self.kind,v)[0] >= n)
+        ids = sorted({q[0] for q in requests} | {self.source[1].index} | set(range(i+1)))
+        return [b"SWraw001",self.catalogue.prove(ids),i,list(self.records[:release(self.kind,self.views[i])[0]])]
 
     def produce(self, requests, selections):
         keys = sorted({q[3] for q in requests})
