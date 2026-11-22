@@ -146,6 +146,35 @@ def check_answers(s,archive,material,approved,receipt,prior,image,kind,folder):
     return dict(complete_signed_queries=confirmed,detached_examples=examples,catalogued_cuts=len(epoch_proofs)-1)
 
 
+def detached(case,folder,root):
+    """This entry point uses trusted public configuration and the delivered packet, never a raw or index archive."""
+    from check_online_slot_dictionary import infrastructure
+    local=folder/case
+    approvals=json.loads((local/'verify.json').read_bytes())
+    image=(folder/'approved/flat_sorted_source.id').read_text().strip()
+    results={}
+    for kind in KINDS:
+        graph,trust,prior_image,host,notes=infrastructure(case,kind,root)
+        gold=originals.load(graph,'answers')
+        original_questions=originals.load(graph/('ordinary' if kind=='ordinary' else 'group-packed'),'requests')
+        outputs=[]
+        for test in approvals['source_roles'][kind]['detached_examples']:
+            idx=test['question_ordinal']
+            artifact=local/(kind+'-cut-'+str(test['epoch']))
+            q=caps.decode(artifact.with_suffix('.question').read_bytes())
+            packet=artifact.with_suffix('.wire').read_bytes()
+            assert q[:7]==original_questions[idx][:7]
+            if kind=='ordinary':
+                assert q==original_questions[idx]
+            result=flat.read_protected(kind,trust,image,prior_image,q,codec.decode(packet),host,notes,pages.read)
+            assert sha256(caps.encode(result)).digest()==gold[idx]
+            outputs.append(dict(ordinal=idx,bytes=len(packet),original_positions=[p for p,_ in result],
+                                answer_sha256=gold[idx].hex()))
+        results[kind]=outputs
+    (local/'standalone.json').write_text(json.dumps(results,sort_keys=True)+'\n')
+    return results
+
+
 def run(case,action,folder,root,threads):
     s=originals.open128(case)
     archive=pages.Archive(stride=2,top_level=3)
@@ -210,10 +239,12 @@ def run(case,action,folder,root,threads):
 
 if __name__=='__main__':
     cli=argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('action',choices=('execute','negative','prove','verify'))
+    cli.add_argument('action',choices=('execute','negative','prove','verify','detached'))
     cli.add_argument('case',choices=('sabre','go'))
     cli.add_argument('--folder',type=Path,default=Path('tmp/flat-sorted-source-2026-11-22'))
     cli.add_argument('--source-root',type=Path,default=Path('tmp'))
     cli.add_argument('--threads',type=int,default=12)
     args=cli.parse_args()
-    print(json.dumps(run(args.case,args.action,args.folder,args.source_root,args.threads),sort_keys=True))
+    result=(detached(args.case,args.folder,args.source_root) if args.action=='detached'
+            else run(args.case,args.action,args.folder,args.source_root,args.threads))
+    print(json.dumps(result,sort_keys=True))
