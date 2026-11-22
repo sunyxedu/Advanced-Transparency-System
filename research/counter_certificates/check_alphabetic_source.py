@@ -14,13 +14,13 @@ import rank_batch_service as ordinary
 import shared_window_codec as transport
 
 
-def run(s,case,folder,action):
+def run(s,case,folder,action,weighted=False):
     root=folder/case
     root.mkdir(parents=True,exist_ok=True)
     pub=service.Publisher(s)
     kinds=("ordinary","grouped")
     certified=[(bytes.fromhex(s.images[k]),verified_journal(s.host,s.images[k],s.receipts[k])) for k in kinds]
-    job,expected=pub.job(certified)
+    job,expected=pub.job(certified,weighted=weighted)
     (root/"input").write_bytes(job)
     (root/"expected").write_bytes(expected)
     with (root/"execute.log").open("w") as log:
@@ -48,12 +48,17 @@ def run(s,case,folder,action):
         for j,kind in enumerate(kinds):
             requests=q if kind=="ordinary" else [[*r[:-1],s.views[kind][r[0]].root] for r in q]
             source=service.join_claims(kind,s.trust,s.images[kind],certified[j][1],expected,s.signature,s.notes)
-            packet,planned=service.build(s,pub,kind,requests)
+            packet,planned=service.build(s,pub,kind,requests,weighted=weighted)
             physical,_=transport.encode(packet)
             decoded=transport.decode(physical)
             returned,stats=service.read(kind,source,requests,decoded)
             assert returned==truth and planned["cost"]==stats["bytes"]-stats["table_bytes"]
             price=dict(transport=len(physical),queries=len(q),directory=len(packet[2]),history_hashes=stats["hashes"])
+            if weighted:
+                fixed,_=service.build(s,pub,kind,requests)
+                wire,_=transport.encode(fixed)
+                assert service.read(kind,source,requests,transport.decode(wire))[0]==truth
+                price.update(same_receipt_balanced=len(wire),balanced_directory=len(fixed[2]))
             if action!="execute":
                 context=caps.encode([(root/"receipt").read_bytes(),certified[j][1],s.signature])
                 assert service.cold(kind,s.trust,image,s.images[kind],s.host,s.notes,requests,context,decoded)[0]==truth
@@ -71,7 +76,7 @@ def run(s,case,folder,action):
                     s.receipts[kind].read_bytes(),s.signature])))
             if name=="one":
                 corrupt=bytearray(expected)
-                corrupt[8+32+8+4+32+32+8]^=1
+                corrupt[8+32+8+4+32+32+8+32*weighted]^=1
                 different=service.join_claims(kind,s.trust,s.images[kind],certified[j][1],bytes(corrupt),s.signature,s.notes)
                 try:
                     service.read(kind,different,requests,decoded)
@@ -91,5 +96,6 @@ if __name__=="__main__":
     p.add_argument("action",choices=("execute","prove","check"))
     p.add_argument("case",choices=("go","sabre"))
     p.add_argument("folder",type=Path)
+    p.add_argument("--weighted",action="store_true")
     a=p.parse_args()
-    run(previous.open128(a.case),a.case,a.folder,a.action)
+    run(previous.open128(a.case),a.case,a.folder,a.action,a.weighted)

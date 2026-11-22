@@ -53,35 +53,47 @@ impl Posting {
     }
 }
 
-#[derive(Default)]
-struct History(Vec<(u32, Posting)>);
+struct Slots<T>(Vec<(u32, T)>);
 
-impl History {
-    fn push(&mut self, mut height: u32, mut node: Posting) {
+impl<T> Default for Slots<T> {
+    fn default() -> Self { Self(Vec::new()) }
+}
+
+impl<T: Copy> Slots<T> {
+    fn push(&mut self, mut height: u32, mut node: T, join: fn(T,T)->T) {
         while self.0.last().is_some_and(|(h, _)| *h == height) {
-            node = Posting::join(self.0.pop().unwrap().1,node);
+            node = join(self.0.pop().unwrap().1,node);
             height += 1;
         }
         assert!(self.0.last().is_none_or(|(h, _)| *h > height));
         self.0.push((height,node));
     }
 
-    fn append(&mut self, node: Posting) {
-        let height = u64::BITS - (node.count - 1).leading_zeros();
+    fn append(&mut self, height: u32, node: T, join: fn(T,T)->T) {
         let mut suffix = None;
         while self.0.last().is_some_and(|(h, _)| *h < height) {
             let left = self.0.pop().unwrap().1;
-            suffix = Some(suffix.map_or(left, |right| Posting::join(left,right)));
+            suffix = Some(suffix.map_or(left, |right| join(left,right)));
         }
         if let Some(tail) = suffix {
-            self.push(height,tail);
+            self.push(height,tail,join);
         }
-        self.push(height,node);
+        self.push(height,node,join);
     }
 
-    fn root(self) -> Posting {
-        self.0.into_iter().rev().map(|(_,p)| p).reduce(|right,left| Posting::join(left,right)).unwrap()
+    fn root(self, join: fn(T,T)->T) -> Option<T> {
+        self.0.into_iter().rev().map(|(_,p)| p).reduce(|right,left| join(left,right))
     }
+}
+
+type Group = (Posting, u32);
+fn graft(a: Group, b: Group) -> Group {
+    (Posting::join(a.0,b.0),a.1.max(b.1)+1)
+}
+
+type KeyTree = (u64, Hash);
+fn key_branch(a: KeyTree, b: KeyTree) -> KeyTree {
+    (a.0.checked_add(b.0).unwrap(), h(b"ASbranch", &[&a.0.to_be_bytes(),&a.1,&b.0.to_be_bytes(),&b.1]))
 }
 
 fn push_raw(peaks: &mut Vec<(u32, Hash)>, mut height: u32, mut value: Hash) {
@@ -102,7 +114,9 @@ fn main() {
     let mut data = Vec::new();
     env::stdin().read_to_end(&mut data).unwrap();
     let mut r = Input(&data);
-    assert_eq!(r.take(8), b"ASinput1");
+    let weighted = match r.take(8) {
+        b"ASinput1" => false, b"ASinput2" => true, _ => panic!("invalid source version"),
+    };
     let policy = r.hash();
     let claims = r.byte();
     assert!((1..=2).contains(&claims));
@@ -117,7 +131,7 @@ fn main() {
     let epochs = r.u32();
     let mut size = 0u64;
     let mut raw = Vec::new();
-    let mut groups = BTreeMap::<Hash,History>::new();
+    let mut groups = BTreeMap::<Hash,Slots<Group>>::new();
     let mut chain = hash(b"CPCHAIN0");
     for _ in 0..epochs {
         let base = size;
@@ -139,7 +153,8 @@ fn main() {
             let key = r.hash();
             let v=Posting::decode(&mut r);
             assert!(base<=v.first && v.last<end);
-            groups.entry(key).or_default().append(v);
+            let height = u64::BITS - (v.count - 1).leading_zeros();
+            groups.entry(key).or_default().append(height,(v,height),graft);
         }
         let items=&start[..start.len()-r.0.len()];
         let names=h(b"CPGRPS01", &[&terms.to_be_bytes(),items]);
@@ -149,10 +164,16 @@ fn main() {
     r.done();
     let keys=groups.len() as u64;
     let mut dictionary=Vec::new();
+    let mut weighted_keys=Slots::default();
     for (key,history) in groups {
-        push_raw(&mut dictionary,0,h(&[0], &[b"ASentry1",&key,&history.root().encode()]));
+        let (posting,height)=history.root(graft).unwrap();
+        let leaf=h(&[0], &[b"ASentry1",&key,&posting.encode()]);
+        push_raw(&mut dictionary,0,leaf);
+        if weighted {
+            weighted_keys.append(height,(1,leaf),key_branch);
+        }
     }
-    let mut journal=b"ASclaim1".to_vec();
+    let mut journal=(if weighted { b"ASclaim2" } else { b"ASclaim1" }).to_vec();
     journal.extend(policy);
     journal.extend(size.to_be_bytes());
     journal.extend(epochs.to_be_bytes());
@@ -160,6 +181,9 @@ fn main() {
     journal.extend(root(raw));
     journal.extend(keys.to_be_bytes());
     journal.extend(root(dictionary));
+    if weighted {
+        journal.extend(weighted_keys.root(key_branch).map_or_else(|| hash(b""),|(_,h)|h));
+    }
     journal.push(claims);
     journal.extend(certified);
     env::commit_slice(&journal);

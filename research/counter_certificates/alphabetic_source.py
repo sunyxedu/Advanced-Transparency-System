@@ -30,10 +30,15 @@ import shared_issuance_cover as issued
 import shared_manifest_source as source
 from shared_window_service import checked_requests
 from vindex_history import digest
+import weighted_group_dictionary as weighted_keys
 
 
 def entry(key,ref):
     return TreeHash.leaf(b"ASentry1"+key.to_bytes(32,"big")+ref.encode())
+
+
+def _posting_join(a,b):
+    return hist.Node.branch(a[0],b[0]),max(a[1],b[1])+1
 
 
 class Publisher:
@@ -50,25 +55,35 @@ class Publisher:
             chain=sha256(b"CPCHAIN1"+chain+header.statement).digest()
             for key,node in rows:
                 if key not in histories:
-                    histories[key]=History()
-                histories[key].add_occurrences(node)
-        self.roots={k:h.root() for k,h in histories.items()}
+                    histories[key]=History(_posting_join)
+                height=(node.ref.count-1).bit_length()
+                histories[key].append((node,height),height)
+        finished={k:h.root() for k,h in histories.items()}
+        self.roots={k:x[0] for k,x in finished.items()}
+        self.heights={k:x[1] for k,x in finished.items()}
         self.keys=tuple(sorted(histories))
         self.directory=Directory(TreeHash,True)
+        weighted=[]
         for k in self.keys:
-            self.directory.append_leaf(entry(k,self.roots[k].ref))
+            value=entry(k,self.roots[k].ref)
+            self.directory.append_leaf(value)
+            weighted.append((value,self.heights[k]))
+        self.weighted=weighted_keys.tree(weighted)
         self.size,self.raw,self.chain=views[-1].size,views[-1].raw,chain
         self.graft_hashes=sum(h.joins+h.publication_joins for h in histories.values())
 
-    def job(self,certified):
+    def job(self,certified,*,weighted=False):
         require(1<=len(certified)<=2,"one or two certified native origins required")
-        claim=b"ASclaim1"+self.policy+pack(">QI",self.size,len(self.frames))+self.chain+self.raw
-        claim+=pack(">Q",len(self.keys))+self.directory.root()+bytes([len(certified)])
+        claim=(b"ASclaim2" if weighted else b"ASclaim1")+self.policy+pack(">QI",self.size,len(self.frames))+self.chain+self.raw
+        claim+=pack(">Q",len(self.keys))+self.directory.root()
+        if weighted:
+            claim+=weighted_keys.root(self.weighted)
+        claim+=bytes([len(certified)])
         ids=b"".join(image+sha256(journal).digest() for image,journal in certified)
-        job=b"ASinput1"+self.policy+bytes([len(certified)])+b"".join(image+field(journal) for image,journal in certified)
+        job=(b"ASinput2" if weighted else b"ASinput1")+self.policy+bytes([len(certified)])+b"".join(image+field(journal) for image,journal in certified)
         return job+pack(">I",len(self.frames))+b"".join(self.frames),claim+ids
 
-    def opening(self,wanted):
+    def opening(self,wanted,*,weighted=False):
         q=sorted(set(wanted))
         places=set()
         for key in q:
@@ -92,14 +107,16 @@ class Publisher:
                 out.extend(b"\x00"+varint(ordinal[k]))
             else:
                 out.extend(b"\x01"+k.to_bytes(32,"big")+compact_ref(self.roots[k].ref))
-        if pos:
+        if weighted:
+            out.extend(weighted_keys.prove(self.weighted,pos))
+        elif pos:
             cut=self.directory.at(len(self.keys))
             visit(len(self.keys),[(p,p+1) for p in pos],lambda a,w:out.extend(cut.subroot(a,w)),
                   lambda i:None,lambda a,b:None)
         return bytes(out)
 
 
-def directory_read(total,root,wanted,proof):
+def directory_read(total,root,wanted,proof,*,weighted=False):
     routes=sorted(set(wanted))
     lookup=set(routes)
     r=Reader(proof)
@@ -137,7 +154,8 @@ def directory_read(total,root,wanted,proof):
                 k=keys[bisect_left(pos,i)]
                 ref=actual[k.to_bytes(32,"big")][0] if k in present else guards[k]
                 return entry(k,ref)
-            got=visit(total,[(i,i+1) for i in pos],lambda a,w:r.take(32),leaf,TreeHash.join)
+            got=(weighted_keys.read(total,pos,r,leaf) if weighted else
+                 visit(total,[(i,i+1) for i in pos],lambda a,w:r.take(32),leaf,TreeHash.join))
             require(got==root,"different certified alphabetic directory")
         r.done()
     return present,bind
@@ -150,13 +168,16 @@ class Verified:
     raw:bytes
     count:int
     directory:bytes
+    weighted:bytes | None=None
 
 
 def join_claims(kind,trust,prior_image,prior,claim,signed,notes):
     """Called on a journal checked with the locally approved outer image."""
     r=Reader(claim)
-    require(r.take(8)==b"ASclaim1" and r.take(32)==trust.policy,"different source projection or policy")
+    tag=r.take(8)
+    require(tag in (b"ASclaim1",b"ASclaim2") and r.take(32)==trust.policy,"different source projection or policy")
     size,epochs,chain,raw,count,root=r.number(8),r.number(4),r.take(32),r.take(32),r.number(8),r.take(32)
+    weighted=r.take(32) if tag==b"ASclaim2" else None
     nclaims=r.number(1)
     require(1<=nclaims<=2,"invalid prior image list")
     auth=[(r.take(32),r.take(32)) for _ in range(nclaims)]
@@ -179,7 +200,7 @@ def join_claims(kind,trust,prior_image,prior,claim,signed,notes):
     require(0<epochs==end.index<p.stride,"different source calendar")
     signed_n,signed_h=signed_link(trust.origin,signed,SimpleNamespace(size=size,raw=raw),notes)
     native=(p,end,signed_n,signed_h) if kind=="ordinary" else groups.VerifiedGroupSource(p,end,signed_n,signed_h)
-    return Verified(native,size,raw,count,root)
+    return Verified(native,size,raw,count,root,weighted)
 
 
 def _known_mapping(requests,epoch):
@@ -203,7 +224,7 @@ def compact_claim(kind,native,requests):
 def expand_claim(kind,trust,requests,compact,claim):
     require(kind in ("ordinary","grouped"),"unknown original source format")
     r=Reader(claim)
-    require(r.take(8)==b"ASclaim1" and r.take(32)==trust.policy,"wrong alphabetic source")
+    require(r.take(8) in (b"ASclaim1",b"ASclaim2") and r.take(32)==trust.policy,"wrong alphabetic source")
     size,epoch,chain,raw=r.number(8),r.number(4),r.take(32),r.take(32)
     p=trust.rules()
     b=Reader(compact)
@@ -223,24 +244,37 @@ def expand_claim(kind,trust,requests,compact,claim):
     return tag+bytes((2,p.bits))+p.scope+trust.raw_image+old.wire()+end.wire()
 
 
-def build(s,archive,kind,requests,tariff=joint.Tariff()):
-    q,pins=original_queries(requests,archive.size,archive.raw)
+def build_proof(cut,records,archive,q,pins,tariff,weighted):
     keys=[int.from_bytes(k,"big") for k in q]
     forests={k:([archive.roots[int.from_bytes(k,"big")]] if int.from_bytes(k,"big") in archive.roots else []) for k in q}
     wanted={k:joint.batch_positions(forests[k],windows) for k,windows in q.items()}
-    body,price=inferred.encode(s.tree.at(archive.size),forests,q,wanted,pins,s.raw,tariff,derive_roots=True,bulk=True)
-    return [b"ASquery1",s.catalogues[kind].prove(sorted({r[0] for r in requests})),archive.opening(keys),body],price
+    body,price=inferred.encode(cut,forests,q,wanted,pins,records,tariff,derive_roots=True,bulk=True)
+    return archive.opening(keys,weighted=weighted),body,price
+
+
+def build(s,archive,kind,requests,tariff=joint.Tariff(),*,weighted=False):
+    q,pins=original_queries(requests,archive.size,archive.raw)
+    directory,body,price=build_proof(s.tree.at(archive.size),s.raw,archive,q,pins,tariff,weighted)
+    return [b"ASquery2" if weighted else b"ASquery1",s.catalogues[kind].prove(sorted({r[0] for r in requests})),
+            directory,body],price
+
+
+def read_proof(size,count,root,qs,pins,directory,proof,weighted):
+    present,bind=directory_read(count,root,(int.from_bytes(k,"big") for k in qs),directory,weighted=weighted)
+    roots={k:([None] if int.from_bytes(k,"big") in present else []) for k in qs}
+    return inferred.read(size,roots,qs,pins,proof,bind_roots=bind)
 
 
 def read(kind,verified,requests,packet):
-    require(type(packet) is list and len(packet)==4 and packet[0]==b"ASquery1","invalid alphabetic historical query")
+    require(type(packet) is list and len(packet)==4 and packet[0] in (b"ASquery1",b"ASquery2"),"invalid alphabetic historical query")
     _,certificate,directory,proof=packet
+    weighted=packet[0]==b"ASquery2"
+    require(not weighted or verified.weighted is not None,"unapproved alphabetic key tree")
     views=issued.verify(verified.native,sorted({r[0] for r in requests}),certificate)
     checked_requests(kind,requests,verified.native,views)
     qs,pins=original_queries(requests,verified.size,verified.raw)
-    present,bind=directory_read(verified.count,verified.directory,(int.from_bytes(k,"big") for k in qs),directory)
-    roots={k:([None] if int.from_bytes(k,"big") in present else []) for k in qs}
-    answers,stats=inferred.read(verified.size,roots,qs,pins,proof,bind_roots=bind)
+    root=verified.weighted if weighted else verified.directory
+    answers,stats=read_proof(verified.size,verified.count,root,qs,pins,directory,proof,weighted)
     return tuple(answers[route(k).to_bytes(32,"big"),n,lo,hi,last] for _,n,_,k,lo,hi,last,_ in requests),stats
 
 
