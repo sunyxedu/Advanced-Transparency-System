@@ -12,6 +12,7 @@ from packed_digit_runs import require
 from rank_envelope_batch import Windows
 from rank_page_cover import Directory
 from rfc_catalog_query import inclusion_path,verify_inclusion
+from rank_page_cover import split_size
 from vindex_history import digest,uint
 
 
@@ -76,6 +77,27 @@ def check_multi(count,root,points,wire):
     require(h==root,'different certified successor point array')
 
 
+def point_sections(n,j):
+    require(uint(j) and j<n,'point outside original rank source')
+    first=0
+    path=[]
+    while n>1:
+        cut=split_size(n)
+        if j<cut:
+            path.append((first+cut,n-cut,True))
+            n=cut
+        else:
+            path.append((first,cut,False))
+            first+=cut;j-=cut;n-=cut
+    return list(reversed(path))
+
+
+def local_root(points,a,n):
+    if n==1:return points[a]
+    m=split_size(n)
+    return TreeHash.join(local_root(points,a,m),local_root(points,a+m,n-m))
+
+
 class Index:
     def __init__(self,rows):
         """Already authenticated (route integer, original raw position, RFC leaf) triples in key/position order."""
@@ -113,14 +135,18 @@ class Index:
         for k in birth:
             self.term.append_leaf(terminal(k,self.next[k],self.by_key[k][-1]+1,self.chains[k][-1]))
 
-    def rank_proof(self,low,high,raw):
+    def rank_proof(self,low,high,raw,*,omit=0):
         require(0<=low<=high<=len(self.rows),'invalid rank interval')
-        if low==high:return [b'SCrank01',b'',[],[],b'']
+        require(type(omit) is int and omit>=0,'invalid known-sibling threshold')
+        tag=b'SCrank01' if not omit else b'SCrank02'
+        if low==high:return [tag,b'',[],[],b'']+([omit] if omit else [])
         wanted=[(k,p) for k,p,_ in self.rows[low:high]]
         positions=sorted({p for _,p in wanted})
-        return [b'SCrank01',self.global_chains[low] if low else b'',
-                [[ke(k),p] for k,p in wanted],[raw[p] for p in positions],
-                b''.join(inclusion_path(self.global_tree.at(len(self.rows)),high-1))]
+        cut=self.global_tree.at(len(self.rows))
+        path=point_sections(len(self.rows),high-1)
+        supplied=b''.join(cut.subroot(a,w) for a,w,_ in path if not (w<=omit and max(0,low-1)<=a and a+w<=high))
+        return [tag,self.global_chains[low] if low else b'',[[ke(k),p] for k,p in wanted],[raw[p] for p in positions],
+                supplied]+([omit] if omit else [])
 
     def global_window(self,k,lo,hi,last,raw):
         require(0<=lo<=hi and type(last) is bool,'bad global window')
@@ -200,8 +226,11 @@ def scope(queries,positions):
 
 
 def read_rank(n,root,lo,hi,packet,raw_size=None):
-    tag,seed,rows,bodies,path=packet
-    require(tag==b'SCrank01' and uint(lo) and uint(hi) and lo<=hi<=n,'bad rank query')
+    require(type(packet) is list and len(packet) in (5,6),'invalid rank framing')
+    tag,seed,rows,bodies,path=packet[:5]
+    omit=packet[5] if len(packet)==6 else 0
+    require(type(omit) is int and omit>=0 and (tag==b'SCrank02' and len(packet)==6 and omit>0 or
+            tag==b'SCrank01' and len(packet)==5) and uint(lo) and uint(hi) and lo<=hi<=n,'bad rank query')
     if lo==hi:
         require(n or root==TreeHash.empty,'different empty rank source')
         require((seed,rows,bodies,path)==(b'',[],[],b''),'unused empty-rank proof')
@@ -215,13 +244,21 @@ def read_rank(n,root,lo,hi,packet,raw_size=None):
     records=dict(zip(positions,bodies,strict=True))
     hashed={p:TreeHash.leaf(v) for p,v in records.items()}
     state=seed if lo else G0
-    for k,p in ids:state=global_step(state,k,p,hashed[p])
+    known={lo-1:state} if lo and omit else {}
+    for i,(k,p) in enumerate(ids,lo):
+        state=global_step(state,k,p,hashed[p])
+        if omit:known[i]=state
     require(type(path) is bytes and len(path)%32==0,'malformed authenticated rank')
-    verify_inclusion(n,hi-1,state,root,tuple(path[i:i+32] for i in range(0,len(path),32)))
+    r=Reader(path)
+    for a,w,left in point_sections(n,hi-1):
+        sibling=(local_root(known,a,w) if w<=omit and max(0,lo-1)<=a and a+w<=hi else r.take(32))
+        state=TreeHash.join(state,sibling) if left else TreeHash.join(sibling,state)
+    r.done()
+    require(state==root,'different licensed global-prefix rank')
     return tuple((k,p,records[p]) for k,p in ids)
 
 
-def global_value(n,root,k,lo,hi,last,packet,size):
+def global_value(n,root,k,lo,hi,last,packet,size,*,raw_hashes=None):
     tag,rank,prior,after,ps,bs,path=packet
     require(tag==b'SCglob01' and uint(lo) and uint(hi) and lo<=hi<=size and type(last) is bool,'bad semantic window')
     if lo==hi or not n:
@@ -244,7 +281,7 @@ def global_value(n,root,k,lo,hi,last,packet,size):
         state=global_step(before if a>1 else G0,prior_key,pos,raw)
     for p,v in zip(ps,bs,strict=True):
         require(uint(p) and lo<=p<hi and type(v) is bytes and (prev is None or prev<(k,p)),'bad returned original tuple')
-        state=global_step(state,k,p,TreeHash.leaf(v))
+        state=global_step(state,k,p,TreeHash.leaf(v) if raw_hashes is None else raw_hashes[p])
         prev=k,p
     if after is not None:
         key,p,raw=after;next_key=key_field(key)

@@ -23,6 +23,9 @@ def check(raw,labels):
             w=a.rank_proof(i,j,raw)
             got=read_rank(n,a.global_tree.root(),i,j,w,size)
             assert got==tuple((k,p,raw[p]) for k,p,_ in triples[i:j])
+            for limit in (1,2,max(1,n)):
+                improved=a.rank_proof(i,j,raw,omit=limit)
+                assert len(improved[4])<=len(w[4]) and read_rank(n,a.global_tree.root(),i,j,improved,size)==got
             if i<j:
                 assert len(w[-1])//32<=max(0,(n-1).bit_length())
                 reject(lambda:read_rank(n,bytes(32),i,j,w,size))
