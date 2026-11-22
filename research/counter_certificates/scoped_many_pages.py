@@ -91,7 +91,7 @@ def _read_participants(reader, k, size):
     return complement(0, size, ids) if 2*k > size else ids
 
 
-def merge_many(suite, nodes, *, flat=False, work=None):
+def merge_many(suite, nodes, *, flat=False, work=None, emit_union=None):
     """Return the complete materialized union and an independently replayable certificate."""
     nodes = tuple(nodes)
     require(len(nodes) < 1 << 32, "too many source fragments")
@@ -117,7 +117,10 @@ def merge_many(suite, nodes, *, flat=False, work=None):
                 if old != new:
                     packet.extend(new)
             last = new
-        union.push(Node(head, group[-1][1].leaving))
+        fragment = Node(head, group[-1][1].leaving)
+        union.push(fragment)
+        if emit_union is not None:
+            emit_union(fragment)
         work.groups += 1
         work.fragments += len(group)
     packet.append(0)
@@ -126,13 +129,17 @@ def merge_many(suite, nodes, *, flat=False, work=None):
     return result, bytes(packet)
 
 
-def verify_many(suite, descriptors, packet, *, work=None):
-    """Recover the union by checking every authenticated segment against the same address stream."""
+def verify_many(suite, descriptors, packet, *, work=None, emit_union=None):
+    """Check all inputs. A streaming consumer of fragments may accept only after this returns."""
+    return verify_many_reader(suite, descriptors, Reader(packet), work=work, emit_union=emit_union)
+
+
+def verify_many_reader(suite, descriptors, reader, *, work=None, emit_union=None):
+    """Read a bounded proof stream. Its reader must implement take, number and exact end checking."""
     roots = tuple(descriptors)
     require(len(roots) < 1 << 32, "too many authenticated segment roots")
     for d in roots:
         suite.validate(d)
-    reader = Reader(packet)
     require(reader.take(8) == b"SCmany01", "wrong multi-segment evidence")
     work = ManyWork() if work is None else work
     operations = Work()
@@ -161,7 +168,10 @@ def verify_many(suite, descriptors, packet, *, work=None):
             if first is None:
                 first = old
             last = new
-        union.push(suite._opaque(Desc(base, height, count, first, last)))
+        combined = Desc(base, height, count, first, last)
+        union.push(suite._opaque(combined))
+        if emit_union is not None:
+            emit_union(combined)
         work.groups += 1
         work.fragments += len(ids)
     reader.done()

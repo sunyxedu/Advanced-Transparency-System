@@ -5,7 +5,8 @@ import json
 from random import Random
 
 from check_scoped_page_contract import h, reject
-from scoped_many_pages import ManyWork, merge_many, verify_many
+from monotone_graph import Reader
+from scoped_many_pages import ManyWork, merge_many, verify_many, verify_many_reader
 from scoped_page_contract import Suite, Work
 
 
@@ -84,8 +85,11 @@ def audit(suite, sets):
 def modified():
     suite = Suite(h("modified"), 5)
     nodes, _ = source(suite, [{0, 2, 3}, {2, 3, 8}, {3, 8, 11}])
-    original, good = merge_many(suite, nodes)
+    generated, received = [], []
+    original, good = merge_many(suite, nodes, emit_union=lambda n: generated.append(n.summary))
     roots = [n.summary for n in nodes]
+    assert verify_many_reader(suite, roots, Reader(good), emit_union=received.append) == original.summary
+    assert generated == received and sum(d.count for d in received) == original.summary.count
     rejected = 0
     for off in range(len(good)):
         mutant = good[:off] + bytes([good[off] ^ 1]) + good[off+1:]
