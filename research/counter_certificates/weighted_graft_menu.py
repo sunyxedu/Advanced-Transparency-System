@@ -109,16 +109,21 @@ def tree_for_threshold(heights,threshold,cost=2):
     return combined.root(),prices[-1]
 
 
+def thresholds(heights,cost=2):
+    if not heights:
+        return
+    virt=History(lambda a,b:max(a,b)+cost)
+    for h in heights:
+        virt.append(h,(h+cost-1)//cost)
+    for t in range(virt.root()+1):
+        yield tree_for_threshold(heights,t,cost)
+
+
 def fixed_menu(heights,cost=2):
     """Return sufficient roots and the lower profile, even without knowing the future query batch."""
     if not heights:
         return (),()
-    virt=History(lambda a,b:max(a,b)+cost)
-    for h in heights:
-        virt.append(h,(h+cost-1)//cost)
-    upper=virt.root()
-    roots,lower=zip(*(tree_for_threshold(heights,t,cost) for t in range(upper+1)),strict=True)
-    return roots,lower
+    return tuple(zip(*thresholds(heights,cost),strict=True))
 
 
 def excess(tree,threshold,cost=2):
