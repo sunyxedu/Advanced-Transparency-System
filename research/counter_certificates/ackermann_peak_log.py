@@ -46,7 +46,7 @@ class Band:
 
 
 class Schedule:
-    def __init__(self, width, rank, budget):
+    def __init__(self, width, rank, budget, *, starts=None):
         self.width,self.rank=width,rank
         self.bands=[]
         self.parent=[]
@@ -75,7 +75,12 @@ class Schedule:
                 children.append(child)
                 used=self.bands[child].end-start
             return add(start,start+used,children)
-        self.root=descend(0,rank,budget,width)
+        if starts is None:
+            self.root=descend(0,rank,budget,width)
+        else:
+            require(starts and starts[0]==0 and all(a<b for a,b in zip(starts,(*starts[1:],width))),
+                    "unordered phase partition")
+            self.root=add(0,width,[add(a,b,()) for a,b in zip(starts,(*starts[1:],width))])
         require(self.bands[self.root].end==width and all(v is not None for v in self.at_height),
                 "hierarchy does not reach the current peak height")
 
@@ -90,6 +95,43 @@ class Schedule:
             require(older is not None,"missing current native peak or group")
             result=older if result is None else join(older,result)
         return result
+
+    def phase_folds(self):
+        """Exact nonperfect native joins throughout all sizes with this bit length."""
+        h=self.width-1
+        work=0
+        for p in self.bands:
+            intervals=([(self.bands[c].start,self.bands[c].end) for c in p.children] if p.children else
+                       [(j,j+1) for j in range(p.start,p.end)])
+            for a,b in intervals:
+                # No lower bit precedes the parent's bottom; a younger sibling
+                # in this parent must be active, and the older child nonempty.
+                increment=(1<<(h-p.start))-(1<<(h-a))
+                work+=increment if b==self.width else increment-(increment>>(b-a))
+        return work
+
+
+def best_phase(width):
+    """All fixed right-comb partitions in one phase, with its highest bit forced."""
+    h=width-1
+    n=1<<h
+    costs=[0]
+    predecessor=[]
+    for b in range(1,width+1):
+        def charge(a):
+            if b==width:
+                return (h-a)*(n>>(a+1))+n-(n>>a)
+            length=b-a
+            return length*(n>>(a+1))+n-(n>>length)-2*(n>>a)+2*(n>>b)
+        price,a=min((costs[a]+charge(a),a) for a in range(b))
+        costs.append(price)
+        predecessor.append(a)
+    starts=[]
+    stop=width
+    while stop:
+        stop=predecessor[stop-1]
+        starts.append(stop)
+    return costs[-1],tuple(reversed(starts))
 
 
 @dataclass(frozen=True)
@@ -123,6 +165,29 @@ class Layout:
 
     def tree(self,size):
         return native.shape(self,size)
+
+
+@dataclass(frozen=True)
+class TunedLayout(Layout):
+    """At a power of two choose the cheaper complete coming phase without inspecting any raw records."""
+    @lru_cache(maxsize=8)
+    def schedule(self,width):
+        original=super().schedule(width)
+        best,starts=best_phase(width)
+        if original.phase_folds()<=best:
+            return original
+        rank=1 if len(starts)==1 else 2
+        return Schedule(width,rank,self.budget,starts=starts)
+
+
+@dataclass(frozen=True)
+class FixedPhaseLayout(Layout):
+    """Independent control restricted to its cheapest fixed right-comb partition at every phase."""
+    @lru_cache(maxsize=8)
+    def schedule(self,width):
+        require(type(width) is int and 1<=width<=64,"unsupported original log height")
+        _,starts=best_phase(width)
+        return Schedule(width,1 if len(starts)==1 else 2,self.budget,starts=starts)
 
 
 class Log(native.Log):
