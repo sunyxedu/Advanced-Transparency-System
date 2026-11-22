@@ -3,7 +3,6 @@
 from bisect import bisect_left,bisect_right
 from collections import defaultdict
 from functools import lru_cache
-from struct import pack
 
 from compact_snapshot_hash import get_points,put_points
 from ct_balance_log import route
@@ -15,11 +14,10 @@ from monotone_graph import Reader
 import nested_postings as postings
 import nested_terminal as terminal
 from packed_digit_runs import require
-import rank_envelope_batch as ranks
 from scaled_go_rank_control import directory,restore
 import shared_group_boundaries as factor
+import shared_chronology_evidence as shared_raw
 import shared_issuance_cover as issued
-from shared_window_service import release
 import snapshot_window_service as windows
 
 
@@ -79,22 +77,6 @@ def values_for(q,positions):
     return ps,needed
 
 
-def singleton_raw(pin_n,pins,tape):
-    r=Reader(tape);found={}
-    def observe(p,w,h):
-        if w==1:found[p]=h
-    ranks._read_raw(pin_n,ranks._params(pin_n,pins),(),pins,{},r,observe=observe)
-    r.done()
-    return found
-
-
-def original_roots(s,requested,views):
-    end=s.sources['ordinary'][1].state
-    _,pins=windows.parameters('ordinary',s.sources['ordinary'],views,requested,end.size,end.raw)
-    r=bytearray();ranks._raw_packet(s.tree.at(end.size),ranks._params(end.size,pins),(),pins,r)
-    return bytes(r),pins
-
-
 def typed_items(positions,cuts,leaves):
     result={}
     @lru_cache(maxsize=None)
@@ -122,11 +104,13 @@ def build(s,q,mode='common',*,all_positions=None):
     ids=sorted({len(ends)-1,*(x[0] for x in q),*per})
     source=s.catalogues['ordinary'].prove(ids)
     views={i:s.views['ordinary'][i] for i in ids}
-    bridge,pins=original_roots(s,q,views)
-    known=singleton_raw(ends[-1],pins,bridge)
+    end=s.sources['ordinary'][1].state
+    _,pins=windows.parameters('ordinary',s.sources['ordinary'],views,q,end.size,end.raw)
     by=all_positions if all_positions is not None else key_positions(s.labels)
     positions={k:tuple(by.get(k,())[:bisect_left(by.get(k,()),ends[covers[k]])]) for k in ks}
     answer,wanted=values_for(q,positions)
+    certified={v.size:v.raw for v in views.values()}
+    bridge,known=shared_raw.produce(s.tree,pins,certified,{p:s.raw[p] for p in wanted})
     pool=sorted({p for seq in positions.values() for p in seq})
     splits=factor.solve(positions,lambda k,p:bisect_right(ends,p),[v.size for v in views.values()])
     routes={k:route(k) for k in ks};paths=[]
@@ -155,7 +139,6 @@ def read(source,q,body):
     ids=sorted({last.index,*(x[0] for x in q),*per})
     views=issued.verify(source,ids,opening)
     _,pins=windows.parameters('ordinary',source,views,q,last.state.size,last.state.raw)
-    known=singleton_raw(last.state.size,pins,bridge)
     require(len(locations)==len(ks) and len(paths)==len(per),'unbound native key group')
     positions={}
     for k,encoded in zip(ks,locations,strict=True):
@@ -168,6 +151,7 @@ def read(source,q,body):
     require(type(records) is list and len(records)==len(wanted) and all(type(v) is bytes for v in records),
             'missing original returned records')
     raw=dict(zip(sorted(wanted),records,strict=True))
+    known=shared_raw.verify(pins,{v.size:v.raw for v in views.values()},raw,bridge)
     leaves=dict(known)
     for p,v in raw.items():
         h=TreeHash.leaf(v)
