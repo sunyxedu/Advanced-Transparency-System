@@ -17,6 +17,7 @@ ROOT=Path('tmp/diagonal-moments-2026-11-22')
 LIB=ROOT/'core.so'
 WORD=struct.Struct('<Q')
 PROFILE=b'TLdiag01'
+MODES=('chirp','qpascal','pascal')
 
 
 def build():
@@ -34,11 +35,11 @@ def build():
 def library():
     api=C.CDLL(str(LIB.resolve()))
     w=C.c_uint64;p=C.POINTER(w)
-    api.diagonal_new.argtypes=[];api.diagonal_new.restype=C.c_void_p
+    api.diagonal_new.argtypes=[C.c_int];api.diagonal_new.restype=C.c_void_p
     api.diagonal_free.argtypes=[C.c_void_p];api.diagonal_free.restype=None
     api.diagonal_append.argtypes=[C.c_void_p,w,w,p];api.diagonal_append.restype=C.c_int
     api.diagonal_metrics.argtypes=[C.c_void_p,p];api.diagonal_metrics.restype=None
-    api.diagonal_offline.argtypes=[p,w,p];api.diagonal_offline.restype=C.c_int
+    api.diagonal_offline.argtypes=[p,w,p,C.c_int];api.diagonal_offline.restype=C.c_int
     api.diagonal_read.argtypes=[w,w,p,p,p];api.diagonal_read.restype=C.c_int
     return api
 
@@ -47,11 +48,13 @@ def pointer(values):
     return (C.c_uint64*len(values)).from_buffer(values)
 
 
-def offline(values):
+def offline(values,mode='chirp'):
+    require(mode in MODES,'unknown diagonal transform')
     raw=array('Q',values)
     require(all(v<P for v in raw),'non-field offline input')
     output=array('Q',[0])*len(raw)
-    require(library().diagonal_offline(pointer(raw),len(raw),pointer(output))==0,'unsupported offline transform')
+    require(library().diagonal_offline(pointer(raw),len(raw),pointer(output),MODES.index(mode))==0,
+            'unsupported offline transform')
     return output
 
 
@@ -69,7 +72,10 @@ def read_words(fd,i,n):
 class Reader:
     def __init__(self,directory):
         p=Path(directory)
-        require((p/'format').read_bytes()==PROFILE,'wrong diagonal archive profile')
+        profile=(p/'format').read_bytes()
+        require(profile==PROFILE or (len(profile)==len(PROFILE)+1 and profile[:-1]==PROFILE and
+                profile[-1]<len(MODES)),'wrong diagonal archive profile')
+        self.mode=MODES[0 if profile==PROFILE else profile[-1]]
         with ExitStack() as opened:
             self.raw=opened.enter_context((p/'raw').open('rb',buffering=0)).fileno()
             self.diagonal=opened.enter_context((p/'diagonal').open('rb',buffering=0)).fileno()
@@ -80,11 +86,14 @@ class Reader:
         return os.fstat(self.raw).st_size//8
 
     def prefix(self,n,r,*,ascending=False):
-        """Read f(n),f(n-1),...,f(n-r+1) on the n-row prefix, optionally reversed."""
+        """Return the newest-first chirp frequencies or actual Pascal transform coefficients."""
         require(type(n) is int and type(r) is int and 0<=r<=n<=self.size and type(ascending) is bool,
                 'invalid diagonal cutoff or degree')
         if not r:return array('Q'),dict(diagonal_words=0,raw_words=0)
         ds=read_words(self.diagonal,n-r,r)
+        if self.mode!='chirp':
+            if not ascending:ds.reverse()
+            return ds,dict(diagonal_words=r,raw_words=0)
         tail=read_words(self.raw,n-r+1,r-1)
         ds.reverse();tail.reverse()
         result=array('Q',[0])*r
@@ -102,7 +111,8 @@ class Reader:
 
 class Writer:
     """Publish one chronological original word and one native diagonal at every commit."""
-    def __init__(self,directory):
+    def __init__(self,directory,mode='chirp'):
+        require(mode in MODES,'unknown diagonal transform')
         root=Path(directory)
         root.mkdir(parents=True,exist_ok=True)
         self.size=0;self.failed=False
@@ -112,10 +122,10 @@ class Writer:
                 path=root/name;f=opened.enter_context(path.open('xb',buffering=0))
                 cleanup.callback(path.unlink,missing_ok=True);return f
             self.raw=create('raw').fileno();self.diagonal=create('diagonal').fileno()
-            self.handle=self.api.diagonal_new()
+            self.handle=self.api.diagonal_new(MODES.index(mode))
             require(self.handle,'cannot initialize diagonal writer')
             opened.callback(self.api.diagonal_free,self.handle)
-            create('format').write(PROFILE)
+            create('format').write(PROFILE+bytes([MODES.index(mode)]))
             self.reader=opened.enter_context(Reader(root))
             self.files=opened.pop_all();cleanup.pop_all()
 
@@ -138,7 +148,8 @@ class Writer:
 
     def metrics(self):
         require(not self.failed,'closed or failed writer')
-        fields=('size','bands','last_slots','quota','total_slots','max_slots','reserved_words','completed_jobs','band_slots')
+        fields=('size','bands','last_slots','quota','total_slots','max_slots','reserved_words','completed_jobs',
+                'band_slots','factor_lookahead_slots')
         row=(C.c_uint64*len(fields))()
         self.api.diagonal_metrics(self.handle,row)
         return dict(zip(fields,row,strict=True))

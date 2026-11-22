@@ -26,6 +26,51 @@ W power_tri(W n, bool inverse) {
     return power(G,inverse ? invert_exp(e) : e);
 }
 unsigned ilog(W n) {return 63u-unsigned(__builtin_clzll(n));}
+enum Mode {chirp=0,qpascal=1,pascal=2};
+
+// Invert the next 64 nonzero factors while consuming the current 64. Each
+// appended word receives exactly three lookahead slots. No boundary copying.
+class Factors {
+    static constexpr unsigned k=64;
+    const Mode mode_;
+    const W q_=power(G,P-2);
+    W denominator_[2][k]{}, reciprocal_[2][k]{}, products_[k]{};
+    W position_=0, qpower_=1, prod_=1, inv_=1;
+    unsigned current_=0, at_=0, slot_=0;
+    W next_denominator() {
+        ++position_;
+        if (mode_==pascal) return position_;
+        qpower_=mul(qpower_,q_);
+        return sub(1,qpower_);
+    }
+    void tick(unsigned dest) {
+        if (slot_<k) {
+            unsigned i=slot_;
+            W d=next_denominator();
+            denominator_[dest][i]=d;
+            prod_=mul(prod_,d);
+            products_[i]=prod_;
+        } else if (slot_<2*k) {
+            inv_=mul(inv_,inv_);
+            if (((P-2)>>(2*k-1-slot_))&1) inv_=mul(inv_,prod_);
+        } else {
+            unsigned i=3*k-1-slot_;
+            reciprocal_[dest][i]=mul(inv_,i?products_[i-1]:1);
+            inv_=mul(inv_,denominator_[dest][i]);
+        }
+        if (++slot_==3*k) {slot_=0;prod_=inv_=1;}
+    }
+public:
+    explicit Factors(Mode mode):mode_(mode) {
+        for (unsigned j=0;j<3*k;++j) tick(0);
+    }
+    void advance(W& fact,W& ifact) {
+        fact=mul(fact,denominator_[current_][at_]);
+        ifact=mul(ifact,reciprocal_[current_][at_]);
+        for (unsigned i=0;i<3;++i) tick(current_^1);
+        if (++at_==k) {at_=0;current_^=1;}
+    }
+};
 
 class Array {
     W *ptr_;
@@ -62,10 +107,12 @@ void butterfly(Data& v, const Table& tw, W l, W width, W i, bool inv) {
 }
 
 class Band {
-    enum Phase {plan, kernel_fft, load, forward, product, backward, scatter, idle};
+    enum Phase {plan, invert_factor, fill_factor, kernel_fft, load, forward, product, backward, scatter, idle};
     Phase phase_=plan;
     W i_=0, span_=2, start_=0, tw_next_=1, inverse_tri_, inverse_ratio_;
     const W root_, ginv_;
+    const Mode mode_;
+    W factorial_=1, qpower_=1, ifactor_=1, scale_;
     Array rev_, tw_, kernel_, a_, v_, pending_;
 
     void fft_step(Array& data,bool inv,Phase next) {
@@ -82,13 +129,30 @@ class Band {
             if (!i_) rev_[i_]=0;
             else rev_[i_]=(rev_[i_>>1]>>1)|((i_&1)<<(height-1));
             tw_[i_]=tw_next_; tw_next_=mul(tw_next_,root_);
-            if (i_<2*b) {
+            if (mode_==chirp && i_<2*b) {
                 kernel_[rev_[i_]]=inverse_tri_;
                 inverse_tri_=mul(inverse_tri_,inverse_ratio_);
                 inverse_ratio_=mul(inverse_ratio_,ginv_);
-            } else kernel_[rev_[i_]]=0;
-            if (++i_==l) {i_=0; phase_=kernel_fft;}
+            } else if (mode_==chirp) kernel_[rev_[i_]]=0;
+            else if (i_ && i_<l-1) {
+                if (mode_==qpascal) qpower_=mul(qpower_,ginv_);
+                factorial_=mul(factorial_,mode_==qpascal ? sub(1,qpower_) : i_);
+            }
+            if (++i_==l) {i_=0; phase_=mode_==chirp ? kernel_fft : invert_factor;}
             break;
+        case invert_factor:
+            ifactor_=mul(ifactor_,ifactor_);
+            if (((P-2)>>(63-i_))&1) ifactor_=mul(ifactor_,factorial_);
+            if (++i_==64) {i_=0;phase_=fill_factor;}
+            break;
+        case fill_factor: {
+            W lag=l-1-i_;
+            kernel_[rev_[lag-2*b]]=mul(ifactor_,scale_);
+            ifactor_=mul(ifactor_,mode_==qpascal ? sub(1,qpower_) : lag-1);
+            if (mode_==qpascal) qpower_=mul(qpower_,G);
+            if (++i_==2*b) {i_=0;phase_=kernel_fft;}
+            break;
+        }
         case kernel_fft: fft_step(kernel_,false,load);break;
         case load:
             a_[rev_[i_]]=i_<b ? raw.at(start_+i_) : 0;
@@ -114,11 +178,12 @@ public:
     // of member declaration order.
     const W b,l,height,setup,job,first_quota,quota;
     W total=0, jobs=0;
-    explicit Band(W size) :
+    explicit Band(W size,Mode mode) :
         inverse_tri_(mul(power_tri(2*size,true),power(4*size,P-2))),
         inverse_ratio_(power(G,invert_exp(2*size))),root_(power(G,(P-1)/(4*size))),ginv_(power(G,P-2)),
+        mode_(mode),scale_(power(4*size,P-2)),
         rev_(4*size),tw_(4*size),kernel_(4*size),a_(4*size),v_(4*size),pending_(4*size),
-        b(size),l(4*size),height(ilog(l)),setup(l+l/2*height),job(2*l+l*height+3*b-1),
+        b(size),l(4*size),height(ilog(l)),setup(l+l/2*height+(mode==chirp ? 0 : 64+2*b)),job(2*l+l*height+3*b-1),
         first_quota((setup+job+b-1)/b),quota((job+b-1)/b) {}
     W advance(W n,const Source& raw,W& used,W& cap) {
         if (n==b) return 0; // First complete input block is already addressable.
@@ -140,21 +205,32 @@ public:
 class Online {
     Source source_;
     std::array<std::unique_ptr<Band>,64> bands_;
-    W tri_=1, ratio_=1;
+    W tri_=1, ratio_=1,fact_=1,ifact_=1;
+    const Mode mode_;
+    std::unique_ptr<Factors> factors_;
 public:
     W n=0,count=0,slots=0,limit=0,total=0,maximum=0;
     bool failed=false;
+    explicit Online(Mode mode):mode_(mode) {
+        if (mode!=chirp) factors_=std::make_unique<Factors>(mode);
+    }
     W append(W x) {
         W row=n++;
-        tri_=mul(tri_,ratio_); ratio_=mul(ratio_,G);
-        W weighted=mul(x,tri_);
+        W weighted,output_scale;
+        if (mode_==chirp) {
+            tri_=mul(tri_,ratio_); ratio_=mul(ratio_,G);
+            weighted=mul(x,tri_);output_scale=tri_;
+        } else {
+            weighted=mul(x,ifact_);output_scale=fact_;
+            factors_->advance(fact_,ifact_);
+        }
         source_.append(row,weighted);
-        if (!(n&(n-1))) {bands_[count]=std::make_unique<Band>(n);++count;}
+        if (!(n&(n-1))) {bands_[count]=std::make_unique<Band>(n,mode_);++count;}
         slots=limit=0;
         W sum=weighted; // lag one, k[1]=1.
         for (W h=0;h<count;++h) sum=add(sum,bands_[h]->advance(n,source_,slots,limit));
         total+=slots; maximum=std::max(maximum,slots);
-        return mul(tri_,sum);
+        return mul(output_scale,sum);
     }
     void metrics(W* out) const {
         W accounted=0,jobs=0;
@@ -163,6 +239,7 @@ public:
         W source=n ? (W(2)<<ilog(n))-1 : 0;
         out[0]=n;out[1]=count;out[2]=slots;out[3]=limit;out[4]=total;out[5]=maximum;
         out[6]=geometric*24+source;out[7]=jobs;out[8]=accounted;
+        out[9]=mode_==chirp ? 0 : 3*n;
     }
 };
 
@@ -200,9 +277,37 @@ void all_diagonals(const W* raw,W n,W* out) {
     plain_fft(a,true);tri=ratio=1;
     for (W i=0;i<n;++i) {tri=mul(tri,ratio);ratio=mul(ratio,G);out[i]=mul(a[i+1],tri);}
 }
+
+void all_pascal(const W* raw,W n,W* out,Mode mode) {
+    if (!n) return;
+    W l=1;while (l<2*n-1) l*=2;
+    if (l>MAX_NTT) throw std::invalid_argument("offline Pascal dimension");
+    std::vector<W> a(l),b(l);
+    W q=power(G,P-2), qpower=1;
+    out[0]=1;
+    for (W i=1;i<n;++i) {
+        if (mode==qpascal) qpower=mul(qpower,q);
+        out[i]=mul(out[i-1], mode==qpascal ? sub(1,qpower) : i);
+    }
+    W inv=power(out[n-1],P-2);
+    for (W i=n;i--;) {
+        b[i]=inv;a[i]=mul(raw[i],inv);
+        if (i) {
+            inv=mul(inv,mode==qpascal ? sub(1,qpower) : i);
+            if (mode==qpascal) qpower=mul(qpower,G);
+        }
+    }
+    plain_fft(a,false);plain_fft(b,false);
+    for (W i=0;i<l;++i) a[i]=mul(a[i],b[i]);
+    plain_fft(a,true);
+    for (W i=0;i<n;++i) out[i]=mul(out[i],a[i]);
+}
 }
 
-extern "C" void* diagonal_new() {try {return new Online();} catch (...) {return nullptr;}}
+extern "C" void* diagonal_new(int mode) {
+    if (mode<chirp||mode>pascal) return nullptr;
+    try {return new Online(Mode(mode));} catch (...) {return nullptr;}
+}
 extern "C" void diagonal_free(void* v) {delete static_cast<Online*>(v);}
 extern "C" int diagonal_append(void* v,W old,W input,W* out) {
     auto* a=static_cast<Online*>(v);
@@ -211,9 +316,13 @@ extern "C" int diagonal_append(void* v,W old,W input,W* out) {
     try {*out=a->append(input);return 0;} catch (...) {a->failed=true;return -1;}
 }
 extern "C" void diagonal_metrics(void* v,W* results) {static_cast<Online*>(v)->metrics(results);}
-extern "C" int diagonal_offline(const W* raw,W n,W* out) {
-    if (n>MAX_NTT/2) return -1;
-    try {all_diagonals(raw,n,out);return 0;} catch (...) {return -1;}
+extern "C" int diagonal_offline(const W* raw,W n,W* out,int mode) {
+    if (n>MAX_NTT/2||mode<chirp||mode>pascal) return -1;
+    try {
+        if (mode==chirp) all_diagonals(raw,n,out);
+        else all_pascal(raw,n,out,Mode(mode));
+        return 0;
+    } catch (...) {return -1;}
 }
 extern "C" int diagonal_read(W n,W r,const W* ds,const W* reversed_rows,W* out) {
     if (n>=P-1 || r>n || r>MAX_NTT/2) return -1;
