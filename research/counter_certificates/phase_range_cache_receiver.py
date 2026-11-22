@@ -9,7 +9,7 @@ from historical_occurrence_ranks import HistoricalRanks
 from packed_digit_runs import require
 from phase_range_cache import Master,Retrospective
 from rank_page_cover import split_size
-from snapshot_hash_archive import Head,occurrence
+from snapshot_hash_archive import Head,occurrence,validate
 from weighted_group_dictionary import branch
 
 
@@ -46,7 +46,11 @@ def export(ends,frames,stride,barrier,*,save_top=True,cutoff=24):
 class Cache:
     def __init__(self,wire):
         tag,cutoff,heads,frames,stored=caps.decode(wire)
-        require(tag==b'PHcache1' and len(heads)==len(frames)+1,'invalid selective native cache')
+        require(tag==b'PHcache1','invalid selective native cache')
+        self.install(cutoff,heads,frames,stored)
+
+    def install(self,cutoff,heads,frames,stored):
+        require(len(heads)==len(frames)+1,'incomplete historical calendar')
         self.heads=[Head(*r,None) for r in heads]
         self.saved={tuple(r[:5]):r[5] for r in stored}
         require(len(stored)==len(self.saved),'repeated cached prefix key')
@@ -66,7 +70,16 @@ class Cache:
                 master=Master([SimpleNamespace(first=k) for k in ranks.ordered],cutoff)
                 self.phases[bits]=n,ranks,master.root
 
+    def snapshot(self,epoch):
+        require(type(epoch) is int and 0<=epoch<len(self.heads),'unknown detached phase')
+        return WindowView(self,epoch)
+
     def opening(self,epoch,selected,bodies):
+        keys=sorted(set(selected))
+        proof,fresh=self.cut(epoch,keys)
+        return [b'BHposit1',proof,[bodies[p] for p in sorted({k[1] for k in keys})]],fresh
+
+    def cut(self,epoch,selected):
         head=self.heads[epoch]
         keys=sorted(set(selected))
         require(bool(keys) and head.count,'a nonempty native positive request is required')
@@ -141,4 +154,36 @@ class Cache:
                 else:
                     visit(r.one,n,lo,hi)
         visit(root,head.count,0,len(keys))
-        return [b'BHposit1',out,[bodies[p] for p in sorted({k[1] for k in keys})]],fresh
+        return out,fresh
+
+class WindowView:
+    def __init__(self,archive,epoch):
+        self.archive,self.epoch=archive,epoch
+        self.head=archive.heads[epoch]
+        self.hashes=0
+
+    def prove(self,requests,records,*,positive_only=False):
+        target=set();answers=set()
+        for k,l,h,last in requests:
+            validate(k,l,h,last,self.head.size)
+            if l==h or not self.head.count:
+                require(not positive_only,'empty positive selection')
+                continue
+            _,wm,_=self.archive.phases[self.head.count.bit_length()]
+            a=wm.rank(self.head.size,(k,l));b=wm.rank(self.head.size,(k,h))
+            if positive_only:
+                require(h==l+1 and a+1==b,'missing old positive')
+                guards=()
+            elif last:
+                a=max(a,b-1);guards=(b-1,b)
+            else:
+                guards=(a-1,b)
+            for rank in range(a,b):
+                value=wm.select(self.head.size,rank)
+                target.add(value);answers.add(value[1])
+            target.update(wm.select(self.head.size,g) for g in guards if 0<=g<self.head.count)
+        if target:
+            proof,self.hashes=self.archive.cut(self.epoch,target)
+        else:
+            proof,self.hashes=[],0
+        return [b'BHposit1' if positive_only else b'BHquery1',proof,[records[p] for p in sorted(answers)]]
