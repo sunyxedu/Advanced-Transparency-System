@@ -7,6 +7,8 @@ use std::collections::BTreeSet;
 #[allow(dead_code)]
 #[path="vm_pages.rs"]
 mod pages;
+#[path="source_image_subset.rs"]
+pub mod subset;
 
 #[derive(Serialize,Deserialize)]
 enum PageBody { Zero, Installed, Literal(Page) }
@@ -14,11 +16,33 @@ enum PageBody { Zero, Installed, Literal(Page) }
 #[derive(Serialize,Deserialize)]
 struct Opening { merkle:Digest, pages:Vec<(u32,PageBody)>,siblings:Vec<Digest> }
 
-#[derive(Serialize,Deserialize)]
+#[derive(Clone,Serialize,Deserialize)]
 enum Patch { Clear, Words(Vec<(u8,u32)>), Full(Page) }
 
 #[derive(Serialize,Deserialize)]
 struct Delta { merkle:Digest, changed:Vec<(u32,Patch)> }
+
+fn page_change(initial:Page,op:Patch)->Result<Page> {
+    let next=match op {
+            Patch::Clear=>Page::default(),
+            Patch::Full(p)=>{
+            ensure!(p.data().len()==risc0_circuit_rv32im::execute::PAGE_BYTES,"bad literal page");
+                p
+            }
+            Patch::Words(words)=>{
+            ensure!(!words.is_empty() && words.len()<=256 && words.windows(2).all(|p|p[0].0<p[1].0),"invalid word patch");
+                let mut p=initial.clone();
+                for (word,value) in words {
+                    let addr=WordAddr(u32::from(word));
+                ensure!(p.load(addr)!=value,"redundant source word");
+                    p.store(addr,value);
+                }
+                p
+            }
+        };
+    ensure!(initial.data()!=next.data(),"redundant checkpoint page");
+    Ok(next)
+}
 
 fn completed(mut base:MemoryImage,patch:Delta)->Result<MemoryImage> {
     ensure!(patch.changed.len()<=risc0_circuit_rv32im::execute::MEMORY_PAGES
@@ -26,24 +50,7 @@ fn completed(mut base:MemoryImage,patch:Delta)->Result<MemoryImage> {
     for (idx,op) in patch.changed {
         ensure!(idx<risc0_circuit_rv32im::execute::MEMORY_PAGES as u32,"bad native page index");
         let initial=base.get_page(idx)?;
-        let next=match op {
-            Patch::Clear=>Page::default(),
-            Patch::Full(p)=>{
-                ensure!(p.data().len()==risc0_circuit_rv32im::execute::PAGE_BYTES,"bad literal page");
-                p
-            }
-            Patch::Words(words)=>{
-                ensure!(!words.is_empty() && words.len()<=256 && words.windows(2).all(|p|p[0].0<p[1].0),"invalid word patch");
-                let mut p=initial.clone();
-                for (word,value) in words {
-                    let addr=WordAddr(u32::from(word));
-                    ensure!(p.load(addr)!=value,"redundant source word");
-                    p.store(addr,value);
-                }
-                p
-            }
-        };
-        ensure!(initial.data()!=next.data(),"redundant checkpoint page");
+        let next=page_change(initial,op)?;
         base.set_page(idx,next);
     }
     base.update_digests();
@@ -182,16 +189,30 @@ pub fn compact_prefix(image:Digest,dir:&Path)->Result<()> {
     Ok(())
 }
 
-pub(super) fn checked_seed(program:&Path,pinned:Digest,dir:&Path,single:bool)->Result<(MemoryImage,Digest)> {
+pub(super) fn checked_seed(program:&Path,pinned:Digest,dir:&Path,single:bool,sparse:bool,endorsement:Option<Digest>)->Result<(MemoryImage,Digest)> {
     let program=fs::read(program)?;
     let image=compute_image_id(&program)?;
     ensure!(image==pinned,"different locally approved original source image");
     let original=ProgramBinary::decode(&program)?.to_image()?;
-    let patch:Delta=loaded(&dir.join("memory.delta"))?;
-    let root=patch.merkle;
+    let (memory,root)=if sparse {
+        let v:subset::Sparse=loaded(&dir.join("memory.sparse"))?;let root=v.merkle;
+        (subset::rebuild(original,v)?,root)
+    } else {
+        let v:Delta=loaded(&dir.join("memory.delta"))?;let root=v.merkle;
+        (completed(original,v)?,root)
+    };
     let ctx=VerifierContext::default();
     let mut bound=image;
-    if single {
+    if let Some(approved)=endorsement {
+        let cert=crate::receipt(&dir.join("endorsement.receipt"))?;
+        ensure!(matches!(cert.inner,InnerReceipt::Succinct(_)),"genuine transparent endorsement required");
+        cert.verify(approved)?;
+        let j=&cert.journal.bytes;
+        ensure!(j.len()==136 && &j[..8]==b"LSauth01" && &j[8..40]==image.as_bytes() && &j[40..72]==root.as_bytes(),
+                "the verified native endorser licensed a different source machine or memory");
+        bound=SystemState{pc:0,merkle_root:root}.digest();
+        fs::write(dir.join("endorsement.journal"),j)?;
+    } else if single {
         let proof:Proof=loaded(&dir.join("single-prefix.bin"))?;
         bound=certify_split(&proof,&ctx,image)?;
     } else {
@@ -202,12 +223,12 @@ pub(super) fn checked_seed(program:&Path,pinned:Digest,dir:&Path,single:bool)->R
     ensure!(bound==SystemState{pc:0,merkle_root:root}.digest(),"incorrect actual original SystemSplit state");
     // Stock host syscalls may peek at names/registers outside the circuit's paged-in address set.
     // Reconstruct a complete image, including these host-visible bytes and implicit zero subtrees.
-    Ok((completed(original,patch)?,root))
+    Ok((memory,root))
 }
 
 pub fn check(program:&Path,pinned:Digest,po2:u32,limit:u64,dir:&Path,single:bool)->Result<()> {
     let start=Instant::now();
-    let (memory,root)=checked_seed(program,pinned,dir,single)?;
+    let (memory,root)=checked_seed(program,pinned,dir,single,false,None)?;
     let image=pinned;
     let verified=start.elapsed().as_secs_f64();
     let raw=fs::read(dir.join("private.tape"))?;

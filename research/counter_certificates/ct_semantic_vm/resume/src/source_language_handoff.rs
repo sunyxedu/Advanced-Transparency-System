@@ -68,14 +68,16 @@ impl Syscall for Hook<'_> {
     fn host_write(&self,ctx:&mut impl SyscallContext,fd:u32,b:&[u8])->Result<u32>{self.io.host_write(ctx,fd,b)}
 }
 
-pub fn extract(program:&Path,pinned:Digest,dir:&Path,out:&Path,forest:bool)->Result<()> {
+pub fn extract(program:&Path,pinned:Digest,dir:&Path,out:&Path,forest:bool,sparse:bool,endorser:Option<Digest>)->Result<()> {
     let spec=layout(pinned)?;let start=Instant::now();
-    let (memory,root)=hybrid::checked_seed(program,pinned,dir,!forest)?;
+    let (memory,root)=hybrid::checked_seed(program,pinned,dir,!forest,sparse,endorser)?;
     let seed_seconds=start.elapsed().as_secs_f64();
     let env=ExecutorEnv::builder().write_slice(&[0u8]).segment_limit_po2(19).session_limit(Some(32<<19)).build()?;
+    let mut used=std::collections::BTreeSet::new();
     let mut image=Some(memory.clone());let boundary=Mutex::new(None);let private=Mutex::new(Vec::new());
     let session=ExecutorImpl::new(env,memory)?.run_with_callback(|segment|{
         let trace:Trace=bincode::deserialize(&bincode::serialize(&segment)?)?;let raw=trace.inner;
+        used.extend(raw.partial_image.get_page_indexes());
         let mut pre=image.take().context("missing original machine")?;
         ensure!(pre.image_id()==raw.claim.pre_state,"changed entering original RISC-V memory");
         let io=Hook{io:Replay{trace:&raw,reads:Cell::new(0),writes:Cell::new(0),pending:Cell::new(false)},
@@ -93,7 +95,9 @@ pub fn extract(program:&Path,pinned:Digest,dir:&Path,out:&Path,forest:bool)->Res
     let journal=session.journal.context("missing original halt journal")?.bytes;
     ensure!(journal.len()==84 && &journal[..8]==b"CPCARRY1","wrong actual original source");
     let b=boundary.into_inner().unwrap().context("no original semantic decision read")?;
-    fs::create_dir_all(out)?;
+    for addr in [spec.module,spec.marker,spec.fds,spec.input,spec.initialized]{used.insert(addr/1024);}
+    used.extend(spec.memory/1024..spec.memory/1024+u32::try_from(b.bytes.len()/1024)?);
+    fs::create_dir_all(out)?;fs::write(out.join("needed-pages.json"),serde_json::to_vec(&used)?)?;
     fs::write(out.join("linear.memory"),&b.bytes)?;
     fs::write(out.join("original.journal"),&journal)?;
     let report=json!({"program":hex::encode(pinned.as_bytes()),"native_split_merkle":hex::encode(root.as_bytes()),
@@ -101,5 +105,14 @@ pub fn extract(program:&Path,pinned:Digest,dir:&Path,out:&Path,forest:bool)->Res
        "globals":b.globals,"ptr":b.ptr,"fds":b.fds,"decision_pc":b.pc,"remaining_segments":session.segments.len(),
        "witness_check_seconds":seed_seconds,"total_seconds":start.elapsed().as_secs_f64()});
     fs::write(out.join("state.json"),serde_json::to_vec(&report)?)?;println!("{report}");
+    Ok(())
+}
+
+
+pub fn wrap_split(program:Digest,raw:&Path,out:&Path)->Result<()> {
+    let proof:Proof=extension::loaded(raw)?;
+    let post=certify_split(&proof,&VerifierContext::default(),program)?;
+    let envelope=Receipt::new(InnerReceipt::Succinct(proof.as_ref().clone()),Vec::new());
+    fs::write(out,bincode::serialize(&envelope)?)?;println!("{}",hex::encode(post.as_bytes()));
     Ok(())
 }
