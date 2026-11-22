@@ -1,6 +1,7 @@
 """Incrementally parse the existing canonical GR1/GRB record transport with bounded disk-backed length handling."""
 
 from contextlib import contextmanager
+from io import BufferedReader
 from pathlib import Path
 from struct import pack,unpack
 from tempfile import TemporaryFile
@@ -69,6 +70,12 @@ def inflated(path):
         flags=tag[3]
         if tag[:3]==b'GRB':
             require(flags<3,'invalid original Brotli layout')
+            from streamed_brotli_input import BrotliInput
+            try:native=BrotliInput(f)
+            except OSError:native=None
+            if native is not None:
+                with BufferedReader(native) as stream:yield flags,stream
+                return
             js=("const {pipeline}=require('node:stream');"
                 "pipeline(process.stdin,require('node:zlib').createBrotliDecompress(),process.stdout,"
                 "e=>{if(e)process.exitCode=1})")

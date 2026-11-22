@@ -6,13 +6,13 @@ from pathlib import Path
 from time import perf_counter,process_time,sleep
 from tempfile import TemporaryFile
 
-from check_extension_crossover import brotli_bytes
 from check_shared_window_genesis import config
 import external_prefix_caps as caps
 import shared_window_codec as codec
 from shared_window_service import read_questions,pack_questions
 import shared_window_genesis as original
 from temporal_replay_reader import read
+from temporal_replay_tape import inflated
 
 
 ROOT=Path('tmp/temporal-native-source-2026-11-22')
@@ -112,7 +112,15 @@ def worker(a):
     old_child=resource.getrusage(resource.RUSAGE_CHILDREN)
     if a.mode=='original':
         wire=path.read_bytes()
-        if wire[:3]==b'GRB':wire=b'GR1'+wire[3:4]+brotli_bytes(wire[4:],compress=False)
+        if wire[:3]==b'GRB':
+            with inflated(path) as (layout,stream):
+                blocks=[b'GR1'+bytes([layout])];size=0
+                while value:=stream.read(65536):
+                    size+=len(value)
+                    if size>1<<30:raise ValueError('oversized original replay')
+                    blocks.append(value)
+                wire=b''.join(blocks)
+                del blocks
         result,cost=original.read(trust,a.role,calendar,q,wire,reader,wasm,go,transport_batch=256)
     else:
         ext=a.mode in ('sha','private','cached')
