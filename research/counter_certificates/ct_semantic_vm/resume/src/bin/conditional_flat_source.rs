@@ -102,7 +102,8 @@ fn capture(
     ];
     ensure!(pa != pb, "two different approved original issuers required");
     let mut build = ExecutorEnv::builder();
-    build.write_slice(&fs::read(input)?).segment_limit_po2(19);
+    let private = fs::read(input)?;
+    build.write_slice(&private).segment_limit_po2(19);
     for p in &parents {
         build.add_assumption(p.clone());
     }
@@ -136,6 +137,38 @@ fn capture(
         "different native assumption stack"
     );
     fs::create_dir_all(dir)?;
+    let private_hash_file = dir.join("input.fingerprint");
+    if dir.join("layout.plan").is_file() {
+        let kept = plan(dir)?;
+        ensure!(
+            kept.child == id && kept.data == data && kept.parents == actual,
+            "different registered source statement"
+        );
+        if private_hash_file.is_file() {
+            ensure!(
+                fs::read(&private_hash_file)? == hash(&private),
+                "different originally captured private input"
+            );
+        }
+        let mut matching = 0;
+        for (i, _) in kept.segments.iter().enumerate() {
+            let old = recorded_segment(dir, &kept, i)?;
+            if let Some(s) = session.segments.get(i) {
+                let bytes = bincode::serialize(&s.resolve()?)?;
+                matching += usize::from(old.digest() == segment_claim(&bytes, i)?.digest());
+            }
+        }
+        for first in 0..=kept.parents.len() {
+            reveal_conditional(dir, &kept, &kept.parents[first..])?;
+        }
+        println!(
+            "{}",
+            json!({"conditional_execution_only":true,"kept_original_capture":true,
+            "checked_stored_segment_fingerprints":kept.segments.len(),"new_matching_segment_claims":matching,
+            "checked_encodable_resolution_stages":3,"cycles":session.user_cycles})
+        );
+        return Ok(());
+    }
     let mut segments = Vec::new();
     for (i, s) in session.segments.iter().enumerate() {
         let bytes = bincode::serialize(&s.resolve()?)?;
@@ -166,6 +199,10 @@ fn capture(
         );
     } else {
         save(&p, &result)?;
+        fs::write(private_hash_file, hash(&private))?;
+    }
+    for first in 0..=result.parents.len() {
+        reveal_conditional(dir, &result, &result.parents[first..])?;
     }
     println!(
         "{}",
@@ -240,33 +277,144 @@ fn worker(dir: &Path, indices: &[String]) -> Result<()> {
     }
     Ok(())
 }
+fn recorded_segment(dir: &Path, p: &Plan, i: usize) -> Result<ReceiptClaim> {
+    let raw = fs::read(dir.join(format!("{i:05}.segment")))?;
+    ensure!(
+        p.segments.get(i) == Some(&hash(&raw)),
+        "different captured native segment"
+    );
+    segment_claim(&raw, i)
+}
+
+fn range_file(dir: &Path, start: usize, count: usize) -> std::path::PathBuf {
+    if count == 1 {
+        dir.join(format!("{start:05}.lifted"))
+    } else {
+        dir.join(format!("range-{start:05}-{count:05}.proof"))
+    }
+}
+
+fn checked_range(
+    dir: &Path,
+    p: &Plan,
+    ctx: &VerifierContext,
+    start: usize,
+    count: usize,
+) -> Result<SuccinctReceipt<ReceiptClaim>> {
+    let end = start.checked_add(count).context("oversized native range")?;
+    ensure!(
+        count > 0 && end <= p.segments.len(),
+        "source range outside original execution"
+    );
+    let first = recorded_segment(dir, p, start)?;
+    let wanted = if count == 1 {
+        first
+    } else {
+        first.join(&recorded_segment(dir, p, end - 1)?)
+    };
+    let proof: SuccinctReceipt<ReceiptClaim> = load(&range_file(dir, start, count))?;
+    proof.verify_integrity_with_context(ctx)?;
+    ensure!(
+        proof.claim.digest() == wanted.digest(),
+        "wrong proof for the recorded native range"
+    );
+    Ok(proof)
+}
+
+fn split(n: usize) -> usize {
+    1usize << (n - 1).ilog2()
+}
+
+fn one_range(
+    dir: &Path,
+    p: &Plan,
+    ctx: &VerifierContext,
+    server: &dyn risc0_zkvm::ProverServer,
+    start: usize,
+    count: usize,
+) -> Result<SuccinctReceipt<ReceiptClaim>> {
+    if count == 1 || range_file(dir, start, count).exists() {
+        return checked_range(dir, p, ctx, start, count);
+    }
+    ensure!(
+        count > 1
+            && start
+                .checked_add(count)
+                .is_some_and(|x| x <= p.segments.len()),
+        "unavailable range"
+    );
+    let mid = split(count);
+    let left = checked_range(dir, p, ctx, start, mid)?;
+    let right = checked_range(dir, p, ctx, start + mid, count - mid)?;
+    let combined = server.join(&left, &right)?;
+    combined.verify_integrity_with_context(ctx)?;
+    let wanted =
+        recorded_segment(dir, p, start)?.join(&recorded_segment(dir, p, start + count - 1)?);
+    ensure!(
+        combined.claim.digest() == wanted.digest(),
+        "joined source state differs from recorded endpoints"
+    );
+    save(&range_file(dir, start, count), &combined)?;
+    Ok(combined)
+}
+
+fn complete_range(
+    dir: &Path,
+    p: &Plan,
+    ctx: &VerifierContext,
+    server: &dyn risc0_zkvm::ProverServer,
+    start: usize,
+    count: usize,
+) -> Result<SuccinctReceipt<ReceiptClaim>> {
+    if count == 1 || range_file(dir, start, count).exists() {
+        return checked_range(dir, p, ctx, start, count);
+    }
+    let mid = split(count);
+    complete_range(dir, p, ctx, server, start, mid)?;
+    complete_range(dir, p, ctx, server, start + mid, count - mid)?;
+    one_range(dir, p, ctx, server, start, count)
+}
+
+fn range_job(dir: &Path, start: usize, count: usize) -> Result<()> {
+    let p = plan(dir)?;
+    let now = Instant::now();
+    let server = get_prover_server(&ProverOpts::succinct())?;
+    one_range(
+        dir,
+        &p,
+        &VerifierContext::default(),
+        server.as_ref(),
+        start,
+        count,
+    )?;
+    println!(
+        "{}",
+        json!({"start":start,"count":count,"seconds":now.elapsed().as_secs_f64()})
+    );
+    Ok(())
+}
+
+fn reveal_conditional(dir: &Path, p: &Plan, parents: &[Digest]) -> Result<ReceiptClaim> {
+    let declared = expected(p.child, &p.data, parents)?;
+    // The stock resolve circuit serializes full machine pre/post states. Reconstruct
+    // those values from the registered original first and final native segments.
+    let mut complete =
+        recorded_segment(dir, p, 0)?.join(&recorded_segment(dir, p, p.segments.len() - 1)?);
+    complete.output = declared.output.clone();
+    ensure!(
+        complete.digest() == declared.digest(),
+        "native pre/post states do not open the approved child claim"
+    );
+    complete.encode(&mut Vec::new())?;
+    Ok(complete)
+}
+
 fn join(dir: &Path, out: &Path) -> Result<()> {
     let p = plan(dir)?;
     let ctx = VerifierContext::default();
     let server = get_prover_server(&ProverOpts::succinct())?;
-    let mut peaks: Vec<(u32, SuccinctReceipt<ReceiptClaim>)> = Vec::new();
-    for i in 0..p.segments.len() {
-        let segment = fs::read(dir.join(format!("{i:05}.segment")))?;
-        ensure!(hash(&segment) == p.segments[i], "different native capture");
-        let mut proof: SuccinctReceipt<ReceiptClaim> = load(&dir.join(format!("{i:05}.lifted")))?;
-        proof.verify_integrity_with_context(&ctx)?;
-        ensure!(
-            proof.claim.digest() == segment_claim(&segment, i)?.digest(),
-            "wrong segment in native join"
-        );
-        let mut h = 0;
-        while peaks.last().is_some_and(|x| x.0 == h) {
-            proof = server.join(&peaks.pop().unwrap().1, &proof)?;
-            h += 1;
-        }
-        peaks.push((h, proof));
-    }
-    let mut all = peaks.into_iter().rev();
-    let mut proof = all.next().context("empty conditional execution")?.1;
-    for (_, left) in all {
-        proof = server.join(&left, &proof)?;
-    }
-    let want = expected(p.child, &p.data, &p.parents)?;
+    let mut proof = complete_range(dir, &p, &ctx, server.as_ref(), 0, p.segments.len())?;
+    let want = reveal_conditional(dir, &p, &p.parents)?;
     ensure!(
         proof.claim.digest() == want.digest(),
         "incorrect native conditional root"
@@ -327,7 +475,7 @@ fn resolve(
     let server = get_prover_server(&ProverOpts::succinct())?;
     let start = Instant::now();
     for (i, d) in p.parents.iter().enumerate() {
-        let want = expected(child, &data, &p.parents[i..])?;
+        let want = reveal_conditional(dir, &p, &p.parents[i..])?;
         ensure!(
             proof.claim.digest() == want.digest(),
             "incorrect intermediate conditional statement"
@@ -356,11 +504,18 @@ fn resolve(
 }
 fn main() -> Result<()> {
     let a: Vec<String> = env::args().skip(1).collect();
-    match a.as_slice(){
-        [action,bin,private,j,pa,ja,pb,jb,dir] if action=="capture"=>capture(Path::new(bin),Path::new(private),Path::new(j),image(pa)?,Path::new(ja),image(pb)?,Path::new(jb),Path::new(dir)),
-        [action,dir,ids @ ..] if action=="worker"=>worker(Path::new(dir),ids),
-        [action,dir,out] if action=="join"=>join(Path::new(dir),Path::new(out)),
-        [action,dir,child,j,pending,a,ja,ra,b,jb,rb,out] if action=="resolve"=>resolve(Path::new(dir),image(child)?,Path::new(j),Path::new(pending),image(a)?,Path::new(ja),Path::new(ra),image(b)?,Path::new(jb),Path::new(rb),Path::new(out)),
-        _=>bail!("expected capture BIN INPUT JOURNAL A JA B JB DIR, worker DIR INDICES..., join DIR PENDING, or resolve DIR CHILD JOURNAL PENDING A JA RECEIPT_A B JB RECEIPT_B OUTPUT")
+    match a.as_slice() {
+        [action, bin, private, j, pa, ja, pb, jb, dir] if action == "capture" => capture(
+            Path::new(bin), Path::new(private), Path::new(j), image(pa)?, Path::new(ja),
+            image(pb)?, Path::new(jb), Path::new(dir),
+        ),
+        [action, dir, ids @ ..] if action == "worker" => worker(Path::new(dir), ids),
+        [action, dir, start, count] if action == "range" => range_job(Path::new(dir), start.parse()?, count.parse()?),
+        [action, dir, out] if action == "join" => join(Path::new(dir), Path::new(out)),
+        [action, dir, child, j, pending, a, ja, ra, b, jb, rb, out] if action == "resolve" => resolve(
+            Path::new(dir), image(child)?, Path::new(j), Path::new(pending), image(a)?, Path::new(ja),
+            Path::new(ra), image(b)?, Path::new(jb), Path::new(rb), Path::new(out),
+        ),
+        _ => bail!("expected capture BIN INPUT JOURNAL A JA B JB DIR, worker DIR INDICES..., range DIR START COUNT, join DIR PENDING, or resolve DIR CHILD JOURNAL PENDING A JA RECEIPT_A B JB RECEIPT_B OUTPUT")
     }
 }
