@@ -179,8 +179,9 @@ public:
     const W b,l,height,setup,job,first_quota,quota;
     W total=0, jobs=0;
     explicit Band(W size,Mode mode) :
-        inverse_tri_(mul(power_tri(2*size,true),power(4*size,P-2))),
-        inverse_ratio_(power(G,invert_exp(2*size))),root_(power(G,(P-1)/(4*size))),ginv_(power(G,P-2)),
+        inverse_tri_(mode==chirp ? mul(power_tri(2*size,true),power(4*size,P-2)) : 1),
+        inverse_ratio_(mode==chirp ? power(G,invert_exp(2*size)) : 1),
+        root_(power(G,(P-1)/(4*size))),ginv_(power(G,P-2)),
         mode_(mode),scale_(power(4*size,P-2)),
         rev_(4*size),tw_(4*size),kernel_(4*size),a_(4*size),v_(4*size),pending_(4*size),
         b(size),l(4*size),height(ilog(l)),setup(l+l/2*height+(mode==chirp ? 0 : 64+2*b)),job(2*l+l*height+3*b-1),
@@ -240,6 +241,7 @@ public:
         out[0]=n;out[1]=count;out[2]=slots;out[3]=limit;out[4]=total;out[5]=maximum;
         out[6]=geometric*24+source;out[7]=jobs;out[8]=accounted;
         out[9]=mode_==chirp ? 0 : 3*n;
+        out[10]=mode_==chirp ? 0 : 5*64;
     }
 };
 
@@ -321,6 +323,33 @@ extern "C" int diagonal_offline(const W* raw,W n,W* out,int mode) {
     try {
         if (mode==chirp) all_diagonals(raw,n,out);
         else all_pascal(raw,n,out,Mode(mode));
+        return 0;
+    } catch (...) {return -1;}
+}
+extern "C" int diagonal_naive(const W* raw,W n,W* out,int mode) {
+    if (n>=P-1 || mode<chirp||mode>pascal) return -1;
+    try {
+        if (mode==chirp) {
+            W root=1;
+            for (W t=0;t<n;++t) {
+                root=mul(root,G);W v=0;
+                for (W i=t+1;i--;) v=add(raw[i],mul(v,root));
+                out[t]=v;
+            }
+        } else {
+            std::vector<W> row(n+1),qp(n+1,1);
+            row[0]=1;
+            if (mode==qpascal) {
+                W q=power(G,P-2);
+                for (W i=1;i<=n;++i) qp[i]=mul(qp[i-1],q);
+            }
+            for (W t=0;t<n;++t) {
+                W sum=0;
+                for (W i=0;i<=t;++i) sum=add(sum,mul(raw[i],row[i]));
+                out[t]=sum;
+                for (W i=t+1;i>0;--i) row[i]=add(row[i-1],mode==qpascal ? mul(row[i],qp[i]) : row[i]);
+            }
+        }
         return 0;
     } catch (...) {return -1;}
 }

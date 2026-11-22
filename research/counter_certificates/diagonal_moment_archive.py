@@ -40,6 +40,7 @@ def library():
     api.diagonal_append.argtypes=[C.c_void_p,w,w,p];api.diagonal_append.restype=C.c_int
     api.diagonal_metrics.argtypes=[C.c_void_p,p];api.diagonal_metrics.restype=None
     api.diagonal_offline.argtypes=[p,w,p,C.c_int];api.diagonal_offline.restype=C.c_int
+    api.diagonal_naive.argtypes=[p,w,p,C.c_int];api.diagonal_naive.restype=C.c_int
     api.diagonal_read.argtypes=[w,w,p,p,p];api.diagonal_read.restype=C.c_int
     return api
 
@@ -48,12 +49,13 @@ def pointer(values):
     return (C.c_uint64*len(values)).from_buffer(values)
 
 
-def offline(values,mode='chirp'):
+def offline(values,mode='chirp',*,naive=False):
     require(mode in MODES,'unknown diagonal transform')
     raw=array('Q',values)
     require(all(v<P for v in raw),'non-field offline input')
     output=array('Q',[0])*len(raw)
-    require(library().diagonal_offline(pointer(raw),len(raw),pointer(output),MODES.index(mode))==0,
+    compute=library().diagonal_naive if naive else library().diagonal_offline
+    require(compute(pointer(raw),len(raw),pointer(output),MODES.index(mode))==0,
             'unsupported offline transform')
     return output
 
@@ -73,17 +75,19 @@ class Reader:
     def __init__(self,directory):
         p=Path(directory)
         profile=(p/'format').read_bytes()
-        require(profile==PROFILE or (len(profile)==len(PROFILE)+1 and profile[:-1]==PROFILE and
-                profile[-1]<len(MODES)),'wrong diagonal archive profile')
-        self.mode=MODES[0 if profile==PROFILE else profile[-1]]
+        code=profile[len(PROFILE):]
+        require(profile.startswith(PROFILE) and (not code or (len(code) in (1,2) and code[0]<len(MODES)
+                and (len(code)==1 or code in (b'\x01\x00',b'\x02\x00')))), 'wrong diagonal archive profile')
+        self.mode=MODES[code[0] if code else 0]
+        self.has_raw=len(code)<2
         with ExitStack() as opened:
-            self.raw=opened.enter_context((p/'raw').open('rb',buffering=0)).fileno()
+            self.raw=opened.enter_context((p/'raw').open('rb',buffering=0)).fileno() if self.has_raw else None
             self.diagonal=opened.enter_context((p/'diagonal').open('rb',buffering=0)).fileno()
             self.files=opened.pop_all()
 
     @property
     def size(self):
-        return os.fstat(self.raw).st_size//8
+        return os.fstat(self.raw if self.has_raw else self.diagonal).st_size//8
 
     def prefix(self,n,r,*,ascending=False):
         """Return the newest-first chirp frequencies or actual Pascal transform coefficients."""
@@ -111,8 +115,10 @@ class Reader:
 
 class Writer:
     """Publish one chronological original word and one native diagonal at every commit."""
-    def __init__(self,directory,mode='chirp'):
+    def __init__(self,directory,mode='chirp',*,retain_raw=None):
         require(mode in MODES,'unknown diagonal transform')
+        if retain_raw is None:retain_raw=mode=='chirp'
+        require(type(retain_raw) is bool and (retain_raw or mode!='chirp'),'chirp corrections require original words')
         root=Path(directory)
         root.mkdir(parents=True,exist_ok=True)
         self.size=0;self.failed=False
@@ -121,11 +127,13 @@ class Writer:
             def create(name):
                 path=root/name;f=opened.enter_context(path.open('xb',buffering=0))
                 cleanup.callback(path.unlink,missing_ok=True);return f
-            self.raw=create('raw').fileno();self.diagonal=create('diagonal').fileno()
+            self.diagonal=create('diagonal').fileno()
+            self.raw=create('raw').fileno() if retain_raw else None
             self.handle=self.api.diagonal_new(MODES.index(mode))
             require(self.handle,'cannot initialize diagonal writer')
             opened.callback(self.api.diagonal_free,self.handle)
-            create('format').write(PROFILE+bytes([MODES.index(mode)]))
+            flags=b'' if retain_raw else b'\x00'
+            create('format').write(PROFILE+bytes([MODES.index(mode)])+flags)
             self.reader=opened.enter_context(Reader(root))
             self.files=opened.pop_all();cleanup.pop_all()
 
@@ -136,7 +144,8 @@ class Writer:
             require(self.api.diagonal_append(self.handle,self.size,x,C.byref(out))==0,
                     'native diagonal plan failed')
             require(os.pwrite(self.diagonal,WORD.pack(out.value),8*self.size)==8,'short published diagonal')
-            require(os.pwrite(self.raw,WORD.pack(x),8*self.size)==8,'short published original word')
+            if self.raw is not None:
+                require(os.pwrite(self.raw,WORD.pack(x),8*self.size)==8,'short published original word')
             self.size+=1
             return out.value
         except BaseException:
@@ -149,7 +158,7 @@ class Writer:
     def metrics(self):
         require(not self.failed,'closed or failed writer')
         fields=('size','bands','last_slots','quota','total_slots','max_slots','reserved_words','completed_jobs',
-                'band_slots','factor_lookahead_slots')
+                'band_slots','factor_lookahead_slots','factor_lookahead_words')
         row=(C.c_uint64*len(fields))()
         self.api.diagonal_metrics(self.handle,row)
         return dict(zip(fields,row,strict=True))
