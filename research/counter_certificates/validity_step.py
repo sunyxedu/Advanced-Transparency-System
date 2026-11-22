@@ -131,20 +131,27 @@ def overlay(old_n,old_root,originals,patches,added,sibling):
 
 
 def make(old,old_size,rows,order):
-    n=len(old.objects)
     touched=sorted({k for k,p,h in rows})
     picks=[old.find(k,old_size)[0] for k in touched]
+    args=(old.objects,len(old.keys),old_size,rows,order,picks,old.root,lambda a,b:old.tree.values[a,b])
+    wire,root,d,stats,_,_=make_sparse(*args)
+    return wire,root,d,stats
+
+
+def make_sparse(objects,distinct,old_size,rows,order,picks,old_root,sibling):
+    n=len(objects)
     ids=sorted(set(picks));numbers={x:i for i,x in enumerate(ids)}
     look=[numbers[i] for i in picks]
-    anchors=[(i,old.objects[i]) for i in ids]
-    patches,added,d=derive(n,len(old.keys),old_size,rows,order,anchors,look)
+    anchors=[(i,objects[i]) for i in ids]
+    patches,added,d=derive(n,distinct,old_size,rows,order,anchors,look)
     hidden=[]
     def get(a,b):
-        v=old.tree.values[a,b];hidden.append(v);return v
-    root=overlay(n,old.root,dict(anchors),patches,added,get)
+        v=sibling(a,b);hidden.append(v);return v
+    root=overlay(n,old_root,dict(anchors),patches,added,get)
     wire=(pack('>I',len(anchors))+b''.join(opening(i,v) for i,v in anchors)+b''.join(pack('>I',x) for x in look)
           +field(b''.join(hidden) or None))
-    return wire,root,d,dict(new_objects=len(added),old_cells=len(anchors),old_frontier=len(hidden),private_update_bytes=len(wire))
+    stats=dict(new_objects=len(added),old_cells=len(anchors),old_frontier=len(hidden),private_update_bytes=len(wire))
+    return wire,root,d,stats,patches,added
 
 
 def verify(old_n,old_d,old_root,old_size,rows,order,wire):
