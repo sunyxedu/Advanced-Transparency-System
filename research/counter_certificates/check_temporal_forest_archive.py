@@ -60,8 +60,8 @@ def check():
                     birth.add(node.digest);todo.extend((node.left,node.right))
         assert (len(links),len(forks),len(birth))==(fees['row_headers'],fees['row_forks'],meta['birth_forks'])
         checked[label]=dict(slots=len(times),groups=len(groups),native_row_roots=len(root_inputs),native_header_inputs=len(links),
-                            native_fork_inputs=len(forks),native_birth_inputs=len(birth),peak_history_words=fees['row_frontier_runs'])
-    checked['source']=dict(signature_size=prior.sources['ordinary'][2],records=CALENDAR[-1],stateful_policy=policy.policy.hex(),
+                            native_fork_inputs=len(forks),native_birth_inputs=len(birth),peak_history_entries=fees['row_frontier_runs'])
+    checked['source']=dict(external_signed_log_size=prior.sources['ordinary'][2],records=CALENDAR[-1],stateful_policy=policy.policy.hex(),
                             earlier_independently_issued=[v.cut.size for v in prior.views['grouped']])
     return checked
 
