@@ -87,8 +87,19 @@ def geometries():
         a,b,c,w=bridge.prove(dense[:old],dense[old:old+length])
         bridge.verify(a,b,c,w)
         left,right=bridge.parts(old,length)
-        fixtures[str((old,length))]=dict(old=len(left),incoming=len(right),bytes=len(w))
+        sizes=[]
+        for stride in (1,2):
+            known={i:TreeHash.leaf(i.to_bytes(8,"big")) for i in range(0,old+length,stride)}
+            a,b,c,shared=bridge.prove(dense[:old],dense[old:old+length],raw_hashes=known)
+            bridge.verify(a,b,c,shared,raw_hashes=known)
+            sizes.append(len(shared))
+            if len(shared)<len(w):
+                corrupt=dict.fromkeys(known,bytes(32))
+                reject(lambda:bridge.verify(a,b,c,shared,raw_hashes=corrupt))
+        fixtures[str((old,length))]=dict(old=len(left),incoming=len(right),bytes=len(w),
+                                         all_prepaid=sizes[0],alternate_positions_prepaid=sizes[1])
     assert fixtures["(1, 1024)"]["bytes"]==32*1024 and fixtures["(1024, 1024)"]["bytes"]==0
+    assert fixtures["(1, 1024)"]["all_prepaid"]==0 and fixtures["(1, 1024)"]["alternate_positions_prepaid"]==32*512
     return dict(native_shape_pairs=combinations,actual_codec_checks=wire_checks,extra_tail_splits=suffix_splits,
                 first_split=first_split,controlled_native=fixtures)
 
@@ -149,7 +160,7 @@ def slot_checks():
 
 def signed(case):
     import checkpoint_manifest as manifest
-    from check_shared_window_service import open128
+    from check_shared_window_service import open128,wanted
     import shared_manifest_source as original
     d=open128(case)
     frames=original.from_binary_job(d.trust,(d.graph/"ordinary/binary.input").read_bytes())
@@ -157,11 +168,14 @@ def signed(case):
     carry=original.authenticate(d.trust,path,d.host)
     src=original.open_frames(carry,frames,d.signature,d.notes)
     assert src.binary[2:]==d.sources["ordinary"][2:]
+    prior_answers=wanted(d,d.requests["ordinary"])
+    prepaid={p:TreeHash.leaf(d.raw[p]) for p in {p for output in prior_answers for p,_ in output}}
     results={}
     for name,layout in (("rfc",bridge.RFC),("rank3",OptimalLayout())):
         prior={}
         pinned={}
         reports=[]
+        warm=0
         for i,m in enumerate(src.manifests,1):
             same,handles=manifest.make(d.trust.policy,m.base,d.raw[m.base:m.base+m.count],d.labels[m.base:m.base+m.count])
             assert same==m
@@ -180,6 +194,9 @@ def signed(case):
                 assert a==pinned.get(k) and b==ref
                 assert bridge.verify(a,ref,new,proof,layout,layout)==new
                 reject(lambda:bridge.verify(a,ref,new,proof+b"!",layout,layout))
+                _,_,_,shared=bridge.prove(existing,leaves,layout,layout,raw_hashes=prepaid)
+                assert bridge.verify(a,ref,new,shared,layout,layout,raw_hashes=prepaid)==new
+                warm+=len(shared)
                 old_parts,local=bridge.parts(len(existing),len(leaves),layout,layout)
                 reports.append((i,k,len(existing),len(leaves),len(old_parts),len(local),len(proof)))
                 existing.extend(leaves)
@@ -188,7 +205,7 @@ def signed(case):
                     actual_occurrence_pieces=sum(t[5] for t in reports),
                     sent_old_pieces=sum(t[4] for t in reports if t[4]>1),
                     sent_new_pieces=sum(t[5] for t in reports if t[5]>1),
-                    zero_cost=sum(not t[6] for t in reports))
+                    zero_cost=sum(not t[6] for t in reports),bridge_bytes_with_prepaid_outputs=warm)
         worst=max(reports,key=lambda t:t[-1])
         totals["largest"]=(worst[0],worst[2],worst[3],*worst[4:])
         totals["per_frame"]=[dict(ordinal=j,groups=sum(t[0]==j for t in reports),
@@ -197,7 +214,9 @@ def signed(case):
     return dict(case=case,issued_sizes=[m.base+m.count for m in src.manifests],genuine_raw_image=d.trust.raw_image.hex(),
                 original_signed_size=src.binary[2],original_signed_root=src.binary[3].hex(),
                 original_carry_receipt_bytes=path.stat().st_size,original_carry_sha256=sha256(path.read_bytes()).hexdigest(),
-                additional_authenticated_manifest_bytes=len(original.encode(frames)),bridges=results)
+                additional_authenticated_manifest_bytes=len(original.encode(frames)),bridges=results,
+                prior_real_queries=len(prior_answers),distinct_prepaid_original_values=len(prepaid),
+                prepaid_raw_body_bytes=sum(len(d.raw[p]) for p in prepaid))
 
 
 if __name__=="__main__":

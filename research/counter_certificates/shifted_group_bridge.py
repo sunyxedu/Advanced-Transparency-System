@@ -92,7 +92,7 @@ def root(atoms,layout=RFC):
     return _eval(layout.tree(len(atoms)),0,{(i,1):v for i,v in enumerate(atoms)}) if atoms else None
 
 
-def _fields(outer,spans,send=None,reader=None):
+def _fields(outer,spans,send=None,reader=None,*,target=None,raw_hashes=None):
     if not spans:
         require(outer is None,"unsupported nonempty old per-key state")
         return {},b""
@@ -132,18 +132,25 @@ def _fields(outer,spans,send=None,reader=None):
             else:
                 end=first+w-1+natural(reader)
         require(prev<first<=end<=outer.last and end-first+1>=w,"invalid chronological source positions")
+        implicit=None
+        if raw_hashes and end-first+1==w and w<=len(raw_hashes) and all(p in raw_hashes for p in range(first,end+1)):
+            atoms={(a+j,1):hist.atom(first+j,raw_hashes[first+j]) for j in range(w)}
+            implicit=_eval(_subtree(target,a,w),0,atoms)
         if row is None:
-            row=hist.Ref(first,end,w,reader.take(32))
+            row=implicit if implicit is not None else hist.Ref(first,end,w,reader.take(32))
         else:
             require((row.first,row.last,row.count)==(first,end,w),"different original subexpression metadata")
-            data.extend(row.root)
+            if implicit is None:
+                data.extend(row.root)
+            else:
+                require(implicit==row,"prepaid original leaves differ from the native occurrence group")
         known[span]=row
         prev=end
     require(prev==outer.last,"incomplete original endpoint")
     return known,bytes(data)
 
 
-def prove(old_atoms,incoming,old_layout=RFC,new_layout=RFC):
+def prove(old_atoms,incoming,old_layout=RFC,new_layout=RFC,*,raw_hashes=None):
     past,count=len(old_atoms),len(incoming)
     left,right=parts(past,count,old_layout,new_layout)
     source=root(incoming)
@@ -152,12 +159,12 @@ def prove(old_atoms,incoming,old_layout=RFC,new_layout=RFC):
     tree=new_layout.tree(len(body))
     available={(i,1):v for i,v in enumerate(body)}
     exposed={p:_eval(_subtree(tree,*p),0,available) for p in (*left,*right)}
-    _,a=_fields(old,left,send=exposed)
-    _,b=_fields(source,right,send=exposed)
+    _,a=_fields(old,left,send=exposed,target=tree,raw_hashes=raw_hashes)
+    _,b=_fields(source,right,send=exposed,target=tree,raw_hashes=raw_hashes)
     return old,source,root(body,new_layout),a+b
 
 
-def verify(old,source,latest,proof,old_layout=RFC,new_layout=RFC):
+def verify(old,source,latest,proof,old_layout=RFC,new_layout=RFC,*,raw_hashes=None):
     """Both the older per-key descriptor and the original frame group must be independently authenticated."""
     require(type(source) is hist.Ref and type(latest) is hist.Ref and (old is None or type(old) is hist.Ref)
             and type(proof) is bytes,"invalid original group bridge")
@@ -169,14 +176,16 @@ def verify(old,source,latest,proof,old_layout=RFC,new_layout=RFC):
     if before:
         block=before&-before
         least=(source.count+block-1)//block
-        require(least==1 or 32*least<=len(proof),"truncated shifted frontier")
+        available=len(raw_hashes) if raw_hashes is not None else 0
+        require(least==1 or 32*(least-available)<=len(proof),"truncated shifted frontier")
     left,right=parts(before,source.count,old_layout,new_layout)
     r=Reader(proof)
-    a,_=_fields(old,left,reader=r)
-    b,_=_fields(source,right,reader=r)
+    tree=new_layout.tree(before+source.count)
+    a,_=_fields(old,left,reader=r,target=tree,raw_hashes=raw_hashes)
+    b,_=_fields(source,right,reader=r,target=tree,raw_hashes=raw_hashes)
     r.done()
     if old is not None:
         require(_eval(old_layout.tree(before),0,a)==old,"different actual incoming old checkpoint")
     require(_eval(RFC.tree(source.count),before,b)==source,"different original local posting descriptor")
-    require(_eval(new_layout.tree(before+source.count),0,{**a,**b})==latest,"incorrect global occurrence history")
+    require(_eval(tree,0,{**a,**b})==latest,"incorrect global occurrence history")
     return latest
