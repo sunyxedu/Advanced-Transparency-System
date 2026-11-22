@@ -38,14 +38,17 @@ impl Stack {
     }
 }
 
-fn omega(mut p: u64) -> u32 {
-    let mut z = 1;
-    while p > 1 {
-        let j = p.ilog2();
-        z += j + 1;
-        p = u64::from(j);
-    }
-    z
+fn band(i: u64, lengths: &[u32]) -> (u32, u64) {
+    let p = i.div_ceil(3).max(1);
+    let t = p.ilog2();
+    (
+        if t == 0 {
+            1
+        } else {
+            t + 1 + lengths[t as usize]
+        },
+        3 * ((1u64 << (t + 1)) - 1) + 1,
+    )
 }
 
 risc0_zkvm::guest::entry!(main);
@@ -53,7 +56,9 @@ fn main() {
     let mut data = Vec::new();
     env::stdin().read_to_end(&mut data).unwrap();
     let mut r = Input(&data);
-    assert_eq!(r.take(8), b"AVcorein");
+    let tag = r.take(8);
+    let rounded = tag == b"AVround1";
+    assert!(rounded || tag == b"AVcorein");
     let base = r.hash();
     let journal = r.field();
     env::verify(Digest::from(base), journal).unwrap();
@@ -74,13 +79,31 @@ fn main() {
     let b = r.byte();
     assert!(matches!((a, b), (3, 1) | (2, 3)));
     let tip = u64::BITS - (n - 1).leading_zeros();
+    let mut lengths = vec![0, 1];
+    for k in 2..=(2 * n).ilog2() + 1 {
+        let t = k.ilog2();
+        lengths.push(t + 1 + lengths[t as usize]);
+    }
+    let mut after = n;
+    if rounded {
+        let cutoff = band(2 * n, &lengths).0 + 1;
+        let mut k = 0;
+        while k < n && band(k, &lengths).0 + n.ilog2() < cutoff {
+            k = band(k, &lengths).1;
+        }
+        after = n.min(k + 2);
+    }
     let mut original = Stack::default();
     let mut buckets: Vec<Vec<Cell>> = Vec::new();
     let mut i = 0u64;
     while i < n {
-        let birth = i.div_ceil(3).max(1);
-        let budget = omega(birth);
-        let end = n.min(3 * ((1u64 << (birth.ilog2() + 1)) - 1) + 1);
+        let (budget, end) = if i < after {
+            let (b, e) = band(i, &lengths);
+            (b, after.min(e))
+        } else {
+            let (b, e) = band(i - 2, &lengths);
+            (b, n.min(e + 2))
+        };
         while i < end {
             let ht = (end - i).ilog2().min(i.trailing_zeros());
             let size = 1u64 << ht;
@@ -115,7 +138,7 @@ fn main() {
     assert!(mass <= 1u64 << bits);
     let (len, new) = alt.finish();
     assert_eq!(len, n);
-    let mut out = b"AVcores1".to_vec();
+    let mut out = if rounded { b"AVround2" } else { b"AVcores1" }.to_vec();
     out.extend(base);
     out.extend((journal.len() as u32).to_be_bytes());
     out.extend(journal);

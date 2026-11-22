@@ -21,15 +21,22 @@ from validity_history import History
 import validity_source as source
 import weighted_validity_source as weighted
 import omega_validity_source as omega
+import age_core_recode as cores
 
 
 def run(a):
     s,m,old=config(a)
-    dated=History([(k,p,old.raw_hashes[p]) for k,p in sorted(old.terms)])
     universal=a.profile=='omega'
-    index=omega.OmegaTable(dated) if universal else Weighted(dated,a.end,a.extra)
-    name='omega_validity' if universal else 'weighted_validity'
-    build=a.root/('omega-approved' if universal else 'weight-approved')
+    rounded=a.profile.startswith('compact')
+    pair={'core31':(3,1),'core23':(2,3),'compact31':(3,1),'compact23':(2,3)}.get(a.profile)
+    dated=History([(k,p,old.raw_hashes[p]) for k,p in sorted(old.terms)],uniform=bool(pair))
+    if pair:
+        index=cores.SharedCores(dated,*pair,rounded=rounded);name='core_validity'
+        build=a.root/('compact-approved' if rounded else 'core-approved')
+    elif universal:
+        index=omega.OmegaTable(dated);name='omega_validity';build=a.root/'omega-approved'
+    else:
+        index=Weighted(dated,a.end,a.extra);name='weighted_validity';build=a.root/'weight-approved'
     image=(build/(name+'.id')).read_text().strip()
     base=bytes.fromhex((a.root/'approved/age_validity_source.id').read_text().strip())
     bh=bytes.fromhex(Path('tmp/flat-sorted-source-2026-11-22/approved/flat_sorted_source.id').read_text().strip())
@@ -44,7 +51,10 @@ def run(a):
         origin=verified_journal(s.host,(step if source_type=='step' else base).hex(),parent/'receipt')
         parents=[str(parent/'receipt')]
         stats={}
-        if universal:
+        if pair:
+            data,out=cores.transfer(base,origin,index,pair,rounded=rounded)
+            stats=dict(native_hashes=len(index.cells),ages=list(pair))
+        elif universal:
             prior=previous=None
             if a.previous:
                 earlier=d.parent/a.previous
@@ -73,7 +83,10 @@ def run(a):
             else:
                 parts=[cert,compact_claim(kind,s.sources[kind],q),s.signature]
                 issuer=s.images[kind];truth=original.wanted(s,q)
-            if universal:
+            if pair:
+                state=cores.bind(kind,s.trust,base,bh,issuer,s.notes,q,parts,journal,pair,rounded=rounded)
+                reject(lambda:cores.bind(kind,s.trust,base,bh,issuer,s.notes,q,parts,journal,pair[::-1],rounded=rounded))
+            elif universal:
                 state=omega.bind(kind,s.trust,identities,issuer,s.notes,q,parts,journal)
                 reject(lambda:omega.bind(kind,s.trust,(bytes(32),*identities[1:]),issuer,s.notes,q,parts,journal))
             else:
@@ -95,7 +108,7 @@ if __name__=='__main__':
     p.add_argument('action',choices=('prepare','execute','prove','verify'))
     p.add_argument('case');p.add_argument('end',type=int);p.add_argument('job')
     p.add_argument('--parent',default='bh');p.add_argument('--extra',type=int,default=0)
-    p.add_argument('--profile',choices=('weighted','omega'),default='weighted')
+    p.add_argument('--profile',choices=('weighted','omega','core31','core23','compact31','compact23'),default='weighted')
     p.add_argument('--start',type=int,default=0);p.add_argument('--previous')
     p.add_argument('--threads',type=int,default=12)
     p.add_argument('--root',type=Path,default=Path('tmp/age-validity-2026-11-22'));a=p.parse_args()
