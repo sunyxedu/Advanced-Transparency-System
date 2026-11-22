@@ -10,6 +10,7 @@ import banded_peak_log as banded
 import check_shared_window_service as controls
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as caps
+from optimal_peak_phase import OptimalLayout
 import rank_batch_service as directory
 import rank_envelope_batch as joint
 import rank_inferred_batch as inferred
@@ -52,9 +53,9 @@ def terminals():
     return dict(ragged_without_claim=len(plain),ragged_checked=len(proof),hashes=spent["hashes"])
 
 
-def signed(case):
+def signed(case,phase_optimal=False):
     s=controls.open128(case)
-    layout=adaptive.Layout(24)
+    layout=OptimalLayout() if phase_optimal else adaptive.Layout(24)
     alt=adaptive.Log(layout)
     roots=[TreeHash.empty]+[alt.append(record) for record in s.raw]
     q=s.requests["ordinary"]
@@ -101,5 +102,6 @@ def signed(case):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("case",choices=("small","go","sabre"))
-    case=p.parse_args().case
-    print(json.dumps(terminals() if case=="small" else signed(case),sort_keys=True))
+    p.add_argument("--phase-optimal",action="store_true")
+    args=p.parse_args()
+    print(json.dumps(terminals() if args.case=="small" else signed(args.case,args.phase_optimal),sort_keys=True))
