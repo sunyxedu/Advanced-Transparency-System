@@ -221,13 +221,13 @@ def read_rank(n,root,lo,hi,packet,raw_size=None):
     return tuple((k,p,records[p]) for k,p in ids)
 
 
-def read_global(n,root,k,lo,hi,last,packet,size):
+def global_value(n,root,k,lo,hi,last,packet,size):
     tag,rank,prior,after,ps,bs,path=packet
     require(tag==b'SCglob01' and uint(lo) and uint(hi) and lo<=hi<=size and type(last) is bool,'bad semantic window')
     if lo==hi or not n:
         require(n or root==TreeHash.empty,'different empty semantic source')
         require((rank,prior,after,ps,bs,path)==(0,None,None,[],[],b''),'unneeded global proof')
-        return ()
+        return (),None
     require(uint(rank) and rank<n and (after is not None or rank==n-1) and len(ps)==len(bs)
             and (not last or len(ps)<=1),'wrong global right anchor')
     b=rank if after else n
@@ -251,8 +251,15 @@ def read_global(n,root,k,lo,hi,last,packet,size):
         require(next_key is not None and uint(p) and p<size and digest(raw) and (next_key,p)>=(k,hi),'incorrect right successor')
         state=global_step(state,next_key,p,raw)
     require(type(path) is bytes and len(path)%32==0,'invalid point path')
-    verify_inclusion(n,rank,state,root,tuple(path[i:i+32] for i in range(0,len(path),32)))
-    return tuple(zip(ps,bs,strict=True))
+    return tuple(zip(ps,bs,strict=True)),state
+
+
+def read_global(n,root,k,lo,hi,last,packet,size):
+    result,state=global_value(n,root,k,lo,hi,last,packet,size)
+    if state is not None:
+        path=packet[-1]
+        verify_inclusion(n,packet[1],state,root,tuple(path[i:i+32] for i in range(0,len(path),32)))
+    return result
 
 
 def read_key_batch(n,d,root,heads,qs,packet,size):
