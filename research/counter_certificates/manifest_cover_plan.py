@@ -206,3 +206,44 @@ def intervals(points, spans):
         stop,option=back[stop-1]
         chosen.append(option)
     return prices[-1],tuple(reversed(chosen))
+
+
+def round_fractional(points, prices, bands, column_mass, band_mass, dual):
+    """Check an exact rational LP certificate and round it to a factor-two temporal cover."""
+    from fractions import Fraction
+    def mass(value):
+        require(type(value) is int or isinstance(value,Fraction), "use exact rational weights")
+        return Fraction(value)
+    cells={(k,e) for k,demand in points.items() for e in demand}
+    require(set(prices)==set(column_mass) and set(bands)==set(band_mass)==set(points)
+            and set(dual)==cells and all(e in prices for _,e in cells)
+            and all(mass(v)>=0 for v in dual.values()),
+            "incorrect fractional source layout")
+    fractional=0
+    selected=set()
+    for e,price in prices.items():
+        y=mass(column_mass[e])
+        require(0<=y<=1 and type(price) is int and price>=0
+                and sum(mass(dual[k,e]) for k in points if (k,e) in cells)<=price,
+                "invalid source-column LP certificate")
+        fractional+=price*y
+        if 2*y>=1:
+            selected.add(e)
+    chosen={}
+    for k,demand in points.items():
+        require(len(band_mass[k])==len(bands[k]) and all(a<b for a,b in zip(demand,demand[1:])),
+                "incorrect temporal LP values or demand order")
+        weights=[mass(x) for x in band_mass[k]]
+        for (a,b,c),x in zip(bands[k],weights):
+            require(a<=b and type(c) is int and c>=0 and 0<=x<=1
+                    and sum(mass(dual[k,e]) for e in demand if a<=e<=b)<=c,
+                    "infeasible lower-bound temporal weights")
+            fractional+=x*c
+        for e in demand:
+            require(mass(column_mass[e])+sum(x for x,(a,b,_) in zip(weights,bands[k]) if a<=e<=b)>=1,
+                    "uncovered fractional demand")
+        _,chosen[k]=intervals([e for e in demand if e not in selected],bands[k])
+    actual=sum(prices[e] for e in selected)+sum(bands[k][j][2] for k,ids in chosen.items() for j in ids)
+    require(sum(map(mass,dual.values()))==fractional and actual<=2*fractional,
+            "fractional proof bound or integral rounding failed")
+    return fractional,actual,frozenset(selected),chosen

@@ -3,6 +3,7 @@
 import argparse
 from dataclasses import replace
 from hashlib import sha256
+from fractions import Fraction
 from itertools import combinations, product
 import json
 from pathlib import Path
@@ -90,8 +91,14 @@ def theory():
                                                              for r in range(1,n+1))]
             assert len(d)-1==min(map(len,eligible))
             caches+=1
+    points={0:[0,1,2],1:[0,2]}
+    band={0:[(0,1,1),(1,2,1)],1:[(0,2,1)]}
+    half=Fraction(1,2)
+    lower,rounded,_,_=cover.round_fractional(points,{0:1,1:20,2:1},band,
+               {0:half,1:0,2:half},{0:[half,half],1:[half]},{(k,e):half for k,d in points.items() for e in d})
+    assert lower==Fraction(5,2) and rounded==3
     return dict(primal_dual_instances=cuts,nested_flow_instances=nested,vertex_cover_reductions=graphs,
-                optimal_chain_cache_instances=caches)
+                optimal_chain_cache_instances=caches,odd_cycle_linear_optimum=str(lower),odd_cycle_rounded=rounded)
 
 
 def frame_checks(data,kind,source,cert,manifests):
@@ -138,7 +145,7 @@ def frame_checks(data,kind,source,cert,manifests):
     return cases
 
 
-def scenarios(data,kind,manifests, *, include_all):
+def scenarios(data,kind,manifests, *, include_all,suffix_cohorts=False,prefix_cohorts=False):
     requests=data.requests[kind]
     states=data.views[kind]
     names=sorted({q[3] for q in requests})
@@ -152,6 +159,21 @@ def scenarios(data,kind,manifests, *, include_all):
     def request(e,name):
         n,h,aux=release(kind,states[e])
         return [e,n,h,name,manifests[e-1].base,n,False,aux]
+    if suffix_cohorts or prefix_cohorts:
+        from math import isqrt
+        source_names={route(name):name for labels in data.labels for name in labels}
+        for e,m in enumerate(manifests,1):
+            ordered=[source_names[k] for k,_ in m.rows]
+            assert ordered==sorted(ordered)
+            if not ordered:
+                continue
+            for length in sorted({1,max(1,isqrt(len(ordered))),max(1,len(ordered)//2)}):
+                cohort=ordered[-length:] if suffix_cohorts else ordered[:length]
+                label="suffix" if suffix_cohorts else "prefix"
+                q=[request(e,k) for k in cohort]
+                q.extend(request(i,absent) for i in range(1,len(manifests)+1))
+                yield f"{label}-{e}-{length}",q
+        return
     for dense in range(1,len(manifests)+1):
         for label,hot in (("absent",absent),("frequent",frequent)):
             q=[request(dense,k) for k in names]
@@ -161,7 +183,7 @@ def scenarios(data,kind,manifests, *, include_all):
         yield "all",requests
 
 
-def run(case, kind, temporary, include_all):
+def run(case, kind, temporary, include_all, suffix_cohorts=False,prefix_cohorts=False):
     d=open128(case,temporary=temporary)
     frames=original.from_binary_job(d.trust,(d.graph/"ordinary/binary.input").read_bytes())
     cert=d.catalogues[kind]
@@ -174,7 +196,8 @@ def run(case, kind, temporary, include_all):
     native_context=len(caps.encode([d.receipts[kind].read_bytes(),d.signature]))
     bare_context=len(caps.encode([source_file.read_bytes(),d.signature]))
     reports={}
-    for name,qs in scenarios(d,kind,frames,include_all=include_all):
+    for name,qs in scenarios(d,kind,frames,include_all=include_all,
+                             suffix_cohorts=suffix_cohorts,prefix_cohorts=prefix_cohorts):
         menu=mixed.Menu(kind,source,prover,frames,qs)
         plan,cut=menu.mincut()
         candidates={"row":menu.bands(set()),"frame":menu.bands(set(menu.columns)),
@@ -227,5 +250,9 @@ if __name__=="__main__":
     cli.add_argument("--kind",choices=("ordinary","grouped"),default="grouped")
     cli.add_argument("--temporary",type=Path,default=Path("tmp"))
     cli.add_argument("--all",action="store_true")
+    cohorts=cli.add_mutually_exclusive_group()
+    cohorts.add_argument("--suffix-cohorts",action="store_true")
+    cohorts.add_argument("--prefix-cohorts",action="store_true")
     a=cli.parse_args()
-    print(json.dumps(theory() if a.action=="theory" else run(a.action,a.kind,a.temporary,a.all),sort_keys=True))
+    print(json.dumps(theory() if a.action=="theory" else run(a.action,a.kind,a.temporary,a.all,
+                                                            a.suffix_cohorts,a.prefix_cohorts),sort_keys=True))
