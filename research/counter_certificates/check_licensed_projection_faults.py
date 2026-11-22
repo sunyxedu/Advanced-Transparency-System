@@ -6,9 +6,12 @@ import json
 from pathlib import Path
 
 from check_ct_certified_service import policy
+from check_shared_window_service import wanted
 from check_licensed_record_projection import ROOT,isolated,test_negative
 import checkpoint_manifest as manifest
 from ct_cold_disclosure import TreeHash
+import external_prefix_caps as caps
+from shared_window_service import pack_questions
 import licensed_record_projection as licensed
 import licensed_projection_receiver as receiver
 from original_extension_indexes import build_case
@@ -59,7 +62,17 @@ def main():
         rej=isolated('read','sabre','ordinary',wrong,request=q)
         assert rej.returncode!=0
         attacks.append([key,rej.stderr.decode().splitlines()[-1]])
-    result=dict(stock_failures=bad+attacks,stateful_application=stateful(s),
+    # Exercise an independently held interior raw prefix below the first genuine native release, with no terminal pin supplied.
+    old=s.views['ordinary'][1];requests=[[1,3,s.tree.at(3).root,s.labels[1][0],0,3,False,old.mapping]]
+    suite=licensed.Workload(s,requests);data,_=suite.packet({1},suite.output)
+    frame=[b'LPbatch1','ordinary',s.receipts['ordinary'].read_bytes(),suite.evidence,data]
+    request=home/'old-only.request';packet=home/'old-only.wire'
+    request.write_bytes(codec.encode(pack_questions(requests))[0]);packet.write_bytes(codec.encode(frame)[0])
+    x=isolated('read','sabre','ordinary',packet,request=request)
+    assert x.returncode==0,x.stderr[-800:]
+    assert x.stdout==caps.encode([sha256(caps.encode(v)).digest() for v in wanted(s,requests)])
+    result=dict(nonterminal_only=dict(raw_size=3,issuer=1,source_size=464,answers=len(suite.output)),
+                stock_failures=bad+attacks,stateful_application=stateful(s),
                 stateful_scope='the stateful counter fixture on the same signed raw Sabre originals; genuine checked RV journals, separate from the production-policy stock issuer')
     (ROOT/'stateful-negative.json').write_text(json.dumps(result,indent=2)+'\n');print(result,flush=True)
 
