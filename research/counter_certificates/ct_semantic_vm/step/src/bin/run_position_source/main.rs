@@ -7,6 +7,7 @@ use std::io::Read;
 #[path="../monotone_graph/wire.rs"]
 mod wire;
 mod index;
+mod contract;
 #[allow(dead_code)]
 #[path="../../../../checkpoint_hash.rs"]
 mod native;
@@ -72,13 +73,21 @@ risc0_zkvm::guest::entry!(main);
 fn main(){
     let mut data=Vec::new();env::stdin().read_to_end(&mut data).unwrap();
     let mut r=Input(&data);
-    assert_eq!(r.take(8),b"RCinput1");
+    let strict=match r.take(8){b"RCinput1"=>false,b"RCinput2"=>true,_=>panic!("invalid coordinate source ABI")};
     let policy=r.hash();
     let n=r.byte();assert!((1..=2).contains(&n));
     let mut priors=Vec::new();
+    let mut pinned=None;
+    let mut kind=BTreeSet::new();
     for _ in 0..n{
         let id=r.hash();let journal=r.field();
         env::verify(Digest::from(id),journal).unwrap();
+        if strict{
+            let (ordinary,profile,tip)=contract::read(journal);
+            assert!(kind.insert(ordinary));
+            assert!(pinned.is_none_or(|prior|prior==(profile,tip)));
+            pinned=Some((profile,tip));
+        }
         priors.extend(id);priors.extend(hash(journal));
     }
     let epochs=r.u32();assert!(epochs>0);
@@ -115,6 +124,9 @@ fn main(){
         cuts.push(0,h(&[0],&[b"RCcut001",&last]));
     }
     r.done();
-    let mut out=b"RCclaim1".to_vec();out.extend(policy);out.extend(last);out.extend(cuts.root());out.push(n);out.extend(priors);
+    if let Some((_,tip))=pinned{
+        assert_eq!(tip,contract::Cut{epoch:u64::from(epochs),size,raw:raw.root(),chain});
+    }
+    let mut out=(if strict{b"RCclaim2"}else{b"RCclaim1"}).to_vec();out.extend(policy);out.extend(last);out.extend(cuts.root());out.push(n);out.extend(priors);
     env::commit_slice(&out);
 }
