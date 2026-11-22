@@ -16,6 +16,7 @@ import shared_window_genesis as old
 import shared_window_genesis_head as signed
 import checkpoint_manifest as manifest
 from native_reorder_tape import Sender,Receiver
+from lattice_reorder_control import LIB
 from temporal_replay_reader import read
 import zstandard
 
@@ -29,7 +30,8 @@ def rejects(f):
 def permutations():
     values=[bytes([i])+sha256(bytes([i])).digest() for i in (5,3,9,2,7,1,6,0,8,4)]
     reports={}
-    for mode in ('private','sha','cached','partition'):
+    options=('private','sha','cached','partition')+(('lattice',) if LIB.exists() else ())
+    for mode in options:
         b=2 if mode!='partition' else 16;p=Sender(lambda v:v[0])
         for v in values:p.observe(v)
         fixed=lambda v:v[0]
@@ -102,7 +104,7 @@ def stateful(root):
                                   old.TAG+bytes([layout+4*(enc=='zstd')])+(zstandard.ZstdCompressor().compress(payload) if enc=='zstd' else payload))
                     got,cost=read(trust,kind,calendar,q,f,s.reader,None if fetch else wf,s.notes,conditioned=True,residual_limit=0)
                     assert got==expected;families+=1
-            for mode in ('sha','private','cached'):
+            for mode in ('sha','private','cached')+(('lattice',) if LIB.exists() else ()):
                 for build in (True,False):
                     ans,cost=read(trust,kind,calendar,q,f,s.reader,wf,s.notes,conditioned=True,remote=(aux,mode,2,build))
                     assert ans==expected
