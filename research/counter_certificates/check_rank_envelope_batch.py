@@ -142,6 +142,21 @@ def edges():
     return info
 
 
+def multiowner_price(rng):
+    for _ in range(20):
+        model=joint.Closure()
+        for _ in range(9):
+            model.node(rng.randrange(-15,16))
+        model.arcs=[(1,0),(2,0),(3,0),(4,0),(5,6),(7,8)]
+        groups=[(i,tuple(sorted(rng.sample(range(5,9),2)))) for i in range(1,5)]
+        minimum=min(sum(c for c,s in zip(model.costs,x) if s) for x in product((False,True),repeat=9)
+                    if all(not x[a] or x[b] for a,b in model.arcs)
+                    and all(x[r] or any(not x[v] for v in vs) for r,vs in groups))
+        bound,_=joint._price_bound(model,(),groups)
+        assert bound<=minimum
+
+
 if __name__=="__main__":
     rng=Random(1781)
+    multiowner_price(Random(73))
     print(json.dumps(dict(frontiers=sum(tiny(rng) for _ in range(46)),direct=edges()),sort_keys=True))

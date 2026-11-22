@@ -10,13 +10,14 @@ import rank_envelope_batch as joint
 from vindex_history import uint
 
 
-def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,strategy="best"):
-    cuts,keys,_,wanted=joint._prepare(forests,requests,claimed,pins,cut.n)
+def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,strategy="best",derive_roots=False,extra_cuts=()):
+    cuts,keys,_,wanted=joint._prepare(forests,requests,claimed,pins,cut.n,extra_cuts)
     modes=("mixed","raw","posting") if strategy=="best" else (strategy,)
     best=None
     solves=0
     for mode in modes:
-        selected,opened,stats=joint.plan(forests,requests,claimed,pins,cut.n,tariff,payload_source=mode)
+        selected,opened,stats=joint.plan(forests,requests,claimed,pins,cut.n,tariff,payload_source=mode,
+                                         derive_roots=derive_roots,extra_cuts=extra_cuts)
         uniform=not selected or len(selected)==len(wanted)
         cost=stats["score"] + (1-((len(wanted)+7)//8 if uniform else 0))*tariff.byte
         solves+=stats["cuts"]
@@ -25,8 +26,8 @@ def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,str
         if mode=="mixed" and uniform:
             break
     cost,selected,opened=best
-    out=bytearray(b"RBinfer1")
-    joint._post_packet(forests,keys,opened,out)
+    out=bytearray(b"RBroots1" if derive_roots else b"RBinfer1")
+    joint._post_packet(forests,keys,opened,out,derive_roots=derive_roots)
     start=len(out)
     for p in wanted:
         data=records[p]
@@ -52,7 +53,7 @@ def _sketch(reader,expected,n,certain,ambiguous):
     # Record a postfix reconstruction; digest comparisons are deferred until the payload pool is known.
     postfix = []
     geometry = []
-    todo=[True]
+    todo=[expected is not None]
     while todo:
         top=todo.pop()
         if top is None:
@@ -93,8 +94,9 @@ def _sketch(reader,expected,n,certain,ambiguous):
             certain.extend(((first,first+1),(last,last+1)))
             if count>2:
                 ambiguous.append((first+1,last))
-    require(geometry==[(expected.first,expected.last,expected.count)],"incorrect history shape or extent")
-    return postfix
+    require(len(geometry)==1 and (expected is None or geometry[0]==(expected.first,expected.last,expected.count)),
+            "incorrect history shape or extent")
+    return postfix,geometry[0]
 
 
 def _requirements(qs,pins,certain,ambiguous):
@@ -118,12 +120,14 @@ def _requirements(qs,pins,certain,ambiguous):
     return joint.Windows(latest)
 
 
-def read(n,forests,requests,pins,packet):
+def read(n,forests,requests,pins,packet,*,bind_roots=None,extra_cuts=(),observe_raw=None):
     cuts=joint._params(n,pins)
+    require(all(uint(t) and 0<t<=n for t in extra_cuts),"invalid original tile boundary")
+    cuts=tuple(sorted(set(cuts).union(t for t in extra_cuts if t<n)))
     keys=sorted(requests)
     require(set(keys)==set(forests) and all(type(k) is bytes for k in keys),"different authenticated keys")
     r=Reader(packet)
-    require(r.take(8)==b"RBinfer1","wrong inferred historical batch")
+    require(r.take(8)==(b"RBroots1" if bind_roots is not None else b"RBinfer1"),"wrong inferred historical batch")
     all_spans=[]
     programs=[]
     by_key={}
@@ -131,10 +135,14 @@ def read(n,forests,requests,pins,packet):
         certain,ambiguous=[],[]
         previous=-1
         for root in forests[key]:
-            root.encode()
-            require(previous<root.first and root.last<n,"overlapping or unissued posting roots")
-            previous=root.last
-            programs.append((root,_sketch(r,root,n,certain,ambiguous)))
+            if bind_roots is None:
+                root.encode()
+            else:
+                require(root is None,"unexpected fixed posting root in derived-root packet")
+            prog,(first,last,_)=_sketch(r,root,n,certain,ambiguous)
+            require(previous<first and last<n,"overlapping or unissued posting roots")
+            previous=last
+            programs.append((key,root,prog))
         spans=_requirements(requests[key],pins,joint.Windows(certain),joint.Windows(ambiguous))
         all_spans.extend(zip(spans.starts,spans.ends))
         by_key[key]=spans
@@ -155,10 +163,11 @@ def read(n,forests,requests,pins,packet):
         require(not len(wanted)%8 or bits[-1] < 1 << (len(wanted)%8),"noncanonical raw selection padding")
         selected=tuple(p for j,p in enumerate(wanted) if bits[j//8]>>(j%8)&1)
         require(0<len(selected)<len(wanted),"redundant explicit raw mask")
-    hashes=len(wanted)+joint._read_raw(n,cuts,selected,pins,leaves,r)
+    hashes=len(wanted)+joint._read_raw(n,cuts,selected,pins,leaves,r,observe_raw)
     r.done()
     certified=set(selected)
-    for root,prog in programs:
+    actual_roots={k:[] for k in keys}
+    for key,root,prog in programs:
         stack=[]
         for step in prog:
             if step is None:
@@ -172,7 +181,10 @@ def read(n,forests,requests,pins,packet):
                 certified.add(step)
             else:
                 stack.append(step)
-        require(stack==[root],"posting does not match original certified key")
+        require(len(stack)==1 and (root is None or stack[0]==root),"posting does not match original certified key")
+        actual_roots[key].append(stack[0])
+    if bind_roots is not None:
+        bind_roots(actual_roots)
     require(len(certified)==len(wanted),"an inferred payload lacks original authentication")
     result={}
     for key in keys:

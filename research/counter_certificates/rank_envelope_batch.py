@@ -122,18 +122,19 @@ class Closure:
         self.costs.append(price)
         return len(self.costs)-1
 
-    def solve(self, extra):
-        n = len(self.costs)
+    def solve(self, extra, costs=None):
+        costs=self.costs if costs is None else costs
+        n = len(costs)
         s,t = n,n+1
         graph = [[] for _ in range(n+2)]
-        inf = sum(abs(x) for x in self.costs)+1
+        inf = sum(abs(x) for x in costs)+1
 
         def edge(a,b,c):
             if c:
                 graph[a].append([b,c,len(graph[b])])
                 graph[b].append([a,0,len(graph[a])-1])
 
-        for v,cost in enumerate(self.costs):
+        for v,cost in enumerate(costs):
             if cost<0:
                 edge(s,v,-cost)
             else:
@@ -182,13 +183,55 @@ class Closure:
                     seen.add(u)
                     queue.append(u)
         chosen = [i not in seen for i in range(n)]
-        value = sum(c for c,x in zip(self.costs,chosen) if x)
-        assert value == flow[t] + sum(min(0,c) for c in self.costs)
+        value = sum(c for c,x in zip(costs,chosen) if x)
+        assert value == flow[t] + sum(min(0,c) for c in costs)
         return value, chosen
 
 
-def _prepare(forests, requests, claimed, pins, n):
+def _price_bound(model,extra,groups):
+    """Floating LP suggests prices only. An integer min-cut certifies the returned lower bound."""
+    import numpy as np
+    from scipy.optimize import linprog
+    from scipy.sparse import coo_matrix
+
+    row,col,coefs,limits=[],[],[],[]
+    def add(terms,limit):
+        for v,c in terms:
+            row.append(len(limits)); col.append(v); coefs.append(c)
+        limits.append(limit)
+
+    for a,b in (*model.arcs,*extra):
+        add(((a,1),(b,-1)),0)
+    for r,owners in groups:
+        add([*((v,1) for v in owners),(r,-1)],len(owners)-1)
+    bounds=[(0,1)]*len(model.costs)
+    for v,f in model.fixed:
+        bounds[v]=(int(f),int(f))
+    matrix=coo_matrix((coefs,(row,col)),shape=(len(limits),len(bounds))).tocsr()
+    solution=linprog(model.costs,A_ub=matrix,b_ub=limits,bounds=bounds,method="highs")
+    if not solution.success:
+        return None
+    scale=1<<20
+    costs=[c*scale for c in model.costs]
+    offset=0
+    for mu,(r,owners) in zip(solution.ineqlin.marginals[-len(groups):],groups,strict=True):
+        if not np.isfinite(mu):
+            return None
+        price=max(0,int(-float(mu)*scale))
+        costs[r]-=price
+        offset-=(len(owners)-1)*price
+        for v in owners:
+            costs[v]+=price
+    value,selected=model.solve(extra,costs)
+    bound=-((-(value+offset))//scale)
+    candidates=[selected,list(solution.x>=.5)]
+    return bound,candidates
+
+
+def _prepare(forests, requests, claimed, pins, n, extra_cuts=()):
     cuts = _params(n,pins)
+    require(all(uint(t) and 0<t<=n for t in extra_cuts),"invalid original interval boundary")
+    cuts=tuple(sorted(set(cuts).union(t for t in extra_cuts if t<n)))
     keys = tuple(sorted(requests))
     require(set(keys)==set(forests)==set(claimed) and all(type(k) is bytes for k in keys),
             "inconsistent queried key roots")
@@ -197,10 +240,12 @@ def _prepare(forests, requests, claimed, pins, n):
     return cuts,keys,demands,wanted
 
 
-def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source="mixed"):
-    cuts,keys,demands,wanted = _prepare(forests,requests,claimed,pins,n)
+def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source="mixed", prebound=(), derive_roots=False, extra_cuts=()):
+    cuts,keys,demands,wanted = _prepare(forests,requests,claimed,pins,n,extra_cuts)
     model = Closure()
     raw,post,options = {},{}, {p:[] for p in wanted}
+    parents={}
+    forced=set()
     fixed_cost = 0
 
     def hidden(start,width):
@@ -230,7 +275,7 @@ def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source
     for key in keys:
         d=demands[key]
         for root in forests[key]:
-            todo=[(root,None,True)]
+            todo=[(root,None,not derive_roots)]
             while todo:
                 node,parent,at_root=todo.pop()
                 r=node.ref
@@ -251,25 +296,37 @@ def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source
                 post[key,id(root),id(node)]=idx
                 if parent is not None:
                     model.arcs.append((parent,idx))
+                    parents[idx]=parent
                 if must:
                     model.fixed.append((idx,False))
+                    forced.add(idx)
                 if node.children:
                     todo.extend(((b,idx,False),(a,idx,False)))
                 else:
                     options[r.first].append(idx)
 
     for p,owners in options.items():
+        # A leaf with a compulsory parent and minimum marginal cost is a safe designated owner.
+        # Other owners may still open profitably. No other position requires this same atom.
+        if len(owners)>1:
+            cheapest=min(-model.costs[v] for v in owners)
+            available=next((v for v in owners if -model.costs[v]==cheapest and
+                            (v not in parents or parents[v] in forced)),None)
+            if available is not None:
+                owners[:]=[available]
         if payload_source=="raw":
             model.fixed.append((raw[p,1],True))
         if payload_source=="posting":
-            require(owners,"no posting opening for a returned original")
+            require(owners or p in prebound,"no posting opening for a returned original")
             model.fixed.append((raw[p,1],False))
+        if p in prebound:
+            continue
         if len(owners)==1:
             model.arcs.append((owners[0],raw[p,1]))
         elif not owners:
             model.fixed.append((raw[p,1],True))
     require(payload_source in ("raw","posting","mixed"),"unknown payload source")
-    multiple=sorted((p for p in wanted if len(options[p])>1),key=lambda p:len(options[p]))
+    multiple=sorted((p for p in wanted if p not in prebound and len(options[p])>1),key=lambda p:len(options[p]))
     best=choice=None
     calls=0
     todo=[()]
@@ -283,12 +340,26 @@ def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source
         if missing is None:
             best,choice=score,selected
         else:
+            if len(multiple)>=4:
+                certificate=_price_bound(model,extra,[(raw[p,1],options[p]) for p in multiple])
+                if certificate is not None:
+                    bound,candidates=certificate
+                    for x in candidates:
+                        if (all(x[v]==f for v,f in model.fixed)
+                            and all(not x[a] or x[b] for a,b in (*model.arcs,*extra))
+                            and all(x[raw[p,1]] or any(not x[v] for v in options[p]) for p in multiple)):
+                            score=sum(c for c,active in zip(model.costs,x) if active)
+                            if best is None or score<best:
+                                best,choice=score,x
+                    if best is not None and bound>=best:
+                        continue
             todo.extend((*extra,(v,raw[missing,1])) for v in options[missing])
     assert choice is not None
     raw_positions=tuple(p for p in wanted if choice[raw[p,1]])
     opened={a for a,i in post.items() if not choice[i]}
-    common_bytes=8+(len(wanted)+7)//8+sum(len(roots) for roots in forests.values())
-    common_hashes=len(wanted)+sum(t.bit_count()-1 for t in cuts)
+    common_bytes=8+(len(wanted)+7)//8+sum(len(_stamp(node.ref)) if derive_roots else 1
+                                       for roots in forests.values() for node in roots)
+    common_hashes=len(wanted)+sum(t.bit_count()-1 for t in pins if 0<t<n)
     return raw_positions,opened,dict(score=best+fixed_cost+common_bytes*tariff.byte+common_hashes*tariff.hash,
                                      cuts=calls,variables=len(model.costs))
 
@@ -313,7 +384,7 @@ def _raw_packet(cut, cuts, selected, pins, output):
             output.extend(cut.subroot(start,width))
 
 
-def _read_raw(n,cuts,selected,pins,leaves,reader):
+def _read_raw(n,cuts,selected,pins,leaves,reader,observe=None):
     if not n:
         return 0
     points=set(selected)
@@ -331,6 +402,8 @@ def _read_raw(n,cuts,selected,pins,leaves,reader):
             node=pins[width]
         else:
             node=reader.take(32)
+        if observe is not None:
+            observe(start,width,node)
         if width.bit_count()!=1:
             require(end==n,"ragged interior raw frontier")
             for _,left in reversed(stack):
@@ -340,6 +413,8 @@ def _read_raw(n,cuts,selected,pins,leaves,reader):
         while stack and stack[-1][0]==width:
             node=join(stack.pop()[1],node)
             width*=2
+            if observe is not None:
+                observe(end-width,width,node)
         stack.append((width,node))
         if end in pins:
             value=node
@@ -380,10 +455,10 @@ def encode(cut,forests,requests,claimed,pins,records,tariff=Tariff(),*,choice=No
     return bytes(out),stats
 
 
-def _post_packet(forests,keys,opened,out):
+def _post_packet(forests,keys,opened,out,*,derive_roots=False):
     for k in keys:
         for root in forests[k]:
-            stack=[(root,True)]
+            stack=[(root,not derive_roots)]
             while stack:
                 node,top=stack.pop()
                 if (k,id(root),id(node)) not in opened:
