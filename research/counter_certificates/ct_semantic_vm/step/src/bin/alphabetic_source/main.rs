@@ -114,8 +114,8 @@ fn main() {
     let mut data = Vec::new();
     env::stdin().read_to_end(&mut data).unwrap();
     let mut r = Input(&data);
-    let weighted = match r.take(8) {
-        b"ASinput1" => false, b"ASinput2" => true, _ => panic!("invalid source version"),
+    let version = match r.take(8) {
+        b"ASinput1" => 1, b"ASinput2" => 2, b"ASinput3" => 3, _ => panic!("invalid source version"),
     };
     let policy = r.hash();
     let claims = r.byte();
@@ -161,19 +161,22 @@ fn main() {
         chain=h(b"CPCHAIN1", &[&chain,b"CPSRC001",&policy,&base.to_be_bytes(),&u64::from(len).to_be_bytes(),
                               &terms.to_be_bytes(),&forest,&names]);
     }
-    r.done();
     let keys=groups.len() as u64;
     let mut dictionary=Vec::new();
     let mut weighted_keys=Slots::default();
+    let mut layouts=Vec::new();
     for (key,history) in groups {
         let (posting,height)=history.root(graft).unwrap();
         let leaf=h(&[0], &[b"ASentry1",&key,&posting.encode()]);
         push_raw(&mut dictionary,0,leaf);
-        if weighted {
+        if version>=2 {
             weighted_keys.append(height,(1,leaf),key_branch);
         }
+        if version==3 {
+            layouts.push((layouts.len() as u64,1u64,leaf));
+        }
     }
-    let mut journal=(if weighted { b"ASclaim2" } else { b"ASclaim1" }).to_vec();
+    let mut journal=(match version {1=>b"ASclaim1",2=>b"ASclaim2",_=>b"ASclaim3"}).to_vec();
     journal.extend(policy);
     journal.extend(size.to_be_bytes());
     journal.extend(epochs.to_be_bytes());
@@ -181,9 +184,37 @@ fn main() {
     journal.extend(root(raw));
     journal.extend(keys.to_be_bytes());
     journal.extend(root(dictionary));
-    if weighted {
+    if version>=2 {
         journal.extend(weighted_keys.root(key_branch).map_or_else(|| hash(b""),|(_,h)|h));
     }
+    if version==3 {
+        let joins=r.u32();
+        for _ in 0..joins {
+            let (start,n,a)=layouts[r.u32() as usize];
+            let (next,m,b)=layouts[r.u32() as usize];
+            assert_eq!(start.checked_add(n),Some(next));
+            let (size,h)=key_branch((n,a),(m,b));
+            layouts.push((start,size,h));
+        }
+        let count=r.u32();
+        assert!(count>0);
+        let mut catalogue=Vec::new();
+        for _ in 0..count {
+            let id=r.u32();
+            let value=if keys==0 {
+                assert_eq!(id,u32::MAX);
+                hash(b"")
+            } else {
+                let (start,size,h)=layouts[id as usize];
+                assert_eq!((start,size),(0,keys));
+                h
+            };
+            push_raw(&mut catalogue,0,h(&[0], &[b"ASlayout",&value]));
+        }
+        journal.extend(count.to_be_bytes());
+        journal.extend(root(catalogue));
+    }
+    r.done();
     journal.push(claims);
     journal.extend(certified);
     env::commit_slice(&journal);

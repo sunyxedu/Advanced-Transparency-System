@@ -2,6 +2,7 @@
 
 from bisect import bisect_left
 from dataclasses import dataclass
+from functools import cached_property
 from hashlib import sha256
 from pathlib import Path
 from struct import pack
@@ -9,6 +10,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 from alphabetic_group_history import History
+import alphabetic_layout_menu as layout_menu
 import binary_historical_control as binary
 from checkpoint_buffer import compact_ref
 from checkpoint_service import State
@@ -28,7 +30,7 @@ from rank_source_windows import original_queries
 import registered_rows as groups
 import shared_issuance_cover as issued
 import shared_manifest_source as source
-from shared_window_service import checked_requests
+from shared_window_service import checked_requests,release
 from vindex_history import digest
 import weighted_group_dictionary as weighted_keys
 
@@ -72,18 +74,26 @@ class Publisher:
         self.size,self.raw,self.chain=views[-1].size,views[-1].raw,chain
         self.graft_hashes=sum(h.joins+h.publication_joins for h in histories.values())
 
-    def job(self,certified,*,weighted=False):
+    @cached_property
+    def menu(self):
+        return layout_menu.Catalogue([entry(k,self.roots[k].ref) for k in self.keys],
+                                     [3*self.heights[k]+3 for k in self.keys])
+
+    def job(self,certified,*,weighted=False,menu=False):
         require(1<=len(certified)<=2,"one or two certified native origins required")
-        claim=(b"ASclaim2" if weighted else b"ASclaim1")+self.policy+pack(">QI",self.size,len(self.frames))+self.chain+self.raw
+        version=b"3" if menu else b"2" if weighted else b"1"
+        claim=b"ASclaim"+version+self.policy+pack(">QI",self.size,len(self.frames))+self.chain+self.raw
         claim+=pack(">Q",len(self.keys))+self.directory.root()
-        if weighted:
+        if weighted or menu:
             claim+=weighted_keys.root(self.weighted)
+        if menu:
+            claim+=pack(">I",len(self.menu.ids))+self.menu.tree.root()
         claim+=bytes([len(certified)])
         ids=b"".join(image+sha256(journal).digest() for image,journal in certified)
-        job=(b"ASinput2" if weighted else b"ASinput1")+self.policy+bytes([len(certified)])+b"".join(image+field(journal) for image,journal in certified)
-        return job+pack(">I",len(self.frames))+b"".join(self.frames),claim+ids
+        job=b"ASinput"+version+self.policy+bytes([len(certified)])+b"".join(image+field(journal) for image,journal in certified)
+        return job+pack(">I",len(self.frames))+b"".join(self.frames)+(self.menu.witness() if menu else b""),claim+ids
 
-    def opening(self,wanted,*,weighted=False):
+    def opening(self,wanted,*,weighted=False,layout_index=None):
         q=sorted(set(wanted))
         places=set()
         for key in q:
@@ -107,8 +117,9 @@ class Publisher:
                 out.extend(b"\x00"+varint(ordinal[k]))
             else:
                 out.extend(b"\x01"+k.to_bytes(32,"big")+compact_ref(self.roots[k].ref))
-        if weighted:
-            out.extend(weighted_keys.prove(self.weighted,pos))
+        if weighted or layout_index is not None:
+            tree=self.weighted if layout_index is None else self.menu.at(layout_index)
+            out.extend(weighted_keys.prove(tree,pos))
         elif pos:
             cut=self.directory.at(len(self.keys))
             visit(len(self.keys),[(p,p+1) for p in pos],lambda a,w:out.extend(cut.subroot(a,w)),
@@ -116,7 +127,7 @@ class Publisher:
         return bytes(out)
 
 
-def directory_read(total,root,wanted,proof,*,weighted=False):
+def directory_read(total,root,wanted,proof,*,weighted=False,verify_root=None):
     routes=sorted(set(wanted))
     lookup=set(routes)
     r=Reader(proof)
@@ -146,8 +157,13 @@ def directory_read(total,root,wanted,proof,*,weighted=False):
             a=pos[i-1] if i else -1
             b=pos[i] if i<len(pos) else total
             require(a+1==b,"unproved ordered-key gap")
+    def match(value):
+        if verify_root is not None:
+            verify_root(value)
+        else:
+            require(value==root,"different certified alphabetic directory")
     if not total:
-        require(root==TreeHash.empty,"different empty source directory")
+        match(TreeHash.empty)
     def bind(actual):
         if pos:
             def leaf(i):
@@ -156,7 +172,7 @@ def directory_read(total,root,wanted,proof,*,weighted=False):
                 return entry(k,ref)
             got=(weighted_keys.read(total,pos,r,leaf) if weighted else
                  visit(total,[(i,i+1) for i in pos],lambda a,w:r.take(32),leaf,TreeHash.join))
-            require(got==root,"different certified alphabetic directory")
+            match(got)
         r.done()
     return present,bind
 
@@ -169,15 +185,18 @@ class Verified:
     count:int
     directory:bytes
     weighted:bytes | None=None
+    menus:int=0
+    menu_root:bytes | None=None
 
 
 def join_claims(kind,trust,prior_image,prior,claim,signed,notes):
     """Called on a journal checked with the locally approved outer image."""
     r=Reader(claim)
     tag=r.take(8)
-    require(tag in (b"ASclaim1",b"ASclaim2") and r.take(32)==trust.policy,"different source projection or policy")
+    require(tag in (b"ASclaim1",b"ASclaim2",b"ASclaim3") and r.take(32)==trust.policy,"different source projection or policy")
     size,epochs,chain,raw,count,root=r.number(8),r.number(4),r.take(32),r.take(32),r.number(8),r.take(32)
-    weighted=r.take(32) if tag==b"ASclaim2" else None
+    weighted=r.take(32) if tag!=b"ASclaim1" else None
+    menus,mroot=(r.number(4),r.take(32)) if tag==b"ASclaim3" else (0,None)
     nclaims=r.number(1)
     require(1<=nclaims<=2,"invalid prior image list")
     auth=[(r.take(32),r.take(32)) for _ in range(nclaims)]
@@ -200,7 +219,7 @@ def join_claims(kind,trust,prior_image,prior,claim,signed,notes):
     require(0<epochs==end.index<p.stride,"different source calendar")
     signed_n,signed_h=signed_link(trust.origin,signed,SimpleNamespace(size=size,raw=raw),notes)
     native=(p,end,signed_n,signed_h) if kind=="ordinary" else groups.VerifiedGroupSource(p,end,signed_n,signed_h)
-    return Verified(native,size,raw,count,root,weighted)
+    return Verified(native,size,raw,count,root,weighted,menus,mroot)
 
 
 def _known_mapping(requests,epoch):
@@ -224,7 +243,7 @@ def compact_claim(kind,native,requests):
 def expand_claim(kind,trust,requests,compact,claim):
     require(kind in ("ordinary","grouped"),"unknown original source format")
     r=Reader(claim)
-    require(r.take(8) in (b"ASclaim1",b"ASclaim2") and r.take(32)==trust.policy,"wrong alphabetic source")
+    require(r.take(8) in (b"ASclaim1",b"ASclaim2",b"ASclaim3") and r.take(32)==trust.policy,"wrong alphabetic source")
     size,epoch,chain,raw=r.number(8),r.number(4),r.take(32),r.take(32)
     p=trust.rules()
     b=Reader(compact)
@@ -244,37 +263,112 @@ def expand_claim(kind,trust,requests,compact,claim):
     return tag+bytes((2,p.bits))+p.scope+trust.raw_image+old.wire()+end.wire()
 
 
-def build_proof(cut,records,archive,q,pins,tariff,weighted):
+def build_proof(cut,records,archive,q,pins,tariff,weighted,layout_index=None):
     keys=[int.from_bytes(k,"big") for k in q]
     forests={k:([archive.roots[int.from_bytes(k,"big")]] if int.from_bytes(k,"big") in archive.roots else []) for k in q}
     wanted={k:joint.batch_positions(forests[k],windows) for k,windows in q.items()}
     body,price=inferred.encode(cut,forests,q,wanted,pins,records,tariff,derive_roots=True,bulk=True)
-    return archive.opening(keys,weighted=weighted),body,price
+    directory=archive.opening(keys,weighted=weighted,layout_index=layout_index)
+    if layout_index is not None:
+        opening=archive.menu.opening(layout_index)
+        if not q and archive.keys:
+            opening=[*opening,weighted_keys.root(archive.menu.at(layout_index))]
+        directory=[opening,directory]
+    return directory,body,price
 
 
-def build(s,archive,kind,requests,tariff=joint.Tariff(),*,weighted=False):
+def build(s,archive,kind,requests,tariff=joint.Tariff(),*,weighted=False,layout_index=None):
     q,pins=original_queries(requests,archive.size,archive.raw)
-    directory,body,price=build_proof(s.tree.at(archive.size),s.raw,archive,q,pins,tariff,weighted)
-    return [b"ASquery2" if weighted else b"ASquery1",s.catalogues[kind].prove(sorted({r[0] for r in requests})),
+    directory,body,price=build_proof(s.tree.at(archive.size),s.raw,archive,q,pins,tariff,weighted,layout_index)
+    tag=b"ASquery3" if layout_index is not None else b"ASquery2" if weighted else b"ASquery1"
+    return [tag,s.catalogues[kind].prove(sorted({r[0] for r in requests})),
             directory,body],price
 
 
-def read_proof(size,count,root,qs,pins,directory,proof,weighted):
-    present,bind=directory_read(count,root,(int.from_bytes(k,"big") for k in qs),directory,weighted=weighted)
+def read_proof(size,count,root,qs,pins,directory,proof,weighted,verify_root=None):
+    present,bind=directory_read(count,root,(int.from_bytes(k,"big") for k in qs),directory,
+                                weighted=weighted,verify_root=verify_root)
     roots={k:([None] if int.from_bytes(k,"big") in present else []) for k in qs}
     return inferred.read(size,roots,qs,pins,proof,bind_roots=bind)
 
 
+def _positive_params(kind,native,views,size,raw,requests):
+    original=checked_requests(kind,requests,native,views)
+    held={size:raw}
+    for view in views.values():
+        n,r,_=release(kind,view)
+        held[n]=r
+    pins={size:raw}
+    for n,value in original.items():
+        if n in held:
+            require(held[n]==value,"different independently authenticated raw head")
+        else:
+            pins[n]=value
+    wanted={}
+    for _,_,_,name,lo,hi,_,_ in requests:
+        require(hi==lo+1,"positive certificate needs single-position windows")
+        wanted.setdefault(route(name),set()).add(lo)
+    return {k:sorted(v) for k,v in wanted.items()},pins
+
+
+def build_positive(s,archive,kind,requests,*,weighted=False,layout_index=None):
+    import positive_group_opening as positive
+    ids=sorted({r[0] for r in requests})
+    views={i:s.views[kind][i] for i in ids}
+    wanted,pins=_positive_params(kind,s.sources[kind],views,archive.size,archive.raw,requests)
+    require(wanted,"no positive record to authenticate")
+    cut=s.tree.at(archive.size)
+    links=bytearray()
+    joint._raw_packet(cut,joint._params(cut.n,pins),(),pins,links)
+    edge,post,values=positive.prove(archive,wanted,s.raw,weighted=weighted, index=layout_index)
+    if layout_index is not None:
+        edge=[archive.menu.opening(layout_index),edge]
+    version=b"3" if layout_index is not None else b"2" if weighted else b"1"
+    return [b"ASposit"+version,s.catalogues[kind].prove(ids),edge,post,values,bytes(links)]
+
+
+def read_positive(kind,verified,requests,packet):
+    import positive_group_opening as positive
+    require(len(packet)==6 and packet[0] in (b"ASposit1",b"ASposit2",b"ASposit3"),"wrong positive source proof")
+    tag,issuance,edge,post,values,bridges=packet
+    views=issued.verify(verified.native,sorted({r[0] for r in requests}),issuance)
+    wanted,pins=_positive_params(kind,verified.native,views,verified.size,verified.raw,requests)
+    require(wanted,"empty positive session")
+    r=Reader(bridges)
+    used=joint._read_raw(verified.size,joint._params(verified.size,pins),(),pins,{},r)
+    r.done()
+    weighted=tag!=b"ASposit1"
+    root=verified.weighted if weighted else verified.directory
+    require(not weighted or root is not None,"uncertified weighted layout")
+    check=None
+    if tag==b"ASposit3":
+        require(verified.menus and type(edge) is list and len(edge)==2,"missing source layout membership")
+        opening,edge=edge
+        check=lambda value:layout_menu.check(verified.menu_root,verified.menus,opening,value)
+    table=positive.read(verified.count,root,wanted,[edge,post,values],weighted=weighted,verify_root=check)
+    return tuple(((q[4],table[q[4]]),) for q in requests),dict(raw_prefix_hashes=used)
+
+
 def read(kind,verified,requests,packet):
-    require(type(packet) is list and len(packet)==4 and packet[0] in (b"ASquery1",b"ASquery2"),"invalid alphabetic historical query")
+    if type(packet) is list and packet and packet[0] in (b"ASposit1",b"ASposit2",b"ASposit3"):
+        return read_positive(kind,verified,requests,packet)
+    require(type(packet) is list and len(packet)==4 and packet[0] in (b"ASquery1",b"ASquery2",b"ASquery3"),"invalid alphabetic historical query")
     _,certificate,directory,proof=packet
-    weighted=packet[0]==b"ASquery2"
+    weighted=packet[0]!=b"ASquery1"
     require(not weighted or verified.weighted is not None,"unapproved alphabetic key tree")
     views=issued.verify(verified.native,sorted({r[0] for r in requests}),certificate)
     checked_requests(kind,requests,verified.native,views)
     qs,pins=original_queries(requests,verified.size,verified.raw)
     root=verified.weighted if weighted else verified.directory
-    answers,stats=read_proof(verified.size,verified.count,root,qs,pins,directory,proof,weighted)
+    check=None
+    if packet[0]==b"ASquery3":
+        require(verified.menus>0 and type(directory) is list and len(directory)==2,"missing certified source layout")
+        opening,directory=directory
+        if not qs and verified.count:
+            require(type(opening) is list and len(opening)==3 and digest(opening[2]),"missing unqueried layout digest")
+            layout_menu.check(verified.menu_root,verified.menus,opening[:2],opening[2])
+        check=lambda value:layout_menu.check(verified.menu_root,verified.menus,opening,value)
+    answers,stats=read_proof(verified.size,verified.count,root,qs,pins,directory,proof,weighted,check)
     return tuple(answers[route(k).to_bytes(32,"big"),n,lo,hi,last] for _,n,_,k,lo,hi,last,_ in requests),stats
 
 
