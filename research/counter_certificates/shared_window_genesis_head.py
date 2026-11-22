@@ -77,7 +77,7 @@ def roots_and_cover(raw, stops, fill, certified):
     return result,forks
 
 
-def prove(origin, link, corpus_tree, size, go):
+def prove(origin, link, corpus_tree, size, go, *, digest_only=False):
     head,sampled,sample_root,_,to_signed,to_pin,from_pin=link
     encoded=pack_head(origin,head)
     n,pins=public_roots(origin,encoded,go)
@@ -109,7 +109,10 @@ def prove(origin, link, corpus_tree, size, go):
         proof.append(value)
         return value
     stops=sorted({size,*pins})
-    got,_=roots_and_cover(corpus_tree.at(size),stops,send,pins)
+    end=corpus_tree.at(size)
+    if digest_only:
+        require(pins.setdefault(size,end.root)==end.root,"different signed root at the supplied source end")
+    got,_=roots_and_cover(corpus_tree.at(0) if digest_only else end,stops,send,pins)
     require(all(got[p]==v for p,v in pins.items()) and got[size]==corpus_tree.at(size).root,
             'source material does not reach public checkpoints')
     return [encoded,b''.join(proof)]
@@ -130,3 +133,21 @@ def read(origin, raw, evidence, go):
     require(got[raw.n]==raw.root and all(got[p]==v for p,v in pins.items()) and next(proof,None) is None,
             'different native signed root or noncanonical suffix')
     return n,len(wire)//32,walk
+
+
+def read_digest(origin,size,root,evidence,go):
+    """Authenticate a held prefix digest when none of its original records has been preloaded."""
+    require(uint(size) and digest(root) and type(evidence) is list and len(evidence)==2
+            and type(evidence[1]) is bytes and len(evidence[1])%32==0,"invalid signed digest connection")
+    n,pins=public_roots(origin,evidence[0],go)
+    signed_root=pins[n]
+    require(size<=n and pins.setdefault(size,root)==root,"contradictory signed raw heads")
+    r=iter(evidence[1][j:j+32] for j in range(0,len(evidence[1]),32))
+    def take(a,w):
+        h=next(r,None)
+        require(h is not None,"missing raw consistency evidence")
+        return h
+    empty=Addresses(0)
+    got,_=roots_and_cover(empty,sorted(pins),take,pins)
+    require(all(got[p]==h for p,h in pins.items()) and next(r,None) is None,"incorrect signed original digest")
+    return n,signed_root

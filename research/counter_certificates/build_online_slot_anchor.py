@@ -20,7 +20,7 @@ def fingerprint(path):
 
 
 def build(folder,target,toolchain,revision,*,binary="online_slot_checkpoint",policy=None):
-    if binary not in ("online_slot_checkpoint","alphabetic_source","flat_sorted_source"):
+    if binary not in ("online_slot_checkpoint","alphabetic_source","flat_sorted_source","alphabetic_ranges"):
         raise ValueError("unknown committed source guest")
     if policy is None:
         policy="00"*32
@@ -66,7 +66,7 @@ if __name__=="__main__":
     p.add_argument("target",type=Path)
     p.add_argument("--toolchain",type=Path,default=Path("tmp/ct-semantic-vm-2026-11-18"))
     p.add_argument("--revision",default="HEAD")
-    p.add_argument("--binary",choices=("online_slot_checkpoint","alphabetic_source","flat_sorted_source"),default="online_slot_checkpoint")
+    p.add_argument("--binary",choices=("online_slot_checkpoint","alphabetic_source","flat_sorted_source","alphabetic_ranges"),default="online_slot_checkpoint")
     p.add_argument("--policy-sha")
     args=p.parse_args()
     print(json.dumps(build(args.output.resolve(),args.target,args.toolchain,args.revision,binary=args.binary,policy=args.policy_sha),sort_keys=True))

@@ -7,6 +7,7 @@ from struct import pack
 from tempfile import TemporaryDirectory
 
 import alphabetic_source as source
+import mapper_directory_service as mapper
 from ct_balance_log import route
 from ct_cold_disclosure import TreeHash,visit
 from ct_semantic_index import verified_journal
@@ -64,12 +65,15 @@ class Publisher:
             self.journals.append(a.range_job()[1])
         self.epochs,self.size,self.chain,self.raw=end,size,chain,archives[-1].raw
 
-    def job(self,image,originals):
+    def job(self,image,originals,*,headers=None):
         require(digest(image) and 1<=len(originals)<=2,"missing authenticated source assumptions")
         ids=b"".join(i+sha256(j).digest() for i,j in originals)
-        job=(b"ARfuse01"+self.policy+image+self.raw+bytes([len(originals)])+b"".join(i+field(j) for i,j in originals)
+        job=((b"ARfuse01" if headers is None else b"ARfuse02")+self.policy+image+self.raw+bytes([len(originals)])+b"".join(i+field(j) for i,j in originals)
              +pack(">I",len(self.journals))+b"".join(field(j) for j in self.journals))
-        expected=(b"ARcover1"+image+self.policy+pack(">QI",self.size,self.epochs)+self.chain+self.raw
+        if headers is not None:
+            require(len(headers)==self.epochs,"different raw-source header calendar")
+            job+=b"".join(pack(">II",h.count,h.groups)+h.names+b"".join(h.tiles) for h in headers)
+        expected=((b"ARcover1" if headers is None else b"ARcover2")+image+self.policy+pack(">QI",self.size,self.epochs)+self.chain+self.raw
                   +pack(">Q",len(self.spans))+self.table.root()+bytes([len(originals)])+ids)
         return job,expected
 
@@ -109,7 +113,8 @@ def choose(archive,q,pins):
 
 
 def build(s,archive,kind,requests,*,weighted=False):
-    qs,pins=original_queries(requests,archive.size,archive.raw)
+    qs,pins=(mapper.jobs(requests,archive.size,archive.raw) if kind=="mapper"
+             else original_queries(requests,archive.size,archive.raw))
     by_key,wanted=choose(archive,qs,pins)
     indices=sorted({i for rows in by_key.values() for i in rows})
     order=sorted(by_key)
@@ -124,12 +129,17 @@ def build(s,archive,kind,requests,*,weighted=False):
                 mask[j//8]|=1<<(j%8)
         rows.append([bytes(mask),archive.archives[i].opening(names,weighted=weighted)])
     body,stats=inferred.encode(s.tree.at(archive.size),forests,qs,wanted,pins,s.raw,derive_roots=True,bulk=True)
-    epochs=sorted({q[0] for q in requests})
-    return [b"ARquery2" if weighted else b"ARquery1",s.catalogues[kind].prove(epochs),indices,archive.opening(indices),rows,body],stats
+    original=(b"" if kind=="mapper" else s.catalogues[kind].prove(sorted({q[0] for q in requests})))
+    return [b"ARquery2" if weighted else b"ARquery1",original,indices,archive.opening(indices),rows,body],stats
 
 
 def bind_source(kind,trust,range_image,prior_image,prior,journal,signed,notes):
-    require(journal[:40]==b"ARcover1"+bytes.fromhex(range_image),"wrong range evaluator or combined statement")
+    require(journal[:8] in (b"ARcover1",b"ARcover2") and journal[8:40]==bytes.fromhex(range_image),
+            "wrong range evaluator or combined statement")
+    if kind=="mapper":
+        require(journal[:8]==b"ARcover2" and prior==b"" and prior_image==trust.raw_image.hex(),
+                "bare mapper needs the full authenticated raw-tile relation")
+        return mapper.endpoints(trust,b"ASclaim1"+journal[40:],signed,notes)
     # The common endpoint, root/count and prior-claim fields have the source ABI.
     return source.join_claims(kind,trust,prior_image,prior,b"ASclaim1"+journal[40:],signed,notes)
 
@@ -137,10 +147,18 @@ def bind_source(kind,trust,range_image,prior_image,prior,journal,signed,notes):
 def read(kind,context,requests,packet):
     require(type(packet) is list and len(packet)==6 and packet[0] in (b"ARquery1",b"ARquery2"),"invalid range query")
     tag,old,ids,proof,rows,body=packet
-    v=issued.verify(context.native,sorted({q[0] for q in requests}),old)
-    checked_requests(kind,requests,context.native,v)
-    qs,pins=original_queries(requests,context.size,context.raw)
-    spans=open_views(context.count,context.directory,ids,proof)
+    if kind=="mapper":
+        require(type(context) is mapper.Approved and old==b"","wrong closure of bare semantic ranges")
+        qs,pins=mapper.jobs(requests,context.size,context.raw)
+        lookups=requests
+        count,root=context.keys,context.regular
+    else:
+        v=issued.verify(context.native,sorted({q[0] for q in requests}),old)
+        checked_requests(kind,requests,context.native,v)
+        qs,pins=original_queries(requests,context.size,context.raw)
+        lookups=[r[1:-1] for r in requests]
+        count,root=context.count,context.directory
+    spans=open_views(count,root,ids,proof)
     require(type(rows) is list and len(rows)==len(spans),"incomplete range directory")
     order=sorted(int.from_bytes(key,"big") for key in qs)
     intervals={k:[] for k in order}
@@ -176,7 +194,7 @@ def read(kind,context,requests,packet):
     answers,stats=inferred.read(context.size,roots,qs,pins,body,bind_roots=bind)
     cover={k:ranks.Windows(v) for k,v in intervals.items()}
     result=[]
-    for _,n,_,name,lo,hi,last,_ in requests:
+    for n,_,name,lo,hi,last in lookups:
         k=route(name)
         ans=answers[k.to_bytes(32,"big"),n,lo,hi,last]
         start=ans[-1][0] if last and ans else lo
@@ -193,7 +211,7 @@ def cold(kind,trust,fused_image,range_image,prior_image,host,notes,requests,cont
         path=Path(tmp)/"ranges.receipt"
         path.write_bytes(receipt)
         claim=verified_journal(host,fused_image,path)
-    require(claim[:40]==b"ARcover1"+bytes.fromhex(range_image),"unapproved normalized ranges")
+    require(claim[:8] in (b"ARcover1",b"ARcover2") and claim[8:40]==bytes.fromhex(range_image),"unapproved normalized ranges")
     if prior[:8]==b"ASold001":
         prior=source.expand_claim(kind,trust,requests,prior,b"ASclaim1"+claim[40:])
     return read(kind,bind_source(kind,trust,range_image,prior_image,prior,claim,signed,notes),requests,packet)

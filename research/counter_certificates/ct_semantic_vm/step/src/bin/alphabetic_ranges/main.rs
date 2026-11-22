@@ -12,7 +12,9 @@ fn main(){
     let mut bytes=Vec::new();
     env::stdin().read_to_end(&mut bytes).unwrap();
     let mut r=Input(&bytes);
-    assert_eq!(r.take(8),b"ARfuse01");
+    let check_raw=match r.take(8) {
+        b"ARfuse01"=>false, b"ARfuse02"=>true, _=>panic!("wrong range certificate input"),
+    };
     let policy=r.hash();
     let image=r.hash();
     let raw=r.hash();
@@ -50,9 +52,38 @@ fn main(){
         for _ in 0..i.trailing_ones() {value=h(&[1],&[&peaks.pop().unwrap(),&value]);}
         peaks.push(value);
     }
+    if check_raw {
+        let (mut checked,mut at)=(hash(b"CPCHAIN0"),0u64);
+        let mut forest:Vec<(u32,Hash)>=Vec::new();
+        for _ in 0..epoch {
+            let first=at;
+            let n=r.u32();
+            let groups=r.u32();
+            let names=r.hash();
+            assert!((1..=1<<20).contains(&n));
+            let end=at.checked_add(u64::from(n)).unwrap();
+            let mut roots=Vec::new();
+            while at<end {
+                let level=(end-at).ilog2().min(at.trailing_zeros());
+                let mut k=level;
+                let mut v=r.hash();
+                roots.extend(v);
+                while forest.last().is_some_and(|(j,_)|*j==k) {
+                    v=h(&[1],&[&forest.pop().unwrap().1,&v]); k+=1;
+                }
+                forest.push((k,v));
+                at+=1u64<<level;
+            }
+            let cells=h(b"CPRAWS01",&[&((roots.len()/32) as u32).to_be_bytes(),&roots]);
+            checked=h(b"CPCHAIN1",&[&checked,b"CPSRC001",&policy,&first.to_be_bytes(),&u64::from(n).to_be_bytes(),
+                                   &groups.to_be_bytes(),&cells,&names]);
+        }
+        let canonical=forest.into_iter().rev().map(|(_,v)|v).reduce(|right,left|h(&[1],&[&left,&right])).unwrap();
+        assert_eq!((checked,at,canonical),(chain,size,raw));
+    }
     r.done();
     let catalogue=peaks.into_iter().rev().reduce(|right,left|h(&[1],&[&left,&right])).unwrap();
-    let mut claim=b"ARcover1".to_vec();
+    let mut claim=(if check_raw {b"ARcover2"} else {b"ARcover1"}).to_vec();
     claim.extend(image); claim.extend(policy); claim.extend(size.to_be_bytes()); claim.extend(epoch.to_be_bytes());
     claim.extend(chain); claim.extend(raw); claim.extend(u64::from(count).to_be_bytes()); claim.extend(catalogue);
     claim.push(claims); claim.extend(prior);
