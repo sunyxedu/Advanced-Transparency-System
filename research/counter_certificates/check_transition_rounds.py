@@ -12,6 +12,17 @@ def work(states,steps,rounds):
     return rounds+states*(steps-rounds)
 
 
+def with_cache(states,counts,rounds):
+    """After stripping a known true prefix, the first true entry is absent from its cache."""
+    work(states,len(counts),rounds)
+    if any(not 0<=c<=states for c in counts) or counts[0]>=states:
+        raise ValueError("invalid cached domain")
+    unpaid=[states-c for c in counts[1:]]
+    # Every non-frontier layer must be completely covered. A chosen serial layer costs at most one call.
+    saving=sorted((max(0,missing-1) for missing in unpaid),reverse=True)
+    return 1+sum(unpaid)-sum(saving[:rounds-1])
+
+
 def minimax(states,steps):
     """Enumerate all permitted oracle fillings and all query sets; values denote the true minimum."""
     count=steps*states
@@ -71,10 +82,22 @@ def minimax(states,steps):
                 best=min(best,size+worst)
         return best
 
-    answers=[optimal((1<<len(assignments))-1,r) for r in range(1,steps+1)]
+    all_maps=(1<<len(assignments))-1
+    answers=[optimal(all_maps,r) for r in range(1,steps+1)]
     assert answers==[work(states,steps,r) for r in range(1,steps+1)]
+    shapes=0
+    # Identity responses for the cached cells give the adversary's worst permissible prior transcript.
+    for shape in range(0,1<<count,2):
+        mask=all_maps; counts=[0]*steps
+        for i in range(count):
+            if shape>>i&1:
+                mask&=by_entry[i][i%states]
+                counts[i//states]+=1
+        for rounds in range(1,steps+1):
+            assert optimal(mask,rounds)==with_cache(states,counts,rounds)
+        shapes+=1
     return dict(states=states,steps=steps,possible_sources=len(assignments),minimum_work=answers,
-                dynamic_states=optimal.cache_info().currsize)
+                cached_domain_patterns=shapes,dynamic_states=optimal.cache_info().currsize)
 
 
 if __name__=="__main__":
