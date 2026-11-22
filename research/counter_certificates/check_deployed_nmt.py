@@ -33,13 +33,18 @@ from weighted_group_dictionary import branch
 
 def build(out,fetch):
     import shutil
+    import fcntl
     dest=out/'native';dest.mkdir(exist_ok=True,parents=True)
-    (dest/'go.mod').write_text('module deployednmtcontrol\n\ngo 1.26.0\n\nrequire github.com/celestiaorg/nmt v0.24.5\n')
-    shutil.copyfile(Path(__file__).with_name('deployed_nmt_control')/'main.go',dest/'main.go')
     go=Path.home()/'go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.0.linux-amd64/bin/go'
     env=dict(os.environ,GOTOOLCHAIN='local');env['GOPROXY']='https://proxy.golang.org' if fetch else 'off'
-    subprocess.run([go,'mod','tidy'],cwd=dest,env=env,check=True)
-    binary=(out/'official-nmt').resolve();subprocess.run([go,'build','-trimpath','-o',binary,'.'],cwd=dest,env=env,check=True)
+    binary=(out/'official-nmt').resolve()
+    with (out/'build.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        (dest/'go.mod').write_text('module deployednmtcontrol\n\ngo 1.26.0\n\nrequire github.com/celestiaorg/nmt v0.24.5\n')
+        shutil.copyfile(Path(__file__).with_name('deployed_nmt_control')/'main.go',dest/'main.go')
+        subprocess.run([go,'mod','tidy'],cwd=dest,env=env,check=True)
+        require('github.com/celestiaorg/nmt v0.24.5 h1:B98yOeR5OZc/aNXYcSBZHurI1/7UX3pL/L5eBev+fTw=' in (dest/'go.sum').read_text().splitlines(), 'different pinned namespace module')
+        subprocess.run([go,'build','-trimpath','-o',binary,'.'],cwd=dest,env=env,check=True)
     return binary
 
 
@@ -74,14 +79,14 @@ def original_open(tape,rows,claimed):
     return opened
 
 
-def convert(kind,s,tool,bh_image,ctx):
+def convert(kind,s,tool,bh_image,ctx,*,wide=False):
     require(type(ctx) is list and len(ctx)==6 and ctx[0]==b'NMfromBH','invalid native source conversion')
     _,receipt,prior,sig,tape,body=ctx
     with TemporaryDirectory() as tmp:
         file=Path(tmp)/'flat.receipt';file.write_bytes(receipt)
         auth=flat.cold(kind,s.trust,bh_image,file,s.images[kind],prior,caps.decode(sig),s.host,s.notes)
     rows=original_open(tape,body,auth.anchor.last)
-    r=run_tool(tool,dict(Mode='build',Rows=list(map(box,rows)),Keys=[]))
+    r=run_tool(tool,dict(Mode='build-wide' if wide else 'build',Rows=list(map(box,rows)),Keys=[]))
     return auth,b64decode(r['Root'],validate=True),rows
 
 
@@ -163,12 +168,7 @@ def check_full(auth,rows,qs,fields):
     return tuple(tuple((p,values[p]) for p in match) for match in hits)
 
 
-def run(case,end,out,old,root,fetch):
-    tool=build(out,fetch);s,m,layout,parent,image,_,_,_=old_source.material(case,end,root,old)
-    old_pages=index.Archive()
-    for cut,rows in zip(m.cuts[1:],m.records,strict=True):old_pages.publish(cut.size,rows)
-    _,tape,_=old_source.old_shape(old_pages)
-    rows=[k.to_bytes(32,'big')+pack('>Q',p)+v for k,p,v in layout.rows]
+def named_cases(s,m,rows):
     keys=sorted({v[:32] for v in rows})
     candidates={'rare':questions(s,'ordinary',False),'popular':questions(s,'ordinary',True),'all':s.requests['ordinary']}
     from ct_balance_log import route
@@ -177,7 +177,18 @@ def run(case,end,out,old,root,fetch):
             name=f'unregistered-public-open-range-{i}'.encode();k=route(name).to_bytes(32,'big')
             if k not in keys and (k<keys[0] or k>keys[-1])==outside:break
         else:raise AssertionError('missing disjoint absence fixture')
-        v=s.views['ordinary'][-1];candidates[role]=[[len(m.cuts)-1,end,v.raw,name,0,end,False,v.mapping]]
+        v=s.views['ordinary'][-1];candidates[role]=[[len(m.cuts)-1,v.size,v.raw,name,0,v.size,False,v.mapping]]
+    return keys,candidates
+
+
+def run(case,end,out,old,root,fetch):
+    from ct_balance_log import route
+    tool=build(out,fetch);s,m,layout,parent,image,_,_,_=old_source.material(case,end,root,old)
+    old_pages=index.Archive()
+    for cut,rows in zip(m.cuts[1:],m.records,strict=True):old_pages.publish(cut.size,rows)
+    _,tape,_=old_source.old_shape(old_pages)
+    rows=[k.to_bytes(32,'big')+pack('>Q',p)+v for k,p,v in layout.rows]
+    keys,candidates=named_cases(s,m,rows)
     asks=sorted({route(q[3]).to_bytes(32,'big') for qs in candidates.values() for q in qs})
     result=run_tool(tool,dict(Mode='build',Rows=list(map(box,rows)),Keys=list(map(box,asks))))
     bykey={b64decode(p['Key'],validate=True):p for p in result['Proofs']};origin=b64decode(result['Root'],validate=True)

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"math/bits"
 	"os"
 
 	"github.com/celestiaorg/nmt"
@@ -25,6 +26,8 @@ type request struct {
 	Keys   [][]byte
 	Root   []byte
 	Proofs []proof
+	Count  int
+	Tokens [][]byte
 }
 type response struct {
 	Root   []byte
@@ -61,6 +64,54 @@ func run() error {
 	if err := json.NewDecoder(os.Stdin).Decode(&req); err != nil {
 		return err
 	}
+	if req.Mode == "verify-wide" {
+		if req.Count <= 0 || len(req.Root) != 112 {
+			return fmt.Errorf("invalid original composite namespace")
+		}
+		h := nmt.NewNmtHasher(sha256.New(), 40, false)
+		cursor := 0
+		var visit func(int) ([]byte, error)
+		visit = func(n int) ([]byte, error) {
+			if cursor >= len(req.Tokens) {
+				return nil, fmt.Errorf("missing native range node")
+			}
+			op := req.Tokens[cursor]
+			cursor++
+			switch len(op) {
+			case 112:
+				if e := h.ValidateNodeFormat(op); e != nil {
+					return nil, e
+				}
+				return op, nil
+			case 72:
+				if n != 1 {
+					return nil, fmt.Errorf("nonleaf offered for a range")
+				}
+				return h.HashLeaf(op)
+			case 0:
+				if n < 2 {
+					return nil, fmt.Errorf("invalid original range fork")
+				}
+				w := 1 << (bits.Len(uint(n-1)) - 1)
+				left, e := visit(w)
+				if e != nil {
+					return nil, e
+				}
+				right, e := visit(n - w)
+				if e != nil {
+					return nil, e
+				}
+				return h.HashNode(left, right)
+			default:
+				return nil, fmt.Errorf("wrong native range token")
+			}
+		}
+		got, e := visit(req.Count)
+		if e != nil || cursor != len(req.Tokens) || !bytes.Equal(got, req.Root) {
+			return fmt.Errorf("rejected composite namespace root")
+		}
+		return json.NewEncoder(os.Stdout).Encode(true)
+	}
 	if req.Mode == "verify" {
 		for _, p := range req.Proofs {
 			if !checked(req.Root, p) {
@@ -69,10 +120,14 @@ func run() error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(len(req.Proofs))
 	}
-	if req.Mode != "build" {
+	if req.Mode != "build" && req.Mode != "build-wide" {
 		return fmt.Errorf("unknown NMT operation")
 	}
-	t := nmt.New(sha256.New(), nmt.NamespaceIDSize(32), nmt.IgnoreMaxNamespace(false))
+	width := 32
+	if req.Mode == "build-wide" {
+		width = 40
+	}
+	t := nmt.New(sha256.New(), nmt.NamespaceIDSize(width), nmt.IgnoreMaxNamespace(false))
 	var previous []byte
 	for _, v := range req.Rows {
 		if len(v) != 72 || previous != nil && bytes.Compare(previous, v[:40]) >= 0 {
@@ -88,6 +143,9 @@ func run() error {
 		return err
 	}
 	res := response{Root: root}
+	if width == 40 {
+		return json.NewEncoder(os.Stdout).Encode(res)
+	}
 	for _, key := range req.Keys {
 		if len(key) != 32 {
 			return fmt.Errorf("unrecognized original route")
