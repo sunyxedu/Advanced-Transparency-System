@@ -140,7 +140,7 @@ def receive(case,kind,qfile,file,dates):
     return ans,obs
 
 
-def detached(case,kind,qfile,wire,dates,stats,*,core=None):
+def detached(case,kind,qfile,wire,dates,stats,*,core=None,peak_kib_file=None):
     store,_,_,wasm,mapper,notes=config(case);_,program,_,_=service.locations(case)
     public={store/'trust',program,program.parent/'source.id',notes,wasm,mapper,service.NATIVE,service.ROOT/'reader',service.PROFILES/case/'profile.json'}
     if kind=='native-isa':public.add(service.PHYSICAL)
@@ -155,6 +155,7 @@ def detached(case,kind,qfile,wire,dates,stats,*,core=None):
             target=Path(scratch)/f;target.parent.mkdir(parents=True,exist_ok=True);target.symlink_to(f.resolve())
         cmd=[sys.executable,Path(__file__).resolve(),'receive',case,kind,'--request',qfile.resolve(),'--packet',wire.resolve(),'--stats',stats.resolve(),'--dates',*map(str,dates)]
         if core is not None:cmd=['taskset','-c',str(core),*cmd]
+        if peak_kib_file is not None:cmd=['/usr/bin/time','-o',str(peak_kib_file.resolve()),'-f','%M',*cmd]
         return subprocess.run(cmd,capture_output=True,cwd=scratch)
 
 

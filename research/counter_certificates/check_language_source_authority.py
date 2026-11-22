@@ -27,6 +27,7 @@ def build():
     tools=Path('tmp/ct-semantic-vm-2026-11-18').resolve();os.environ['CARGO_NET_OFFLINE']='true'
     name='language_source_authority';image=compile_layer('step',None,None,(tools/'rust/bin/rustc',tools/'target/release/ct-semantic-host'),
                       Path('tmp/batch-source-cut-2026-11-22/rv-target').resolve(),scratch.resolve(),'00'*32,binary=name)
+    require(image=='9b6ca8ee064bdf48cea470afe933e842bca12bb7c015523ae1c0348d81ad4518','different reproducible historical root endorser')
     code=(scratch/(name+'.bin')).read_bytes();(base/(name+'.bin')).write_bytes(code);(base/(name+'.id')).write_text(image+'\n')
     print(json.dumps(dict(revision=rev,image=image,binary_sha256=sha256(code).hexdigest())),flush=True)
 
