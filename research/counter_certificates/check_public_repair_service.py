@@ -5,7 +5,6 @@ from hashlib import sha256
 from pathlib import Path
 from random import Random
 
-import zstandard
 
 from check_extended_source_queries import questions
 from check_shared_native_histories import obtain
@@ -16,21 +15,10 @@ import licensed_record_projection as licensed
 from licensed_projection_receiver import get_journal
 from packed_digit_runs import require
 from prefix_moment_archive import ROOT
-from public_repair_service import sheet_wire,original_replay,source_projection
+from public_repair_service import sheet_wire,original_replay,source_projection,wire,unwire
 from shared_window_service import pack_questions
 import shared_window_codec as codec
 from universal_row_repair import BlobSheets,RepairStore,encode_names,symbols
-
-
-def wire(obj):
-    data=caps.encode(obj);comp=b'RZ1'+zstandard.ZstdCompressor(level=12).compress(data)
-    return min(b'RC1'+data,comp,key=len)
-
-
-def unwire(v):
-    require(v[:3] in (b'RZ1',b'RC1'),'unknown public packet')
-    data=zstandard.ZstdDecompressor().decompress(v[3:],max_output_size=1<<30,allow_extra_data=False) if v[:3]==b'RZ1' else v[3:]
-    return caps.decode(data)
 
 
 def family(n,output):

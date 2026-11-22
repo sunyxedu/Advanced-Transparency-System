@@ -2,6 +2,7 @@
 
 from array import array
 from sys import byteorder
+import zstandard
 
 import checkpoint_manifest as manifest
 from ct_cold_disclosure import TreeHash
@@ -14,6 +15,17 @@ import shared_window_genesis as genesis
 import shared_window_genesis_head as signed
 from shared_window_service import release
 from universal_row_repair import P,decoded_bytes,decoded_labels,decoded_raw
+
+
+def wire(obj):
+    data=caps.encode(obj);comp=b'RZ1'+zstandard.ZstdCompressor(level=12).compress(data)
+    return min(b'RC1'+data,comp,key=len)
+
+
+def unwire(v):
+    require(v[:3] in (b'RZ1',b'RC1'),'unknown public packet')
+    data=zstandard.ZstdDecompressor().decompress(v[3:],max_output_size=1<<30,allow_extra_data=False) if v[:3]==b'RZ1' else v[3:]
+    return caps.decode(data)
 
 
 def field_bytes(vals):
@@ -42,7 +54,7 @@ def open_sheet(wire,n):
     return dict(tags=[field_words(x) for x in v[2]],payload=field_words(v[3]),raw=[field_words(x) for x in v[4]])
 
 
-def source_projection(kind,trust,source_type,journal,signal,calendar,requests,bodies,guesses,holes,budget,wire,go,*,raw_pin=True):
+def source_projection(kind,trust,source_type,journal,signal,calendar,requests,bodies,guesses,holes,budget,wire,go,*,raw_pin=True,raw_errors=0):
     licensed.licensed_dates(kind,trust,source_type,journal,calendar)
     n=calendar[-1];pins,held,_=genesis.public_request(calendar,requests)
     require(len(guesses)==n and all(type(i) is int and 0<=i<n and type(b) is bytes for i,b in bodies.items()),'invalid partial original input')
@@ -51,7 +63,9 @@ def source_projection(kind,trust,source_type,journal,signal,calendar,requests,bo
     known=[TreeHash.leaf(bodies[i]) if i in bodies else None for i in range(n)]
     if raw_pin and 1 in pins and known[0] is None:known[0]=pins[1]
     erased=sum(v is None for v in known)
-    leaves=decoded_raw(known,sheet['raw']) if erased else known
+    leaves=decoded_raw(known,sheet['raw'],raw_errors) if erased or raw_errors else known
+    if raw_errors:
+        bodies={i:v for i,v in bodies.items() if known[i]==leaves[i]}
     answers,checked=authorize_recovered(kind,trust,source_type,journal,signal,calendar,requests,bodies,labels,leaves,go)
     return answers,dict(**work,raw_erasures=erased,**checked)
 
