@@ -57,6 +57,9 @@ class Band:
 
     def extend(self,raw,end):
         i=end-self.step;n=self.count
+        if self.low==0 and self.step==1:
+            self.prefix.append(((self.prefix[-1] if self.prefix else 0)+raw[i])%P)
+            return
         add=transform(raw[i:end],i,self.low,n)
         prior=len(self.prefix)-n
         if prior>=0:add=array('Q',((v+self.prefix[prior+j])%P for j,v in enumerate(add)))
@@ -73,20 +76,23 @@ class MomentArchive:
         require(type(max_degree) is int and 0<max_degree<=1<<31,'invalid moment capacity')
         self.raw=array('Q');self.bands=[Band(k,max_degree,profile) for k in range(max_degree.bit_length())]
 
+    def mark(self):
+        return len(self.raw),[len(b.prefix) for b in self.bands]
+
+    def restore(self,mark):
+        old,original=mark;del self.raw[old:]
+        for b,n in zip(self.bands,original,strict=True):del b.prefix[n:]
+
     def extend(self,values):
-        old=len(self.raw)
+        mark=self.mark();old=mark[0]
         try:
             for v in values:
                 require(type(v) is int and 0<=v<P,'noncanonical field word')
                 self.raw.append(v)
-            # Band writes are staged to roll back a partially failed extension.
-            original=[len(b.prefix) for b in self.bands]
             for b in self.bands:
                 for end in range((old//b.step+1)*b.step,len(self.raw)+1,b.step):b.extend(self.raw,end)
         except BaseException:
-            del self.raw[old:]
-            if 'original' in locals():
-                for b,n in zip(self.bands,original):del b.prefix[n:]
+            self.restore(mark)
             raise
 
     def prefix(self,size,count):

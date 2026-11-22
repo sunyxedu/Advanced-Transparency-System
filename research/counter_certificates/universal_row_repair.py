@@ -1,0 +1,249 @@
+"""Repair an original chronological raw/semantic projection from reusable prefix words. Origin checks are separate."""
+
+from array import array
+from hashlib import sha256
+from struct import pack
+from ct_semantic_index import key_bytes,varint
+from compact_manifest_projection import natural
+from monotone_graph import Reader
+from packed_digit_runs import require
+from prefix_moment_archive import G,P,MomentArchive,transform
+
+RADIX=1<<32
+
+
+def encode_names(names):
+    keys=sorted(set(names))
+    require(all(key_bytes(k) for k in keys),'invalid original mapping key')
+    data=b''.join(varint(len(k))+k for k in keys)
+    require(len(data)<RADIX-1,'individual mapping exceeds registered row length')
+    return data
+
+
+def decode_names(data):
+    r=Reader(data);keys=[]
+    while r.at<len(data):
+        k=r.take(natural(r))
+        require(key_bytes(k) and (not keys or keys[-1]<k),'noncanonical repaired mapping')
+        keys.append(k)
+    return keys
+
+
+def tags(data):
+    if not data:return (0,0,0,0,0)
+    h=sha256(b'TLRowKey1'+data).digest()
+    return (len(data)*RADIX+int.from_bytes(h[:4],'big'),
+            *(int.from_bytes(h[i:i+7],'big') for i in range(4,32,7)))
+
+
+def symbols(data):
+    return [int.from_bytes(data[i:i+7],'little') for i in range(0,len(data),7)]
+
+
+def raw_fields(h):
+    require(type(h) is bytes and len(h)==32,'incorrect original raw digest')
+    value=int.from_bytes(h,'little');parts=[]
+    for _ in range(4):
+        value,lo=divmod(value,P);parts.append(lo)
+    return (*parts,value)
+
+
+def polynomial(roots):
+    c=[1]
+    for a in roots:
+        c=[(v-a*w)%P for v,w in zip([0,*c],[*c,0],strict=True)]
+    return c
+
+
+def eval_poly(c,x):
+    y=0
+    for v in reversed(c):y=(y*x+v)%P
+    return y
+
+
+def recurrence(seq):
+    c=[1];previous=[1];length=0;gap=1;last=1
+    for j,s in enumerate(seq):
+        discrepancy=(s+sum(c[t]*seq[j-t] for t in range(1,length+1)))%P
+        if not discrepancy:gap+=1;continue
+        saved=c.copy()
+        factor=discrepancy*pow(last,-1,P)%P
+        c.extend([0]*max(0,len(previous)+gap-len(c)))
+        for k,v in enumerate(previous):c[k+gap]=(c[k+gap]-factor*v)%P
+        if 2*length<=j:
+            length=j+1-length;previous=saved;last=discrepancy;gap=1
+        else:gap+=1
+    return list(reversed(c[:length+1]))
+
+
+def locate(delta,holes,budget,n):
+    kill=polynomial([pow(G,i,P) for i in holes])
+    require(len(delta)>=len(holes)+2*budget,'too few locator words')
+    filtered=[sum(v*delta[j+k] for k,v in enumerate(kill))%P for j in range(2*budget)]
+    c=recurrence(filtered)
+    require(len(c)<=budget+1,'locator exceeds the claimed error radius')
+    if len(c)==1:return set()
+    found=set();a=1
+    for i in range(n):
+        if not eval_poly(c,a):found.add(i)
+        a=a*G%P
+    require(len(found)==len(c)-1 and found.isdisjoint(holes),'singular or out-of-range locator')
+    return found
+
+
+class Vandermonde:
+    def __init__(self,positions):
+        self.ids=sorted(positions)
+        xs=[pow(G,i,P) for i in self.ids]
+        self.d=list(reversed(polynomial(xs)))
+        derivative=[j*self.d[j]%P for j in range(1,len(self.d))]
+        self.points=[pow(a,-1,P) for a in xs]
+        self.scale=[-a*pow(eval_poly(derivative,z),-1,P)%P for a,z in zip(xs,self.points,strict=True)]
+
+    def solve(self,moments):
+        n=len(self.ids)
+        require(len(moments)>=n,'too few erasure words')
+        numerator=[sum(self.d[j]*moments[k-j] for j in range(k+1))%P for k in range(n)]
+        return [v*eval_poly(numerator,z)%P for v,z in zip(self.scale,self.points,strict=True)]
+
+
+def difference(source,estimate):
+    n=len(source);vals=transform(array('Q',estimate),0,0,n)
+    return [(x-y)%P for x,y in zip(source,vals,strict=True)]
+
+
+def repair_column(source,known,positions,solver=None):
+    solver=solver or Vandermonde(positions)
+    if not solver.ids:return list(known)
+    masked=array('Q',known)
+    for i in solver.ids:masked[i]=0
+    got=solver.solve(difference(source[:len(solver.ids)],masked))
+    for i,v in zip(solver.ids,got,strict=True):masked[i]=v
+    return masked
+
+
+class BlobSheets:
+    def __init__(self,capacity):
+        self.tags=[MomentArchive(capacity) for _ in range(5)]
+        self.data=MomentArchive(capacity)
+        self.offsets=[0]
+
+    def add(self,data):
+        if not data:return
+        require(all(type(v) is bytes and len(v)<RADIX-1 for v in data),'unsupported original byte length')
+        words=[symbols(row) for row in data]
+        fields=list(zip(*(tags(v) for v in data),strict=True))
+        archives=[*self.tags,self.data];marks=[a.mark() for a in archives];old=len(self.offsets)
+        try:
+            for a,v in zip(self.tags,fields,strict=True):a.extend(v)
+            self.data.extend(x for row in words for x in row)
+            for row in words:self.offsets.append(self.offsets[-1]+len(row))
+        except BaseException:
+            del self.offsets[old:]
+            for a,m in zip(archives,marks,strict=True):a.restore(m)
+            raise
+
+    def sheet(self,n,*,location,lanes,payload):
+        require(0<=n<len(self.offsets) and 0<=lanes<=5 and 0<=payload<=self.offsets[n],'invalid public repair envelope')
+        return dict(tags=[list(a.prefix(n,location)[0]) for a in self.tags[:lanes]],
+                    payload=list(self.data.prefix(self.offsets[n],payload)[0]))
+
+
+class RepairStore:
+    def __init__(self,capacity):
+        self.labels=BlobSheets(capacity)
+        self.leaves=[MomentArchive(capacity) for _ in range(5)]
+        self.first_carry=None
+
+    def append(self,bodies,labels):
+        data=[encode_names(names) for names in labels]
+        require(len(bodies)==len(data),'incomplete source rows')
+        if not data:return
+        origin=[raw_fields(h) for h in bodies]
+        marks=[a.mark() for a in self.leaves]
+        first=self.first_carry
+        try:
+            if first is None:
+                first=next((len(self.labels.offsets)-1+i for i,v in enumerate(origin) if v[4]),None)
+            for a,v in zip(self.leaves,zip(*origin,strict=True),strict=True):a.extend(v)
+            self.labels.add(data)
+        except BaseException:
+            for a,m in zip(self.leaves,marks,strict=True):a.restore(m)
+            raise
+        self.first_carry=first
+
+    def publish(self,n,*,erasures,errors,lanes,payload,raw):
+        require(0<=erasures<=n and 0<=errors<=n-erasures and 0<=raw<=n,'invalid repair counts')
+        out=self.labels.sheet(n,location=erasures+2*errors,lanes=lanes,payload=payload)
+        cols=4+int(self.first_carry is not None and self.first_carry<n)
+        out['raw']=[list(a.prefix(n,raw)[0]) for a in self.leaves[:cols]]
+        return out
+
+
+def decoded_bytes(guesses,holes,budget,tag_sheet,payload_sheet,*,known_lengths=None,byte_limit=1<<30):
+    n=len(guesses);holes=set(holes);needed=len(holes)+2*budget
+    require(all(type(i) is int and 0<=i<n for i in holes) and type(budget) is int and 0<=budget<=n and
+            0<=len(tag_sheet)<=5 and (tag_sheet or known_lengths is not None and not budget),
+            'invalid semantic erasure set')
+    require(all(type(v) is bytes for v in guesses),'non-byte candidate')
+    full=[tags(v) for v in guesses] if tag_sheet else []
+    bad=set(holes);deltas=[]
+    for lane,source in enumerate(tag_sheet):
+        require(len(source)>=needed,'location capacity is too small')
+        diff=difference(source[:needed],[row[lane] for row in full])
+        deltas.append(diff);bad.update(locate(diff,holes,budget,n))
+    require(len(bad)<=len(holes)+budget,'too many different original rows')
+    solver=Vandermonde(bad);recovered={}
+    for lane,diff in enumerate(deltas):
+        for i,adjust in zip(solver.ids,solver.solve(diff),strict=True):
+            recovered.setdefault(i,[]).append((full[i][lane]+adjust)%P)
+    if known_lengths is None:
+        lengths=[len(v) for v in guesses]
+        for i in bad:lengths[i]=recovered[i][0]//RADIX
+    else:
+        lengths=known_lengths
+        require(len(lengths)==n and all(type(l) is int and 0<=l<RADIX-1 and
+                (i in bad or l==len(guesses[i])) for i,l in enumerate(lengths)),'invalid original lengths')
+    require(sum(lengths)<=byte_limit,'repaired source exceeds expanded length bound')
+    positions=[];known=array('Q')
+    for i,l in enumerate(lengths):
+        w=(l+6)//7
+        if i in bad:
+            positions.extend(range(len(known),len(known)+w));known.extend([0]*w)
+        else:known.extend(symbols(guesses[i]))
+    require(len(payload_sheet)>=len(positions),'incomplete common payload prefix')
+    fixed=repair_column(payload_sheet,known,positions)
+    at=0;out=[]
+    for i,l in enumerate(lengths):
+        cnt=(l+6)//7
+        if i in bad:
+            v=fixed[at:at+cnt]
+            require(all(x<1<<56 for x in v),'invalid repaired character data')
+            data=b''.join(int(x).to_bytes(7,'little') for x in v)
+            require(not any(data[l:]),'noncanonical final repair word')
+            row=data[:l]
+            require(not tag_sheet or tuple(recovered[i])==tags(row)[:len(tag_sheet)],'repaired row header mismatch')
+            out.append(row)
+        else:out.append(guesses[i])
+        at+=cnt
+    return out,dict(suspect=solver.ids,payload_words=len(positions))
+
+
+def decoded_labels(guesses,holes,budget,tag_sheet,payload_sheet,*,byte_limit=1<<30):
+    data,stats=decoded_bytes([encode_names(v) for v in guesses],holes,budget,tag_sheet,payload_sheet,byte_limit=byte_limit)
+    return [decode_names(v) for v in data],stats
+
+
+def decoded_raw(known,sheet):
+    require(len(sheet) in (4,5),'invalid raw repair width')
+    missing=[i for i,v in enumerate(known) if v is None]
+    solver=Vandermonde(missing);n=len(known)
+    sources=[raw_fields(h) if h is not None else (0,)*5 for h in known]
+    rebuilt=[repair_column(v,[row[c] for row in sources],missing,solver) for c,v in enumerate(sheet)]
+    out=list(known)
+    for i in missing:
+        value=0
+        for lane in reversed(rebuilt):value=value*P+lane[i]
+        require(value.bit_length()<=256,'invalid restored raw leaf')
+        out[i]=value.to_bytes(32,'little')
+    return out
