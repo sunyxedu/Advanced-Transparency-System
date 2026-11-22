@@ -109,8 +109,10 @@ def native_controls():
                 raw={p:rows[p] for p in choices}
                 f=Frontier(specs,choices)
                 wire=f.prove(native,raw)
-                f.verify(roots,raw,wire)
+                checked=f.verify(roots,raw,wire,rfc_prefixes=(m,) if m<n else ())
                 if m<n:
+                    assert checked['rfc_prefixes'][m]==tree.at(m).root
+                    assert checked['additional_rfc_forks']<=max(0,m.bit_count()-1)
                     held=Frontier([(RFC,m),(RFC,n)],choices)
                     assert held.prove(native,raw)==wire
                     held.verify((tree.at(m).root,roots[1]),raw,wire)

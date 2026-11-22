@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from ct_cold_disclosure import TreeHash
 from packed_digit_runs import require
+from rfc_source_batch import aligned_widths
 from vindex_history import digest, uint
 
 
@@ -42,6 +43,7 @@ class Frontier:
                 all(a<b for a,b in zip(self.required,self.required[1:])), 'invalid original record selection')
         shapes={}
         self.views=[Structure(layout,n,shapes) for layout,n in views]
+        self.shape_ids=shapes
         newest=self.views[-1]
         known={(v.size,v.root_id):i for i,v in enumerate(self.views)}
         self.cells=[]
@@ -90,7 +92,7 @@ class Frontier:
             material.append(h)
         return b''.join(material)
 
-    def verify(self,roots,raw,wire):
+    def verify(self,roots,raw,wire,*,rfc_prefixes=()):
         require(len(roots)==len(self.views) and all(map(digest,roots)) and type(wire) is bytes and len(wire)%32==0
                 and type(raw) is dict and all(type(v) is bytes for v in raw.values()), 'invalid common-cut evidence')
         runs=self._coverage(raw)
@@ -131,5 +133,33 @@ class Frontier:
             return nodes[key]
         for expected,view in zip(roots,self.views,strict=True):
             require(root(view,view.root)==expected,'different original checkpoint or record')
-        return dict(cells=len(self.cells),sibling_hashes=used//32,opened_leaves=leaves,internal_hashes=forks,
-                    claimed=len(self.required))
+        outcome=dict(cells=len(self.cells),sibling_hashes=used//32,opened_leaves=leaves,internal_hashes=forks,
+                     claimed=len(self.required))
+        if rfc_prefixes:
+            # A strictly later RFC view forces every earlier peak to be evaluated. Reuse already checked suffixes.
+            shapes=dict(self.shape_ids)
+            extra=0
+            derived={}
+            available={v.size for v in self.views}
+            for m in rfc_prefixes:
+                require(uint(m) and m in available and m<newest.size,'unknown strict original prefix')
+                right=0
+                value=TreeHash.empty
+                code=0
+                for width in reversed(aligned_widths(0,m)):
+                    start=m-right-width
+                    slot=start,width,-width
+                    require(slot in nodes,'this link did not expose the necessary original peak')
+                    if not right:
+                        value,code=nodes[slot],-width
+                    else:
+                        code=shapes.setdefault((-width,code),len(shapes)+1)
+                        merged=start,width+right,code
+                        if merged not in nodes:
+                            nodes[merged]=TreeHash.join(nodes[slot],value)
+                            extra+=1
+                        value=nodes[merged]
+                    right+=width
+                derived[m]=value
+            outcome.update(rfc_prefixes=derived,additional_rfc_forks=extra)
+        return outcome
