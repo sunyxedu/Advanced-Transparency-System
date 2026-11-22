@@ -1,7 +1,5 @@
 """One RFC tree cut supplies chosen raw leaves, every original publication tile, and all application raw prefix digests."""
 
-from bisect import bisect_left
-
 from ct_cold_disclosure import TreeHash
 from monotone_graph import Reader
 from packed_digit_runs import require
