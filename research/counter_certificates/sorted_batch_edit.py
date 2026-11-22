@@ -146,6 +146,15 @@ def _old_ranks(snapshot,keys):
     return ranks
 
 
+def _guard_ranks(gaps,count):
+    guards=[]
+    for gap in gaps:
+        for rank in (gap-1,gap):
+            if 0<=rank<count and (not guards or rank>guards[-1]):
+                guards.append(rank)
+    return guards
+
+
 class _Walk:
     """Only visit native branches actually split in the two common cuts."""
     def __init__(self,snapshot,join_code):
@@ -211,8 +220,7 @@ def generate(old_snap,new_snap,fresh,*,disclose_all=False):
     old,new=_Walk(old_snap,1),_Walk(new_snap,2)
     keys=[key for key,_ in incoming]
     gaps=_old_ranks(old_snap,keys)
-    guards=(list(range(count)) if disclose_all else
-            sorted({g for rank in gaps for g in (rank-1,rank) if 0<=g<count}))
+    guards=range(count) if disclose_all else _guard_ranks(gaps,count)
     terms=bytearray()
     i=j=guard=m=0
     while i<count or j<len(incoming):
