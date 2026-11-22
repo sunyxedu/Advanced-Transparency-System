@@ -22,6 +22,7 @@ from temporal_replay_storage import Store
 from temporal_replay_tape import inflated,Tape
 from output_conditioned_replay import Covered
 from temporal_deferred_control import Deferred
+from remote_native_residual import Remote
 
 
 class Raw:
@@ -106,7 +107,7 @@ class Queries:
         return output
 
 
-def read(trust,kind,calendar,requests,file,reader,wasm,go,*,transport_batch=256,conditioned=False,residual_limit=4096,chronological=None):
+def read(trust,kind,calendar,requests,file,reader,wasm,go,*,transport_batch=256,conditioned=False,residual_limit=4096,chronological=None,remote=None):
     require(kind in ('ordinary','grouped') and transport_batch>=1,'invalid native replay mode')
     pins,issued,n=public_request(calendar,requests)
     epochs=sorted(issued)
@@ -118,6 +119,10 @@ def read(trust,kind,calendar,requests,file,reader,wasm,go,*,transport_batch=256,
         source=(None if conditioned else Deferred(epochs,trust.rules(),grouped,immediate=chronological=='immediate')
                 if chronological else Store(home,epochs[-1],grouped=grouped))
         covered=Covered(requests,home,residual_limit) if conditioned else None
+        if remote is not None:
+            require(covered is not None,'external normalization requires query-complement mode')
+            file_name,mode,cap,build=remote
+            covered.residual=Remote(calendar,covered.hashes,grouped,file_name,mode,cap,build=build)
         try:
             with inflated(file) as (layout,stream):
                 tape=Tape(stream,layout,n,home)
@@ -168,6 +173,7 @@ def read(trust,kind,calendar,requests,file,reader,wasm,go,*,transport_batch=256,
             rules=trust.rules()
             if conditioned:
                 covered.closed(n);roots,cost=covered.evaluate(epochs,rules,grouped=grouped)
+                if remote is not None:cost.update(covered.residual.finish())
             elif chronological:
                 roots,cost=source.result(epochs)
             else:

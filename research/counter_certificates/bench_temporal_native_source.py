@@ -88,13 +88,16 @@ def worker(a):
         if wire[:3]==b'GRB':wire=b'GR1'+wire[3:4]+brotli_bytes(wire[4:],compress=False)
         result,cost=original.read(trust,a.role,calendar,q,wire,reader,wasm,go,transport_batch=256)
     else:
-        result,cost=read(trust,a.role,calendar,q,path,reader,wasm,go,conditioned=a.mode=='covered',residual_limit=a.limit,
+        ext=a.mode in ('sha','private')
+        sidecar=ROOT/(a.case+'-'+a.role+'-'+a.cohort+'-'+a.mode+str(a.lanes)+'.reorder')
+        result,cost=read(trust,a.role,calendar,q,path,reader,wasm,go,conditioned=a.mode=='covered' or ext,residual_limit=a.limit,
+                         remote=(sidecar,a.mode,a.lanes,a.build_advice) if ext else None,
                          chronological=a.mode if a.mode in ('immediate','deferred') else None)
     elapsed=perf_counter()-start
     peak=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     assert [sha256(caps.encode(v)).digest() for v in result]==caps.decode(gold.read_bytes())
     return dict(wall_seconds=elapsed,receiver_peak_kib=peak,receiver_initial_peak_kib=start_rss,answers=len(result),
-                returned=sum(map(len,result)),input_bytes=path.stat().st_size,cost=cost)
+                returned=sum(map(len,result)),input_bytes=path.stat().st_size+cost.get('advice_bytes',0),cost=cost)
 
 
 if __name__=='__main__':
@@ -102,6 +105,7 @@ if __name__=='__main__':
     p.add_argument('case',choices=('go','sabre','large'));p.add_argument('role',nargs='?',default='ordinary')
     p.add_argument('cohort',nargs='?',default='archive');p.add_argument('--mode',default='covered')
     p.add_argument('--limit',type=int,default=4096);p.add_argument('--repeat',type=int,default=3)
+    p.add_argument('--lanes',type=int,default=16);p.add_argument('--build-advice',action='store_true')
     a=p.parse_args();ROOT.mkdir(parents=True,exist_ok=True)
     if a.action=='prepare':prepare_large() if a.case=='large' else prepare_small(a.case)
     elif a.action=='run':print(json.dumps(worker(a)))

@@ -1,0 +1,166 @@
+"""Seekable local transport for external source permutations using either SHA queues or a fresh verifier coin."""
+
+from contextlib import ExitStack
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+from secrets import randbelow
+from struct import pack,unpack
+
+import zstandard
+
+from ct_semantic_index import varint
+from packed_digit_runs import require
+from verified_stream_shuffle import Banks,Tails,route_steps
+
+MAGIC=b'RTsort01'
+FIELD=(1<<521)-1
+
+
+def take(f,n):
+    require(0<=n,'invalid byte count')
+    value=f.read(n)
+    require(len(value)==n,'truncated reorder tape')
+    return value
+
+
+def natural(f):
+    v=0
+    for shift in range(0,64,7):
+        b=take(f,1)[0];v|=(b&127)<<shift
+        if b<128:
+            require(v<1<<64 and (not shift or b),'invalid reorder integer')
+            return v
+    raise ValueError('invalid reorder integer')
+
+
+def token_hash(value):
+    return int.from_bytes(sha256(b'TLperm01'+value).digest(),'big')
+
+
+class Product:
+    def __init__(self,challenge):
+        self.r=challenge;self.v=1;self.count=0
+    def add(self,value):
+        self.v=self.v*(self.r-token_hash(value))%FIELD;self.count+=1
+    def seal(self):return self.count,self.v
+
+
+class Sender:
+    def __init__(self,key):
+        self.values=[];self.key=key
+    def observe(self,value):
+        self.values.append(value)
+    def ordered(self):
+        return iter(sorted(self.values,key=self.key))
+    def encode(self,mode,cap,render):
+        src=self.values;n=len(src);out=BytesIO();out.write(varint(n))
+        if not n:return out.getvalue(),dict(count=0,width=0,passes=0)
+        order=sorted(range(n),key=lambda i:self.key(src[i]))
+        greedy=Tails();colors=[greedy.insert(self.key(v)) for v in src];width=len(greedy.items)
+        if mode=='private':steps=[(range(n),order,None)];fmt=0
+        elif width<=cap:steps=[(range(n),order,colors)];fmt=1
+        else:steps=route_steps(order,cap);fmt=2
+        out.write(bytes([fmt]));out.write(varint(len(steps)))
+        if fmt==2:
+            for i in range(n):out.write(varint(steps[0][2][i]))
+        for j,(_,permutation,lanes) in enumerate(steps):
+            after=steps[j+1][2] if j+1<len(steps) else None
+            for i in permutation:
+                if lanes is not None:out.write(varint(lanes[i]))
+                if after is not None:out.write(varint(after[i]))
+                v=render(src[i]);out.write(varint(len(v)));out.write(v)
+        return out.getvalue(),dict(count=n,width=width,passes=len(steps))
+
+
+class Receiver:
+    def __init__(self,f,key,parse,mode,cap,max_count,max_item):
+        self.f=f;self.key=key;self.parse=parse;self.cap=cap;self.max_item=max_item
+        self.n=natural(f);require(self.n<=max_count,'reorder item count exceeds input budget')
+        self.count=0;self.done=False;self.started=False
+        self.r=randbelow(FIELD) if mode=='private' else None
+        self.fmt=0 if mode=='private' else 1;self.steps=0
+        if self.n:
+            self.fmt=take(f,1)[0];self.steps=natural(f)
+            require(self.fmt in ((0,) if mode=='private' else (1,2)) and
+                    1<=self.steps<=max(1,2*self.n.bit_length()) and (self.fmt==2 or self.steps==1),
+                    'invalid reorder plan')
+        self.greedy=Tails()
+        self.bank=self.fresh()
+
+    def fresh(self):return Product(self.r) if self.fmt==0 else Banks(self.cap)
+
+    def observe(self,value):
+        require(not self.started and self.count<self.n,'too many original reorder items')
+        if self.fmt==0:self.bank.add(value)
+        else:
+            lane=self.greedy.insert(self.key(value)) if self.fmt==1 else natural(self.f)
+            self.bank.add(lane,value)
+        self.count+=1
+
+    def ordered(self):
+        require(not self.started and self.count==self.n,'incomplete original reorder items')
+        self.started=True;previous=None;seal=self.bank.seal()
+        for j in range(self.steps):
+            check=self.fresh();after=self.fresh()
+            for _ in range(self.n):
+                lane=natural(self.f) if self.fmt else None
+                side=natural(self.f) if j+1<self.steps else None
+                size=natural(self.f);require(size<=self.max_item,'oversized normalized item')
+                value=self.parse(take(self.f,size))
+                if self.fmt:check.add(lane,value)
+                else:check.add(value)
+                if side is not None:after.add(side,value)
+                else:
+                    key=self.key(value)
+                    require(previous is None or previous<key,'noncanonical destination order')
+                    previous=key
+                    yield value
+            require(check.seal()==seal,'unauthenticated external permutation')
+            seal=after.seal()
+        require(self.f.read(1)==b'','trailing reorder stream')
+        self.done=True
+
+    def finish(self):
+        if not self.started:
+            require(next(self.ordered(),None) is None,'unused sorted source data')
+        require(self.done,'incomplete sorted source data')
+
+
+def package(path,streams):
+    blocks=[]
+    compressor=zstandard.ZstdCompressor(compression_params=zstandard.ZstdCompressionParameters.from_level(12,window_log=20))
+    for v in streams:
+        encoded=compressor.compress(v)
+        blocks.append((1,encoded) if len(encoded)<len(v) else (0,v))
+    with Path(path).open('wb') as f:
+        f.write(MAGIC+bytes([len(blocks)]))
+        for z,v in blocks:f.write(bytes([z])+pack('>Q',len(v)))
+        for z,v in blocks:f.write(v)
+
+
+class Slice:
+    def __init__(self,f,n):self.f=f;self.left=n
+    def read(self,n=-1):
+        amount=self.left if n<0 else min(n,self.left)
+        res=self.f.read(amount);self.left-=len(res);return res
+
+
+class OpenPackage:
+    def __init__(self,path,blocks):
+        self.stack=ExitStack();self.fds=[]
+        try:
+            with Path(path).open('rb') as f:
+                require(take(f,9)==MAGIC+bytes([blocks]),'incorrect semantic spool certificate')
+                fields=[(take(f,1)[0],unpack('>Q',take(f,8))[0]) for _ in range(blocks)];offset=f.tell()
+                require(offset+sum(n for _,n in fields)==Path(path).stat().st_size,'incorrect reorder file size')
+            for z,n in fields:
+                require(z in (0,1),'invalid reorder compression')
+                f=self.stack.enter_context(Path(path).open('rb'));f.seek(offset);offset+=n
+                raw=Slice(f,n)
+                stream=self.stack.enter_context(zstandard.ZstdDecompressor(max_window_size=1<<20).stream_reader(raw)) if z else raw
+                self.fds.append(stream)
+        except BaseException:
+            self.stack.close();raise
+
+    def close(self):self.stack.close()
