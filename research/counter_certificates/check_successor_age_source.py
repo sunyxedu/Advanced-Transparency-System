@@ -64,7 +64,7 @@ def run(case,n):
         from tempfile import TemporaryDirectory
         with TemporaryDirectory() as tmp:
             f=Path(tmp)/'parent.receipt';f.write_bytes(cert)
-            source=flat.cold(k,s.trust,image,s.images[k],original,caps.decode(sign),s.host,s.notes)
+            source=flat.cold(k,s.trust,image,f,s.images[k],original,caps.decode(sign),s.host,s.notes)
         shelf=discover(source,selected,proof,rows)
         assert shelf.tree.root()==expected
         if len(epochs)>1:
