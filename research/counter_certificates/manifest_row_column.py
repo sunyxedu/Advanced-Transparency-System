@@ -14,11 +14,13 @@ import manifest_cover_plan as cover
 from manifest_window_control import _routes, _table
 from monotone_graph import Reader
 import ordered_manifest_suffix as suffix
+import ordinal_manifest_rows as ordinals
 from packed_digit_runs import require
 import selective_manifest_frame as frame
 import shared_issuance_cover as catalogue
 import shared_window_inputs as raw
 from shared_window_service import Coverage, checked_requests, merged, native_read, release
+from vindex_history import uint
 
 
 def _refs(v, by_value, restore=False):
@@ -46,6 +48,7 @@ class Menu:
     """Prepay one raw body table and issuance set; price all alternatives in the same record encoding."""
     def __init__(self, kind, source, prover, manifests, requests):
         self.kind,self.source,self.prover=kind,source,prover
+        self.requests=requests
         self.names=sorted({q[3] for q in requests})
         self.routes=_routes(requests)
         self.ids={name:i for i,name in enumerate(self.names)}
@@ -167,6 +170,65 @@ class Menu:
         choices=(self.bands(set(v)) for n in range(len(epochs)+1) for v in combinations(epochs,n))
         return min(choices,key=lambda p:len(p[-1]))
 
+    def _uncovered(self, selected):
+        native,support=[],set()
+        for k,epochs in self.key_cells.items():
+            others=[e for e in epochs if (k,e) not in selected]
+            if others:
+                body=self.row(k,others)
+                native.append(_option(0,k,0,body))
+                r=Reader(body)
+                while r.at<len(body):
+                    support.add(caps.decode(r.take(r.number(4)))[0])
+        return native,support
+
+    def _context(self, support, sparse):
+        if not sparse:
+            return self.context,self.views
+        public={0,self.source[1].index}|{q[0] for q in self.requests}
+        ids=sorted(public|support)
+        views={i:self.views[i] for i in ids}
+        certified={n:h for n,h,_ in (release(self.kind,v) for v in views.values())}
+        pins=checked_requests(self.kind,self.requests,self.source,views)
+        attestation=[sorted(support-public),self.prover.catalogue.prove(ids)]
+        return [b"SWmixed2",attestation,self.context[2],raw.produce(self.prover.tree,pins,certified,self.payloads)],views
+
+    def ordinal(self, cells, *, sparse=False):
+        """Prove selected lexical cells in one ordinal forest. Authenticate other cells with native key bands."""
+        selected=set(cells)
+        native,support=self._uncovered(selected)
+        context,views=self._context(support|{e for _,e in selected},sparse)
+        options=[]
+        if selected:
+            extra,proof=ordinals.encode(self,selected,views)
+            options.append(_option(4,0,0,caps.encode([sorted(extra.items()),proof])))
+        return [*context,b"".join(options+native)]
+
+    def source_suffixes(self, lengths, *, sparse=True):
+        """Authenticate the chosen trailing groups, retaining only necessary historical cutoffs."""
+        by_route={route(name):name for name in self.prover.positions}
+        chosen=set()
+        catalogs={}
+        for e,r in lengths.items():
+            require(e in self.columns,"irrelevant source frame")
+            m=self.manifests[e-1]
+            labels=[by_route[k] for k,_ in m.rows]
+            require(0<r<=len(labels),"wrong original source suffix extent")
+            catalogs[e]=suffix.Archive(self.source,self.views,e,m,labels)
+            chosen.update((k,t) for k,t in self.cells if t==e and (r==len(labels) or self.names[k]>=labels[-r]))
+        native,support=self._uncovered(chosen)
+        context,views=self._context(support|set(lengths),sparse)
+        proofs=[]
+        for e in sorted(lengths):
+            obj,r=catalogs[e],lengths[e]
+            needed=self.relevant[e]&{(e,k) for k,_ in obj.m.rows[-r:]}
+            extra={p:TreeHash.leaf(self.prover.records[p]) for g in sorted(needed)
+                   for p in self.group_positions[g] if p not in self.payloads}
+            proof=obj.prove(r,self.names,self.payloads,extra=extra,positions=self.group_positions,required=needed,
+                            single_cut=e-1 not in views)
+            proofs.append(_option(3,0,e,caps.encode([sorted(extra.items()),proof])))
+        return [*context,b"".join(proofs+native)]
+
     def nested(self):
         """Choose nested temporal native bands and authenticated suffixes of source-key order."""
         require(self.kind=="grouped","ordered source suffixes require the grouped receipt")
@@ -212,9 +274,17 @@ class Menu:
 
 
 def verify(kind, source, requests, packet, *, ordered_scope=None):
-    require(type(packet) is list and len(packet)==5 and packet[0]==b"SWmixed1", "wrong mixed source format")
-    _,issuance,bodies,bridge,data=packet
-    ids=range(source[1].index+1)
+    require(type(packet) is list and len(packet)==5 and packet[0] in (b"SWmixed1",b"SWmixed2"), "wrong mixed source format")
+    tag,issuance,bodies,bridge,data=packet
+    if tag==b"SWmixed1":
+        ids=range(source[1].index+1)
+    else:
+        require(type(issuance) is list and len(issuance)==2 and type(issuance[0]) is list,"invalid sparse issuance list")
+        extra,issuance=issuance
+        public={0,source[1].index}|{q[0] for q in requests}
+        require(all(uint(i) and i<=source[1].index and i not in public for i in extra)
+                and all(a<b for a,b in zip(extra,extra[1:])),"invalid additional issuance indices")
+        ids=sorted(public|set(extra))
     views,clocks=catalogue.verify_with_clocks(source,ids,issuance)
     pins=checked_requests(kind,requests,source,views)
     certified={n:h for n,h,_ in (release(kind,v) for v in views.values())}
@@ -231,38 +301,41 @@ def verify(kind, source, requests, packet, *, ordered_scope=None):
         ident=(role,k,e)
         require(ident not in used,"duplicate hybrid object")
         used.add(ident)
-        if role in (1,3):
-            require(k==0 and e in views and e>0,"invalid disclosed source frame")
+        if role in (1,3,4):
+            require(k==0 and (e==0 if role==4 else e in views and e>0),"invalid disclosed source frame")
             pair=caps.decode(body)
             require(type(pair) is list and len(pair)==2,"invalid column body")
             extra=_table(pair[0],True)
             if role==1:
                 out=frame.verify(source,views,clocks,e,pair[1],routes,payloads,extra=extra)
-                full, lower=True,None
-            else:
+                segments=[(out,lambda _: True)]
+            elif role==3:
                 result=suffix.verify(source,views,e,pair[1],names,payloads,extra=extra,ordered_scope=ordered_scope)
-                out=result.frame
-                full,lower=result.complete,result.first_name
-            refs=dict(out.rows)
-            for name,key in zip(names,routes,strict=True):
-                if key not in refs:
-                    if full or lower is not None and name>=lower:
-                        observed[name].append((out.lo,out.hi,()))
-                elif (e,key) in out.expanded:
-                    positions=out.expanded[e,key]
-                    values=[]
-                    for p in positions:
-                        h=TreeHash.leaf(payloads[p]) if p in payloads else extra.get(p)
-                        if h is None:
-                            # A singleton can expose its position while retaining just the opaque group digest.
-                            break
-                        values.append((p,h))
-                    if len(values)==len(positions):
-                        observed[name].append((out.lo,out.hi,values))
+                segments=[(result.frame,result.excludes)]
+            else:
+                opened=ordinals.read(source,views,names,payloads,extra,pair[1],ordered_scope)
+                segments=[(s.opened,s.excludes) for s in opened.values()]
+            for out,excludes in segments:
+                refs=dict(out.rows)
+                for name,key in zip(names,routes,strict=True):
+                    if key not in refs:
+                        if excludes(name):
+                            observed[name].append((out.lo,out.hi,()))
+                    elif (out.index,key) in out.expanded:
+                        positions=out.expanded[out.index,key]
+                        values=[]
+                        for p in positions:
+                            h=TreeHash.leaf(payloads[p]) if p in payloads else extra.get(p)
+                            if h is None:
+                                # A singleton can expose its position while retaining just the opaque group digest.
+                                break
+                            values.append((p,h))
+                        if len(values)==len(positions):
+                            observed[name].append((out.lo,out.hi,values))
+                        else:
+                            observed[name].extend(((out.lo,refs[key].first,()),(refs[key].last+1,out.hi,())))
                     else:
                         observed[name].extend(((out.lo,refs[key].first,()),(refs[key].last+1,out.hi,())))
-                else:
-                    observed[name].extend(((out.lo,refs[key].first,()),(refs[key].last+1,out.hi,())))
         else:
             require(role in (0,2) and k<len(names) and (role==0 and e==0 or role==2 and 0<e<=source[1].index),
                     "invalid native row or local object")
