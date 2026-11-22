@@ -4,9 +4,7 @@ import argparse
 from base64 import b64decode
 from hashlib import sha256
 import json
-import os
 from pathlib import Path
-from random import Random
 import struct
 import subprocess
 from tempfile import TemporaryDirectory
@@ -16,14 +14,12 @@ from check_shared_window_genesis import config
 from check_signed_projection import load
 import checkpoint_manifest as manifest
 from ct_cold_disclosure import TreeHash
-from detached_graph_read import Trust
 import external_prefix_caps as caps
 from fork_checkpoint import append,EMPTY_CHAIN
 from packed_digit_runs import require
 from rank_page_cover import Directory
 from rfc_catalog_query import consistency_path
 import shared_manifest_source as normalized
-from vindex_history import digest
 
 
 HERE=Path(__file__).with_name('ct_semantic_vm')/'step/src/bin/regular_source'
