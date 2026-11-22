@@ -15,6 +15,9 @@ def verify(a):
     case='go' if a.case=='large' else a.case
     store,_,_,wasm,reader,go=config(case)
     files={store/'trust',wasm,reader,go}
+    if a.mode=='lattice':
+        from lattice_reorder_control import LIB
+        files.add(LIB)
     with TemporaryDirectory() as d:
         dst=Path(d)
         for f in files:
@@ -23,7 +26,7 @@ def verify(a):
         cmd=[sys.executable,Path(__file__).with_name('temporal_isolated_receiver.py').resolve(),case,a.role,
              'calendar',request.resolve(),wire.resolve(),'--mode',a.mode,'--lanes',str(a.lanes),'--slots',str(a.slots)]
         if a.mode!='local':
-            advice=ROOT/(a.case+'-'+a.role+'-'+a.cohort+'-'+a.mode+str(a.lanes)+'.reorder')
+            advice=ROOT/(a.case+'-'+a.role+'-'+a.cohort+'-'+a.mode+str(a.lanes)+(('-s'+str(a.slots)) if a.mode=='budget' else '')+'.reorder')
             cmd.extend(['--advice',advice.resolve()])
         else:cmd[cmd.index('--mode')+1]='sha'
         result=subprocess.run(cmd,cwd=d,check=True,capture_output=True)
@@ -32,7 +35,7 @@ def verify(a):
         checked_response=sha256(checked).hexdigest(),original_input_bytes=wire.stat().st_size,
         advice_bytes=advice.stat().st_size if a.mode!='local' else 0,
         installed={str(v):sha256(v.read_bytes()).hexdigest() for v in files})
-    dest=ROOT/('isolated-'+a.case+'-'+a.role+'-'+a.cohort+'-'+a.mode+str(a.lanes)+'.json')
+    dest=ROOT/('isolated-'+a.case+'-'+a.role+'-'+a.cohort+'-'+a.mode+str(a.lanes)+(('-s'+str(a.slots)) if a.mode=='budget' else '')+'.json')
     dest.write_text(json.dumps(report,sort_keys=True,indent=2)+'\n')
     print(report['checked_response'])
 

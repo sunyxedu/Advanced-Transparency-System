@@ -9,6 +9,7 @@ from ct_semantic_index import varint
 from birth_registry import head as birth_head
 from single_posting_merkle import leaf
 from ct_semantic_index import key_bytes
+from cache_reorder_lanes import allocation
 from native_reorder_tape import Sender,Receiver,OpenPackage,package,natural
 from packed_digit_runs import require
 from temporal_native_fold import Row
@@ -49,11 +50,11 @@ def row_value(v):
 
 class Remote:
     def __init__(self,calendar,hits,grouped,file,mode,cap,*,build=False,cache_limit=0,name_major=True):
-        require(mode in ('sha','private','cached') and 1<=cap<=1<<24,'invalid installed reorder profile')
+        require(mode in ('sha','private','cached','lattice','budget') and 1<=cap<=1<<24,'invalid installed reorder profile')
         self.calendar=calendar;self.hits=hits;self.grouped=grouped;self.mode=mode;self.cap=cap
         self.file=Path(file);self.build=build;self.offset_stream=None;self.n=0;self.metrics={}
         self.db=None;self.name_major=grouped and name_major
-        self.counts_hint=None;self.modes=[];self.prefix=None
+        self.counts_hint=None;self.modes=[];self.prefix=None;self.cache_limit=cache_limit
         self.keys=([key_name,key_route,lambda v:row_value(v).ordinal] if self.name_major else
                    [key_name,key_route,key_route,lambda v:row_value(v).ordinal] if grouped else [key_route])
         self.modes=[mode]*len(self.keys)
@@ -74,6 +75,8 @@ class Remote:
                                    self.modes[i],len(calendar)+1 if self.modes[i]=='partition' else cap,
                                    (1<<64)-1,1100,cache_limit,self.epoch_lane)
                               for i,key in enumerate(self.keys)]
+                if self.mode=='budget':
+                    require(sum(len(s.exceptions) for s in self.streams)<=cache_limit,'total cache reservation exceeded')
             except BaseException:
                 self.archive.close();raise
 
@@ -148,10 +151,20 @@ class Remote:
             self.file.write_bytes(b'')
             return dict(advice_bytes=0,reorder_streams={})
         if self.build:
-            blocks=[]
+            blocks=[];limits=[0]*len(self.keys)
+            if self.mode=='budget':
+                perms=[];indices=[]
+                for j,s in enumerate(self.streams):
+                    if self.modes[j]!='budget':continue
+                    order=sorted(range(len(s.values)),key=lambda i:s.key(s.values[i]))
+                    ranks=[0]*len(order)
+                    for i,k in enumerate(order):ranks[k]=i
+                    perms.append(ranks);indices.append(j)
+                width,budgets=allocation(perms,self.cache_limit)
+                for j,limit in zip(indices,budgets,strict=True):limits[j]=limit
             for i,s in enumerate(self.streams):
                 render=self.render_occ if i<self.occ_streams else lambda v:v
-                data,cost=s.encode(self.modes[i],self.cap,render,self.epoch_lane);blocks.append(data)
+                data,cost=s.encode(self.modes[i],self.cap,render,self.epoch_lane,limits[i]);blocks.append(data)
                 self.metrics[i]=dict(uncompressed=len(data),**cost)
             if self.name_major:blocks.append(varint(len(self.counts_hint))+b''.join(varint(n) for n in self.counts_hint))
             package(self.file,blocks)

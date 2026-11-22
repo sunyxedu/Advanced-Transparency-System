@@ -123,8 +123,8 @@ def worker(a):
                 del blocks
         result,cost=original.read(trust,a.role,calendar,q,wire,reader,wasm,go,transport_batch=256)
     else:
-        ext=a.mode in ('sha','private','cached')
-        sidecar=ROOT/(a.case+'-'+a.role+'-'+a.cohort+'-'+a.mode+str(a.lanes)+('-twice' if a.reference_matrix else '')+'.reorder')
+        ext=a.mode in ('sha','private','cached','lattice','budget')
+        sidecar=ROOT/(a.case+'-'+a.role+'-'+a.cohort+'-'+a.mode+str(a.lanes)+(('-s'+str(a.limit)) if a.mode=='budget' else '')+('-twice' if a.reference_matrix else '')+'.reorder')
         result,cost=read(trust,a.role,calendar,q,path,reader,wasm,go,conditioned=a.mode=='covered' or ext,residual_limit=a.limit,
                          remote=(sidecar,a.mode,a.lanes,a.build_advice) if ext else None,name_major=not a.reference_matrix,
                          chronological=a.mode if a.mode in ('immediate','deferred') else None)

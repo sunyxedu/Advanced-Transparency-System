@@ -13,7 +13,7 @@ import zstandard
 from ct_semantic_index import varint
 from packed_digit_runs import require
 from verified_stream_shuffle import Banks,Tails,route_steps
-from cache_reorder_lanes import select
+from cache_reorder_lanes import select,budgeted
 
 MAGIC=b'RTsort01'
 FIELD=(1<<521)-1
@@ -60,13 +60,29 @@ class Sender:
         self.values.append(value)
     def ordered(self):
         return iter(sorted(self.values,key=self.key))
-    def encode(self,mode,cap,render,partition=None):
+    def encode(self,mode,cap,render,partition=None,cache_slots=0):
         src=self.values;n=len(src);out=BytesIO();out.write(varint(n))
         if not n:return out.getvalue(),dict(count=0,width=0,passes=0,cached=0)
         order=sorted(range(n),key=lambda i:self.key(src[i]))
         greedy=Tails();colors=[greedy.insert(self.key(v)) for v in src];width=len(greedy.items)
         cached=[]
-        if mode=='partition':
+        if mode=='budget':
+            ranks=[0]*n
+            for j,i in enumerate(order):ranks[i]=j
+            remote,remaining_width=budgeted(ranks,cache_slots) if cache_slots else (set(range(n)),width)
+            cached=[i for i in range(n) if i not in remote]
+            surviving=[i for i in range(n) if i in remote]
+            goal=[i for i in order if i in remote]
+            if remaining_width<=cap:
+                chains=Tails();lanes={i:chains.insert(self.key(src[i])) for i in surviving}
+                steps=[(surviving,goal,lanes)];fmt=3 if cached else 1
+            else:
+                local={v:i for i,v in enumerate(surviving)}
+                stages=route_steps([local[i] for i in goal],cap)
+                steps=[([surviving[i] for i in old],[surviving[i] for i in new],
+                        {surviving[i]:lane for i,lane in labels.items()}) for old,new,labels in stages]
+                fmt=6 if cached else 2
+        elif mode=='partition':
             tails={}
             for i in range(n):
                 lane=partition(src[i]);key=self.key(src[i])
@@ -80,15 +96,16 @@ class Sender:
             cached=[i for i in range(n) if i not in remote]
             tails=Tails();lanes={i:tails.insert(self.key(src[i])) for i in range(n) if i in remote}
             target=[i for i in order if i in remote];steps=[(None,target,lanes)];fmt=3
-        elif mode=='private':steps=[(range(n),order,None)];fmt=0
+        elif mode in ('private','lattice'):
+            steps=[(range(n),order,None)];fmt=0 if mode=='private' else 5
         elif width<=cap:steps=[(range(n),order,colors)];fmt=1
         else:steps=route_steps(order,cap);fmt=2
         out.write(bytes([fmt]));out.write(varint(len(steps)))
-        if fmt==3:
+        if fmt in (3,6):
             out.write(varint(len(cached)));prev=-1
             for i in cached:out.write(varint(i-prev-1));prev=i
-        if fmt==2:
-            for i in range(n):out.write(varint(steps[0][2][i]))
+        if fmt in (2,6):
+            for i in steps[0][0]:out.write(varint(steps[0][2][i]))
         for j,(_,permutation,lanes) in enumerate(steps):
             after=steps[j+1][2] if j+1<len(steps) else None
             for i in permutation:
@@ -104,14 +121,14 @@ class Receiver:
         self.n=natural(f);require(self.n<=max_count,'reorder item count exceeds input budget')
         self.count=0;self.done=False;self.started=False;self.exceptions=set();self.local=[]
         self.r=randbelow(FIELD) if mode=='private' else None
-        self.fmt={'private':0,'partition':4}.get(mode,1);self.steps=0
+        self.fmt={'private':0,'partition':4,'lattice':5}.get(mode,1);self.steps=0
         if self.n:
             self.fmt=take(f,1)[0];self.steps=natural(f)
-            allowed={'private':(0,),'sha':(1,2),'cached':(1,3),'partition':(4,)}[mode]
+            allowed={'private':(0,),'sha':(1,2),'cached':(1,3),'partition':(4,),'lattice':(5,),'budget':(1,2,3,6)}[mode]
             require(self.fmt in allowed and
-                    1<=self.steps<=max(1,2*self.n.bit_length()) and (self.fmt==2 or self.steps==1),
+                    1<=self.steps<=max(1,2*self.n.bit_length()) and (self.fmt in (2,6) or self.steps==1),
                     'invalid reorder plan')
-        if self.fmt==3:
+        if self.fmt in (3,6):
             m=natural(f);require(m<=min(cache_limit,self.n),'insufficient installed local exception slots')
             prev=-1
             for _ in range(m):
@@ -120,12 +137,17 @@ class Receiver:
         self.greedy=Tails()
         self.bank=self.fresh()
 
-    def fresh(self):return Product(self.r) if self.fmt==0 else Banks(self.cap)
+    def fresh(self):
+        if self.fmt==0:return Product(self.r)
+        if self.fmt==5:
+            from lattice_reorder_control import LtSet
+            return LtSet()
+        return Banks(self.cap)
 
     def observe(self,value):
         require(not self.started and self.count<self.n,'too many original reorder items')
         if self.count in self.exceptions:self.local.append(value)
-        elif self.fmt==0:self.bank.add(value)
+        elif self.fmt in (0,5):self.bank.add(value)
         else:
             lane=(self.partition(value) if self.fmt==4 else self.greedy.insert(self.key(value)) if self.fmt in (1,3) else natural(self.f))
             self.bank.add(lane,value)
@@ -137,11 +159,11 @@ class Receiver:
         for j in range(self.steps):
             check=self.fresh();after=self.fresh()
             for _ in range(self.n-len(self.exceptions)):
-                lane=natural(self.f) if self.fmt not in (0,4) else None
+                lane=natural(self.f) if self.fmt not in (0,4,5) else None
                 side=natural(self.f) if j+1<self.steps else None
                 size=natural(self.f);require(size<=self.max_item,'oversized normalized item')
                 value=self.parse(take(self.f,size))
-                if self.fmt:check.add(self.partition(value) if self.fmt==4 else lane,value)
+                if self.fmt not in (0,5):check.add(self.partition(value) if self.fmt==4 else lane,value)
                 else:check.add(value)
                 if side is not None:after.add(side,value)
                 else:

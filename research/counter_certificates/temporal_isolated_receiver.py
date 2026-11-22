@@ -15,7 +15,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('case');p.add_argument('role');p.add_argument('calendar',type=Path)
     p.add_argument('request',type=Path);p.add_argument('wire',type=Path);p.add_argument('--advice',type=Path)
-    p.add_argument('--mode',choices=('sha','private','cached'),default='sha')
+    p.add_argument('--mode',choices=('sha','private','cached','lattice','budget'),default='sha')
     p.add_argument('--lanes',type=int,default=16);p.add_argument('--slots',type=int,default=4096)
     a=p.parse_args()
     _,trust,_,wasm,reader,go=config(a.case)
