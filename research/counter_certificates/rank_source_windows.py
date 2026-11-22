@@ -42,7 +42,8 @@ def tiles(frames):
     return result
 
 
-def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,early=True,cover_index=None,alternate_heads=(),frame_ids=None):
+def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,early=True,cover_index=None,alternate_heads=(),frame_ids=None,
+          frame_source=source.stored_frame):
     states=archive.views["ordinary"]
     if cover_index is not None:
         require(uint(cover_index) and cover_index<len(states),"unknown source cover")
@@ -63,7 +64,7 @@ def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,ear
         header.extend(mask)
     for epoch,(a,b) in enumerate(zip(states,states[1:]),1):
         lo,hi=a.size,b.size
-        frame,handles=source.stored_frame(archive,epoch-1,lo,hi,rows=epoch in selected)
+        frame,handles=frame_source(archive,epoch-1,lo,hi,rows=epoch in selected)
         order=[k for k,_ in handles]
         rows.append((lo,hi,order))
         header.extend(varint(hi-lo)+varint(frame.groups))

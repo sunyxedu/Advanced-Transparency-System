@@ -154,7 +154,10 @@ def run_command(host,args,env,log):
     return dict(user_cycles=int(found[1]),segments=int(found[2])) if found else {}
 
 
-def build_guest(base,root,revision):
+def build_guest(base,root,revision,*,name='source_cut_batch'):
+    approved={'source_cut_batch':'904dcf3f3198670293c2f87b8ba8198a5e6a22a64b0d32209b1c9d01d980783f',
+              'source_cut_issuers':'de7ff7a071232da95fb3ddb21e3ebc52a2890baf94132ffcab1c081d913dbbb7'}
+    require(name in approved,'unknown historical source guest')
     revision=subprocess.check_output(['git','rev-parse',revision+'^{commit}'],text=True).strip()
     rel=Path('research/counter_certificates/ct_semantic_vm')
     archive=subprocess.check_output(['git','archive',revision,rel])
@@ -165,10 +168,10 @@ def build_guest(base,root,revision):
     tools=(root/'ct-semantic-vm-2026-11-18').resolve()
     os.environ['CARGO_NET_OFFLINE']='true'
     image=compile_layer('step',None,None,(tools/'rust/bin/rustc',tools/'target/release/ct-semantic-host'),
-                        (base/'rv-target').resolve(),work.resolve(),'00'*32,binary='source_cut_batch')
-    binary=(work/'source_cut_batch.bin').read_bytes()
-    require(image=='904dcf3f3198670293c2f87b8ba8198a5e6a22a64b0d32209b1c9d01d980783f','different historical research guest')
-    (base/'source_cut_batch.bin').write_bytes(binary);(base/'source_cut_batch.id').write_text(image+'\n')
+                        (base/'rv-target').resolve(),work.resolve(),'00'*32,binary=name)
+    binary=(work/(name+'.bin')).read_bytes()
+    require(image==approved[name],'different historical research guest')
+    (base/(name+'.bin')).write_bytes(binary);(base/(name+'.id')).write_text(image+'\n')
     return dict(revision=revision,image=image,packaged_binary_sha256=sha256(binary).hexdigest())
 
 
