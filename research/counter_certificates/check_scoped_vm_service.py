@@ -1,21 +1,27 @@
 """Replay the same original app publications and raw-key queries through independently verified RV traces."""
 
 import argparse
+from base64 import b64decode
 from contextlib import ExitStack
 from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path
 from random import Random
 from struct import pack
+from tempfile import TemporaryDirectory
 
 from check_ct_certified_service import policy
 import checkpoint_manifest as manifest
 import checkpoint_service as service
 import compact_checkpoint_query as cold
+from detached_graph_read import signed_link
+import external_prefix_caps as caps
 import external_vm_prefix as vm
 from packed_digit_runs import require
 from rfc_catalog_query import consistency_path, inclusion_path, verify_consistency
 import scoped_vm_service as scoped
+import scoped_vm_wire as wire
 from source_public_sample import load
 
 
@@ -28,6 +34,22 @@ def pins(args):
                 "wrong externally identified RV deployment")
         profiles[role] = profile
     return profiles
+
+
+def original_heads(args, sample, states):
+    obj = json.loads(args.corpus.read_bytes())
+    signed = obj["SignedHead"] if args.ct_log else b64decode(obj["SignedHead"], validate=True)
+    links = [[b64decode(v, validate=True) for v in obj.get(field, ())]
+             for field in ("ToHead", "ToPinned", "AfterPinned")]
+    sample_head = sample.tree.at(sample.end)
+    sizes = []
+    for state in states:
+        packet = caps.encode([signed, sample.end, sample_head.root,
+                              consistency_path(sample_head, state.size), *links])
+        size, root = signed_link(args.ct_log or "sum.golang.org", caps.decode(packet), state, args.verifier)
+        sizes.append(len(packet))
+    return dict(signed_size=size, signed_root=root.hex(), verified_sample_size=sample.end,
+                verified_sample_root=sample_head.root.hex(), signed_link_bytes=sizes)
 
 
 def query_all(args, sample, policy_id, states):
@@ -108,8 +130,10 @@ def evaluate(args, make_readers, read_frame):
             directory = check("directory", idx, profiles["directory"].root, "halt")
             current = scoped.apply_release(relation, current, source, directory, size)
             states.append(current)
-    return dict(origin=origin.decode(), signed_size=sample.end, signed_root=sample.tree.at(sample.end).root.hex(),
+    return dict(origin=origin.decode(), **original_heads(args, sample, states),
                 source_image=profiles["source"].proof_image.hex(), directory_image=profiles["directory"].proof_image.hex(),
+                verifier_sha256=sha256(args.host.read_bytes()).hexdigest(),
+                initial_public_abi_bytes={k: p.path.stat().st_size for k, p in profiles.items()},
                 policy=policy_id.hex(), mode=args.mode, po2=args.po2, releases=args.cuts, boot=boot.root.hex(),
                 views=[s.encode().hex() for s in states], queries=query_all(args, sample, policy_id, states), frames=costs)
 
@@ -123,9 +147,87 @@ def baseline_frame(_args, folder, _name, _profile, pre, expected_exit, check):
     return scoped.absolute_frame(folder, pre, expected_exit, check)
 
 
+def build(args):
+    args.output.mkdir(parents=True, exist_ok=True)
+    profiles = pins(args)
+    for role, trace in (("source", f"boot-{args.case}-trace"), ("directory", f"portable-dir-{args.case}")):
+        with scoped.native_checker(args.host, profiles[role], args.po2, "scope-check") as replay:
+            for i in range(len(args.cuts) + (role == "source")):
+                wire.build_files(args.artifacts / trace / str(i), args.output / f"{role}-{i}",
+                                 profiles[role], args.po2, args.host, replay)
+
+
+def scoped_readers(args, stack, profiles):
+    action = "scope-check" if args.action == "scoped" else "scope-check-cover"
+    return {role: stack.enter_context(scoped.native_checker(args.host, p, args.po2, action))
+            for role, p in profiles.items()}
+
+
+def read_packet(args, _unused_folder, name, profile, pre, expected_exit, check):
+    codec = wire.SCOPED if args.action == "scoped" else wire.FLAT
+    filename = "scoped.rv" if args.action == "scoped" else "flat.rv"
+    return wire.check_frame(args.output / name / filename, codec, profile,
+                            args.po2, pre, expected_exit, args.host, check)
+
+
+def compare(result, control):
+    for key in ("origin", "signed_size", "signed_root", "verified_sample_size", "verified_sample_root",
+                "signed_link_bytes", "source_image", "directory_image", "policy",
+                "mode", "po2", "releases", "boot", "views", "queries"):
+        require(result[key] == control[key], f"different original service result for {key}")
+    for name, frame in result["frames"].items():
+        for key in ("segments", "cycles", "paging", "page_visits"):
+            require(frame[key] == control["frames"][name][key], f"different {key} for frame {name}")
+
+
+def negative_checks(args):
+    profiles = pins(args)
+    profile = profiles["directory"]
+    failures = []
+
+    def reject(label, action):
+        try:
+            action()
+        except ValueError:
+            failures.append(label)
+        else:
+            raise AssertionError(f"accepted changed RV evidence: {label}")
+
+    with TemporaryDirectory() as folder:
+        dst = Path(folder) / "changed"
+        for name, codec, native in (("scoped", wire.SCOPED, "scope-check"), ("flat", wire.FLAT, "scope-check-cover")):
+            good = (args.output / "directory-0" / (name + ".rv")).read_bytes()
+            with scoped.native_checker(args.host, profile, args.po2, native) as check:
+                def test(label, body, pre=profile.root):
+                    dst.write_bytes(body)
+                    reject(name + "-" + label, lambda: wire.check_frame(dst, codec, profile, args.po2, pre, "halt",
+                                                                         args.host, check))
+                test("different-start", good, bytes(32))
+                test("different-end", good[:12] + bytes(32) + good[44:])
+                test("changed-journal", good[:48] + bytes([good[48] ^ 1]) + good[49:])
+                test("extra-bytes", good + b"x")
+                test("truncated-union-or-private-tape", good[:-1])
+        with scoped.native_checker(args.host, profiles["source"], args.po2, "scope-check") as check:
+            control = json.loads((args.output / "baseline.json").read_bytes())
+            pre = bytes.fromhex(control["boot"])
+            data = (args.output / "source-1" / "scoped.rv").read_bytes()
+            stream = BytesIO(data)
+            wire.take(stream, 8)
+            assert wire.number(stream) >= 2
+            wire.take(stream, 32)
+            wire.read_field(stream, 1024)
+            wire.take(stream, 32 * wire.number(stream))
+            prefix = stream.tell()
+            first, second = (wire.read_field(stream, len(data)) for _ in range(2))
+            dst.write_bytes(data[:prefix] + wire.field(second) + wire.field(first) + data[stream.tell():])
+            reject("real-source-reordered-before-join", lambda: wire.check_frame(dst, wire.SCOPED, profiles["source"],
+                                                                                  args.po2, pre, "pause", args.host, check))
+    return dict(rejected=failures)
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=("baseline",))
+    p.add_argument("action", choices=("baseline", "build", "scoped", "flat", "mutations"))
     p.add_argument("case", choices=("ct", "go", "counter"))
     for name in ("artifacts", "corpus", "verifier", "reader", "wasm", "host", "output"):
         p.add_argument(name, type=Path)
@@ -134,7 +236,19 @@ def main():
     p.add_argument("--mode", type=int, choices=(4, 9), default=9)
     p.add_argument("--cuts", type=int, nargs="+", required=True)
     args = p.parse_args()
-    result = evaluate(args, baseline_readers, baseline_frame)
+    if args.action == "build":
+        build(args)
+        return
+    if args.action == "mutations":
+        result = negative_checks(args)
+        (args.output / "mutations.json").write_text(json.dumps(result, indent=2) + "\n")
+        print(json.dumps(result))
+        return
+    if args.action == "baseline":
+        result = evaluate(args, baseline_readers, baseline_frame)
+    else:
+        result = evaluate(args, scoped_readers, read_packet)
+        compare(result, json.loads((args.output / "baseline.json").read_bytes()))
     (args.output / f"{args.action}.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(dict(case=args.case, action=args.action, views=len(result["views"]),
                           queries=sum(q["queries"] for q in result["queries"]["releases"]))))
