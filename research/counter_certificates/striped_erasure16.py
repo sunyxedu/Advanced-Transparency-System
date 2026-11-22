@@ -62,25 +62,34 @@ def extent(length):
 
 
 def declared(lengths, budget):
-    require(0 <= budget <= len(lengths), 'bad maximum raw erasures')
+    require(type(budget) is int and 0 <= budget <= len(lengths) <= ORDER and
+            all(type(n) is int and n >= 0 for n in lengths), 'bad maximum raw erasures')
     return tuple(sorted((extent(n) for n in lengths), reverse=True)[:budget])
 
 
 def common(lengths, erasures):
-    shares = [sorted((extent(lengths[i]) for i in points), reverse=True) for points in erasures]
+    require(len(lengths) <= ORDER and all(type(n) is int and n >= 0 for n in lengths), 'invalid source row lengths')
+    shares = []
+    for values in erasures:
+        points = tuple(values)
+        require(len(set(points)) == len(points) and all(type(i) is int and 0 <= i < len(lengths) for i in points),
+                'duplicate or unknown erased position')
+        shares.append(sorted((extent(lengths[i]) for i in points), reverse=True))
     return tuple(max((s[j] if j < len(s) else 0 for s in shares), default=0)
                  for j in range(max(map(len,shares),default=0)))
 
 
 def columns(rows, limits):
     """The parity data depends only on the original records and the public lane lengths."""
-    require(len(rows) <= ORDER and all(type(x) is int and x >= 0 for x in limits)
+    require(len(limits) <= len(rows) <= ORDER and all(type(x) is int and x >= 0 for x in limits)
             and all(a >= b for a,b in zip(limits,limits[1:])), 'invalid GF16 block or parity lengths')
     exp, log = tables()
     values = [array('H', [0]) * m for m in limits]
     for pos, row in enumerate(rows):
-        if not row:
+        require(row is None or type(row) is bytes, 'invalid available source row')
+        if not row or not limits or not limits[0]:
             continue
+        row = row[:2*limits[0]]
         words = unpack(row + (b'\0' if len(row) & 1 else b''))
         for k, result in enumerate(values):
             count = min(len(words), len(result))
