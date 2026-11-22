@@ -11,6 +11,7 @@ from struct import pack
 import subprocess
 
 import check_shared_window_service as originals
+from check_alphabetic_menu_large import sha_meter
 from ct_balance_log import route
 from ct_semantic_index import verified_journal
 import external_prefix_caps as caps
@@ -118,18 +119,35 @@ def check_answers(s,archive,material,approved,receipt,prior,image,kind,folder):
         for j,value in zip(rows,out,strict=True):
             assert value==expected[j] and sha256(caps.encode(value)).digest()==gold[j]
         confirmed+=len(rows)
+        selected=[]
         if receipt is not None and i and (not examples or i==len(epoch_proofs)-1):
-            j=next((j for j in rows if expected[j]),rows[-1])
+            if cut.size>128 and i==len(epoch_proofs)-1:
+                current=[j for j in rows if source_questions[j][1]==cut.size and
+                         128<=source_questions[j][4]<source_questions[j][5]]
+                positives=[j for j in current if any(pos>=128 for pos,_ in expected[j])]
+                negatives=[j for j in current if not expected[j]]
+                assert positives and negatives
+                selected=[min(positives,key=lambda j:(len(expected[j]),j)),negatives[0]]
+            else:
+                selected=[next((j for j in rows if expected[j]),rows[-1])]
+        for j in selected:
             q=list(source_questions[j])
             q[-1]=(s.views['ordinary'][i].mapping if kind=='ordinary' else s.views['grouped'][i].root)
-            one=snap.prove([(route(q[3]),*q[4:7])],s.raw)
+            native_query=[(route(q[3]),*q[4:7])]
+            fresh=archive.snapshot(i)
+            one=fresh.prove(native_query,s.raw)
+            with sha_meter() as native_sha:
+                assert pages.read(cut,native_query,one)[0]==expected[j]
             cut_wire,cut_path=material.opening(i)
-            packet=[b"BHcold01",receipt.read_bytes(),prior,s.signature,cut_wire,list(cut_path),source_proof,
+            # The original CT signed tree head contains a map outside the repeated-object transport vocabulary.
+            signed=caps.encode(s.signature) if type(s.signature[0]) is dict else s.signature
+            packet=[b"BHcold01",receipt.read_bytes(),prior,signed,cut_wire,list(cut_path),source_proof,
                     list(consistency_path(s.tree.at(cut.size),q[1])),one]
             physical,_=codec.encode(packet)
             got=flat.read_protected(kind,s.trust,image,s.images[kind],q,codec.decode(physical),s.host,s.notes,pages.read)
             assert got==expected[j]
-            artifact=folder/(kind+'-cut-'+str(i))
+            suffix=('-q'+str(j)) if cut.size>128 and i==len(epoch_proofs)-1 else ''
+            artifact=folder/(kind+'-cut-'+str(i)+suffix)
             artifact.with_suffix('.wire').write_bytes(physical)
             artifact.with_suffix('.question').write_bytes(caps.encode(q))
             if i==len(epoch_proofs)-1:
@@ -137,7 +155,12 @@ def check_answers(s,archive,material,approved,receipt,prior,image,kind,folder):
                 wrong[-1]=bytes([q[-1][0]^1])+q[-1][1:]
                 reject(lambda:flat.read_protected(kind,s.trust,image,s.images[kind],wrong,codec.decode(physical),
                                                   s.host,s.notes,pages.read))
+            shared,_=codec.encode([cut_wire,list(cut_path),source_proof,packet[7],one])
+            event_wire,_=codec.encode(one)
             examples.append(dict(epoch=i,question_ordinal=j,wire_bytes=len(physical),positions=len(got),
+                                 original_positions=[pos for pos,_ in got],artifact=artifact.name,
+                                 source_context_cached_bytes=len(shared),flat_head_cached_bytes=len(event_wire),
+                                 flat_verifier_sha=native_sha,archive_reconstruction_hashes=fresh.hashes,
                                  original_size=q[1],sorted_leaf_count=cut.count))
     cut_wire,path=material.opening(len(material.frames))
     reject(lambda:flat.read_cut(approved,cut_wire[:-1]+bytes([cut_wire[-1]^1]),path))
@@ -146,22 +169,24 @@ def check_answers(s,archive,material,approved,receipt,prior,image,kind,folder):
     return dict(complete_signed_queries=confirmed,detached_examples=examples,catalogued_cuts=len(epoch_proofs)-1)
 
 
-def detached(case,folder,root):
+def detached(case,folder,root,end):
     """This entry point uses trusted public configuration and the delivered packet, never a raw or index archive."""
     from check_online_slot_dictionary import infrastructure
-    local=folder/case
+    local=folder/(case if end==128 else case+str(end))
     approvals=json.loads((local/'verify.json').read_bytes())
     image=(folder/'approved/flat_sorted_source.id').read_text().strip()
     results={}
     for kind in KINDS:
         graph,trust,prior_image,host,notes=infrastructure(case,kind,root)
+        if end!=128:
+            graph=root/'large-original-source-2026-11-22'/case/str(end)/'indexes'/'graph'
         gold=originals.load(graph,'answers')
         original_questions=originals.load(graph/('ordinary' if kind=='ordinary' else 'group-packed'),'requests')
         outputs=[]
         examples=approvals['source_roles'][kind]['detached_examples']
         for i,test in enumerate(examples):
             idx=test['question_ordinal']
-            artifact=local/(kind+'-cut-'+str(test['epoch']))
+            artifact=local/test.get('artifact',kind+'-cut-'+str(test['epoch']))
             q=caps.decode(artifact.with_suffix('.question').read_bytes())
             packet=artifact.with_suffix('.wire').read_bytes()
             assert q[:7]==original_questions[idx][:7]
@@ -181,14 +206,22 @@ def detached(case,folder,root):
     return results
 
 
-def run(case,action,folder,root,threads):
-    s=originals.open128(case)
+def run(case,action,folder,root,threads,end):
+    if end==128:
+        s=originals.open128(case,temporary=root)
+    else:
+        from original_extension_indexes import build_case
+        s=build_case(case,end,verified=action!='probe',root=root,folder=root/'large-original-source-2026-11-22')
     archive=pages.Archive(stride=2,top_level=3)
     m=flat.Material(s,archive)
     assert getattr(s.grouped,'group_nodes',None) and s.ordinary.tapes
-    certified=[(bytes.fromhex(s.images[k]),verified_journal(s.host,s.images[k],s.receipts[k])) for k in KINDS]
+    if action=='probe':
+        assert end>128
+        certified=[(bytes.fromhex(s.images[k]),s.receipts[k].with_suffix('.expected').read_bytes()) for k in KINDS]
+    else:
+        certified=[(bytes.fromhex(s.images[k]),verified_journal(s.host,s.images[k],s.receipts[k])) for k in KINDS]
     job,wanted=m.job(certified)
-    local=folder/case
+    local=folder/(case if end==128 else case+str(end))
     local.mkdir(parents=True,exist_ok=True)
     for name,data in [('input',job),('expected',wanted)]:
         path=local/name
@@ -209,12 +242,27 @@ def run(case,action,folder,root,threads):
         if not valid:
             message=(local/log).read_text()
             assert 'guest' in message.lower() or 'panic' in message.lower(),message
-    info=dict(case=case,image=image,actual_signed_original_size=s.sources['ordinary'][2],
+    from detached_graph_read import signed_link
+    signed_size,_=signed_link(s.trust.origin,s.signature,m.cuts[-1],s.notes)
+    info=dict(case=case,end=end,image=image,actual_signed_original_size=signed_size,
               input_bytes=len(job),journal_bytes=len(wanted),genuine_group_opening_bytes=sum(map(len,m.openings)),
               opened_occurrences=sum(map(len,m.records)),declared_route_groups=sum(int.from_bytes(f[4:8],'big') for f in m.frames),
               cuts=[dict(epoch=v.epoch,original_size=v.size,posting_count=v.count,original_root=v.raw.hex(),
                          native_flat_root=v.digest.hex(),source_chain=v.chain.hex()) for v in m.cuts],
-              catalogue_root=m.catalogue.root().hex())
+              catalogue_root=m.catalogue.root().hex(),
+              sorted_internal_joins=sum(w['internal_hashes'] for w in archive.work))
+    # NPATOM01=1 block, NPJOIN01=3, BHentry1 leaf=2, ASbranch=2.
+    info['posting_openings_and_flat_directory_sha_blocks']=(6*info['opened_occurrences']-3*info['declared_route_groups']
+                                                            +2*info['sorted_internal_joins'])
+    if action=='probe':
+        exe=root/'large-original-source-2026-11-22/target/release/flat_source_cost'
+        claims=[v for k in KINDS for v in (s.images[k],s.receipts[k].with_suffix('.expected'))]
+        with (local/'probe.log').open('w') as fp:
+            subprocess.run([exe,program,local/'input',local/'conditional.journal',*claims],
+                           check=True,stdout=fp,stderr=fp,env=environment)
+        assert (local/'conditional.journal').read_bytes()==wanted
+        info.update(probe_only=True,proof_generated=False,
+                    user_cycles=int(re.search(r'user_cycles=(\d+)',(local/'probe.log').read_text())[1]))
     if action in ('execute','prove','negative'):
         host('execute','input','executed','execute.log')
         assert (local/'executed').read_bytes()==wanted
@@ -253,12 +301,13 @@ def run(case,action,folder,root,threads):
 
 if __name__=='__main__':
     cli=argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('action',choices=('execute','negative','prove','verify','detached'))
+    cli.add_argument('action',choices=('probe','execute','negative','prove','verify','detached'))
     cli.add_argument('case',choices=('sabre','go'))
     cli.add_argument('--folder',type=Path,default=Path('tmp/flat-sorted-source-2026-11-22'))
     cli.add_argument('--source-root',type=Path,default=Path('tmp'))
     cli.add_argument('--threads',type=int,default=12)
+    cli.add_argument('--end',type=int,default=128)
     args=cli.parse_args()
-    result=(detached(args.case,args.folder,args.source_root) if args.action=='detached'
-            else run(args.case,args.action,args.folder,args.source_root,args.threads))
+    result=(detached(args.case,args.folder,args.source_root,args.end) if args.action=='detached'
+            else run(args.case,args.action,args.folder,args.source_root,args.threads,args.end))
     print(json.dumps(result,sort_keys=True))
