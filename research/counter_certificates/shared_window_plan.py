@@ -67,7 +67,7 @@ def plan(prover, requests):
     for p in sorted(mandatory):
         row = prover.records[p]
         values.setdefault(row,len(values))
-    result = {s:{} for s in ("full-key","one-hull","literal-dp","payload-dp")}
+    result = {s:{} for s in ("full-key","one-hull","tight-cover","literal-dp","payload-dp")}
     evaluations = 0
     for key, jobs in by_key.items():
         intervals = cells(prover,key,jobs)
@@ -89,6 +89,12 @@ def plan(prover, requests):
         terminal = len(prover.views)-1
         end = release(prover.kind,prover.views[terminal])[0]
         result["full-key"][key] = [prover.band(terminal,key,0,end,False)]
+        narrow = []
+        for a,b in merged(intervals):
+            options = [prover.band(i,key,a,b,False) for i,v in enumerate(prover.views)
+                       if release(prover.kind,v)[0]>=b]
+            narrow.append(min(options,key=lambda c:len(caps.encode(monetary_form(c,values)))))
+        result["tight-cover"][key] = narrow
         result["one-hull"][key] = [candidates(intervals[0][0],intervals[-1][1])[0][2]]
         for cost_index,label in enumerate(("literal-dp","payload-dp")):
             costs, previous = [0], []

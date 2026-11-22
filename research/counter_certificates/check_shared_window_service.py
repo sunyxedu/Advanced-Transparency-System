@@ -320,6 +320,37 @@ def detached(case, kind, directory, workloads):
         (folder/"detached.json").write_text(json.dumps(dict(requests=len(q),signed_size=source[2],verified=verified))+"\n")
 
 
+def price_assets(data, case, kind, workload, ids, extra, out):
+    import shared_window_assets as assets
+    views=data.views[kind]
+    prover=sessions.Prover(kind,data.sources[kind],data.ordinary if kind=="ordinary" else data.grouped,
+                           views,data.catalogues[kind],data.tree,data.raw,data.labels)
+    q = ([[*r[:-1],sessions.release(kind,views[r[0]])[2]] for r in extra] if ids is None else
+         [data.requests[kind][i] for i in ids])
+    folder=out/case/kind/workload
+    request=sessions.read_questions(transport.decode((folder/"request").read_bytes()))
+    require(request==q,"different archived request set")
+    expected=caps.decode((folder/"golden").read_bytes())
+    context=(folder.parent/"context.cbor").read_bytes()
+    source=sessions.original_source(kind,data.trust,data.images[kind],data.host,data.notes,context)
+    plans,_=planner.plan(prover,q)
+    blob,info=assets.choose(prover,q,plans)
+    (folder/"asset-menu").write_bytes(blob)
+    native=assets.decode(blob,len({r[3] for r in q}))
+    packed,options=transport.encode(native)
+    (folder/"asset-menu-native").write_bytes(packed)
+    actual=sessions.verify(kind,source,q,transport.decode(packed))
+    require([sha256(caps.encode(v)).digest() for v in actual]==expected,"different jointly priced answer")
+    encoded,blob_options=transport.encode(blob)
+    require(transport.decode(encoded)==blob,"different losslessly encoded asset plan")
+    (folder/"asset-menu-exact").write_bytes(encoded)
+    info.update(context_bytes=len(context),traversals=len(q),transport_options=options,
+                transmitted_native=len(packed),transmitted_fixed=len(encoded),fixed_transport_options=blob_options,
+                smallest_cold=len(context)+min(len(packed),len(encoded)))
+    (folder/"assets.json").write_text(json.dumps(info,indent=2)+"\n")
+    print(case,kind,workload,info["minimum"],info["smallest_cold"],info["closure_solves"],flush=True)
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("case",choices=("sabre","go"))
@@ -329,6 +360,7 @@ def main():
     cli.add_argument("--skip-dense-legacy",action="store_true")
     cli.add_argument("--negative",action="store_true")
     cli.add_argument("--detached",action="store_true")
+    cli.add_argument("--assets",action="store_true")
     a = cli.parse_args()
     if a.detached:
         detached(a.case,a.kind,a.output/a.case/a.kind,
@@ -340,6 +372,9 @@ def main():
         return
     samples = workloads(data,a.case)
     for name in a.workload or samples:
+        if a.assets:
+            price_assets(data,a.case,a.kind,name,*samples[name],a.output)
+            continue
         result = comparison(data,a.case,a.kind,name,*samples[name],a.output,dense_legacy=not a.skip_dense_legacy)
         print(a.case,a.kind,name,result["selected"],result["alternatives"][result["selected"]]["cold_response"],flush=True)
 

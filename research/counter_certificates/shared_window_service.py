@@ -161,8 +161,13 @@ def verify(kind, source, requests, packet, *, project=None):
         views = catalogue.verify(source,sorted(needed),packet[1])
         checked_requests(kind,requests,source,views)
         return [native_read(kind,source,views,q[0],q,v) for q,v in zip(requests,packet[2],strict=True)]
-    require(tag == b"SWband01" and len(packet)==4 and type(packet[3]) is list and len(packet[3])==len(keys),
+    require(tag in (b"SWband01",b"SWband02") and len(packet)==(5 if tag==b"SWband02" else 4)
+            and type(packet[3]) is list and len(packet[3])==len(keys),
             "different batched key layout")
+    if tag == b"SWband02":
+        require(type(packet[4]) is list and all(uint(i) for i in packet[4])
+                and packet[4]==sorted(set(packet[4])), "unexpected optional native views")
+        needed.update(packet[4])
     for by_key in packet[3]:
         require(type(by_key) is list,"incorrect key bands")
         for item in by_key:
@@ -189,8 +194,11 @@ def verify(kind, source, requests, packet, *, project=None):
             for p,v in results:
                 require(payloads.setdefault(p,v)==v,"different source bytes at one original position")
         available[key] = Coverage(observed)
+    answers = [available[q[3]].answer(q[4],q[5],q[6]) for q in requests]
+    if tag == b"SWband02":
+        payloads={p:v for answer in answers for p,v in answer}
     raw.verify(pins,certified,payloads,packet[2])
-    return [available[q[3]].answer(q[4],q[5],q[6]) for q in requests]
+    return answers
 
 
 class Prover:
