@@ -9,13 +9,13 @@ import check_shared_window_service as existing
 import external_prefix_caps as caps
 import rank_column_sessions as columns
 import shared_window_codec as transport
-from shared_manifest_source import from_binary_job
+from shared_manifest_source import source_headers
 import source_head_capsule as capsule
 import source_stack_capsule as stacks
 
 
 def run(s,case,root,stack_root=None):
-    frames=from_binary_job(s.trust,s.ordinary.job()[0])
+    frames=source_headers(s)
     author=capsule.Publisher(s.trust,s.tree,frames)
     count=len(frames)
     receipt=root/case/f"0-{count}"/"receipt"

@@ -4,16 +4,24 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 from check_shared_window_service import open128, wanted, workloads
 from check_signed_projection import load
 import external_prefix_caps as caps
 import rank_source_windows as windows
-from shared_manifest_source import authenticate
+from shared_manifest_source import authenticate, stored_frame
 import shared_window_codec as transport
 
 
 def run(s,case,root,folder):
+    raw_only=SimpleNamespace(trust=s.trust,raw=s.raw,labels=s.labels)
+    views=s.views["ordinary"]
+    for i,(a,b) in enumerate(zip(views,views[1:])):
+        archived,handles=stored_frame(s,i,a.size,b.size,rows=True)
+        rebuilt,original=stored_frame(raw_only,i,a.size,b.size,rows=True)
+        assert archived==rebuilt and [(k,n.ref) for k,n in handles]==[(k,n.ref) for k,n in original]
+        assert stored_frame(s,i,a.size,b.size,rows=False)==(rebuilt,())
     file=root/"recursive-source-2026-11-20"/("source-"+case)/str(len(s.views["ordinary"])-1)/"source.receipt"
     original=file.read_bytes()
     cover=authenticate(s.trust,file,s.host)

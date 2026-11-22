@@ -36,13 +36,59 @@ def _ref(r):
     return ref
 
 
-def _payload(r, policy, base, count, terms):
-    require(0 < count <= 1 << 20 and base + count < 1 << 64, "invalid original manifest size")
-    roots = tuple(r.take(32) for _ in raw.aligned_widths(base, base + count))
+def _groups(r, terms):
     require(terms <= (len(r.data) - r.at) // 73, "truncated original posting catalogue")
     rows = tuple((r.number(32), _ref(r)) for _ in range(terms))
     require(len({key for key, _ in rows}) == terms, "repeated routed group in an original frame")
-    return manifest.Manifest(policy, base, count, roots, rows)
+    return rows
+
+
+def _payload(r, policy, base, count, terms):
+    require(0 < count <= 1 << 20 and base + count < 1 << 64, "invalid original manifest size")
+    roots = tuple(r.take(32) for _ in raw.aligned_widths(base, base + count))
+    return manifest.Manifest(policy, base, count, roots, _groups(r,terms))
+
+
+def frame_header(policy, tape, base):
+    """Read the fixed statement and its raw tiles, without touching any group bodies."""
+    r = Reader(tape)
+    require(r.take(9) == b"CPWIT001\x04" and State.decode(r.take(72)).size == base,
+            "wrong ordinary producer frame")
+    statement = r.take(124)
+    require(statement[:40] == b"CPSRC001" + policy and int.from_bytes(statement[40:48],"big") == base,
+            "different original source statement")
+    n = int.from_bytes(statement[48:56],"big")
+    require(0 < n <= 1 << 20, "invalid original frame length")
+    r.at += 32 * base.bit_count()
+    tiles = tuple(r.take(32) for _ in raw.aligned_widths(base,base+n))
+    return manifest.Header.original(policy,statement,tiles), r
+
+
+def stored_frame(archive, index, start, stop, *, rows):
+    """Reuse retained native group nodes; raw-only publishers can regenerate them from their records."""
+    policy = archive.trust.policy
+    ordinary = getattr(archive, "ordinary", None)
+    retained = getattr(getattr(archive, "grouped", None), "group_nodes", None)
+    if ordinary is None or not hasattr(ordinary,"tapes") or rows and retained is None:
+        m, handles = manifest.make(policy,start,archive.raw[start:stop],archive.labels[start:stop])
+        return manifest.Header.original(policy,m.statement(),m.roots), handles if rows else ()
+    header, r = frame_header(policy,ordinary.tapes[index],start)
+    require(start + header.count == stop, "different archived original frame")
+    if not rows:
+        return header, ()
+    items = _groups(r,header.groups)
+    m = manifest.Manifest(policy,start,header.count,header.tiles,items)
+    require(m.statement() == header.statement, "different original frame groups")
+    handles = tuple((key,retained[key,ref.first]) for key,ref in items)
+    require(all(node.ref == ref for (_,node),(_,ref) in zip(handles,items,strict=True)),
+            "stored posting nodes disagree with original frame")
+    return header, handles
+
+
+def source_headers(archive):
+    views=archive.views["ordinary"]
+    return tuple(stored_frame(archive,i,a.size,b.size,rows=False)[0]
+                 for i,(a,b) in enumerate(zip(views,views[1:])))
 
 
 def from_binary_job(trust, data):
@@ -60,19 +106,12 @@ def from_binary_job(trust, data):
     result = []
     base = 0
     for _ in range(steps):
-        tape = Reader(r.take(r.number(4)))
-        require(tape.take(8) == b"CPWIT001" and tape.number(1) == 4
-                and State.decode(tape.take(72)).size == base, "wrong ordinary producer frame")
-        source = tape.take(124)
-        require(source[:40] == b"CPSRC001" + p.policy and int.from_bytes(source[40:48], "big") == base,
-                "different native source manifest")
-        count = int.from_bytes(source[48:56], "big")
-        terms = int.from_bytes(source[56:60], "big")
-        tape.take(32 * base.bit_count())
-        m = _payload(tape, p.policy, base, count, terms)
-        require(m.statement() == source, "unbound producer manifest contents")
+        header, tape = frame_header(p.policy,r.take(r.number(4)),base)
+        rows = _groups(tape,header.groups)
+        m = manifest.Manifest(p.policy,base,header.count,header.tiles,rows)
+        require(m.statement() == header.statement, "unbound producer manifest contents")
         result.append(m)
-        base += count
+        base += header.count
     r.done()
     return tuple(result)
 

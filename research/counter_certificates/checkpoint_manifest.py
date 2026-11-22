@@ -14,6 +14,30 @@ import rfc_source_batch as raw_batch
 from vindex_history import digest
 
 
+@dataclass(frozen=True,slots=True)
+class Header:
+    base:int
+    count:int
+    groups:int
+    names:bytes
+    tiles:tuple
+    statement:bytes
+
+    @classmethod
+    def original(cls,policy,statement,tiles):
+        require(type(statement) is bytes and len(statement)==124 and statement[:8]==b"CPSRC001" and
+                statement[8:40]==policy,"wrong original frame or policy")
+        base=int.from_bytes(statement[40:48],"big")
+        count=int.from_bytes(statement[48:56],"big")
+        groups=int.from_bytes(statement[56:60],"big")
+        require(0<count<=1<<20 and len(tiles)==len(raw_batch.aligned_widths(base,base+count)) and all(map(digest,tiles))
+                and sha256(b"CPRAWS01"+pack(">I",len(tiles))+b"".join(tiles)).digest()==statement[60:92],
+                "different native tile list")
+        names=statement[92:]
+        require(groups or names==sha256(b"CPGRPS01"+bytes(4)).digest(),"different empty source grouping")
+        return cls(base,count,groups,names,tuple(tiles),statement)
+
+
 @dataclass(frozen=True, slots=True)
 class Manifest:
     policy: bytes

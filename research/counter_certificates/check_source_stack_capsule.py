@@ -23,19 +23,7 @@ import source_stack_capsule as stack
 
 
 def author(data):
-    headers=[]
-    for i,tape in enumerate(data.ordinary.tapes):
-        assert tape[:9]==b"CPWIT001\x04"
-        a,b=data.views["ordinary"][i:i+2]
-        statement=tape[81:205]
-        off=205+32*a.size.bit_count()
-        # Take only the original fixed-size statement and native tiles from the producer.
-        widths=aligned_widths(a.size,b.size)
-        roots=[tape[off+32*j:off+32*j+32] for j in range(len(widths))]
-        hdr=stack.Header.original(data.trust.policy,statement,roots)
-        assert (hdr.base,hdr.count)==(a.size,b.size-a.size)
-        headers.append(hdr)
-    return stack.Publisher(data.trust,headers)
+    return stack.Publisher(data.trust,original.source_headers(data))
 
 
 def prepare(data,folder):

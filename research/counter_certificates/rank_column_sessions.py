@@ -17,6 +17,7 @@ import rank_inferred_batch as inferred
 from rank_source_windows import original_queries,tiles
 from rfc_source_batch import aligned_widths
 import shared_issuance_cover as issued
+from shared_manifest_source import stored_frame
 from shared_window_service import release,original_source
 import source_head_capsule as capsule
 import source_stack_capsule as stacks
@@ -36,9 +37,15 @@ def prepare(s,author,requests,kind,tariff=joint.Tariff()):
     n,root=states[-1].size,states[-1].raw
     req,pins=original_queries(requests,n,root)
     spans,claimed=[],{}
+    source_rows=defaultdict(list)
+    if not hasattr(s,"postings"):
+        for i,(a,b) in enumerate(zip(states,states[1:])):
+            _,handles=stored_frame(s,i,a.size,b.size,rows=True)
+            for key,node in handles:
+                source_rows[key].append(node)
     for name in sorted({r[3] for r in requests}):
         key=route(name).to_bytes(32,"big")
-        _,roots=s.postings(name)
+        roots=s.postings(name)[1] if hasattr(s,"postings") else source_rows[route(name)]
         positions=joint.batch_positions(roots,req[key])
         claimed[key]=positions
         windows=joint.Demand(req[key],positions,pins).windows
@@ -53,8 +60,8 @@ def prepare(s,author,requests,kind,tariff=joint.Tariff()):
     frames=[]
     for i in selected:
         a,b=states[i-1].size,states[i].size
-        m,handles=manifest.make(s.trust.policy,a,s.raw[a:b],s.labels[a:b])
-        keys=[k for k,_ in m.rows]
+        _,handles=stored_frame(s,i-1,a,b,rows=True)
+        keys=[k for k,_ in handles]
         frames.append((a,b,keys))
         body.extend(varint(len(keys))+put_keys(pool,keys))
         for k,node in handles:

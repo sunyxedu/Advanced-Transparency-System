@@ -9,12 +9,12 @@ import check_shared_window_service as existing
 import external_prefix_caps as caps
 from rank_envelope_batch import Tariff
 import shared_window_codec as transport
-from shared_manifest_source import from_binary_job
+from shared_manifest_source import source_headers
 import source_head_capsule as heads
 
 
 def prepare(data,out):
-    frames=from_binary_job(data.trust,data.ordinary.job()[0])
+    frames=source_headers(data)
     author=heads.Publisher(data.trust,data.tree,frames)
     stop=len(frames)
     for a,b in ((0,stop),(0,stop-1),(stop-1,stop)):

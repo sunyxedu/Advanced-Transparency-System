@@ -7,6 +7,7 @@ from struct import pack
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
+from checkpoint_manifest import Header
 from ct_cold_disclosure import TreeHash,visit
 from ct_semantic_index import verified_journal
 from detached_graph_read import signed_link
@@ -18,7 +19,7 @@ import rank_source_windows as windows
 from rfc_catalog_query import inclusion_path, verify_inclusion
 from rfc_source_batch import aligned_widths
 from shared_manifest_source import Carry
-from vindex_history import digest, uint
+from vindex_history import uint
 
 
 @dataclass(frozen=True)
@@ -42,28 +43,6 @@ GENESIS=State(0,0,sha256(b"CPCHAIN0").digest(),TreeHash.empty,TreeHash.empty)
 
 def record(i,n,raw,chain):
     return TreeHash.leaf(b"SHview01"+pack(">IQ",i,n)+raw+chain)
-
-
-@dataclass(frozen=True,slots=True)
-class Header:
-    base:int
-    count:int
-    groups:int
-    names:bytes
-    tiles:tuple
-    statement:bytes
-
-    @classmethod
-    def original(cls,policy,statement,tiles):
-        require(type(statement) is bytes and len(statement)==124 and statement[:8]==b"CPSRC001" and
-                statement[8:40]==policy,"wrong original frame or policy")
-        base=int.from_bytes(statement[40:48],"big")
-        count=int.from_bytes(statement[48:56],"big")
-        groups=int.from_bytes(statement[56:60],"big")
-        require(0<count<=1<<20 and len(tiles)==len(aligned_widths(base,base+count)) and all(map(digest,tiles))
-                and sha256(b"CPRAWS01"+pack(">I",len(tiles))+b"".join(tiles)).digest()==statement[60:92],
-                "different native tile list")
-        return cls(base,count,groups,statement[92:],tuple(tiles),statement)
 
 
 class Publisher:

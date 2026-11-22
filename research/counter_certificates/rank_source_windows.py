@@ -56,13 +56,13 @@ def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,ear
     through=max((r[0] for r in requests),default=0) if early else len(states)-1
     for epoch,(a,b) in enumerate(zip(states,states[1:]),1):
         lo,hi=a.size,b.size
-        m,handles=manifest.make(archive.trust.policy,lo,archive.raw[lo:hi],archive.labels[lo:hi])
-        order=[k for k,_ in m.rows]
+        frame,handles=source.stored_frame(archive,epoch-1,lo,hi,rows=epoch<=through)
+        order=[k for k,_ in handles]
         rows.append((lo,hi,order))
-        header.extend(varint(hi-lo)+varint(len(order)))
+        header.extend(varint(hi-lo)+varint(frame.groups))
         if epoch>through:
-            if order:
-                header.extend(m.statement()[-32:])
+            if frame.groups:
+                header.extend(frame.names)
             continue
         header.extend(put_keys(pool,order))
         for key,node in handles:

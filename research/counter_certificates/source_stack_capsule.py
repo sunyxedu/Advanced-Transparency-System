@@ -5,6 +5,7 @@ from hashlib import sha256
 from struct import pack
 from types import SimpleNamespace
 
+from checkpoint_manifest import Header
 from ct_cold_disclosure import TreeHash
 from ct_semantic_index import verified_journal
 from detached_graph_read import signed_link
@@ -15,7 +16,7 @@ import rank_source_windows as windows
 from rfc_catalog_query import inclusion_path,verify_inclusion
 from rfc_source_batch import aligned_widths
 from shared_manifest_source import Carry
-from source_head_capsule import Header,State,prove_records,read_records
+from source_head_capsule import State,prove_records,read_records
 from vindex_history import digest,uint
 
 
