@@ -7,7 +7,7 @@ from math import gcd,inf
 from packed_digit_runs import require
 from vindex_history import uint
 from witness_joint_calendar import Result,_carry
-from witness_subtree_deadlines import eligible_start,plan
+from witness_subtree_deadlines import eligible_start
 
 
 class Deadlines:
@@ -70,6 +70,19 @@ class RankedMinima:
 
 def _entry(records,price):
     return next((v for v in records if v[0]==price),None)
+
+
+def _extra_count(selected,deadlines,height):
+    """Check recovered cost in a dense chronological scan, without sorting or materializing optional signatures."""
+    width=1<<height;page=-1;due=None;start=0;total=0
+    for time,stop in selected:
+        for i in range(start,eligible_start(stop,height)):
+            tile=i//width
+            if tile!=page or time>due:
+                total+=1;page=tile;due=deadlines[i]
+            else:due=min(due,deadlines[i])
+        start=stop
+    return total
 
 
 def optimal_fast(heads,deadlines,height,*,head_cost=1,subtree_cost=1,mandatory=()):
@@ -149,6 +162,39 @@ def optimal_fast(heads,deadlines,height,*,head_cost=1,subtree_cost=1,mandatory=(
     while j:
         selected.append(j);_,j,pending=table[j][pending]
     selected.reverse();references=tuple(heads[i-1] for i in selected)
-    witness=plan(references,dict(enumerate(deadlines)),height)
-    require(sum(prices[i] for i in selected)+beta*len(witness.seals)==value,'wrong native signature count for accelerated calendar')
-    return Result(value,tuple(sizes[i] for i in selected),len(witness.seals),max_labels,transitions)
+    extras=_extra_count(references,deadlines,height)
+    require(sum(prices[i] for i in selected)+beta*extras==value,'wrong native signature count for accelerated calendar')
+    return Result(value,tuple(sizes[i] for i in selected),extras,max_labels,transitions)
+
+
+def eager_fast(heads,deadlines,height,*,head_cost=1,subtree_cost=1):
+    """Exact strong baseline requiring every newly covered row to be serviceable at its first chosen reference."""
+    require(heads and type(height) is int and 0<=height<=64 and type(subtree_cost) is int and subtree_cost>0
+            and all(uint(t) and uint(n) and n>0 for t,n in heads) and all(t<u and n<m for (t,n),(u,m) in zip(heads,heads[1:])),
+            'invalid candidate reference schedule')
+    sizes=(0,*[n for _,n in heads]);n=sizes[-1];width=1<<height;beta=subtree_cost
+    require(len(deadlines)==n and all(uint(d) for d in deadlines),'incorrect absolute deadlines')
+    fees=[0]+([head_cost]*len(heads) if type(head_cost) is int else [head_cost[s] for s in sizes[1:]])
+    require(all(type(c) is int and c>0 for c in fees[1:]),'wrong full-reference fee')
+    keep=RankedMinima(len(sizes),1);offset=RankedMinima(len(sizes),1);bounds=Deadlines(deadlines)
+    parent=[-1];cost=[0];keep.set(0,[(0,0)]);offset.set(0,[(0,0)]);tested=0
+    for j,(time,b) in enumerate(heads,1):
+        begin=bisect_left(sizes,bounds.last_below(b,time)+1,0,j)
+        free=eligible_start(b,height);mid=bisect_left(sizes,free,begin,j)
+        options=list(keep.at(mid,j))
+        paid=offset.at(begin,mid)
+        if paid:
+            v,i=paid[0];options.append((v+beta*((free+width-1)//width),i))
+        tested+=len(options)
+        if not options:cost.append(None);parent.append(None);continue
+        v,i=min(options);v+=fees[j];parent.append(i);cost.append(v)
+        keep.set(j,[(v,j)]);offset.set(j,[(v-beta*(b//width),j)])
+    require(cost[-1] is not None,'unattainable eager schedule')
+    selected=[];j=len(heads)
+    while j:selected.append(j);j=parent[j]
+    selected.reverse();ds=[0]*n;first=0
+    for j in selected:
+        t,b=heads[j-1];ds[first:b]=[t]*(b-first);first=b
+    extra=_extra_count(tuple(heads[j-1] for j in selected),ds,height)
+    require(cost[-1]==sum(fees[j] for j in selected)+beta*extra,'incorrect eager reconstruction')
+    return Result(cost[-1],tuple(sizes[j] for j in selected),extra,1,tested)

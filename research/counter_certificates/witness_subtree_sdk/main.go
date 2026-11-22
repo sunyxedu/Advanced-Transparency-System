@@ -44,19 +44,21 @@ type job struct {
 	Seals  []action
 }
 type result struct {
-	Heads              int
-	Extra              int
-	SourceJoins        int64
-	ConsistencyHashes  int
-	PointHashes        int
-	SignatureBytes     int
-	CheckpointBytes    int
-	SignedWire         int
-	HashWire           int
-	Selected           int64
-	SigningNanos       int64
-	WitnessChecksNanos int64
-	RootChecksNanos    int64
+	Heads                   int
+	Extra                   int
+	SourceJoins             int64
+	ConsistencyHashes       int
+	PointHashes             int
+	SignatureBytes          int
+	CheckpointBytes         int
+	SignedWire              int
+	HashWire                int
+	Selected                int64
+	SigningNanos            int64
+	OperatorSigningNanos    int64
+	FullWitnessSigningNanos int64
+	WitnessChecksNanos      int64
+	RootChecksNanos         int64
 }
 
 func load(path string, dst any) error {
@@ -222,7 +224,9 @@ func issue(dir string, a anchors, j job, private, public credentials) (result, e
 			return res, errors.New("operator data differ from actual native semantic receipt")
 		}
 		text := fmt.Sprintf("%s\n%d\n%s\n", a.Origin, h.Size, base64.StdEncoding.EncodeToString(root[:]))
+		started := time.Now()
 		logNote, e := note.Sign(&note.Note{Text: text}, op)
+		res.OperatorSigningNanos += time.Since(started).Nanoseconds()
 		if e != nil {
 			return res, e
 		}
@@ -240,7 +244,9 @@ func issue(dir string, a anchors, j job, private, public credentials) (result, e
 			}
 		}
 		// The reference sent with sign-subtree uses exactly one signature, from this witness.
+		started = time.Now()
 		signed, e := note.Sign(&note.Note{Text: text}, w)
+		res.FullWitnessSigningNanos += time.Since(started).Nanoseconds()
 		if e != nil {
 			return res, e
 		}

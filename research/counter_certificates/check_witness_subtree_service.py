@@ -65,7 +65,7 @@ def original_semantics(case,root):
         raw_records=n,original_history_root=snapshots[-1][1].hex(),policy=s.trust.policy.hex())
 
 
-def full_replay(root):
+def full_replay(root,*,per_record=False):
     src=root/'go-scaled-direct-2026-11-22';old=open128('go',temporary=root)
     p=old.trust.rules()
     expected=[State.decode(v) for v in caps.decode((src/'views.cbor').read_bytes())]
@@ -87,10 +87,23 @@ def full_replay(root):
         if i<len(old.ordinary.states):
             require((v,chain,tree.at(i).root)==(old.ordinary.states[i].state,old.ordinary.states[i].vm,old.ordinary.states[i].history),
                     'different previously authenticated native issuance')
-    return events,snapshots,dict(kind='signed full raw and exact persistent original WASM replay',raw_records=len(rows),
+    role=dict(kind='signed full raw and exact persistent original WASM replay',raw_records=len(rows),
         experimental_native_issuances=len(events),prior_registered_issuances=len(old.ordinary.states)-1,
         actual_source_issuer_sha256=sha256(old.receipts['ordinary'].read_bytes()).hexdigest(),original_history_root=snapshots[-1][1].hex(),
         official_signed_size=work['external_signed_size'],wasm_seconds=elapsed,policy=old.trust.policy.hex(),incidences=work['key_occurrences'])
+    if per_record:
+        # This opt-in history has one record per genuine raw row. The 270 actual experimental
+        # native rows and their three registered prefix pins were already cross-checked above.
+        # No published 49,152-epoch original BI receipt exists for this different calendar.
+        scope=sha256(b'WSevents1'+p.scope+old.trust.raw_image+old.trust.policy).digest()
+        canonical=[]
+        for i,(record,names) in enumerate(zip(rows,labels,strict=True)):
+            keys=sorted(set(names))
+            canonical.append(b'WSevent1'+scope+pack('>Q',i)+TreeHash.leaf(record)+pack('>I',len(keys))+
+                             b''.join(pack('>I',len(name))+name for name in keys))
+        role['record_semantics']='new fixed per-raw-row source containing the approved WASM output names and original raw leaf'
+        return canonical,[bool(k) for k in labels],role
+    return events,snapshots,role
 
 
 def execute(sdk,folder,params,priv,pub,events,roots,schedule):

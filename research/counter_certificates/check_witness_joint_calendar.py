@@ -12,7 +12,7 @@ from time import perf_counter
 from check_witness_deadline_optimum import brute,depths
 from scaled_go_direct_source import CALENDAR
 from witness_joint_calendar import optimal
-from witness_fast_calendar import optimal_fast
+from witness_fast_calendar import eager_fast,optimal_fast
 from witness_subtree_deadlines import plan
 
 
@@ -65,6 +65,10 @@ def exhaustive():
                 try:quick=optimal_fast(heads,d,h,head_cost=prices,subtree_cost=local,mandatory=mandatory).cost
                 except ValueError:quick=None
                 assert quick==best,(heads,d,h,prices,local,mandatory,quick,best)
+            elif not mandatory:
+                try:quick=eager_fast(heads,d,h,head_cost=prices,subtree_cost=local).cost
+                except ValueError:quick=None
+                assert quick==best,(heads,d,h,quick,best)
             try:out=optimal(heads,d,h,head_cost=prices,subtree_cost=local,mandatory=mandatory,eager=eager)
             except ValueError:
                 assert best is None;continue
