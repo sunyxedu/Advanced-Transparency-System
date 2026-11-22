@@ -10,6 +10,7 @@ from ct_cold_disclosure import TreeHash
 from ct_semantic_index import varint
 from compact_manifest_projection import natural
 import joint_binary_map as joint
+from linear_belt import Topology
 from monotone_graph import Reader
 import nested_postings as postings
 import nested_terminal as terminal
@@ -77,21 +78,37 @@ def values_for(q,positions):
     return ps,needed
 
 
-def typed_items(positions,cuts,leaves):
+def terminal_root(groups,one,parent):
+    if not groups:return None
+    def perfect(start,n):
+        if n==1:return one(groups[start])
+        m=n//2
+        return parent(perfect(start,m),perfect(start+m,m))
+    def visit(node):
+        if node.height is not None:return perfect(node.start,node.count)
+        a,b=node.children
+        return parent(visit(a),visit(b))
+    return visit(Topology(len(groups)).root)
+
+
+def typed_items(positions,cuts,leaves,*,eager=False):
     result={}
-    @lru_cache(maxsize=None)
-    def atom(p):return postings.atom(p,leaves[p])
-    @lru_cache(maxsize=None)
-    def join(a,b):return postings.join(a,b)
+    atom=lru_cache(maxsize=None)(lambda p:postings.atom(p,leaves[p]))
+    join=lru_cache(maxsize=None)(postings.join)
+    one=lru_cache(maxsize=None)(terminal.one);parent=lru_cache(maxsize=None)(terminal.parent)
     for k,ps in positions.items():
-        front=terminal.Frontier();acc=[];prior=-1;count=0
+        groups=[];acc=[];prior=-1;count=0
         for p in ps:
             group=bisect_right(cuts,p)
             if acc and prior!=group:
-                front.append_leaf(postings.fold(acc,join));acc=[];count=0
+                groups.append(postings.fold(acc,join));acc=[];count=0
             postings.carry(count,acc,atom(p),join);count+=1;prior=group
-        if acc:front.append_leaf(postings.fold(acc,join))
-        result[k]=front.root
+        if acc:groups.append(postings.fold(acc,join))
+        if eager:
+            frontier=terminal.Frontier()
+            for group in groups:frontier.append_leaf(group)
+            result[k]=frontier.root
+        else:result[k]=terminal_root(groups,one,parent)
     return result
 
 
