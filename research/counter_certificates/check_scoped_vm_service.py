@@ -158,12 +158,17 @@ def build(args):
 
 
 def scoped_readers(args, stack, profiles):
+    if args.action == "flat":
+        return dict.fromkeys(profiles)
     action = "scope-check" if args.action == "scoped" else "scope-check-cover"
     return {role: stack.enter_context(scoped.native_checker(args.host, p, args.po2, action))
             for role, p in profiles.items()}
 
 
 def read_packet(args, _unused_folder, name, profile, pre, expected_exit, check):
+    if args.action == "flat":
+        return wire.persistent_flat(args.output / name / "flat.rv", profile, args.po2, pre,
+                                    expected_exit, args.host)
     codec = wire.SCOPED if args.action == "scoped" else wire.FLAT
     filename = "scoped.rv" if args.action == "scoped" else "flat.rv"
     return wire.check_frame(args.output / name / filename, codec, profile,
@@ -225,9 +230,47 @@ def negative_checks(args):
     return dict(rejected=failures)
 
 
+def summarize(out):
+    reports = {name: json.loads((out / (name + ".json")).read_bytes()) for name in ("baseline", "scoped", "flat")}
+    control = reports["baseline"]
+    for name in ("scoped", "flat"):
+        compare(reports[name], control)
+    frames, cold = {}, {name: [] for name in reports}
+    for role in control["frames"]:
+        old, tree, flat = (reports[name]["frames"][role] for name in ("baseline", "scoped", "flat"))
+        union = tree["anchor"]["pages"]
+        require(all(tree["anchor"][k] == flat["anchor"][k]
+                    for k in ("pages", "siblings", "changed_pages", "old_forks", "changed_forks")),
+                "different native frame boundary costs")
+        # The signed checkpoints, native frontier, journal and private input bytes are common.
+        visits = tree["page_visits"] - union
+        detail = dict(segment_metadata=24*tree["segments"], repeated_page_bytes=1036*visits,
+                      distinct_page_metadata_and_disclosure=45*union,
+                      union_changed_values=32*tree["anchor"]["changed_pages"], stitch_fields=tree["join_witness_bytes"])
+        require(sum(detail.values()) == tree["wire_bytes"] - flat["wire_bytes"],
+                "scoped/flat accounting disagrees with transmitted files")
+        frames[role] = dict(wire={name: reports[name]["frames"][role]["wire_bytes"] for name in reports},
+                            excess_over_flat=detail, old_native_forks=old["old_forks"] + old["changed_forks"],
+                            union_native_forks=tree["anchor"]["old_forks"] + tree["anchor"]["changed_forks"],
+                            tree_branch_hashes={kind: tree[kind]["hashes"] for kind in
+                                                ("leaf_work", "join_work", "disclosure_work")})
+    for name in reports:
+        total = frames["source-0"]["wire"][name]
+        for i, link in enumerate(control["signed_link_bytes"]):
+            total += frames[f"source-{i+1}"]["wire"][name] + frames[f"directory-{i}"]["wire"][name] + link
+            cold[name].append(total)
+    queries = control["queries"]["releases"]
+    return dict(signed_size=control["signed_size"], verified_sample_size=control["verified_sample_size"],
+                semantic_publications=control["releases"], frames=frames, cumulative_cold_witness_and_signed_links=cold,
+                independently_cold_all_queries_bytes={name: sum(f*q["queries"] + q["bytes"]
+                                                           for f, q in zip(cold[name], queries, strict=True))
+                                                     for name in reports},
+                output_bytes=sum(q["output_bytes"] for q in queries), query_responses=sum(q["queries"] for q in queries))
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=("baseline", "build", "scoped", "flat", "mutations"))
+    p.add_argument("action", choices=("baseline", "build", "scoped", "flat", "cover", "mutations", "summary"))
     p.add_argument("case", choices=("ct", "go", "counter"))
     for name in ("artifacts", "corpus", "verifier", "reader", "wasm", "host", "output"):
         p.add_argument(name, type=Path)
@@ -243,6 +286,11 @@ def main():
         result = negative_checks(args)
         (args.output / "mutations.json").write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result))
+        return
+    if args.action == "summary":
+        result = summarize(args.output)
+        (args.output / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
+        print(json.dumps(result["cumulative_cold_witness_and_signed_links"]))
         return
     if args.action == "baseline":
         result = evaluate(args, baseline_readers, baseline_frame)

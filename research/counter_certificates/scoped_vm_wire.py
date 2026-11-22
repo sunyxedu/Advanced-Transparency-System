@@ -256,3 +256,41 @@ def read_flat(packet, count, ports, profile, po2, replay):
     require(len(values) == len(current), "unused flat memory page")
     return [(i, *values[i]) for i in current], dict(union_input_bytes=number_of_pages*(4+PAGE_BYTES)+4,
                                                     local_sdk_import_pages=count*number_of_pages)
+
+
+def persistent_flat(path, profile, po2, pre, expected_exit, host):
+    """Replay from one retained memory image; supply the trusted old root directly to the native verifier."""
+    from hashlib import sha256
+    require(sha256(profile.path.read_bytes()).digest() == profile.abi, "changed trusted flat verifier profile")
+    ports = Ports()
+    with path.open("rb") as packet:
+        require(take(packet, 8) == FLAT, "wrong flat role codec")
+        count, post, journal = number(packet), take(packet, 32), read_field(packet, 1024)
+        siblings = number(packet)
+        require(0 < count <= path.stat().st_size // 4 and siblings <= PAGES, "invalid flat frame bounds")
+        packet.seek(32*siblings, 1)
+        page_count = number(packet)
+        require(0 < page_count <= PAGES, "invalid flat footprint")
+        packet.seek(0)
+        with subprocess.Popen([host, "scope-flat", profile.path, str(po2), pre.hex()], stdin=packet,
+                              stdout=subprocess.PIPE) as proc:
+            def response():
+                row = proc.stdout.readline()
+                require(row, "native flat verifier rejected the frame")
+                return json.loads(row)
+            for _ in range(count):
+                info = response()
+                require(info["profile"] == profile.abi.hex() and info["image"] == profile.proof_image.hex()
+                        and info["po2"] == po2, "different flat machine")
+                ports.advance(info)
+            final = response()
+            require(not proc.stdout.read(1) and proc.wait() == 0 and final["segments"] == count
+                    and bytes.fromhex(final["post"]) == post and bytes.fromhex(final["journal"]) == journal,
+                    "incorrect flat result")
+    anchor = final["anchor"]
+    require(anchor["pages"] == page_count and anchor["siblings"] == siblings
+            and anchor["pre"] == pre.hex() and anchor["post"] == post.hex(),
+            "flat anchor differs from the supplied union")
+    costs = dict(ports.counts(), wire_bytes=path.stat().st_size, anchor=anchor,
+                 union_input_bytes=4+page_count*(4+PAGE_BYTES), local_sdk_import_pages=page_count)
+    return Frame(ports.finish(pre, post, expected_exit, journal), journal, costs)
