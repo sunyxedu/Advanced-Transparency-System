@@ -51,6 +51,9 @@ def experiment(individual):
 def check_caps(full,actual,pool,selector,model):
     from historical_digest_cache import Terms
     from snapshot_archive_shapes import Shapes
+    assert len(full.pages)==len(actual.history)
+    for original,restored in zip(full.history,actual.history,strict=True):
+        assert original.dates==restored.dates and original.values==restored.values
     if selector.startswith('individual/'):
         if 'dag' not in model:
             model['dag']=Terms(full)
@@ -58,12 +61,18 @@ def check_caps(full,actual,pool,selector,model):
         retained={pool[i:i+32] for i in range(0,len(pool),32)}
         saved={dag.ids[h] for h in retained}
         for expected,loaded in zip(full.samples,actual.samples,strict=True):
-            for epoch,cells in zip(expected.dates,expected.values,strict=True):
+            for epoch in set(expected.dates)|set(loaded.dates):
+                cells=expected.at(epoch)
                 assert loaded.at(epoch)=={k:v for k,v in cells.items() if v[1] in retained}
         fresh,worst,total=dag.evaluate(saved)
         epoch,rank,maximum=dag.witness(fresh,worst)
         population=sum(total[r] for r in dag.roots)
     else:
+        for page,expected,loaded in zip(full.pages,full.samples,actual.samples,strict=True):
+            if page.level in actual.levels:
+                assert expected.dates==loaded.dates and expected.values==loaded.values
+            else:
+                assert not loaded.dates
         if 'shapes' not in model:
             model['shapes']=Shapes(full)
         maximum,population,epoch,rank=model['shapes'].singles(set(actual.levels))
