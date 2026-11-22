@@ -6,6 +6,7 @@ from itertools import groupby
 from pathlib import Path
 from struct import pack
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 from ct_cold_disclosure import TreeHash
 from ct_semantic_index import verified_journal
@@ -53,6 +54,20 @@ def parse(claim,image,policy):
     refs=tuple((r.take(32),r.take(32)) for _ in range(count))
     r.done()
     return state,refs
+
+
+def parse_seeded(claim,image,policy,authorities):
+    seed,covers,base=authorities
+    prefix=claim[:8]
+    if prefix==b'CAseed01':
+        header=prefix+covers+base+policy
+        kind=b'CAclaim1'
+    else:
+        require(prefix in (b'CAclaim2',b'CAcore02'),'different recursively seeded source')
+        header=prefix+image+seed+covers+base+policy
+        kind=b'CAclaim1' if prefix==b'CAclaim2' else b'CAcore01'
+    require(claim.startswith(header),'unapproved historical seed provenance')
+    return parse(kind+image+policy+claim[len(header):],image,policy)
 
 
 class Stream:
@@ -110,15 +125,21 @@ class Stream:
         return State(cut,shape,self.first,self.lower,len(self.closed_bands),self.directory.root(),catalog.root())
 
 
-def make(image,s,m,stream,start,stop,previous,priors):
+def make(image,s,m,stream,start,stop,previous,priors,*,seeded=None):
     before,after=stream.states[start],stream.states[stop]
-    body=bytearray(b'CAinput1'+image+m.policy)
-    if previous is None:
-        require(start==0,'missing genuine previous source receipt');body.append(0)
+    if seeded is not None:
+        require(previous is not None,'missing trusted historical initialization')
+        old,_=parse_seeded(previous,image,m.policy,seeded)
+        require(old==before,'different source seed or initial active layout')
+        body=bytearray(b'CAinput2'+image+b''.join(seeded)+m.policy+bytes([int(previous[:8]==b'CAseed01')])+field(previous))
     else:
-        prior,_=parse(previous,image,m.policy)
-        require(prior==before,'different old online data or signed cut')
-        body.extend(b'\1'+field(previous))
+        body=bytearray(b'CAinput1'+image+m.policy)
+        if previous is None:
+            require(start==0,'missing genuine previous source receipt');body.append(0)
+        else:
+            prior,_=parse(previous,image,m.policy)
+            require(prior==before,'different old online data or signed cut')
+            body.extend(b'\1'+field(previous))
     body.extend(peaks(s.tree.at(before.cut.size),before.cut.size)+
                 peaks(stream.directory.at(before.closed),before.closed))
     body.extend(pack('>II',stop-start,len(stream.rows)))
@@ -139,18 +160,22 @@ def make(image,s,m,stream,start,stop,previous,priors):
     body.extend(pack('>I',len(stream.events))+b''.join(stream.events)+bytes([len(priors)]))
     for i,j in priors:
         body.extend(i+field(j))
-    claim=(b'CAclaim1' if priors else b'CAcore01')+image+m.policy+after.wire()+bytes([len(priors)])
+    if seeded is None:
+        claim=(b'CAclaim1' if priors else b'CAcore01')+image
+    else:
+        claim=(b'CAclaim2' if priors else b'CAcore02')+image+b''.join(seeded)
+    claim+=m.policy+after.wire()+bytes([len(priors)])
     claim+=b''.join(i+sha256(j).digest() for i,j in priors)
     return bytes(body),claim
 
 
-def opened(kind,trust,image,native_image,host,notes,requests,context,*,window_overhead=None):
+def opened(kind,trust,image,native_image,host,notes,requests,context,*,window_overhead=None,seeded=None):
     parts=caps.decode(context)
     require(type(parts) is list and len(parts)==(2 if kind=='raw' else 3),'invalid online range envelope')
     with TemporaryDirectory() as temp:
         f=Path(temp)/'source.receipt';f.write_bytes(parts[0])
         j=verified_journal(host,image.hex(),f)
-    state,refs=parse(j,image,trust.policy)
+    state,refs=parse(j,image,trust.policy) if seeded is None else parse_seeded(j,image,trust.policy,seeded)
     require(bool(refs),'unendorsed online range source')
     end=state.cut
     if window_overhead is not None:
@@ -168,4 +193,7 @@ def opened(kind,trust,image,native_image,host,notes,requests,context,*,window_ov
         if prior[:8]==b'ASold001':
             prior=windows.expand_endpoint(kind,trust,requests,prior,end.size,end.epoch,end.chain,end.raw)
         original=flat.bind_authorities(kind,trust,native_image,prior,trust.policy,end,refs,parts[2],notes)
-    return (end,state.closed+1,state.catalogue,original),state.shape.window
+    band=cv.Band(state.first,end.size,state.lower,end.count,state.shape.height,state.shape.window,end.digest)
+    exposed=SimpleNamespace(epoch=end.epoch,size=end.size,raw=end.raw,chain=end.chain,
+                            active_band=band,closed_root=state.history)
+    return (exposed,state.closed+1,state.catalogue,original),state.shape.window

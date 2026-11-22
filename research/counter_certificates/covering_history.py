@@ -189,7 +189,7 @@ def _groups(positions,requests,bands):
     return out
 
 
-def build(s,m,covers,kind,questions,*,early=False):
+def build(s,m,covers,kind,questions,*,early=False,shared=False,known_live=False):
     end=m.cuts[-1]
     if kind=='raw':
         norm,pins,_=raw_service.parameters(questions,end)
@@ -200,8 +200,10 @@ def build(s,m,covers,kind,questions,*,early=False):
         norm,pins=windows.parameters(kind,s.sources[kind],{i:s.views[kind][i] for i in epochs},questions,end.size,end.raw)
         view=s.catalogues[kind].prove(epochs)
         sizes=[q[1] for q in questions]
-    if early:
+    if early or shared:
         sizes=[hi if lo<hi else 0 for _,lo,hi,_ in norm]
+    if shared:
+        sizes=[max(sizes,default=0)]*len(sizes)
     chosen=sorted({bisect_left(covers.stops,n) for n in sizes})
     groups=_groups(chosen,zip(sizes,norm),covers.bands)
     entries=[]
@@ -213,15 +215,26 @@ def build(s,m,covers,kind,questions,*,early=False):
         entries.append([i,band.wire(),compact.compact(band,q,body)])
         leaves[i]=band.leaf()
     hidden=[]
-    tree=covers.catalogue.at(len(covers.bands))
+    catalog_size=len(covers.bands)
+    latest=None
+    if known_live:
+        catalog_size-=1
+        if chosen and chosen[-1]==catalog_size:
+            chosen=chosen[:-1]
+            latest=entries.pop()[2]
+    tree=covers.catalogue.at(catalog_size)
     def item(i,n,included):
         if included:
             return leaves[i]
         d=tree.subroot(i,n);hidden.append(d);return d
-    assert _paths(len(covers.bands),chosen,item)==tree.root
+    if chosen or not known_live:
+        assert _paths(catalog_size,chosen,item)==tree.root
     links=bytearray()
     ranks._raw_packet(s.tree.at(end.size),ranks._params(end.size,pins),(),pins,links)
-    return [b'CVearly1' if early else b'CVquery1',view,bytes(links),b''.join(hidden),entries]
+    tag=b'CVshare1' if shared else b'CVearly1' if early else b'CVquery1'
+    if known_live:
+        return [b'CVlive01',tag,view,bytes(links),b''.join(hidden),entries,latest]
+    return [tag,view,bytes(links),b''.join(hidden),entries]
 
 
 def open_source(kind,trust,image,base_image,native_image,host,notes,questions,ctx):
@@ -255,8 +268,15 @@ def open_source(kind,trust,image,base_image,native_image,host,notes,questions,ct
 
 def read(kind,opened,questions,packet,*,live_max=None):
     end,n,root,original=opened
-    require(type(packet) is list and len(packet)==5 and packet[0] in (b'CVquery1',b'CVearly1'),'wrong cover query')
-    _,view,links,hidden,entries=packet
+    known=type(packet) is list and len(packet)==7 and packet[0]==b'CVlive01'
+    if known:
+        require(hasattr(end,'active_band'),'missing separately authenticated live root')
+        _,rule,view,links,hidden,entries,latest=packet
+    else:
+        require(type(packet) is list and len(packet)==5,'wrong cover query')
+        rule,view,links,hidden,entries=packet
+        latest=None
+    require(rule in (b'CVquery1',b'CVearly1',b'CVshare1'),'unknown cover selection')
     if kind=='raw':
         require(view==[],'unexpected original auxiliary state')
         norm,pins,_=raw_service.parameters(questions,end)
@@ -266,21 +286,26 @@ def read(kind,opened,questions,packet,*,live_max=None):
         views,_=issued.verify_with_clocks(original,epochs,view)
         norm,pins=windows.parameters(kind,original,views,questions,end.size,end.raw)
         sizes=[q[1] for q in questions]
-    if packet[0]==b'CVearly1':
+    if rule in (b'CVearly1',b'CVshare1'):
         sizes=[hi if lo<hi else 0 for _,lo,hi,_ in norm]
+    if rule==b'CVshare1':
+        sizes=[max(sizes,default=0)]*len(sizes)
     wire=Reader(links)
     ranks._read_raw(end.size,ranks._params(end.size,pins),(),pins,{},wire);wire.done()
     require(type(entries) is list and len(entries)<=min(n,len(questions)),'extra historical roots')
     bands={};bodies={}
     for i,band,proof in entries:
-        require(uint(i) and i<n and (not bands or i>last),'unexpected covering id')
+        require(uint(i) and i<n-int(known) and (not bands or i>last),'unexpected covering id')
         bands[i]=Band.parse(band,max_window=live_max if i==n-1 else None);bodies[i]=proof;last=i
         require(bands[i].size<=end.size,'cover extends beyond verified original')
     selected=list(bands)
     wire=Reader(hidden)
-    require(_paths(n,selected,lambda i,_,inside:bands[i].leaf() if inside else wire.take(32))==root,
-            'different authenticated covering root')
+    if selected or not known:
+        require(_paths(n-int(known),selected,lambda i,_,inside:bands[i].leaf() if inside else wire.take(32))==
+                (end.closed_root if known else root),'different authenticated covering root')
     wire.done()
+    if known and latest is not None:
+        bands[n-1]=end.active_band;bodies[n-1]=latest;selected.append(n-1)
     sets=_groups(selected,zip(sizes,norm),bands)
     result=[None]*len(questions)
     for i,js in sets.items():
