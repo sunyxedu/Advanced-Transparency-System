@@ -7,6 +7,7 @@ from adjacent_guard_capacity import build as adjacent_tree
 from ct_cold_disclosure import TreeHash
 from packed_digit_runs import require
 from pascal_range_index import parameters,split_count
+from rank_page_cover import split_size
 from snapshot_hash_archive import Head,Page,Snapshot,occurrence
 from vindex_history import digest,uint
 from weighted_group_dictionary import branch
@@ -42,11 +43,24 @@ def _range_slots(start,n,a,b):
     return _parent(_range_slots(start,m,a-1,b),_range_slots(start+m,n-m,a,b-1))
 
 
+def _range_master(n,groups):
+    regions=min(n,groups)
+    def visit(first,count):
+        if count==1:
+            start=first*n//regions
+            width=(first+1)*n//regions-start
+            return _range_slots(start,width,*parameters(width))
+        left=split_size(count)
+        return _parent(visit(first,left),visit(first+left,count-left))
+    return visit(0,regions)
+
+
 class PackedArchive:
     """Keep exact original tuples in sorted order; coalesce all physical moves until issuance."""
-    def __init__(self,mode='range'):
-        require(mode in ('range','adjacent'),'unknown packed native layout')
-        self.mode=mode
+    def __init__(self,mode='range',*,groups=1):
+        require(mode in ('range','adjacent') and type(groups) is int and groups>=1
+                and (mode=='range' or groups==1),'invalid packed native layout')
+        self.mode,self.groups=mode,groups
         self.raw_hashes={}
         self.heads=[Head(0,0,TreeHash.empty,None)]
         self.work=[]
@@ -62,7 +76,7 @@ class PackedArchive:
         self.counts=[0]*(2*self.blocks)
         self.ends=[None]*(2*self.blocks)
         if self.mode=='range':
-            self.geometry=_range_slots(0,capacity,*parameters(capacity))
+            self.geometry=_range_master(capacity,self.groups)
         else:
             self.geometry=adjacent_tree([SlotTree(i,i+1) for i in range(self.blocks)],_parent)
 
@@ -192,7 +206,7 @@ class PackedArchive:
         require(count==prior.count+len(rows),'invalid issued native count')
         head=Head(size,count,node.digest if node else TreeHash.empty,node)
         self.heads.append(head)
-        stat.update(capacity=self.capacity,block_width=self.width,blocks=self.blocks)
+        stat.update(capacity=self.capacity,block_width=self.width,blocks=self.blocks,groups=self.groups)
         self.work.append(stat)
         return head
 
