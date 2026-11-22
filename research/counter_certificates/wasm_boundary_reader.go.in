@@ -1,0 +1,448 @@
+// Compiled in the same package as the pinned Wazero singleton ABI. Extra exports observe only mutable numeral globals.
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"github.com/tetratelabs/wazero/api"
+	"github.com/tetratelabs/wazero/experimental"
+	"math/rand"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"sync"
+	"syscall"
+	"time"
+)
+
+type Profile struct {
+	Original, Observer string
+	Globals            []int
+	Types              []string
+}
+type auditTag struct{}
+type effects struct{ calls map[string]int }
+
+func guardedRuntimeContext(ctx context.Context) context.Context {
+	return experimental.WithFunctionListenerFactory(ctx, experimental.FunctionListenerFactoryFunc(func(d api.FunctionDefinition) experimental.FunctionListener {
+		if d.ModuleName() != "wasi_snapshot_preview1" {
+			return nil
+		}
+		name := d.Name()
+		return experimental.FunctionListenerFunc(func(c context.Context, _ api.Module, _ api.FunctionDefinition, _ []uint64, _ experimental.StackIterator) {
+			a, _ := c.Value(auditTag{}).(*effects)
+			if a == nil {
+				return
+			}
+			a.calls[name]++
+			switch name {
+			case "sched_yield", "args_get", "args_sizes_get", "clock_time_get", "environ_get", "environ_sizes_get", "random_get", "fd_fdstat_get", "fd_prestat_get", "fd_prestat_dir_name":
+				return
+			default:
+				panic("uncovered host effect during mapper: " + name)
+			}
+		})
+	}))
+}
+func ensure(v bool, msg string) {
+	if !v {
+		panic(msg)
+	}
+}
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+func file(path string) []byte { v, e := os.ReadFile(path); must(e); return v }
+func jsonfile(path string, v any) {
+	b, e := json.MarshalIndent(v, "", "  ")
+	must(e)
+	must(os.WriteFile(path, append(b, '\n'), 0644))
+}
+func finger(v []byte) string { h := sha256.Sum256(v); return hex.EncodeToString(h[:]) }
+
+type state struct {
+	borrowed []byte
+	g        []uint64
+	ptr      uint32
+}
+
+func capture(r *WASMRunner, p Profile) state {
+	inst := r.inst
+	size := inst.mem.Size()
+	mem, ok := inst.mem.Read(0, size)
+	ensure(ok, "unreadable original memory")
+	g := make([]uint64, len(p.Globals))
+	for j, i := range p.Globals {
+		v := inst.mod.ExportedGlobal(fmt.Sprintf("__direct_original_g_%d", i))
+		ensure(v != nil, "missing originally mutable global")
+		g[j] = v.Get()
+	}
+	return state{mem, g, inst.staticInPtr}
+}
+func copyState(s state) state { s.borrowed = bytes.Clone(s.borrowed); return s }
+func hashState(s state, skip int) []byte {
+	h := sha256.New()
+	h.Write([]byte("WSMseam1"))
+	var w [8]byte
+	for _, v := range []uint64{uint64(len(s.borrowed)), uint64(s.ptr), uint64(skip), uint64(len(s.g))} {
+		binary.BigEndian.PutUint64(w[:], v)
+		h.Write(w[:])
+	}
+	for _, v := range s.g {
+		binary.BigEndian.PutUint64(w[:], v)
+		h.Write(w[:])
+	}
+	cut := int(s.ptr)
+	ensure(cut+skip <= len(s.borrowed), "next singleton exceeds original memory")
+	h.Write(s.borrowed[:cut])
+	h.Write(s.borrowed[cut+skip:])
+	return h.Sum(nil)
+}
+
+const patchWidth = 256
+
+func put32(buf *bytes.Buffer, x int) {
+	ensure(x >= 0 && uint64(x) < 1<<32, "oversized boundary field")
+	var v [4]byte
+	binary.BigEndian.PutUint32(v[:], uint32(x))
+	buf.Write(v[:])
+}
+
+type binaryRead struct{ b []byte }
+
+func (r *binaryRead) take(n int) []byte {
+	ensure(n >= 0 && n <= len(r.b), "short original boundary")
+	a := r.b[:n]
+	r.b = r.b[n:]
+	return a
+}
+func (r *binaryRead) u32() int { return int(binary.BigEndian.Uint32(r.take(4))) }
+func patch(base, s state, skip int) []byte {
+	ensure(base.ptr == s.ptr && len(base.borrowed) <= len(s.borrowed), "different program ABI or shrinking memory")
+	var buf bytes.Buffer
+	buf.WriteString("WSpatch1")
+	put32(&buf, len(s.borrowed))
+	put32(&buf, int(s.ptr))
+	put32(&buf, len(s.g))
+	for _, v := range s.g {
+		var n [8]byte
+		binary.BigEndian.PutUint64(n[:], v)
+		buf.Write(n[:])
+	}
+	var masked [patchWidth]byte
+	cut := int(s.ptr)
+	zero := make([]byte, patchWidth)
+	for a := 0; a < len(s.borrowed); a += patchWidth {
+		v := s.borrowed[a : a+patchWidth]
+		b := zero
+		if a < len(base.borrowed) {
+			b = base.borrowed[a : a+patchWidth]
+		}
+		if bytes.Equal(v, b) {
+			continue
+		}
+		var changed bool
+		for j := 0; j < patchWidth; j++ {
+			masked[j] = 0
+			if a+j < cut || a+j >= cut+skip {
+				masked[j] = v[j] ^ b[j]
+			}
+			changed = changed || masked[j] != 0
+		}
+		if changed {
+			put32(&buf, a/patchWidth)
+			buf.Write(masked[:])
+		}
+	}
+	return buf.Bytes()
+}
+func install(r *WASMRunner, p Profile, wire []byte) {
+	in := binaryRead{wire}
+	ensure(string(in.take(8)) == "WSpatch1", "wrong Wasm checkpoint format")
+	size, ptr, ng := in.u32(), in.u32(), in.u32()
+	mem := r.inst.mem
+	current := int(mem.Size())
+	ensure(size >= current && size <= 64<<20 && size%65536 == 0 && ptr == int(r.inst.staticInPtr) && ng == len(p.Globals), "invalid original boundary dimensions")
+	if size > current {
+		_, ok := mem.Grow(uint32(size-current) / 65536)
+		ensure(ok, "invalid checkpoint memory growth")
+	}
+	data, ok := mem.Read(0, uint32(size))
+	ensure(ok, "unavailable restore span")
+	for j, i := range p.Globals {
+		v := binary.BigEndian.Uint64(in.take(8))
+		if p.Types[j] == "i32" {
+			ensure(v < 1<<32, "noncanonical original i32")
+		}
+		g, ok := r.inst.mod.ExportedGlobal(fmt.Sprintf("__direct_original_g_%d", i)).(api.MutableGlobal)
+		ensure(ok, "immutable restored global")
+		g.Set(v)
+	}
+	last := -1
+	for len(in.b) > 0 {
+		i := in.u32()
+		ensure(last < i && i < size/patchWidth, "duplicate or unbounded original patch")
+		last = i
+		b := in.take(patchWidth)
+		for j, v := range b {
+			data[i*patchWidth+j] ^= v
+		}
+	}
+}
+
+type worker struct {
+	host   *WASMHost
+	runner *WASMRunner
+	ctx    context.Context
+	effect *effects
+}
+
+func fresh(module []byte) *worker {
+	ctx := context.Background()
+	h, e := NewWASMHost(ctx, module, 1)
+	must(e)
+	r, e := h.NewRunner(ctx)
+	must(e)
+	a := &effects{map[string]int{}}
+	return &worker{h, r, context.WithValue(ctx, auditTag{}, a), a}
+}
+func (w *worker) close() { must(w.runner.Close(w.ctx)); must(w.host.Close(w.ctx)) }
+func (w *worker) process(rows [][]byte, dest [][]string) {
+	for i, row := range rows {
+		out, e := w.runner.MapBundle(w.ctx, [][]byte{row})
+		must(e)
+		ensure(len(out) == 1, "original singleton returned another row count")
+		v := make([]string, len(out[0]))
+		for j, y := range out[0] {
+			v[j] = y.Key
+		}
+		dest[i] = v
+	}
+}
+func cuts(n, k int) []int {
+	ensure(k >= 1 && k <= n, "invalid source partition")
+	ends := make([]int, k+1)
+	for i := 0; i <= k; i++ {
+		ends[i] = n * i / k
+	}
+	return ends
+}
+func labelHash(labels [][]string) string {
+	h := sha256.New()
+	var b [4]byte
+	for _, ls := range labels {
+		binary.BigEndian.PutUint32(b[:], uint32(len(ls)))
+		h.Write(b[:])
+		for _, k := range ls {
+			binary.BigEndian.PutUint32(b[:], uint32(len(k)))
+			h.Write(b[:])
+			h.Write([]byte(k))
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+func save(path string, data []byte) { must(os.WriteFile(path, data, 0644)) }
+func emit(dir string, mod []byte, p Profile, rows [][]byte, widths []int) {
+	w := fresh(mod)
+	defer w.close()
+	genesis := copyState(capture(w.runner, p))
+	need := map[int]bool{}
+	for _, k := range widths {
+		for _, v := range cuts(len(rows), k) {
+			if v > 0 && v < len(rows) {
+				need[v] = true
+			}
+		}
+	}
+	indices := []int{}
+	for i := range need {
+		indices = append(indices, i)
+	}
+	sort.Ints(indices)
+	ls := make([][]string, len(rows))
+	regions := []map[string]any{}
+	current := 0
+	for _, j := range append(indices, len(rows)) {
+		w.process(rows[current:j], ls[current:j])
+		s := capture(w.runner, p)
+		if j < len(rows) {
+			skip := 12 + len(rows[j])
+			wire := patch(genesis, s, skip)
+			full := patch(genesis, s, 0)
+			save(filepath.Join(dir, fmt.Sprintf("seam-%d", j)), wire)
+			regions = append(regions, map[string]any{"position": j, "patch_bytes": len(wire), "nonquotiented_patch_bytes": len(full), "pages": len(s.borrowed) / 65536, "same_ready_state_outside_host_overwrite": bytes.Equal(hashState(s, skip), hashState(genesis, skip)), "input_overwrite_bytes": skip, "mutable_globals_match_genesis": fmt.Sprint(s.g) == fmt.Sprint(genesis.g)})
+		}
+		current = j
+	}
+	jsonfile(filepath.Join(dir, "generated.json"), map[string]any{"records": len(rows), "labels": labelHash(ls), "effects": w.effect.calls, "regions": regions, "genesis_pages": len(genesis.borrowed) / 65536, "input": genesis.ptr, "terminal_state": hex.EncodeToString(hashState(capture(w.runner, p), 0))})
+}
+func verify(dir string, mod []byte, p Profile, rows [][]byte, k int, mode string) (report map[string]any) {
+	tc := time.Now()
+	ends := cuts(len(rows), k)
+	outputs := make([][]string, len(rows))
+	starts := make([][]byte, k)
+	finishes := make([][]byte, k)
+	times := make([]float64, k)
+	used := make([]int, k)
+	pages := make([]int, k)
+	var finalState string
+	calls := make([]map[string]int, k)
+	err := make(chan any, k)
+	var wait sync.WaitGroup
+	for j := 0; j < k; j++ {
+		wait.Add(1)
+		go func(i int) {
+			defer wait.Done()
+			defer func() {
+				if x := recover(); x != nil {
+					err <- x
+				}
+			}()
+			t := time.Now()
+			a, b := ends[i], ends[i+1]
+			w := fresh(mod)
+			defer w.close()
+			if a > 0 {
+				if mode == "verify" || mode == "meter" {
+					data := file(filepath.Join(dir, fmt.Sprintf("seam-%d", a)))
+					used[i] = len(data)
+					install(w.runner, p, data)
+				}
+				starts[i] = hashState(capture(w.runner, p), 12+len(rows[a]))
+			}
+			w.process(rows[a:b], outputs[a:b])
+			pages[i] = int(w.runner.inst.mem.Size()) / 65536
+			if b < len(rows) {
+				finishes[i] = hashState(capture(w.runner, p), 12+len(rows[b]))
+			} else {
+				finalState = hex.EncodeToString(hashState(capture(w.runner, p), 0))
+			}
+			calls[i] = w.effect.calls
+			times[i] = time.Since(t).Seconds()
+		}(j)
+	}
+	wait.Wait()
+	close(err)
+	for x := range err {
+		panic(x)
+	}
+	mismatches := []int{}
+	for i := 1; i < k; i++ {
+		if !bytes.Equal(starts[i], finishes[i-1]) {
+			mismatches = append(mismatches, ends[i])
+		}
+	}
+	if mode != "dry" {
+		ensure(len(mismatches) == 0, "unbound physical Wasm state across native replay chunks")
+	}
+	elapsed := time.Since(tc).Seconds()
+	if mode != "dry" && mode != "meter" {
+		jsonfile(filepath.Join(dir, fmt.Sprintf("%s-labels-%d.json", mode, k)), outputs)
+	}
+	return map[string]any{"workers": k, "seconds": elapsed, "worker_seconds": times, "patch_bytes": used, "state_mismatches": mismatches, "effects": calls, "labels": labelHash(outputs), "seams_valid": len(mismatches) == 0, "boundary_mode": mode, "final_wasm_pages": pages, "terminal_state": finalState}
+}
+func original(mod []byte, rows [][]byte, dir string) map[string]any {
+	begin := time.Now()
+	w := fresh(mod)
+	defer w.close()
+	boot := time.Since(begin).Seconds()
+	ls := make([][]string, len(rows))
+	t := time.Now()
+	w.process(rows, ls)
+	elapsed := time.Since(t).Seconds()
+	jsonfile(filepath.Join(dir, "original-labels.json"), ls)
+	return map[string]any{"boot_seconds": boot, "map_seconds": elapsed, "effects": w.effect.calls, "labels": labelHash(ls)}
+}
+
+func cpuSeconds() float64 {
+	var v syscall.Rusage
+	must(syscall.Getrusage(syscall.RUSAGE_SELF, &v))
+	return float64(v.Utime.Sec+v.Stime.Sec) + float64(v.Utime.Usec+v.Stime.Usec)/1e6
+}
+
+func bench(dir string, src, observer []byte, p Profile, rows [][]byte, observerCompile float64) {
+	begin := time.Now()
+	_, e := CompileModule(context.Background(), src)
+	must(e)
+	plainCompile := time.Since(begin).Seconds()
+	results := []map[string]any{}
+	random := rand.New(rand.NewSource(792713))
+	truth, final := "", ""
+	for round := 0; round < 3; round++ {
+		for _, index := range random.Perm(5) {
+			k := []int{0, 1, 2, 4, 8}[index]
+			runtime.GC()
+			before := cpuSeconds()
+			var result map[string]any
+			if k == 0 {
+				t := time.Now()
+				w := fresh(src)
+				w.ctx = context.Background()
+				out := make([][]string, len(rows))
+				w.process(rows, out)
+				w.close()
+				result = map[string]any{"workers": 1, "boundary_mode": "original_serial", "seconds": time.Since(t).Seconds(), "labels": labelHash(out)}
+			} else {
+				result = verify(dir, observer, p, rows, k, "meter")
+				state := result["terminal_state"].(string)
+				if final != "" {
+					ensure(state == final, "different absolute original terminal state")
+				}
+				final = state
+			}
+			labels := result["labels"].(string)
+			if truth != "" {
+				ensure(labels == truth, "different genuine semantic result")
+			}
+			truth = labels
+			result["round"] = round
+			result["cpu_seconds"] = cpuSeconds() - before
+			results = append(results, result)
+		}
+	}
+	jsonfile(filepath.Join(dir, "bench.json"), map[string]any{"observer_compile_seconds": observerCompile, "original_compile_seconds": plainCompile, "maximum_processors": runtime.GOMAXPROCS(0), "runs": results, "labels": truth, "terminal_state": final})
+}
+func main() {
+	mode := flag.String("mode", "verify", "emit, verify or dry")
+	dir := flag.String("dir", "", "evidence directory")
+	module := flag.String("module", "", "approved original WASM")
+	k := flag.Int("workers", 4, "worker count")
+	flag.Parse()
+	var prof Profile
+	must(json.Unmarshal(file(filepath.Join(*dir, "profile.json")), &prof))
+	src := file(*module)
+	mock := file(filepath.Join(*dir, "inspection.wasm"))
+	ensure(finger(src) == prof.Original && finger(mock) == prof.Observer, "incorrect preapproved WASM or observer profile")
+	var rows [][]byte
+	must(json.Unmarshal(file(filepath.Join(*dir, "rows.json")), &rows))
+	runtime.GOMAXPROCS(*k)
+	begin := time.Now()
+	_, e := CompileModule(context.Background(), mock)
+	must(e)
+	compile := time.Since(begin).Seconds()
+	switch *mode {
+	case "bench":
+		bench(*dir, src, mock, prof, rows, compile)
+	case "emit":
+		emit(*dir, mock, prof, rows, []int{2, 4, 8})
+		r := original(src, rows, *dir)
+		r["observer_compile_seconds"] = compile
+		jsonfile(filepath.Join(*dir, "original.json"), r)
+	case "verify", "dry", "reset":
+		r := verify(*dir, mock, prof, rows, *k, *mode)
+		r["compiled_module_setup_seconds"] = compile
+		jsonfile(filepath.Join(*dir, fmt.Sprintf("%s-%d.json", *mode, *k)), r)
+		fmt.Println(r["seconds"])
+	default:
+		panic("unknown Wasm audit mode")
+	}
+}
