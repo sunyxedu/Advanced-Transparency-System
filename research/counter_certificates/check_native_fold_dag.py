@@ -169,11 +169,15 @@ def comb(p,versions=32,levels=8):
 
 
 def large():
-    from bench_temporal_native_source import ROOT,inputs
+    from bench_temporal_native_source import inputs
     from measure_run_source_controls import large_source
     from shared_window_service import read_questions
     import shared_window_codec as wire
-    s=large_source();out={}
+    s=large_source();out={};original=[];lengths=[0];policy=s.trust.rules()
+    for i,(a,b) in enumerate(zip(s.views['ordinary'],s.views['ordinary'][1:])):
+        _,children=stored_frame(s,i,a.size,b.size,rows=True)
+        for key,child in children:original.append((key,i+1,len(original),child.ref))
+        lengths.append(len(original))
     for label in ['fullkeys','allpins','archive','tip-single']:
         calendar,_,request,_=inputs('large','ordinary',label)
         q=read_questions(wire.decode(request.read_bytes()));slots=sorted({v[0] for v in q})
@@ -191,9 +195,10 @@ def large():
                 else:
                     assert n.digest==pat.fork_hash(n.bit,n.left.digest,n.right.digest)
                     emitted.add(n.digest);pending.extend((n.left,n.right))
-        data=json.loads((ROOT/('large-ordinary-'+label+'-timings.json')).read_bytes())
-        cost=next(v['cost'] for v in data if v['mode']=='covered')
-        assert cost['epochs']==slots and cost['bi_forks']==len(emitted) and cost['bi_leaf_versions']==len(leaves)
+        roots,_,cost=timefold.collect(sorted(original[:lengths[slots[-1]]]),slots,None,policy,
+                                      lambda x:None,ordinary=True,grouped=False)
+        assert roots==[s.views['ordinary'][i].mapping for i in slots]
+        assert cost['bi_forks']==len(emitted) and cost['bi_leaf_versions']==len(leaves)
         out[label]=dict(slots=len(slots),native_forks=len(emitted),native_leaf_versions=len(leaves),already_reached_subtrees=repeated)
     return out
 
