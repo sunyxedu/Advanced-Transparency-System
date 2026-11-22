@@ -6,16 +6,19 @@ use hex::FromHex;
 use risc0_binfmt::{ExitCode, Page};
 use risc0_circuit_rv32im::{execute::{CycleLimit, Executor, Segment as RawSegment, PAGE_BYTES, USER_REGS_ADDR},
                            Rv32imV2Claim, TerminateState, MAX_INSN_CYCLES};
-use risc0_zkvm::{get_prover_server, sha::{Digest, Digestible, Impl, Sha256}, MaybePruned, Output, ProverOpts,
-                 Segment, SegmentReceipt, SystemState, VerifierContext};
+use risc0_zkvm::{get_prover_server, sha::{Digest, Digestible, Impl, Sha256}, InnerReceipt, MaybePruned, Output,
+                 ProverOpts, Receipt, Segment, SegmentReceipt, SystemState, VerifierContext};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::json;
+use risc0_zkp::adapter::CircuitInfo;
+use std::io::{self,BufRead,Write};
 use std::{env, fs, path::Path};
 
 #[path = "../vm_pages.rs"] mod pages;
 #[path = "../vm_io.rs"] mod ports;
 #[path = "../vm_mask.rs"] mod mask;
 #[path = "../vm_no_host.rs"] mod no_host;
+#[path = "../vm_dispatch_run.rs"] mod dispatch_run;
 
 #[derive(Deserialize)]
 struct Wire {
@@ -66,9 +69,17 @@ fn write_rows(path:&Path, rows:&Rows) -> Result<()> {
     Ok(())
 }
 
-fn read_rows(path:&Path) -> Result<Rows> {
-    let rows: Vec<(u32,String,String)> = serde_json::from_slice(&fs::read(path)?)?;
+fn row_bytes(bytes:&[u8]) -> Result<Rows> {
+    let rows: Vec<(u32,String,String)> = serde_json::from_slice(bytes)?;
     rows.into_iter().map(|(i,a,b)| Ok((i,(Digest::from_hex(a)?,Digest::from_hex(b)?)))).collect()
+}
+
+fn read_rows(path:&Path) -> Result<Rows> { row_bytes(&fs::read(path)?) }
+
+fn root_summary(bytes:&[u8]) -> Result<serde_json::Value> {
+    let rows=row_bytes(bytes)?;
+    let (pre,post)=mask::roots(&rows)?;
+    Ok(json!({"pages":rows.len(),"masked_pre":hex::encode(pre),"masked_post":hex::encode(post)}))
 }
 
 fn verify_roots(receipt:&SegmentReceipt, pre:Digest, post:Digest, stopped:ExitCode, output:&Option<Output>)
@@ -77,6 +88,9 @@ fn verify_roots(receipt:&SegmentReceipt, pre:Digest, post:Digest, stopped:ExitCo
     // This executes the unmodified RV32IM STARK verifier and authenticates its public I/O.
     receipt.verify_integrity_with_context(&VerifierContext::default())?;
     let raw = Rv32imV2Claim::decode(&receipt.seal)?;
+    // As in the stock lift selector: one version word, the public BabyBear
+    // output, then the native trace domain exponent verified in the seal.
+    let trace_po2=receipt.seal.get(1+risc0_circuit_rv32im::CircuitImpl::OUTPUT_SIZE).context("missing trace degree")?;
     let claim = &receipt.claim;
     let typed_post = if matches!(stopped, ExitCode::Halted(_)) { Digest::ZERO } else { post };
     ensure!(raw.pre_state == pre && raw.post_state == post && raw.input == Digest::ZERO
@@ -88,7 +102,7 @@ fn verify_roots(receipt:&SegmentReceipt, pre:Digest, post:Digest, stopped:ExitCo
     Ok(json!({"masked_pre":hex::encode(pre), "masked_post":hex::encode(post),
               "typed_post_memory":hex::encode(typed_post), "poison_leaf":hex::encode(mask::poison_levels()[0]),
               "public_input":hex::encode(raw.input),"output":raw.output.map(hex::encode),"exit":format!("{stopped:?}"),
-              "shutdown_cycle":raw.shutdown_cycle,"native_seal_bytes":receipt.seal_size()}))
+              "shutdown_cycle":raw.shutdown_cycle,"native_domain_po2":trace_po2,"native_seal_bytes":receipt.seal_size()}))
 }
 
 fn verify(receipt:&SegmentReceipt, rows:&Rows, stopped:ExitCode, output:&Option<Output>) -> Result<serde_json::Value> {
@@ -104,18 +118,30 @@ fn mode(name:&str) -> Result<ExitCode> {
 }
 
 fn prove(profile:&Path, po2:usize, packet:&Path, journal:&str, rows_file:&Path, receipt_file:&Path) -> Result<()> {
-    ensure!((15..=20).contains(&po2), "invalid native segment profile");
     let profile_bytes = fs::read(profile)?;
     let p: ports::Profile = decode(&profile_bytes)?;
     let w: Wire = decode(&fs::read(packet)?)?;
+    let siblings=mask::frontier(&w.pages)?;
+    let before:Rows=w.pages.iter().map(|(i,page)|{let h=page.digest(); (*i,(h,h))}).collect();
+    let initial=mask::roots(&before)?.0;
+    let (receipt,rows,result)=prove_at(&p,&profile_bytes,po2,w,initial,siblings,output(journal)?,false)?;
+    let (pre,post)=mask::roots(&rows)?;
+    ensure!(pre==initial && hex::encode(post)==result["masked_post"], "incorrect declared conditional footprint");
+    write_rows(rows_file,&rows)?;
+    fs::write(receipt_file,bincode::serialize(&receipt)?)?;
+    println!("{result}");
+    Ok(())
+}
+
+fn prove_at(p:&ports::Profile, profile_bytes:&[u8], po2:usize, w:Wire, initial:Digest, siblings:Vec<Digest>,
+            reported:Option<Output>, no_io:bool) -> Result<(SegmentReceipt,Rows,serde_json::Value)> {
+    ensure!((15..=20).contains(&po2), "invalid native segment profile");
     ensure!(w.tag==*b"RVscop01" && w.cycles>0 && u64::from(w.cycles)<=1<<po2 && w.pages.len()<=1<<po2
             && w.port.offset<=w.total && w.data.len() as u64<=w.total-w.port.offset
             && w.pages.binary_search_by_key(&(USER_REGS_ADDR.0 / PAGE_BYTES as u32), |(i,_)| *i).is_ok(),
             "invalid native scoped witness");
-    let siblings = mask::frontier(&w.pages)?;
     let cut = pages::Cut { pages:w.pages, siblings };
     let mut rows: Rows = cut.pages.iter().map(|(i,page)| {let h=page.digest();(*i,(h,h))}).collect();
-    let initial = mask::roots(&rows)?.0;
     let (image, opening) = cut.initial(initial)?;
     let host = ports::Ports::new(&p, &w.data, w.total, w.port)?;
     let mut segment = None;
@@ -137,40 +163,108 @@ fn prove(profile:&Path, po2:usize, packet:&Path, journal:&str, rows_file:&Path, 
         raw.segment_threshold = threshold as u32;
         raw.po2 = po2 as u32;
     }
-    let reported = output(journal)?;
     let (end, changed, _) = opening.finish(&cut, &mut outcome.post_image)?;
     for ((i,(old,new)),(_,original)) in rows.iter_mut().zip(&cut.pages) {
         let final_page = outcome.post_image.get_page(*i)?;
         *new = if final_page.data() == original.data() { *old } else { final_page.digest() };
     }
-    let expected = mask::roots(&rows)?;
     ensure!(outcome.segments == 1 && outcome.user_cycles == u64::from(w.cycles)
             && host.state().offset-w.port.offset == w.data.len() as u64
-            && expected==(initial,end) && raw.claim.pre_state==initial && raw.claim.post_state==end
+            && raw.claim.pre_state==initial && raw.claim.post_state==end
             && raw.claim.input==Digest::ZERO && raw.claim.output==output_hash(&reported),
             "inconsistent original executor output");
     let private_reads=raw.read_record.len();
     let private_writes=raw.write_record.len();
+    ensure!(!no_io || (private_reads==0 && private_writes==0 && stopped==ExitCode::SystemSplit),
+            "expected a host-free system split");
     let circuit_po2=raw.po2;
     let recorded_read_bytes:usize=raw.read_record.iter().map(Vec::len).sum();
     let sdk_segment:Segment = decode(&bincode::serialize(&Wrapped { index:0, inner:raw, output:reported.clone() })?)?;
     let server=get_prover_server(&ProverOpts::composite())?;
     let receipt=server.prove_segment(&VerifierContext::default(), &sdk_segment)?;
-    let mut result=verify(&receipt,&rows,stopped,&reported)?;
-    write_rows(rows_file,&rows)?;
-    let encoded=bincode::serialize(&receipt)?;
-    fs::write(receipt_file,&encoded)?;
+    let mut result=verify_roots(&receipt,initial,end,stopped,&reported)?;
+    result["pages"]=json!(rows.len());
     result["prover_observations"]=json!({"trusted_host_profile_sha256":hex::encode(Impl::hash_bytes(&profile_bytes).as_bytes()),
         "native_circuit_po2":circuit_po2,"guest_cycles":outcome.user_cycles,"paging_cycles":outcome.paging_cycles,
         "changed_pages":changed,"syscall_reads":private_reads,"syscall_writes":private_writes,
-        "syscall_read_record_bytes":recorded_read_bytes,"receipt_bytes":encoded.len()});
-    println!("{result}");
-    Ok(())
+        "syscall_read_record_bytes":recorded_read_bytes,"receipt_bytes":bincode::serialized_size(&receipt)?});
+    Ok((receipt,rows,result))
 }
 
 fn main() -> Result<()> {
     let a: Vec<_> = env::args().skip(1).collect();
     match a.as_slice() {
+        [action, rows] if action=="roots" => {
+            println!("{}",root_summary(&fs::read(rows)?)?);
+            Ok(())
+        }
+        [action] if action=="roots" => {
+            let mut out=io::stdout().lock();
+            for line in io::stdin().lock().lines() {
+                serde_json::to_writer(&mut out,&root_summary(line?.as_bytes())?)?;
+                writeln!(out)?;
+                out.flush()?;
+            }
+            Ok(())
+        }
+        [action, source] if action=="inspect-lift" => {
+            let native:SegmentReceipt=decode(&fs::read(source)?)?;
+            native.verify_integrity_with_context(&VerifierContext::default())?;
+            let mut p=risc0_zkvm::recursion::Prover::new_lift(&native,ProverOpts::succinct())?;
+            let out=p.run()?;
+            let other=risc0_zkvm::ReceiptClaim::decode(&mut out.out_stream())?;
+            let fields=|claim:&risc0_zkvm::ReceiptClaim| -> serde_json::Value {
+                json!({"pre":hex::encode(claim.pre.digest()),"post":hex::encode(claim.post.digest()),
+                    "input":hex::encode(claim.input.digest()),"output":hex::encode(claim.output.digest()),
+                    "exit":format!("{:?}",claim.exit_code),"typed_digest":hex::encode(claim.digest())})
+            };
+            // Diagnostic only. The stock relation checks digest equality at
+            // merge; emit no assumption receipt for distinct claims.
+            println!("{}",json!({"native":fields(&native.claim),"decoded_lift_output":fields(&other),
+                                 "same_typed_claim":native.claim.digest()==other.digest()}));
+            Ok(())
+        }
+        [action, source, journal, dest] if action=="wrap" => {
+            let ctx=VerifierContext::default();
+            let mut native:SegmentReceipt=decode(&fs::read(source)?)?;
+            native.verify_integrity_with_context(&ctx)?;
+            let claim=native.claim.digest();
+            let bytes=if journal=="-" { Vec::new() } else { fs::read(journal)? };
+            let opened=if journal=="-" { None } else { Some(Output {
+                journal:MaybePruned::Value(bytes.clone()),assumptions:risc0_zkvm::Assumptions(vec![]).into() }) };
+            let opened:MaybePruned<Option<Output>>=opened.into();
+            ensure!(opened.digest()==native.claim.output.digest(), "journal and empty assumptions do not open the native claim");
+            native.claim.output=opened;
+            ensure!(native.claim.digest()==claim, "opened segment has a different typed claim");
+            let params=ctx.composite_verifier_parameters().context("missing composite verifier parameters")?.digest();
+            // The SDK type has public fields but a non-exhaustive constructor.
+            let composite:risc0_zkvm::CompositeReceipt=decode(&bincode::serialize(
+                &(vec![native],Vec::<risc0_zkvm::InnerAssumptionReceipt>::new(),params))?)?;
+            let receipt=Receipt::new(InnerReceipt::Composite(composite),bytes);
+            receipt.verify_integrity_with_context(&ctx)?;
+            ensure!(receipt.inner.claim()?.digest()==claim,"composite result changed the native typed claim");
+            let encoded=bincode::serialize(&receipt)?;
+            fs::write(dest,&encoded)?;
+            println!("{}",json!({"typed_claim":hex::encode(claim),"composite_bytes":encoded.len()}));
+            Ok(())
+        }
+        [action, manifest, dest] if action=="fixed-prove" => dispatch_run::prove(Path::new(manifest),Path::new(dest)),
+        [action, pre, post, path, receipts @ ..] if action=="fixed-verify" => dispatch_run::verify(pre,post,path,receipts),
+        [action, source, journal, dest] if action=="lift" => {
+            let native:SegmentReceipt=decode(&fs::read(source)?)?;
+            let ctx=VerifierContext::default();
+            native.verify_integrity_with_context(&ctx)?;
+            let claim=native.claim.digest();
+            let lifted=get_prover_server(&ProverOpts::succinct())?.lift(&native)?;
+            let bytes=if journal=="-" { Vec::new() } else { fs::read(journal)? };
+            let receipt=Receipt::new(InnerReceipt::Succinct(lifted),bytes);
+            receipt.verify_integrity_with_context(&ctx)?;
+            ensure!(receipt.inner.claim()?.digest()==claim, "different lifted native typed claim");
+            let encoded=bincode::serialize(&receipt)?;
+            fs::write(dest,&encoded)?;
+            println!("{}",json!({"typed_claim":hex::encode(claim),"lifted_receipt_bytes":encoded.len()}));
+            Ok(())
+        }
         [action, scope, out] if action=="make-guard" => {
             let (pre,guard)=no_host::make(&decode(&fs::read(scope)?)?)?;
             fs::write(out,bincode::serialize(&guard)?)?;
