@@ -86,7 +86,7 @@ impl Policy {
 #[cfg(target_os = "zkvm")]
 risc0_zkvm::guest::entry!(guest_main);
 
-#[cfg(target_os = "zkvm")]
+#[cfg(all(target_os = "zkvm", not(feature = "carry-reference")))]
 fn guest_main() {
     use risc0_zkvm::guest::env;
     let mut policy = {
@@ -109,6 +109,28 @@ fn guest_main() {
         env::commit_slice(&journal);
         env::pause(0);
     }
+}
+
+#[cfg(all(target_os = "zkvm", feature = "carry-reference"))]
+fn guest_main() {
+    use risc0_zkvm::guest::env;
+    use std::io::Cursor;
+    let mut input=env::stdin(); let mut magic=[0;8]; input.read_exact(&mut magic).unwrap();
+    assert_eq!(&magic,b"RGref001");
+    let len=source::word(&mut input) as usize; assert!((1..=64*1024*1024).contains(&len));
+    let mut module=vec![0;len]; input.read_exact(&mut module).unwrap();
+    let mut policy=Policy::load(&module); let epochs=source::word(&mut input); assert!(epochs>0);
+    let mut end=0u64; let mut chain=index::hash(b"CPCHAIN0");
+    for _ in 0..epochs {
+        let size=source::word(&mut input) as usize; assert!(size<=64*1024*1024);
+        let mut frame=vec![0;size];input.read_exact(&mut frame).unwrap();
+        let journal=policy.frame(&mut Cursor::new(frame),&mut end);
+        assert_eq!(&journal[..8],b"CPSRC001");
+        let mut step=b"CPCHAIN1".to_vec();step.extend(chain);step.extend(journal);chain=index::hash(&step);
+    }
+    assert_eq!(input.read(&mut [0]).unwrap(),0);
+    let mut statement=b"CPCARRY1".to_vec();statement.extend(policy.id);statement.extend(end.to_be_bytes());
+    statement.extend(epochs.to_be_bytes());statement.extend(chain);env::commit_slice(&statement);
 }
 
 #[cfg(not(target_os = "zkvm"))]
