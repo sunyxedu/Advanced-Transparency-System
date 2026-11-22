@@ -8,8 +8,8 @@ import json
 from pathlib import Path
 from struct import pack
 from time import perf_counter
+import os
 import subprocess
-import sys
 
 import zstandard
 
@@ -108,7 +108,8 @@ def prepare():
         cut=flat.read_cut(approved,*old.opening(i),original.ordinary.states[i])
         # read_cut also includes original release checks and catalogue inclusion on old roots.
         assert (a.heads[i].size,a.heads[i].count,a.heads[i].digest)==(cut.size,cut.count,cut.digest)
-    report=dict(original_sorted_receipt_bytes=receipt.stat().st_size,sorted_receipt_image=image,records=len(raw),shared_raw_body_bytes=sum(map(len,raw)),experimental_heads=len(a.heads),
+    report=dict(original_occurrence_refs=len(a.terms),shared_prehashed_raw_leaves=len(a.raw_hashes),
+                original_sorted_receipt_bytes=receipt.stat().st_size,sorted_receipt_image=image,records=len(raw),shared_raw_body_bytes=sum(map(len,raw)),experimental_heads=len(a.heads),
                 held_original_sizes=info['physical_held_sizes'],signed_size=71661705,policies={},tasks={})
     report['heads']=[[h.size,h.count,h.digest.hex(),h.page] for h in a.heads]
     (AREA/'raw').write_bytes(pack('>I',len(raw))+b''.join(field(x) for x in raw))
@@ -118,11 +119,9 @@ def prepare():
         store=disk.load(src,raw,sha256(src).digest())
         assert store.heads==a.heads
         packed=int.from_bytes(src[8:16],'big')
-        meta=zstandard.ZstdDecompressor().decompress(src[16:16+packed])
         pool=src[16+packed:]
-        (AREA/(key+'.resident')).write_bytes(field(meta)+pool)
         report['policies'][key]=dict(levels=sorted(store.levels),archive_bytes=len(src),physical_meta_bytes=packed,
-                                     hash_pool_bytes=len(pool),inflated_metadata=len(meta),sha256=sha256(src).hexdigest())
+                                     hash_pool_bytes=len(pool),inflated_metadata=zstandard.frame_content_size(src[16:16+packed]),sha256=sha256(src).hexdigest())
         if key=='full': restored=store
     for case in CASES:
         qs=read_questions(codec.decode((ORIGINAL/case/'request').read_bytes()))
@@ -172,7 +171,7 @@ def prepare():
     return report
 
 
-def timed(policy,native=False):
+def timed(policy,native=False,rotation=0):
     info=json.loads((AREA/'fixture.json').read_bytes())
     r=Reader((AREA/'raw').read_bytes())
     original=[r.take(r.number(4)) for _ in range(r.number(4))]
@@ -184,7 +183,8 @@ def timed(policy,native=False):
     raw_load=perf_counter()-start
     t=perf_counter()
     if native:
-        child=subprocess.Popen([AREA/'native',AREA/(policy+'.resident'),AREA/'raw','serve'],
+        child=subprocess.Popen([AREA/'native-disk',ROOT/(POLICIES[policy]+'.archive'),AREA/'raw','serve'],
+                               env=dict(os.environ,SAMPLED_ARCHIVE_PIN=info['policies'][policy]['sha256']),
                                stdin=subprocess.PIPE,stdout=subprocess.PIPE)
         assert child.stdout.read(8)==b'BHready1'
         heads=[Head(n,s,bytes.fromhex(h),p) for n,s,h,p in info['heads']]
@@ -193,7 +193,10 @@ def timed(policy,native=False):
         a=disk.load(data,original,bytes.fromhex(info['policies'][policy]['sha256']))
         heads=a.heads
     result=dict(restore_seconds=perf_counter()-t,shared_raw_tree_seconds=raw_load,tasks={})
-    for name,expected in info['tasks'].items():
+    sequence=list(info['tasks'])
+    start=rotation%len(sequence)
+    for name in sequence[start:]+sequence[:start]:
+        expected=info['tasks'][name]
         link,pins,golden,jobs=caps.decode((AREA/(name+'.service')).read_bytes())
         clean=[(epoch,[(int.from_bytes(k,'big'),lo,hi,last) for k,lo,hi,last in q],o) for epoch,q,o in jobs]
         request=(AREA/(name+'.job')).read_bytes()
@@ -246,5 +249,6 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('action',choices=['prepare',*POLICIES])
     p.add_argument('--native',action='store_true')
+    p.add_argument('--rotation',type=int,default=0)
     opt=p.parse_args()
-    print(json.dumps(prepare() if opt.action=='prepare' else timed(opt.action,opt.native),sort_keys=True))
+    print(json.dumps(prepare() if opt.action=='prepare' else timed(opt.action,opt.native,opt.rotation),sort_keys=True))

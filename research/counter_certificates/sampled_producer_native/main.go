@@ -1,6 +1,15 @@
 // Command sampled_producer generates the same historical sorted-page cut as the Python service.
 package main
 
+/*
+#cgo linux LDFLAGS: -l:libzstd.so.1
+#include <stddef.h>
+extern unsigned long long ZSTD_getFrameContentSize(const void*, size_t);
+extern size_t ZSTD_decompress(void*, size_t, const void*, size_t);
+extern unsigned ZSTD_isError(size_t);
+*/
+import "C"
+
 import (
 	"bufio"
 	"bytes"
@@ -16,6 +25,7 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+	"unsafe"
 )
 
 type hash [32]byte
@@ -111,9 +121,28 @@ func open(archive, rows []byte) *db {
 		b.raw = append(b.raw, r.take(r.u32()))
 	}
 	r.done()
+	fingerprint := sha256.Sum256(archive)
+	if hex.EncodeToString(fingerprint[:]) != os.Getenv("SAMPLED_ARCHIVE_PIN") {
+		panic("changed source archive")
+	}
 	in := rd{b: archive}
-	meta := rd{b: in.take(in.u32())}
-	r = meta
+	if string(in.take(8)) != "BHfiles1" {
+		panic("wrong archival container")
+	}
+	compressed := in.take(int(in.u64()))
+	if len(compressed) == 0 {
+		panic("empty metadata")
+	}
+	size := C.ZSTD_getFrameContentSize(unsafe.Pointer(&compressed[0]), C.size_t(len(compressed)))
+	if size == 0 || size > 1<<30 {
+		panic("unavailable bounded zstd decompressed extent")
+	}
+	meta := make([]byte, int(size))
+	decoded := C.ZSTD_decompress(unsafe.Pointer(&meta[0]), C.size_t(len(meta)), unsafe.Pointer(&compressed[0]), C.size_t(len(compressed)))
+	if C.ZSTD_isError(decoded) != 0 || int(decoded) != len(meta) {
+		panic("invalid stored metadata")
+	}
+	r = rd{b: meta}
 	if string(r.take(8)) != "BHdisk03" {
 		panic("expected explicit sampled levels")
 	}
