@@ -6,11 +6,14 @@ from hashlib import sha256
 import json
 from pathlib import Path
 from struct import pack
+from types import SimpleNamespace
 
 from check_deployed_nmt import build,convert,named_cases
 from check_derived_source_cut import pack as encode,unpack
 from check_pascal_source_queries import reject
 from check_shared_window_service import wanted
+from check_source_extension import pinned
+import external_prefix_caps as caps
 import namespace_interval_control as intervals
 from pascal_source_native import material
 import snapshot_hash_archive as index
@@ -45,6 +48,7 @@ def run(case,end,root,old,out):
                 unique_raw_bytes=sum(map(len,packet[-1])),held_root_wire=len(wire),original_bplus_wire=len(control),
                 historical_source_already_converted=len(encode(ctx)),cold_explicit_plus_query=len(encode([ctx,packet])))
             if name=='rare':
+                dest=out/(case+str(end));(dest/(kind+'.wide.query')).write_bytes(wire)
                 bad=packet.copy();bad[-2]=[];bad[-1]=[];reject(lambda:intervals.read(tool,approved,official,qs,bad))
                 bad=packet.copy();bad[-1]=[b'wrong original'];reject(lambda:intervals.read(tool,approved,official,qs,bad))
         profiles[kind]=priced
@@ -56,5 +60,14 @@ def run(case,end,root,old,out):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('case',choices=('go','sabre'));p.add_argument('end',type=int)
     p.add_argument('--root',type=Path,default=Path('tmp'));p.add_argument('--original',type=Path,default=Path('tmp/flat-sorted-source-2026-11-22'))
-    p.add_argument('--out',type=Path,default=Path('tmp/deployed-nmt-2026-11-22'));a=p.parse_args()
-    print(json.dumps(run(a.case,a.end,a.root,a.original,a.out),sort_keys=True))
+    p.add_argument('--out',type=Path,default=Path('tmp/deployed-nmt-2026-11-22'));p.add_argument('--read',choices=('ordinary','grouped'));a=p.parse_args()
+    if a.read:
+        kind=a.read;trust,_,host,notes=pinned(a.case,a.root);directory=a.out/(a.case+str(a.end))
+        img=(a.root/'horizon-projection-2026-11-21'/('final-binary_issuances.id' if kind=='ordinary' else 'final-registered_rows.id')).read_text().strip()
+        old_img=(a.original/'approved/flat_sorted_source.id').read_text().strip();tool=build(a.out,False)
+        trusted=SimpleNamespace(trust=trust,host=host,notes=notes,images={kind:img});approved,origin,_=convert(kind,trusted,tool,old_img,unpack((directory/(kind+'.root')).read_bytes()),wide=True)
+        assert approved.anchor.last.size==a.end
+        qs=caps.decode((directory/(kind+'.questions')).read_bytes());ans=intervals.read(tool,approved,origin,qs,unpack((directory/(kind+'.wide.query')).read_bytes()))
+        result=dict(root=origin.hex(),signed_size=approved.native[2],questions=len(qs),returned=sum(map(len,ans)),answers_sha256=sha256(caps.encode(ans)).hexdigest())
+    else:result=run(a.case,a.end,a.root,a.original,a.out)
+    print(json.dumps(result,sort_keys=True))

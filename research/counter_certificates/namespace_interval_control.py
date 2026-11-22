@@ -28,7 +28,7 @@ def tree(rows):
         x,y=left[0],right[0]
         require(x[40:80]<y[:40],'duplicate or disordered original composite key')
         return (x[:40]+y[40:80]+sha256(b'\x01'+x+y).digest(),left,right)
-    require(rows,'expected nonempty original source');return visit(0,len(rows))
+    return visit(0,len(rows)) if rows else (bytes(80)+sha256(b'').digest(),None,None)
 
 
 def targets(qs,positions):
@@ -60,7 +60,7 @@ def prepare(s,m,kind,qs,tr,positions):
         elif b is None:
             k,p=a[:32],int.from_bytes(a[32:40],'big');raw.append((1,k,p));routes.add(k);visible.add(p)
         else:raw.append((2,));visit(a);visit(b)
-    if need(tr[0]):visit(tr)
+    if last.count and need(tr[0]):visit(tr)
     wanted={p for hit in answers for p in hit};require(visible==wanted,'unnecessary or missed original data')
     public=sorted({k.to_bytes(32,'big') for k,*_ in q});extra=sorted(routes-set(public));lookup={k:i for i,k in enumerate(public+extra)}
     op=[]
@@ -97,7 +97,7 @@ def read(tool,auth,root,qs,proof):
             require(tag in (0,1,2) and len(op)==4+tag and type(op[-1]) is bytes and len(op[-1])==32,'bad opaque namespace node')
             minimum=key(op[1],op[2]);maximum=minimum if tag==0 else key(op[1],op[2]+op[3]) if tag==1 else key(op[3],op[4])
             require(minimum<=maximum,'reversed namespace bounds');value=minimum+maximum+op[-1];hidden.append(value);tokens.append(value)
-    if not tokens:tokens=[root];hidden=[root]
+    if not tokens and last.count:tokens=[root];hidden=[root]
     need,answers=targets(q,positions);require(not any(need(v) for v in hidden) and all(need(v+v) for v in opened),
                                             'opaque native subtree may conceal a required value or an unrelated leaf was opened')
     ordered=sorted({p for group in answers for p in group})

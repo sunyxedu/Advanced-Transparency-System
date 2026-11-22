@@ -65,10 +65,16 @@ func run() error {
 		return err
 	}
 	if req.Mode == "verify-wide" {
-		if req.Count <= 0 || len(req.Root) != 112 {
+		if req.Count < 0 || len(req.Root) != 112 {
 			return fmt.Errorf("invalid original composite namespace")
 		}
 		h := nmt.NewNmtHasher(sha256.New(), 40, false)
+		if req.Count == 0 {
+			if len(req.Tokens) != 0 || !bytes.Equal(h.EmptyRoot(), req.Root) {
+				return fmt.Errorf("wrong empty composite source")
+			}
+			return json.NewEncoder(os.Stdout).Encode(true)
+		}
 		cursor := 0
 		var visit func(int) ([]byte, error)
 		visit = func(n int) ([]byte, error) {
