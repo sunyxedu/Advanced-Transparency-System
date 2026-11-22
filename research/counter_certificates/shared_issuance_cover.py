@@ -100,15 +100,15 @@ class Catalogue:
         return bytes(output)
 
 
-def verify(source, requested, packet):
-    """Return {issuance: State or grouped View}. Both receipt and signed raw cover precede this check."""
+def verify_with_clocks(source, requested, packet):
+    """Return the authenticated views and their original mapper continuation fields."""
     grouped = _grouped(source)
     ids = _indices(source, requested)
     p, last = source[:2]
     n = last.index
     reader = Reader(packet)
     require(reader.take(8) == _tag(grouped), "wrong shared issuance relation")
-    views, leaves = {}, {}
+    views, leaves, clocks = {}, {}, {}
     for i in ids:
         if grouped:
             if i == 0:
@@ -118,6 +118,7 @@ def verify(source, requested, packet):
                 rows, births = reader.take(32), reader.take(32)
                 cut = last.cut if i == n else Cut.parse(reader.take(153))
             view = _group_view(p, i, rows, births, cut)
+            clocks[i] = cut.continuation
             if i == n:
                 require(view.root == last.root, "different grouped terminal roots")
             elif i:
@@ -125,11 +126,14 @@ def verify(source, requested, packet):
         else:
             if i == 0:
                 view = binary.genesis(p).state
+                clocks[i] = p.initial_vm
             elif i == n:
                 view = last.state
+                clocks[i] = last.vm
             else:
                 view = State.decode(reader.take(72))
-                leaves[i-1] = binary.record(p, i, view, reader.take(32))
+                clocks[i] = reader.take(32)
+                leaves[i-1] = binary.record(p, i, view, clocks[i])
         views[i] = view
     if leaves:
         spans = [(i, i+1) for i in leaves]
@@ -138,4 +142,9 @@ def verify(source, requested, packet):
         actual = visit(n, spans, sibling, leaves.__getitem__, TreeHash.join)
         require(actual == last.history, "different shared original-issuance root")
     reader.done()
-    return views
+    return views, clocks
+
+
+def verify(source, requested, packet):
+    """Return {issuance: State or grouped View}. Both receipt and signed raw cover precede this check."""
+    return verify_with_clocks(source,requested,packet)[0]
