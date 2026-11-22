@@ -8,10 +8,18 @@ import json
 from pathlib import Path
 from struct import pack
 from time import perf_counter
+import subprocess
+import sys
 
 import zstandard
 
 from check_snapshot_hash_archive import source_frames
+from check_ct_certified_service import policy as run_policy
+from check_shared_window_service import open128
+from ct_cold_disclosure import TreeHash
+from ct_semantic_index import verified_journal
+import flat_sorted_source as flat
+from rank_page_cover import Directory
 import check_scaled_go_trace as source
 import compact_snapshot_hash as compact
 from ct_balance_log import route
@@ -21,7 +29,7 @@ import rank_envelope_batch as ranks
 from scaled_go_direct_source import CALENDAR
 from shared_window_service import read_questions
 import shared_window_codec as codec
-from snapshot_hash_archive import Archive,read
+from snapshot_hash_archive import Archive,Head,read
 import snapshot_archive_wire as disk
 
 
@@ -57,14 +65,52 @@ def program(jobs):
     return bytes(buf)
 
 
+def unpack_program(blob):
+    r=Reader(blob)
+    assert r.take(8)==b'BHGoPr01'
+    result=[]
+    for _ in range(r.number(4)):
+        t=r.number(4)
+        nodes=[]
+        for _ in range(r.number(4)):
+            z=r.number(1)
+            if z==0:
+                nodes.append([0,r.number(8),r.take(32)])
+            elif z==1:
+                nodes.append([1,r.take(32),r.number(8),r.take(32)])
+            else:
+                assert z==2
+                nodes.append(2)
+        bodies=[r.take(r.number(4)) for _ in range(r.number(4))]
+        result.append((t,[b'BHquery1',nodes,bodies]))
+    r.done()
+    return result
+
+
 def prepare():
     AREA.mkdir(parents=True,exist_ok=True)
     raw,tree,labels,_,views,_,info=source.build(ORIGINAL,save=False)
     a=Archive()
     for n,items in zip(CALENDAR,source_frames(raw,labels,CALENDAR),strict=True):
         a.publish(n,items)
-    report=dict(records=len(raw),shared_raw_body_bytes=sum(map(len,raw)),experimental_heads=len(a.heads),
+    original=open128('go')
+    with run_policy(original.reader,original.wasm,original.trust.policy) as mapped:
+        for i in range(0,len(raw),256):
+            assert list(mapped(raw[i:i+256]))==list(map(tuple,labels[i:i+256]))
+    auth=Path('tmp/flat-sorted-source-2026-11-22')
+    image=(auth/'approved/flat_sorted_source.id').read_text().strip()
+    receipt=auth/'go/receipt'
+    old=flat.Material(original,Archive())
+    prior=verified_journal(original.host,original.images['ordinary'],original.receipts['ordinary'])
+    approved=flat.cold('ordinary',original.trust,image,receipt,original.images['ordinary'],prior,
+                       original.signature,original.host,original.notes)
+    for i in range(len(old.cuts)):
+        cut=flat.read_cut(approved,*old.opening(i),original.ordinary.states[i])
+        # read_cut also includes original release checks and catalogue inclusion on old roots.
+        assert (a.heads[i].size,a.heads[i].count,a.heads[i].digest)==(cut.size,cut.count,cut.digest)
+    report=dict(original_sorted_receipt_bytes=receipt.stat().st_size,sorted_receipt_image=image,records=len(raw),shared_raw_body_bytes=sum(map(len,raw)),experimental_heads=len(a.heads),
                 held_original_sizes=info['physical_held_sizes'],signed_size=71661705,policies={},tasks={})
+    report['heads']=[[h.size,h.count,h.digest.hex(),h.page] for h in a.heads]
     (AREA/'raw').write_bytes(pack('>I',len(raw))+b''.join(field(x) for x in raw))
     restored=None
     for key,name in POLICIES.items():
@@ -118,7 +164,7 @@ def prepare():
             (AREA/(name+'.job')).write_bytes(wire)
             (AREA/(name+'.gold')).write_bytes(gold)
             # Integer route encodings may exceed CBOR's native 64-bit domain. Store explicit fixed-width keys.
-            (AREA/(name+'.service')).write_bytes(caps.encode([bytes(rawlink),checks,
+            (AREA/(name+'.service')).write_bytes(caps.encode([bytes(rawlink),sorted(unpaid.items()),checks,
                 [[ep,[[k.to_bytes(32,'big'),l,h,f] for k,l,h,f in q],o] for ep,q,o in py_tasks]]))
             report['tasks'][name]=dict(queries=len(qs),roots=tasks,expected=sha256(gold).hexdigest(),
                                        raw_link_bytes=len(rawlink),native_program_bytes=len(gold))
@@ -126,45 +172,79 @@ def prepare():
     return report
 
 
-def timed(policy):
+def timed(policy,native=False):
     info=json.loads((AREA/'fixture.json').read_bytes())
     r=Reader((AREA/'raw').read_bytes())
     original=[r.take(r.number(4)) for _ in range(r.number(4))]
     r.done()
+    start=perf_counter()
+    tree=Directory(TreeHash,True)
+    for row in original:
+        tree.append_leaf(TreeHash.leaf(row))
+    raw_load=perf_counter()-start
     t=perf_counter()
-    data=(ROOT/(POLICIES[policy]+'.archive')).read_bytes()
-    a=disk.load(data,original,bytes.fromhex(info['policies'][policy]['sha256']))
-    result=dict(restore_seconds=perf_counter()-t,tasks={})
+    if native:
+        child=subprocess.Popen([AREA/'native',AREA/(policy+'.resident'),AREA/'raw','serve'],
+                               stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+        assert child.stdout.read(8)==b'BHready1'
+        heads=[Head(n,s,bytes.fromhex(h),p) for n,s,h,p in info['heads']]
+    else:
+        data=(ROOT/(POLICIES[policy]+'.archive')).read_bytes()
+        a=disk.load(data,original,bytes.fromhex(info['policies'][policy]['sha256']))
+        heads=a.heads
+    result=dict(restore_seconds=perf_counter()-t,shared_raw_tree_seconds=raw_load,tasks={})
     for name,expected in info['tasks'].items():
-        link,golden,jobs=caps.decode((AREA/(name+'.service')).read_bytes())
+        link,pins,golden,jobs=caps.decode((AREA/(name+'.service')).read_bytes())
         clean=[(epoch,[(int.from_bytes(k,'big'),lo,hi,last) for k,lo,hi,last in q],o) for epoch,q,o in jobs]
+        request=(AREA/(name+'.job')).read_bytes()
         start=perf_counter()
         plain=[]
         hashes=pages=0
-        for epoch,q,_ in clean:
-            snap=a.snapshot(epoch)
-            p=snap.prove(q,original)
-            hashes+=snap.hashes
-            pages+=len(snap.reads)
-            plain.append((epoch,p))
+        if native:
+            child.stdin.write(field(request))
+            child.stdin.flush()
+            size=int.from_bytes(child.stdout.read(4),'big')
+            body=child.stdout.read(size)
+            plain=unpack_program(body)
+            hashes=pages=None
+        else:
+            for epoch,q,_ in clean:
+                snap=a.snapshot(epoch)
+                p=snap.prove(q,original)
+                hashes+=snap.hashes
+                pages+=len(snap.reads)
+                plain.append((epoch,p))
         produced=perf_counter()
-        compacted=[[epoch,compact.compact(a.heads[epoch],q,p)] for (epoch,q,_),(_,p) in zip(clean,plain,strict=True)]
+        compacted=[[epoch,compact.compact(heads[epoch],q,p)] for (epoch,q,_),(_,p) in zip(clean,plain,strict=True)]
         compacted_at=perf_counter()
-        payload,_=codec.encode([b'BHserved',link,compacted])
+        pins=dict(pins)
+        geometry=ranks._params(len(original),pins)
+        actual_link=bytearray()
+        ranks._raw_packet(tree.at(len(original)),geometry,(),pins,actual_link)
+        raw_link_at=perf_counter()
+        payload,_=codec.encode([b'BHserved',bytes(actual_link),compacted])
         encoded=perf_counter()
         tag,rfc,opened=codec.decode(payload)
         assert tag==b'BHserved' and rfc==link and sha256(program(plain)).hexdigest()==expected['expected']
+        parsed=Reader(rfc)
+        ranks._read_raw(len(original),geometry,(),pins,{},parsed)
+        parsed.done()
         for (epoch,p),(_,qs,order) in zip(opened,clean,strict=True):
-            found=read(a.heads[epoch],qs,p)
+            found=read(heads[epoch],qs,p)
             assert all(sha256(caps.encode(ans)).digest()==golden[j] for ans,j in zip(found,order,strict=True))
         result['tasks'][name]=dict(produce_seconds=produced-start,compact_seconds=compacted_at-produced,
-                transport_seconds=encoded-compacted_at,all_seconds=encoded-start,pages=pages,rehashes=hashes,
+                raw_link_seconds=raw_link_at-compacted_at,transport_seconds=encoded-raw_link_at,all_seconds=encoded-start,pages=pages,rehashes=hashes,
                 transmission=len(payload),digest=sha256(payload).hexdigest())
+    if native:
+        child.stdin.close()
+        if child.wait():
+            raise RuntimeError('native producer failed')
     return result
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('action',choices=['prepare',*POLICIES])
+    p.add_argument('--native',action='store_true')
     opt=p.parse_args()
-    print(json.dumps(prepare() if opt.action=='prepare' else timed(opt.action),sort_keys=True))
+    print(json.dumps(prepare() if opt.action=='prepare' else timed(opt.action,opt.native),sort_keys=True))

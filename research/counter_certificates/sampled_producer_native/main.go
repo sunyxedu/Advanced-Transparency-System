@@ -2,15 +2,19 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
+	"runtime"
 	"sort"
 	"strconv"
+	"syscall"
 	"time"
 )
 
@@ -458,6 +462,7 @@ type job struct {
 	q     []request
 }
 type measurements struct {
+	CPU                            int64
 	Route, Frontier, Bodies, Total int64
 	RoutesPages, AllPages, Hashes  int
 }
@@ -509,7 +514,55 @@ func produce(b *db, jobs []job) ([]byte, measurements) {
 	v.Total = time.Since(clock).Nanoseconds()
 	return buf, v
 }
+func serve(database *db) {
+	input, output := bufio.NewReader(os.Stdin), bufio.NewWriter(os.Stdout)
+	output.WriteString("BHready1")
+	if err := output.Flush(); err != nil {
+		panic(err)
+	}
+	for {
+		var header [4]byte
+		_, err := io.ReadFull(input, header[:])
+		if err == io.EOF {
+			return
+		}
+		if err != nil {
+			panic(err)
+		}
+		n := binary.BigEndian.Uint32(header[:])
+		if n > 64<<20 {
+			panic("excess request")
+		}
+		wire := make([]byte, int(n))
+		if _, err = io.ReadFull(input, wire); err != nil {
+			panic(err)
+		}
+		data, _ := produce(database, jobs(wire))
+		binary.BigEndian.PutUint32(header[:], uint32(len(data)))
+		if _, err = output.Write(header[:]); err != nil {
+			panic(err)
+		}
+		if _, err = output.Write(data); err != nil {
+			panic(err)
+		}
+		if err = output.Flush(); err != nil {
+			panic(err)
+		}
+	}
+}
+func cpuNanos() int64 {
+	var usage syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &usage); err != nil {
+		panic(err)
+	}
+	return usage.Utime.Nano() + usage.Stime.Nano()
+}
 func main() {
+	runtime.GOMAXPROCS(1)
+	if len(os.Args) == 4 && os.Args[3] == "serve" {
+		serve(open(readfile(os.Args[1]), readfile(os.Args[2])))
+		return
+	}
 	if len(os.Args) < 6 {
 		panic("need archive-prefix, raw, repeats, suffix, and job names")
 	}
@@ -533,7 +586,9 @@ func main() {
 		h := sha256.Sum256(gold)
 		passes := make([]measurements, 0, repeats)
 		for i := 0; i < repeats; i++ {
+			cpu := cpuNanos()
 			p, m := produce(b, j)
+			m.CPU = cpuNanos() - cpu
 			if !bytes.Equal(p, gold) {
 				panic(fmt.Sprintf("native window proof mismatch: %s %d / %d", name, len(p), len(gold)))
 			}
