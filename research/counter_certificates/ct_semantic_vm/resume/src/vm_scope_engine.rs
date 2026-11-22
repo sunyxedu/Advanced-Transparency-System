@@ -11,6 +11,7 @@ pub(super) fn discover(_: &Profile, _: usize, _: Input<'_>, _: &mut BTreeMap<u32
 
 pub(super) fn project(profile: &Profile, po2: usize, input: Input<'_>, exact: bool)
     -> Result<(Execution, Vec<(usize, Digest, Page)>)> {
+    ensure!(input.schedule.is_none(),"schedule guard requires the scoped SDK build");
     let mut image = MemoryImage::default();
     let mut digests = Vec::with_capacity(input.pages.len());
     for (index, page) in input.pages {

@@ -8,9 +8,23 @@ pub struct ScopedRun {
     pub paging_cycles: u64,
     pub terminate: Option<TerminateState>,
     pub output: Option<Digest>,
+    /// Ordinary instruction-side accesses: suspension metadata reads/writes,
+    /// and global-input reads/writes. Architectural resume/suspend is excluded.
+    pub scratch: [u64;4],
 }
 
 impl<S: Syscall> Executor<'_, '_, S> {
+    fn observe_scope_word(&mut self, addr: WordAddr, writing: bool) {
+        if !self.scope_in_step { return; }
+        if addr == SUSPEND_PC_ADDR.waddr() || addr == SUSPEND_MODE_ADDR.waddr() {
+            self.scope_scratch[usize::from(writing)] += 1;
+        }
+        let base=GLOBAL_INPUT_ADDR.waddr();
+        if base <= addr && addr < base + DIGEST_BYTES / 4 {
+            self.scope_scratch[2+usize::from(writing)] += 1;
+        }
+    }
+
     pub fn run_scoped(&mut self, pages: &mut std::collections::BTreeMap<u32, risc0_binfmt::Page>, segment_po2: usize,
                       max_insn_cycles: usize, budget: Option<u32>, project: bool) -> Result<ScopedRun> {
         anyhow::ensure!((15..=20).contains(&segment_po2) && budget != Some(0) && self.trace.is_empty(),
@@ -30,6 +44,8 @@ impl<S: Syscall> Executor<'_, '_, S> {
             }
         }
         self.pager.image.pages = std::mem::take(pages);
+        self.scope_in_step = false;
+        self.scope_scratch = [0;4];
         self.reset();
         self.pager.scope_times.clear();
         self.pager.scope_dirty.clear();
@@ -49,7 +65,10 @@ impl<S: Syscall> Executor<'_, '_, S> {
             anyhow::ensure!(before_last + u64::from(self.pager.cycles) + RESERVED_CYCLES as u64 <= threshold,
                             "scope crossed a native split");
             self.pager.scope_stamp += 1;
-            Risc0Machine::step(&mut emu, self)?;
+            self.scope_in_step = true;
+            let stepped = Risc0Machine::step(&mut emu, self);
+            self.scope_in_step = false;
+            stepped?;
         }
         anyhow::ensure!(budget.is_none_or(|b| self.cycles.user == u64::from(b)) && self.pager.scope_stamp > 0,
                         "incorrect segment cycles");
@@ -88,6 +107,6 @@ impl<S: Syscall> Executor<'_, '_, S> {
         }
         *pages = std::mem::take(&mut self.pager.image.pages);
         Ok(ScopedRun { pages: touched, touched: touched_count, written, user_cycles: self.cycles.user, paging_cycles,
-                       terminate: self.terminate_state, output: self.output_digest })
+                       terminate: self.terminate_state, output: self.output_digest, scratch: self.scope_scratch })
     }
 }

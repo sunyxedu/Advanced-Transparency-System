@@ -64,8 +64,23 @@ def build(out, target, scoped=False):
             executor = file.with_name("executor.rs")
             if sha256(executor.read_bytes()).hexdigest() != EXECUTOR:
                 raise ValueError("the supplied executor differs from the analyzed execution loop")
-            with executor.open("a") as output:
-                output.write("\n" + (HERE/"scoped_executor.rs.in").read_text())
+            source = executor.read_text()
+            source = source.replace("    initial_image: MemoryImage,\n    pager: PagedMemory,",
+                                    "    initial_image: MemoryImage,\n    scope_in_step: bool,\n"
+                                    "    scope_scratch: [u64; 4],\n    pager: PagedMemory,")
+            source = source.replace("            initial_image: image,",
+                                    "            initial_image: image,\n            scope_in_step: false,\n"
+                                    "            scope_scratch: [0; 4],")
+            for signature, hook in (
+                    ("fn load_u32(&mut self, op: LoadOp, addr: WordAddr) -> Result<u32> {",
+                     "self.observe_scope_word(addr, false);"),
+                    ("fn store_u32(&mut self, addr: WordAddr, word: u32) -> Result<()> {",
+                     "self.observe_scope_word(addr, true);"),
+                    ("fn peek_page(&mut self, page_idx: u32) -> Result<Vec<u8>> {",
+                     "if self.scope_in_step && page_idx == SUSPEND_PC_ADDR.waddr().page_idx() { "
+                     "self.scope_scratch[0] += 1; self.scope_scratch[2] += 1; }")):
+                source = source.replace(signature, signature + "\n        " + hook)
+            executor.write_text(source + "\n" + (HERE/"scoped_executor.rs.in").read_text())
         file.write_text(pager)
         driver = staging/"driver"
         shutil.copytree(HERE/"src",driver/"src")

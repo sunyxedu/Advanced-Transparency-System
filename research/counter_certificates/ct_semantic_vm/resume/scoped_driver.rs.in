@@ -4,14 +4,26 @@ use std::collections::BTreeMap;
 
 pub(super) const DIRECT: bool = true;
 
+fn check_schedule(run:&mut Execution, mode:Option<bool>, counters:[u64;4]) -> Result<()> {
+    if let Some(enforce)=mode {
+        // The global input is always zero. Reads of its unmodified words
+        // are invariant across resumes. Forbid all ordinary suspension metadata access.
+        ensure!(!enforce || (counters[0]==0 && counters[1]==0 && counters[3]==0),
+                "guest observes or changes resume-dependent memory: {counters:?}");
+        run.schedule_scratch=Some(counters);
+    }
+    Ok(())
+}
+
 fn run_memory(profile: &Profile, po2: usize, input: Input<'_>, memory: &mut BTreeMap<u32, Page>)
     -> Result<(Execution, Vec<(u32, Page, Page)>)> {
     let host = Ports::new(profile, input.data, input.total, input.port)?;
     let mut executor = Executor::new(MemoryImage::default(), &host, None, vec![], None);
     let outcome = executor.run_scoped(memory, po2, MAX_INSN_CYCLES, Some(input.cycles), true)?;
     ensure!(outcome.user_cycles == u64::from(input.cycles), "different scoped user cycle count");
-    let run = execution_output(input, po2, outcome.pages.len(), outcome.paging_cycles, outcome.terminate,
+    let mut run = execution_output(input, po2, outcome.pages.len(), outcome.paging_cycles, outcome.terminate,
                                outcome.output, host.state(), true)?;
+    check_schedule(&mut run,input.schedule,outcome.scratch)?;
     Ok((run, outcome.pages))
 }
 
@@ -21,8 +33,9 @@ pub(super) fn discover(profile: &Profile, po2: usize, input: Input<'_>, memory: 
     let mut executor = Executor::new(MemoryImage::default(), &host, None, vec![], None);
     let outcome = executor.run_scoped(memory, po2, MAX_INSN_CYCLES, None, project)?;
     let input = Input { cycles: outcome.user_cycles.try_into()?, ..input };
-    let run = execution_output(input, po2, outcome.touched, outcome.paging_cycles, outcome.terminate,
+    let mut run = execution_output(input, po2, outcome.touched, outcome.paging_cycles, outcome.terminate,
                                outcome.output, host.state(), false)?;
+    check_schedule(&mut run,input.schedule,outcome.scratch)?;
     Ok((run, outcome.pages, outcome.written))
 }
 

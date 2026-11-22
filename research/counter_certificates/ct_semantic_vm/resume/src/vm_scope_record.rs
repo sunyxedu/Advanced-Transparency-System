@@ -26,7 +26,7 @@ impl Recorder {
         self.memory = self.genesis.clone().into_pages();
     }
 
-    fn frame(&mut self, po2: usize, role: &str, data: &[u8], record: Option<(&Path,&[u8])>) -> Result<serde_json::Value> {
+    fn frame(&mut self, po2: usize, role: &str, data: &[u8], record: Option<(&Path,&[u8])>, schedule:Option<bool>) -> Result<serde_json::Value> {
         let total = data.len() as u64;
         let mut before = PortState::default();
         let mut written = BTreeSet::new();
@@ -35,9 +35,13 @@ impl Recorder {
         let mut cycles = 0u64;
         let mut paging = 0u64;
         let mut count = 0u64;
+        let mut scratch = [0u64;4];
         let (exit, output) = loop {
-            let input = Input { port: before, total, cycles: 0, pages: &[], data: &data[usize::try_from(before.offset)?..] };
+            let input = Input { port: before, total, cycles: 0, pages: &[], data: &data[usize::try_from(before.offset)?..], schedule };
             let (run, touched, dirty) = engine::discover(&self.profile, po2, input, &mut self.memory, record.is_some())?;
+            if let Some(values)=run.schedule_scratch {
+                for (sum,v) in scratch.iter_mut().zip(values) { *sum=sum.checked_add(v).context("scratch count overflow")?; }
+            }
             written.extend(dirty);
             if let Some((folder, _)) = record {
                 let mut pages = Vec::with_capacity(touched.len());
@@ -74,10 +78,11 @@ impl Recorder {
             }
         }
         self.image.update_digests();
-        let summary = json!({"pre":hex::encode(pre),"post":hex::encode(self.image.image_id()),
+        let mut summary = json!({"pre":hex::encode(pre),"post":hex::encode(self.image.image_id()),
             "before":PortState::default(),"after":before,"input_size":total,"cycles":cycles,"paging":paging,
             "segments":count,"exit":exit,"output":output,"profile":self.profile_hash,
             "image":hex::encode(self.profile.image_id),"po2":po2,"changed_pages":changed});
+        if schedule.is_some() { summary["schedule_scratch"]=json!(scratch); }
         if let Some((folder, _)) = record {
             fs::write(folder.join("boundary.json"), serde_json::to_vec(&summary)?)?;
         }
@@ -96,7 +101,7 @@ fn raw_frame(r: &mut impl Read) -> Result<Option<Vec<u8>>> {
     Ok(Some(data))
 }
 
-pub fn direct(program: &Path, po2: usize, role: &str, dest: Option<&Path>) -> Result<()> {
+pub fn direct(program: &Path, po2: usize, role: &str, dest: Option<&Path>, schedule:Option<bool>) -> Result<()> {
     ensure!(engine::DIRECT, "build the deterministic direct executor with build_sparse_replay.py --scoped");
     cap(po2)?;
     ensure!(matches!(role, "halt" | "pause"), "unknown original program role");
@@ -124,7 +129,7 @@ pub fn direct(program: &Path, po2: usize, role: &str, dest: Option<&Path>) -> Re
             ensure!(!dir.exists(), "frame was already recorded");
             let partial = out.join(format!(".frame-{frame}-{}",std::process::id()));
             fs::create_dir(&partial)?;
-            let result = recorder.frame(po2, role, &data, Some((&partial,&expected)));
+            let result = recorder.frame(po2, role, &data, Some((&partial,&expected)), schedule);
             if let Err(err) = result {
                 fs::remove_dir_all(&partial)?;
                 return Err(err);
@@ -133,7 +138,7 @@ pub fn direct(program: &Path, po2: usize, role: &str, dest: Option<&Path>) -> Re
             result?
         } else {
             let Some(data) = raw_frame(&mut stdin)? else { break };
-            recorder.frame(po2, role, &data, None)?
+            recorder.frame(po2, role, &data, None, schedule)?
         };
         serde_json::to_writer(&mut stdout, &summary)?;
         writeln!(stdout)?;

@@ -16,6 +16,10 @@ pub use recorder::direct;
 
 const TAG: [u8; 8] = *b"RVscop01";
 
+pub fn schedule_mode(action:&str) -> Option<bool> {
+    if action.ends_with("-safe") { Some(true) } else if action.ends_with("-audit") { Some(false) } else { None }
+}
+
 #[derive(Serialize, Deserialize)]
 struct ScopedBurst {
     tag: [u8; 8],
@@ -47,13 +51,13 @@ pub fn pack(original: &Path, dest: &Path) -> Result<()> {
 }
 
 fn statement(profile: &Profile, profile_hash: &str, po2: usize, burst: ScopedBurst,
-             emit_writes: bool, exact: bool) -> Result<ScopedStatement> {
+             emit_writes: bool, exact: bool, schedule:Option<bool>) -> Result<ScopedStatement> {
     ensure!(burst.tag == TAG && !burst.pages.is_empty() && burst.pages.len() <= MEMORY_PAGES
             && (!exact || burst.pages.len() <= 1 << po2)
             && burst.pages.last().unwrap().0 < MEMORY_PAGES as u32
             && burst.pages.windows(2).all(|p| p[0].0 < p[1].0)
             && burst.pages.iter().all(|(_, page)| page.data().len() == PAGE_BYTES), "invalid scoped page table");
-    let input = Input { port: burst.port, total: burst.total, cycles: burst.cycles, pages: &burst.pages, data: &burst.data };
+    let input = Input { port: burst.port, total: burst.total, cycles: burst.cycles, pages: &burst.pages, data: &burst.data, schedule };
     validate_input(po2, input, exact)?;
     let (run, touched) = engine::project(profile, po2, input, exact)?;
     let mut rows = Vec::with_capacity(touched.len());
@@ -76,7 +80,7 @@ fn statement(profile: &Profile, profile_hash: &str, po2: usize, burst: ScopedBur
                          po2, rows, changed_pages, writes })
 }
 
-pub fn check(file: &Path, po2: usize, emit_writes: bool, exact: bool) -> Result<()> {
+pub fn check(file: &Path, po2: usize, emit_writes: bool, exact: bool, schedule:Option<bool>) -> Result<()> {
     let limit = cap(po2)?;
     let bytes = fs::read(file)?;
     let profile: Profile = decode(&bytes)?;
@@ -84,7 +88,7 @@ pub fn check(file: &Path, po2: usize, emit_writes: bool, exact: bool) -> Result<
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
     while let Some(packet) = read_frame(&mut input, limit)? {
-        let stmt = statement(&profile, &profile_hash, po2, decode(&packet)?, emit_writes, exact)?;
+        let stmt = statement(&profile, &profile_hash, po2, decode(&packet)?, emit_writes, exact, schedule)?;
         serde_json::to_writer(&mut output, &stmt)?;
         writeln!(output)?;
         output.flush()?;

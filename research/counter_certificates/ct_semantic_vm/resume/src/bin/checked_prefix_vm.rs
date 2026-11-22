@@ -48,6 +48,8 @@ struct Execution {
     pages: usize,
     exit: &'static str,
     output: Option<String>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    schedule_scratch: Option<[u64;4]>,
 }
 
 fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
@@ -66,6 +68,8 @@ struct Input<'a> {
     cycles: u32,
     pages: &'a [(u32, Page)],
     data: &'a [u8],
+    // None runs the ordinary ABI, false reports counters, true enforces the guard.
+    schedule: Option<bool>,
 }
 
 fn validate_input(po2: usize, input: Input<'_>, exact_pages: bool) -> Result<()> {
@@ -135,11 +139,11 @@ fn execution_output(input: Input<'_>, po2: usize, pages: usize, paging: u64,
         }
     };
     Ok(Execution { before: input.port, after, input_size: input.total, cycles: input.cycles,
-                   paging, pages, exit, output: output.map(hex::encode) })
+                   paging, pages, exit, output: output.map(hex::encode), schedule_scratch: None })
 }
 
 fn replay(profile: &Profile, po2: usize, burst: &Burst, witness: &[u8], check_all: bool) -> Result<Statement> {
-    let input = Input { port: burst.port, total: burst.total, cycles: burst.cycles, pages: &burst.cut.pages, data: witness };
+    let input = Input { port: burst.port, total: burst.total, cycles: burst.cycles, pages: &burst.cut.pages, data: witness, schedule:None };
     validate_input(po2, input, true)?;
     let (image, opening) = burst.cut.initial(burst.pre)?;
     let (run, mut final_image, expected, _) = execute(profile, po2, input, image, check_all, true)?;
@@ -220,10 +224,10 @@ fn record(program: &Path, po2: usize, expected_exit: &str, out: &Path) -> Result
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
-        [action, program, po2, role] if action == "scope-genesis" =>
-            scope::direct(Path::new(program), po2.parse()?, role, None)?,
+        [action, program, po2, role] if matches!(action.as_str(),"scope-genesis"|"scope-genesis-safe"|"scope-genesis-audit") =>
+            scope::direct(Path::new(program), po2.parse()?, role, None, scope::schedule_mode(action))?,
         [action, program, po2, role, dest] if action == "scope-record" =>
-            scope::direct(Path::new(program), po2.parse()?, role, Some(Path::new(dest)))?,
+            scope::direct(Path::new(program), po2.parse()?, role, Some(Path::new(dest)), None)?,
         [action, profile, po2] if action == "scope-flat" || action == "scope-group" =>
             scope::flat(Path::new(profile), po2.parse()?, None, action == "scope-group")?,
         [action, profile, po2, pre] if action == "scope-flat" =>
@@ -232,8 +236,10 @@ fn main() -> Result<()> {
         [action] if action == "scope-anchor" => scope::anchor_check()?,
         [action, original, dest] if action == "scope-pack" =>
             scope::pack(Path::new(original), Path::new(dest))?,
-        [action, file, size] if matches!(action.as_str(), "scope-check" | "scope-check-full" | "scope-check-cover") =>
-            scope::check(Path::new(file), size.parse()?, action != "scope-check", action != "scope-check-cover")?,
+        [action, file, size] if matches!(action.as_str(), "scope-check" | "scope-check-full" | "scope-check-cover" |
+                                         "scope-check-safe" | "scope-check-audit") =>
+            scope::check(Path::new(file), size.parse()?, matches!(action.as_str(),"scope-check-full"|"scope-check-cover"),
+                         action != "scope-check-cover",scope::schedule_mode(action))?,
         [action, binary, out] if action == "profile" => {
             let packed = fs::read(binary)?;
             let p = Profile::from_binary(&ProgramBinary::decode(&packed)?)?;

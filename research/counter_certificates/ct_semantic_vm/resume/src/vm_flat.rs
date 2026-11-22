@@ -72,7 +72,7 @@ pub fn flat(file: &Path, po2: usize, starting_root: Option<&str>, group: bool) -
         ensure!(expected_port.is_none_or(|p| meta.port == p) && total.is_none_or(|t| t == meta.total) && meta.port.offset <= meta.total
                 && data.len() as u64 <= meta.total - meta.port.offset, "different flat private input");
         total = Some(meta.total);
-        let input = Input { port: meta.port, total: meta.total, cycles: meta.cycles, pages: &[], data: &data };
+        let input = Input { port: meta.port, total: meta.total, cycles: meta.cycles, pages: &[], data: &data, schedule:None };
         let (run, touched, changed) = engine::flat_segment(&profile, po2, input, &mut memory)?;
         for index in touched {
             ensure!(initial.contains_key(&index), "execution touched an undeclared flat page");
