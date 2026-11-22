@@ -609,6 +609,8 @@ dependencies = [
 name = "ct-semantic-step"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "risc0-zkp",
  "risc0-zkvm",
  "risc0-zkvm-platform",
 ]

@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
+from native_scope_jobs import verify_split_bundle
 
 
 def checked(command):
@@ -64,6 +65,11 @@ def run(args):
         totals["receipt_bytes"] = sum(args.receipts.with_name(args.receipts.name+"-"+str(i)+".receipt").stat().st_size
                                      for i in range(len(details)))
         totals["verified"] = details
+    if args.bundle_receipt:
+        verify_split_bundle(args.bundle_host, args.bundle_image, args.bundle_receipt, args.quilt,
+                            claims, proof, bytes.fromhex(original["pre"]), bytes.fromhex(original["post"]),
+                            (recorded / "journal").read_bytes())
+        totals["resolved_claim_ledger_bytes"] = args.bundle_receipt.stat().st_size
     (args.out / "audit.json").write_text(json.dumps(totals, sort_keys=True)+"\n")
     return totals
 
@@ -75,6 +81,10 @@ if __name__ == "__main__":
     parser.add_argument("--frame", required=True)
     parser.add_argument("--masked", type=Path)
     parser.add_argument("--receipts", type=Path, help="prefix for ordered, genuine .receipt files")
+    parser.add_argument("--bundle-receipt", type=Path, help="resolved proof of the ordered segment claims")
+    parser.add_argument("--bundle-image", help="pinned hexadecimal image ID of the ledger verifier")
+    parser.add_argument("--bundle-host", type=Path)
     options = parser.parse_args()
     assert options.masked is not None or options.receipts is None
+    assert not options.bundle_receipt or options.bundle_image and options.bundle_host
     print(json.dumps(run(options),sort_keys=True))
