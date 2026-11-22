@@ -73,14 +73,15 @@ class Band:
 
 class MomentArchive:
     def __init__(self,max_degree,profile='linear'):
-        require(type(max_degree) is int and 0<max_degree<=1<<31,'invalid moment capacity')
-        self.raw=array('Q');self.bands=[Band(k,max_degree,profile) for k in range(max_degree.bit_length())]
+        require(max_degree is None or type(max_degree) is int and 0<max_degree<=1<<31,'invalid moment capacity')
+        self.limit=max_degree;self.profile=profile
+        self.raw=array('Q');self.bands=[] if max_degree is None else [Band(k,max_degree,profile) for k in range(max_degree.bit_length())]
 
     def mark(self):
         return len(self.raw),[len(b.prefix) for b in self.bands]
 
     def restore(self,mark):
-        old,original=mark;del self.raw[old:]
+        old,original=mark;del self.raw[old:];del self.bands[len(original):]
         for b,n in zip(self.bands,original,strict=True):del b.prefix[n:]
 
     def extend(self,values):
@@ -89,6 +90,9 @@ class MomentArchive:
             for v in values:
                 require(type(v) is int and 0<=v<P,'noncanonical field word')
                 self.raw.append(v)
+            if self.limit is None:
+                while stride(len(self.bands),self.profile)<=len(self.raw):
+                    k=len(self.bands);self.bands.append(Band(k,(2<<k)-1,self.profile))
             for b in self.bands:
                 for end in range((old//b.step+1)*b.step,len(self.raw)+1,b.step):b.extend(self.raw,end)
         except BaseException:
@@ -97,11 +101,13 @@ class MomentArchive:
 
     def prefix(self,size,count):
         require(type(size) is int and 0<=size<=len(self.raw) and type(count) is int and
-                0<=count<=self.bands[-1].low+self.bands[-1].count,'invalid prefix repair request')
+                0<=count<=(self.limit or 1<<31),'invalid prefix repair request')
         if not count:return array('Q'),0
-        k=count.bit_length()-1;step=self.bands[k].step
+        k=count.bit_length()-1;step=stride(k,self.profile)
         base=size-size%step;prefix=array('Q')
-        for b in self.bands[:k+1]:prefix.extend(b.at(base,min(b.count,count-b.low)))
+        if not base:prefix=array('Q',[0])*count
+        else:
+            for b in self.bands[:k+1]:prefix.extend(b.at(base,min(b.count,count-b.low)))
         if size==base:return prefix,0
         delta=transform(self.raw[base:size],base,0,count)
         return array('Q',((x+y)%P for x,y in zip(prefix,delta,strict=True))),size-base
