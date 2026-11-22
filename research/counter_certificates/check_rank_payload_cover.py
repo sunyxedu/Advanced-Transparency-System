@@ -16,6 +16,7 @@ import fork_checkpoint as carry
 from rank_batch_service import directory, directory_read
 import rank_envelope_batch as joint
 import rank_inferred_batch as inferred
+import rank_bulk_codec as bulk
 from rank_page_cover import Directory
 from shared_manifest_source import from_binary_job
 
@@ -35,7 +36,7 @@ def project(record):
     return names
 
 
-def build_fixture(vertices, edges):
+def build_fixture(vertices, edges, *, guards=False):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
     m = len(edges)
@@ -44,6 +45,17 @@ def build_fixture(vertices, edges):
     positions = [16*(i+1)+1 for i in range(m)]
     labels = {p:sorted((vertex[u],vertex[v],requester[e])) for e,(p,(u,v)) in enumerate(zip(positions,edges,strict=True))}
     next_pos = 16*(m+1)
+    guard_items = {}
+    if guards:
+        span = 1 << next_pos.bit_length()
+        for i, name in enumerate(vertex):
+            first = min(p for p, edge in zip(positions, edges, strict=True) if i in edge)
+            guard = first + span
+            key = f"g{guard:x}".encode()
+            guard_items[key] = guard
+            labels.setdefault(guard,[key]).append(name)
+            labels[guard].sort()
+        next_pos = max(guard_items.values())+1
     for key in vertex:
         labels[next_pos] = [key]
         next_pos += 1
@@ -93,11 +105,17 @@ def build_fixture(vertices, edges):
     queries = {key:[(t,0,1,False)] for key in vertex}
     queries.update({key:[(t,p,p+1,False)] for key,p in zip(requester,positions,strict=True)})
     claim = {key:() for key in vertex} | {key:(pos,) for key,pos in zip(requester,positions,strict=True)}
+    for key,pos in guard_items.items():
+        queries[key],claim[key]=[(t,pos,pos+1,False)],(pos,)
     refs = directory_read(arch.states[-1].state.mapping,queries,directory(arch,queries))
     nodes = {key:(arch.base.index.ends[route(key)].top.history,) for key in queries}
     assert all(tuple(node.ref for node in forest) == refs[key] for key,forest in nodes.items())
-    assert all(forest[0].ref.count == 4 and tuple(c.ref.count for c in forest[0].children) == (2,2)
-               for forest in nodes.values())
+    for key,forest in nodes.items():
+        root,=forest
+        if key in guard_items:
+            assert root.ref.count==1 and root.children is None
+        else:
+            assert tuple(c.ref.count for c in root.children) == ((4,1) if guards and key in vertex else (2,2))
     return raw, tree, pins, nodes, refs, vertex, queries, claim
 
 
@@ -147,8 +165,77 @@ def check(vertices, edges):
                 original_roots=[digest.hex() for digest in pins.values()],structural_bytes=prices)
 
 
+def complete_flags(key, root, node, opened):
+    prefix=(key,id(root),id(node))
+    if prefix not in opened:
+        return False,[]
+    if node.children is None:
+        return True,[]
+    left,right=node.children
+    a,first=complete_flags(key,root,left,opened)
+    b,second=complete_flags(key,root,right,opened)
+    full=a and b
+    return full,first+second+([(*prefix,"bulk")] if full else [])
+
+
+def guarded(vertices, edges):
+    raw,tree,pins,nodes,refs,vertex,queries,claim = build_fixture(vertices,edges,guards=True)
+    wanted=set().union(*claim.values())
+    h=32
+    width=bulk.size(len(raw))
+    tau=minimum_cover(vertices,edges)
+    guards=sum(key.startswith(b"g") for key in nodes)
+    prices={}
+    examined=0
+    for derive in (False,True):
+        extra=0
+        for key,forest in nodes.items():
+            root,=forest
+            best={}
+            demand=joint.Demand(queries[key],claim[key],pins)
+            for opened, auth in expansions(key,root,root,demand,wanted):
+                _,flags=complete_flags(key,root,root,opened)
+                for mask in range(1 << len(flags)):
+                    take=opened | {f for j,f in enumerate(flags) if mask>>j & 1}
+                    body=bytearray()
+                    joint._post_packet({key:forest},(key,),take,body,derive_roots=derive,bulk_width=width)
+                    bound=frozenset(auth)
+                    best[bound]=min(best.get(bound,len(body)),len(body))
+                    examined+=1
+            if key in vertex:
+                left=root.children[0].ref
+                subset=bulk.subset(left.first,left.last,4)[1]
+                four=min(1+3*width+subset,3+4*width)
+                assert four < h
+                active=2+width+h+four
+                available=frozenset.union(*best)
+                assert len(available)==4 and best[available]==active
+                assert best[frozenset()]==(1+3*width+h if derive else 1)
+                edge_positions={pos for label, ps in claim.items() if label.startswith(b"z") for pos in ps}
+                assert all(min(v for mask,v in best.items() if pos in mask)==active
+                           for pos in available & edge_positions)
+                charge=active-best[frozenset()]
+                assert not extra or extra==charge
+                extra=charge
+        wire,stats=inferred.encode(tree.at(len(raw)),nodes,queries,claim,pins,raw,derive_roots=derive,bulk=True)
+        def match(actual):
+            assert {k:tuple(value) for k,value in actual.items()}==refs
+        expected={k:(None,)*len(v) for k,v in refs.items()} if derive else refs
+        answers,actual=inferred.read(len(raw),expected,queries,pins,wire,bind_roots=match if derive else None)
+        assert stats["raw_openings"]==0
+        for key,rs in queries.items():
+            for size,lo,hi,last in rs:
+                assert answers[key,size,lo,hi,last]==tuple((p,raw[p]) for p in claim[key])
+        closed=(vertices+len(edges))*(1+3*width+h) + guards*(1+width) if derive else len(nodes)
+        score=actual["bytes"]-actual["table_bytes"]
+        assert score==8+1+32+closed+extra*tau
+        prices["inline" if derive else "known"]=dict(activation=extra,score=score)
+    return dict(vertices=vertices,edges=len(edges),cover=tau,sizes=tuple(pins),guards=guards,
+                checked_encodings=examined,prices=prices)
+
+
 if __name__ == "__main__":
-    fixture = (check(4,list(combinations(range(4),2))),
-               check(6,[(i,j) for i in range(3) for j in range(3,6)]),
-               check(6,[(0,1),(1,2),(0,2),(3,4),(4,5),(3,5),(0,3),(1,4),(2,5)]))
-    print(json.dumps(fixture,sort_keys=True))
+    cases=((4,list(combinations(range(4),2))), (6,[(i,j) for i in range(3) for j in range(3,6)]),
+           (6,[(0,1),(1,2),(0,2),(3,4),(4,5),(3,5),(0,3),(1,4),(2,5)]))
+    print(json.dumps(dict(literal=[check(n,g) for n,g in cases], bulk=[guarded(n,g) for n,g in cases]),
+                     sort_keys=True))
