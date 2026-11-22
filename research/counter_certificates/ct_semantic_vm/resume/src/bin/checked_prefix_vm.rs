@@ -2,7 +2,7 @@
 use anyhow::{bail, ensure, Context, Result};
 use bincode::Options;
 use risc0_binfmt::{ExitCode, MemoryImage, Page, ProgramBinary};
-use risc0_circuit_rv32im::{execute::{CycleLimit, Executor, PAGE_BYTES, RESERVED_CYCLES, USER_REGS_ADDR}, MAX_INSN_CYCLES};
+use risc0_circuit_rv32im::{execute::{CycleLimit, Executor, PAGE_BYTES, RESERVED_CYCLES, USER_REGS_ADDR}, TerminateState, MAX_INSN_CYCLES};
 use risc0_zkvm::{sha::{Digest, Digestible}, MaybePruned, Output};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::json;
@@ -68,8 +68,7 @@ struct Input<'a> {
     data: &'a [u8],
 }
 
-fn execute(profile: &Profile, po2: usize, input: Input<'_>, mut image: MemoryImage, check_all: bool, exact_pages: bool)
-    -> Result<(Execution, MemoryImage, Digest, Vec<u32>)> {
+fn validate_input(po2: usize, input: Input<'_>, exact_pages: bool) -> Result<()> {
     ensure!((15..=20).contains(&po2) && input.cycles > 0 && (input.cycles as usize) <= 1 << po2,
             "invalid RV32 burst budget");
     ensure!((!exact_pages || input.pages.len() <= 1 << po2) && input.port.offset <= input.total
@@ -77,6 +76,12 @@ fn execute(profile: &Profile, po2: usize, input: Input<'_>, mut image: MemoryIma
     // The host ABI peeks at user registers only. These share the authenticated suspend page.
     ensure!(input.pages.binary_search_by_key(&(USER_REGS_ADDR.0/(PAGE_BYTES as u32)), |p| p.0).is_ok(),
             "missing host register page");
+    Ok(())
+}
+
+fn execute(profile: &Profile, po2: usize, input: Input<'_>, mut image: MemoryImage, check_all: bool, exact_pages: bool)
+    -> Result<(Execution, MemoryImage, Digest, Vec<u32>)> {
+    validate_input(po2, input, exact_pages)?;
     let host = Ports::new(profile, input.data, input.total, input.port)?;
     let pre = image.image_id();
     let mut actual = None;
@@ -101,20 +106,27 @@ fn execute(profile: &Profile, po2: usize, input: Input<'_>, mut image: MemoryIma
             && actual.pre_state == claim.pre_state && actual.post_state == claim.post_state
             && actual.terminate_state == claim.terminate_state && actual.output == claim.output,
             "incorrect execution extent or state");
-    let after = host.state();
+    let run = execution_output(input, po2, indices.len(), result.paging_cycles, claim.terminate_state,
+        claim.output, host.state(), check_all)?;
+    Ok((run, result.post_image, claim.post_state, indices.into_iter().collect()))
+}
+
+fn execution_output(input: Input<'_>, po2: usize, pages: usize, paging: u64,
+                    stop: Option<TerminateState>, output: Option<Digest>, after: PortState, check_all: bool)
+    -> Result<Execution> {
     if check_all {
         ensure!(after.offset-input.port.offset == input.data.len() as u64, "unused segment input bytes");
     }
-    let exit = match claim.terminate_state {
+    let exit = match stop {
         None => {
             // In the pinned ISA resume dirties the register page before the first instruction.
             // Suspend and commit only store PC, mode and registers on that already-dirty page.
-            ensure!(claim.output.is_none() && result.user_cycles+result.paging_cycles+RESERVED_CYCLES as u64
+            ensure!(output.is_none() && u64::from(input.cycles)+paging+RESERVED_CYCLES as u64
                     > ((1usize << po2)-MAX_INSN_CYCLES) as u64, "premature or noncanonical interior split");
             "split"
         }
         Some(t) => {
-            ensure!(claim.output.is_some() && after.offset == input.total, "incomplete terminal input or output");
+            ensure!(output.is_some() && after.offset == input.total, "incomplete terminal input or output");
             match ExitCode::from_pair(t.a0.into(),t.a1.into())? {
                 ExitCode::Halted(0) => "halt",
                 ExitCode::Paused(0) => "pause",
@@ -122,14 +134,14 @@ fn execute(profile: &Profile, po2: usize, input: Input<'_>, mut image: MemoryIma
             }
         }
     };
-    let run = Execution { before: input.port, after, input_size: input.total, cycles: input.cycles,
-        paging: result.paging_cycles, pages: indices.len(), exit, output: claim.output.map(hex::encode) };
-    Ok((run, result.post_image, claim.post_state, indices.into_iter().collect()))
+    Ok(Execution { before: input.port, after, input_size: input.total, cycles: input.cycles,
+                   paging, pages, exit, output: output.map(hex::encode) })
 }
 
 fn replay(profile: &Profile, po2: usize, burst: &Burst, witness: &[u8], check_all: bool) -> Result<Statement> {
-    let (image, opening) = burst.cut.initial(burst.pre)?;
     let input = Input { port: burst.port, total: burst.total, cycles: burst.cycles, pages: &burst.cut.pages, data: witness };
+    validate_input(po2, input, true)?;
+    let (image, opening) = burst.cut.initial(burst.pre)?;
     let (run, mut final_image, expected, _) = execute(profile, po2, input, image, check_all, true)?;
     let (post, changed_pages, changed_forks) = opening.finish(&burst.cut, &mut final_image)?;
     ensure!(post == expected, "different verified ending image");

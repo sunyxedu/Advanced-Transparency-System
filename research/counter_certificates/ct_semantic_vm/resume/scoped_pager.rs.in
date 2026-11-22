@@ -1,0 +1,34 @@
+impl PagedMemory {
+    /// Count precisely the internal nodes in the native page-path union. Among
+    /// previously seen sorted positions the predecessor shares the longest prefix.
+    fn scoped_path_cost(&self, stamp: u32, dirty: bool) -> u64 {
+        let mut previous: Option<u32> = None;
+        let mut cost = 0u64;
+        for (&address, &(loaded, written)) in &self.scope_times {
+            if (if dirty { written } else { Some(loaded) }).is_none_or(|time| time > stamp) {
+                continue;
+            }
+            let forks = match previous {
+                None => (MEMORY_PAGES as u32).ilog2(),
+                Some(other) => (other ^ address).ilog2(),
+            };
+            cost += u64::from(PAGE_CYCLES) + u64::from(NODE_CYCLES) * u64::from(forks);
+            previous = Some(address);
+        }
+        cost
+    }
+
+    pub(crate) fn scoped_cycles(&self, stamp: u32) -> u64 {
+        u64::from(RESERVED_PAGING_CYCLES) + self.scoped_path_cost(stamp, false) + self.scoped_path_cost(stamp, true)
+    }
+
+    fn scoped_fixup(&mut self, node: u32, goal: PageState) {
+        let address = page_idx(node);
+        let (loaded, written) = self.scope_times.entry(address).or_insert((self.scope_stamp, None));
+        debug_assert!(*loaded <= self.scope_stamp);
+        if goal == PageState::Dirty && written.is_none() {
+            *written = Some(self.scope_stamp);
+        }
+        self.page_states.set(node, goal);
+    }
+}

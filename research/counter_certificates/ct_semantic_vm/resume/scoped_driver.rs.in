@@ -1,0 +1,24 @@
+//! Scoped SDK execution skips the construction of artificial absolute image roots.
+use super::*;
+
+pub(super) fn project(profile: &Profile, po2: usize, input: Input<'_>, exact: bool)
+    -> Result<(Execution, Vec<(usize, Digest, Page)>)> {
+    let host = Ports::new(profile, input.data, input.total, input.port)?;
+    let mut executor = Executor::new(MemoryImage::default(), &host, None, vec![], None);
+    let outcome = executor.run_scoped(input.pages, po2, MAX_INSN_CYCLES, input.cycles)?;
+    ensure!(outcome.user_cycles == u64::from(input.cycles)
+            && (!exact || outcome.pages.len() == input.pages.len()), "different scoped trace or address count");
+    let run = execution_output(input, po2, outcome.pages.len(), outcome.paging_cycles, outcome.terminate,
+                               outcome.output, host.state(), true)?;
+    let mut rows = Vec::with_capacity(outcome.pages.len());
+    let mut supplied = input.pages.iter().enumerate().peekable();
+    for (index, page) in outcome.pages {
+        while supplied.peek().is_some_and(|(_, p)| p.0 < index) {
+            supplied.next();
+        }
+        let (i, (address, before)) = supplied.next().context("access outside page scope")?;
+        ensure!(*address == index, "access outside page scope");
+        rows.push((i, before.digest(), page));
+    }
+    Ok((run, rows))
+}

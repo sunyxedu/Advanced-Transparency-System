@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 PAGER = "b1d9bb287ee1cc4eae52123c2f2b9be5baffa4e278c1dcb231af6601ee19a096"
+EXECUTOR = "c4eeb2406fca1909a088fdd65615d5b460522a336f6d8ad58a5760af4ab1eb66"
 
 
 def metadata(manifest, env, locked):
@@ -23,7 +24,7 @@ def metadata(manifest, env, locked):
     return json.loads(data)["packages"]
 
 
-def build(out, target):
+def build(out, target, scoped=False):
     out.mkdir(parents=True,exist_ok=True)
     env = dict(os.environ,CARGO_TARGET_DIR=str(target))
     before = metadata(HERE/"Cargo.toml",env,True)
@@ -41,10 +42,33 @@ def build(out, target):
         b = text.index("#[test]\nfn page_states()",a)
         c = text.index("struct PageTable {",b)
         d = text.index("#[test]\nfn page_table()",c)
-        file.write_text(text[:a]+(HERE/"sparse_page_tables.rs.in").read_text()+"\n"+text[b:c]+text[d:])
+        pager = text[:a]+(HERE/"sparse_page_tables.rs.in").read_text()+"\n"+text[b:c]+text[d:]
+        if scoped:
+            pager = pager.replace("pub(crate) struct PagedMemory {", """pub(crate) struct PagedMemory {
+    pub(crate) scope_stamp: u32,
+    pub(crate) scope_times: BTreeMap<u32, (u32, Option<u32>)>,""")
+            pager = pager.replace("page_table: PageTable::new(),", """page_table: PageTable::new(),
+            scope_stamp: u32::MAX,
+            scope_times: BTreeMap::new(),""")
+            pager = pager.replace("tracing::trace!(\"fixup: {node_idx:#010x}: {goal:?}\");",
+                                  """if self.scope_stamp != u32::MAX {
+            self.scoped_fixup(node_idx, goal);
+            return;
+        }
+        tracing::trace!("fixup: {node_idx:#010x}: {goal:?}");""")
+            pager += "\n" + (HERE/"scoped_pager.rs.in").read_text()
+            executor = file.with_name("executor.rs")
+            if sha256(executor.read_bytes()).hexdigest() != EXECUTOR:
+                raise ValueError("the supplied executor differs from the analyzed execution loop")
+            with executor.open("a") as output:
+                output.write("\n" + (HERE/"scoped_executor.rs.in").read_text())
+        file.write_text(pager)
         driver = staging/"driver"
         shutil.copytree(HERE/"src",driver/"src")
-        (driver/"src/bin/checked_prefix_vm.rs").rename(driver/"src/bin/sparse_prefix_vm.rs")
+        name = "scoped_prefix_vm" if scoped else "sparse_prefix_vm"
+        (driver/"src/bin/checked_prefix_vm.rs").rename(driver/"src/bin"/(name+".rs"))
+        if scoped:
+            shutil.copy(HERE/"scoped_driver.rs.in",driver/"src/vm_scope_engine.rs")
         shutil.copy(HERE/"Cargo.lock",driver/"Cargo.lock")
         manifest = driver/"Cargo.toml"
         manifest.write_text((HERE/"Cargo.toml").read_text()+
@@ -55,11 +79,11 @@ def build(out, target):
                     if p["name"] not in ("ct-semantic-continuation","risc0-circuit-rv32im")}
         if dependencies(before) != dependencies(after):
             raise ValueError("unexpected dependency changes in the sparse checker")
-        flags = ["--offline","--locked","--release","--manifest-path",manifest,"--bin","sparse_prefix_vm"]
+        flags = ["--offline","--locked","--release","--manifest-path",manifest,"--bin",name]
         subprocess.run(["cargo","test",*flags],env=env,check=True)
         subprocess.run(["cargo","build",*flags],env=env,check=True)
-        binary = out/"sparse_prefix_vm"
-        shutil.copy2(target/"release/sparse_prefix_vm",binary)
+        binary = out/name
+        shutil.copy2(target/"release"/name,binary)
         print(sha256(binary.read_bytes()).hexdigest(),binary)
 
 
@@ -67,5 +91,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("output",type=Path)
     p.add_argument("target",type=Path)
+    p.add_argument("--scoped", action="store_true", help="derive segment paging from its first-access times")
     a = p.parse_args()
-    build(a.output.resolve(),a.target.resolve())
+    build(a.output.resolve(),a.target.resolve(),a.scoped)

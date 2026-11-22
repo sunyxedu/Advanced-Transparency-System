@@ -1,0 +1,69 @@
+/// Local projection of just one original segment. The page values and control
+/// output describe a conditional state transfer; no full image root is asserted.
+pub struct ScopedRun {
+    pub pages: Vec<(u32, risc0_binfmt::Page)>,
+    pub user_cycles: u64,
+    pub paging_cycles: u64,
+    pub terminate: Option<TerminateState>,
+    pub output: Option<Digest>,
+}
+
+impl<S: Syscall> Executor<'_, '_, S> {
+    pub fn run_scoped(&mut self, pages: &[(u32, risc0_binfmt::Page)], segment_po2: usize,
+                      max_insn_cycles: usize, budget: u32) -> Result<ScopedRun> {
+        anyhow::ensure!((15..=20).contains(&segment_po2) && budget > 0 && self.trace.is_empty(),
+                        "invalid scoped segment or exposed trace");
+        let limit = 1u64 << segment_po2;
+        anyhow::ensure!(u64::from(budget) <= limit && (max_insn_cycles as u64) < limit, "invalid cycle bounds");
+        let threshold = limit - max_insn_cycles as u64;
+
+        // PagedMemory::new loads these two register files from one incoming
+        // page before a resume. Initialize the same registers from the supplied bytes.
+        let registers = MACHINE_REGS_ADDR.waddr().page_idx();
+        let i = pages.binary_search_by_key(&registers, |p| p.0).ok().context("missing register page")?;
+        self.pager.image.pages = pages.iter().cloned().collect();
+        for index in 0..REG_MAX {
+            for base in [MACHINE_REGS_ADDR.waddr(), USER_REGS_ADDR.waddr()] {
+                self.pager.store_register(base, index, pages[i].1.load(base + index));
+            }
+        }
+        self.reset();
+        self.pager.scope_times.clear();
+        self.pager.scope_stamp = 0;
+        let mut emu = Emulator::new();
+        Risc0Machine::resume(self)?;
+
+        let mut before_last = 0;
+        while self.terminate_state.is_none() && self.cycles.user < u64::from(budget) {
+            before_last = self.cycles.user;
+            // Page-only charges are a lower bound, limiting malformed work even
+            // before the exact prefix union is reconstructed.
+            anyhow::ensure!(before_last + u64::from(self.pager.cycles) + RESERVED_CYCLES as u64 <= threshold,
+                            "scope crossed a native split");
+            self.pager.scope_stamp += 1;
+            Risc0Machine::step(&mut emu, self)?;
+        }
+        anyhow::ensure!(self.cycles.user == u64::from(budget) && self.pager.scope_stamp > 0, "incorrect segment cycles");
+        // The native boundary test (before each instruction) observes a
+        // monotone sum. The latest such test dominates every earlier test.
+        let last = self.pager.scope_stamp;
+        anyhow::ensure!(before_last + self.pager.scoped_cycles(last - 1) + RESERVED_CYCLES as u64 <= threshold,
+                        "earlier native segment boundary");
+        if self.terminate_state.is_none() {
+            let cost = self.cycles.user + self.pager.scoped_cycles(last) + RESERVED_CYCLES as u64;
+            anyhow::ensure!(cost > threshold && cost < limit, "incorrect split after last instruction");
+        }
+        self.pager.scope_stamp += 1;
+        Risc0Machine::suspend(self)?;
+        self.pager.commit();
+        let paging_cycles = self.pager.scoped_cycles(last + 1);
+        anyhow::ensure!(self.cycles.user + paging_cycles <= limit, "scoped resource bound exceeded");
+        let mut touched = Vec::with_capacity(self.pager.scope_times.len());
+        for &address in self.pager.scope_times.keys() {
+            let page = self.pager.image.pages.get(&address).context("missing final working page")?;
+            touched.push((address, page.clone()));
+        }
+        Ok(ScopedRun { pages: touched, user_cycles: self.cycles.user, paging_cycles,
+                       terminate: self.terminate_state, output: self.output_digest })
+    }
+}

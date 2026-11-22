@@ -5,6 +5,9 @@ use hex::FromHex;
 use risc0_circuit_rv32im::execute::MEMORY_PAGES;
 use risc0_zkvm::sha::{Impl, Sha256};
 
+#[path = "vm_scope_engine.rs"]
+mod engine;
+
 const TAG: [u8; 8] = *b"RVscop01";
 
 #[derive(Serialize, Deserialize)]
@@ -44,33 +47,24 @@ fn statement(profile: &Profile, profile_hash: &str, po2: usize, burst: ScopedBur
             && burst.pages.last().unwrap().0 < MEMORY_PAGES as u32
             && burst.pages.windows(2).all(|p| p[0].0 < p[1].0)
             && burst.pages.iter().all(|(_, page)| page.data().len() == PAGE_BYTES), "invalid scoped page table");
-    let mut image = MemoryImage::default();
-    let mut digests = Vec::with_capacity(burst.pages.len());
-    for (index, page) in &burst.pages {
-        let hash = page.digest();
-        image.set_page_with_digest(*index, page.clone(), hash);
-        digests.push(hash);
-    }
-    image.update_digests();
     let input = Input { port: burst.port, total: burst.total, cycles: burst.cycles, pages: &burst.pages, data: &burst.data };
-    let (run, mut post_image, _, touched) = execute(profile, po2, input, image, true, exact)?;
+    validate_input(po2, input, exact)?;
+    let (run, touched) = engine::project(profile, po2, input, exact)?;
     let mut rows = Vec::with_capacity(touched.len());
     let mut writes = emit_writes.then(Vec::new);
     let mut changed_pages = 0;
-    for index in touched {
-        let i = burst.pages.binary_search_by_key(&index, |p| p.0).unwrap();
-        let before = digests[i];
-        let page = post_image.get_page(index)?;
-        let after = if page.data() == burst.pages[i].1.data() {
+    for (i, before, page) in touched {
+        let (index, initial) = &burst.pages[i];
+        let after = if page.data() == initial.data() {
             before
         } else {
             changed_pages += 1;
             if let Some(items) = &mut writes {
-                items.push((index, hex::encode(page.data())));
+                items.push((*index, hex::encode(page.data())));
             }
             page.digest()
         };
-        rows.push((index, hex::encode(before), hex::encode(after)));
+        rows.push((*index, hex::encode(before), hex::encode(after)));
     }
     Ok(ScopedStatement { run, profile: profile_hash.to_owned(), image: hex::encode(profile.image_id),
                          po2, rows, changed_pages, writes })
