@@ -122,7 +122,13 @@ def read(origin, raw, evidence, go):
     require(type(evidence) is list and len(evidence)==2 and type(evidence[1]) is bytes and len(evidence[1])%32==0,
             'wrong original signed prefix format')
     head,wire=evidence
-    n,pins=public_roots(origin,head,go)
+    return read_verified_prefix(raw,wire,public_roots(origin,head,go))
+
+
+def read_verified_prefix(raw,wire,verified_head):
+    # The caller has already authenticated the origin signature before building the raw frontier.
+    n,pins=verified_head
+    require(type(wire) is bytes and len(wire)%32==0,'wrong original signed suffix')
     require(raw.n<=n,'raw input exceeds signed log head')
     proof=iter(wire[j:j+32] for j in range(0,len(wire),32))
     def get(_a,_w):

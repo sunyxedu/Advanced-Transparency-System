@@ -127,8 +127,8 @@ def read(trust,kind,calendar,requests,file,reader,wasm,go,*,transport_batch=256,
             original_file=Path(file)
             with inflated(original_file) as (layout,stream):
                 tape=Tape(stream,layout,n,home)
-                _,anchors=signed.public_roots(trust.origin,tape.evidence[0],go)
-                raw=Raw(n,pins,anchors);requests_state=None if conditioned else Queries(requests)
+                verified_head=signed.public_roots(trust.origin,tape.evidence[0],go)
+                raw=Raw(n,pins,verified_head[1]);requests_state=None if conditioned else Queries(requests)
                 values=iter(tape)
                 if wasm is None:
                     from struct import pack,unpack
@@ -174,7 +174,7 @@ def read(trust,kind,calendar,requests,file,reader,wasm,go,*,transport_batch=256,
                 if not fetched:
                     module=tape.finish()
                     require(module is None or sha256(module).digest()==trust.policy,'different transmitted policy')
-                signed_size,siblings,_=signed.read(trust.origin,raw,tape.evidence,go)
+                signed_size,siblings,_=signed.read_verified_prefix(raw,tape.evidence[1],verified_head)
             rules=trust.rules()
             if conditioned:
                 covered.closed(n);roots,cost=covered.evaluate(epochs,rules,grouped=grouped,name_major=name_major)
