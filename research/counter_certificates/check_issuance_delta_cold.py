@@ -18,9 +18,9 @@ def run(case,n,cohorts):
     where=ROOT/(case+str(n))/'ordinary';report={}
     summary=where/'side-controls.json'
     if summary.exists():report=json.loads(summary.read_bytes())
-    last=6 if case=='sabre' and n==464 else 4 if case=='go' and n==144 else None
-    assert last is not None
+    original=json.loads((where/'checked.json').read_bytes())
     for name in cohorts:
+        last=len(original[name]['held_issuer_sizes'])
         folder=where/name;rq=folder/'request';questions=read_questions(codec.decode(rq.read_bytes()))
         expected=(SOURCES/(case+str(n))/'mixed-ordinary'/(name+'-answers')).read_bytes();out={}
         for original,tag in [('original-dir',b'LPknownD'),('native-full-per-key',b'LPknownH'),('native-full-common',b'LPknownH')]:
