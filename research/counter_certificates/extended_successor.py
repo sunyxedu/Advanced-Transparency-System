@@ -104,7 +104,7 @@ class Instance:
                 +32*(prev is not None))
 
 
-def make(instance,plan,records,*,compact=False,hash_price=0):
+def make(instance,plan,records,*,compact=False,hash_price=0,outside=None):
     a=instance.index;names=instance.names;w=instance.w
     word=lambda x:x.to_bytes(w,'big')
     meta=bytearray();positions=bytearray();allps=set();available={}
@@ -142,6 +142,8 @@ def make(instance,plan,records,*,compact=False,hash_price=0):
         h=a.chains[prev][-1] if prev is not None else K0
         missing+=word(i)+key_code(prev,names)+key_code(a.next[prev],names)+word(plus)
         if plus:missing+=h
+    if outside is not None:
+        for p,k in outside:available[a.occ_id[k,p]]=(p,k,None)
     ordered=sorted(available)
     rc=a.occ.at(a.occ.count);tc=a.term.at(a.term.count)
     helpers=bytearray();siblings=bytearray()
@@ -163,7 +165,7 @@ def make(instance,plan,records,*,compact=False,hash_price=0):
     return packed(fields,compact),work
 
 
-def read(n,d,occurrences,terminals,qs,size,known,wire):
+def geometry(n,d,qs,size,wire):
     compact,(metadata,pos,holes,body,ghost,opaque,helpers,right)=unpack(wire)
     names=sorted(k for k,x in qs.items() if any(lo<hi for lo,hi,_ in x))
     w=width(n,d,size);r=Reader(metadata);pr=Reader(pos)
@@ -186,11 +188,21 @@ def read(n,d,occurrences,terminals,qs,size,known,wire):
         ans=selected(ps,qs[k]);wanted.update(ans)
         coverage[k]=scope(qs[k],ans);spans[k]=segments;positions[k]=ps
     r.done();pr.done()
+    return (metadata,pos,holes,body,ghost,opaque,helpers,right),names,spans,positions,wanted,coverage
+
+
+
+def read(n,d,occurrences,terminals,qs,size,known,wire,*,outside=None):
+    fields,names,spans,positions,wanted,coverage=geometry(n,d,qs,size,wire)
+    metadata,pos,holes,body,ghost,opaque,helpers,right=fields
+    w=width(n,d,size)
     raw={};values=Reader(body)
-    for p in sorted(wanted):
-        data=values.take(values.number(4));raw[p]=data;v=TreeHash.leaf(data)
-        require(h.setdefault(p,v)==v,'different already authenticated raw payload')
+    for p in sorted(wanted):raw[p]=values.take(values.number(4))
     values.done()
+    h=dict(known(raw) if callable(known) else known)
+    for p,data in raw.items():
+        v=TreeHash.leaf(data)
+        require(h.setdefault(p,v)==v,'different already authenticated raw payload')
     extras=sorted({p for ps in positions.values() for p in ps}-h.keys())
     require(len(ghost)==32*len(extras),'missing original hash for a replayed-only row')
     h.update((p,ghost[i*32:i*32+32]) for i,p in enumerate(extras))
@@ -226,14 +238,16 @@ def read(n,d,occurrences,terminals,qs,size,known,wire):
     absent=[k for k in names if not spans[k]]
     require(all(empty(k,gaps) for k in absent) and all(any(empty(k,[v]) for k in absent) for v in declared),'unproved key absence')
     # Trusted chronological ordering makes a contiguous native subtree a contiguous fragment of known replay rows.
-    pool=sorted(available)
+    mix={} if outside is None else outside
+    require(not (available.keys() & mix.keys()),'repeated external chain event')
+    pool=sorted(available.keys() | mix.keys())
     rr=Reader(helpers);sub={}
     while rr.at<len(rr.data):
         i,p=rr.number(w),rr.number(w);require(i not in sub,'repeated helper');sub[i]=p
     transcript=Reader(opaque);oroot={};cursor=0
     def frag(a,m):
         if m==1:
-            p,k=pool[a];prior,state=available[p,k];return successor(k,p,prior,state)
+            p,k=pool[a];prior,state=(available if (p,k) in available else mix)[p,k];return successor(k,p,prior,state)
         b=split_size(m);return TreeHash.join(frag(a,b),frag(a+b,m-b))
     for i,(start,m) in enumerate(frontier(n,os)):
         if i in sub:
