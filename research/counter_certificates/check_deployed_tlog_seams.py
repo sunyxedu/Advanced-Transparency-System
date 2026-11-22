@@ -103,6 +103,22 @@ def semantic(tool,s,wire,end,pin):
                 roles=summary,wasm_sha256=sha256(s.wasm.read_bytes()).hexdigest())
 
 
+def fresh(tool,wire,pin,calendar,root):
+    from check_source_extension import pinned
+    trust,_,_,_=pinned('go',root);abi=root/'ct-semantic-vm-2026-11-18'
+    wasm=abi/'sumdb.wasm';reader=abi/'reader-policy'
+    require(calendar and calendar==sorted(set(calendar)) and calendar[0]>0,'incorrect held original calendar')
+    raw,tree=verify_bodies(tool,wire,calendar[-1],pin);start=0;chain=fork_checkpoint.EMPTY_CHAIN;frames=[]
+    with policy(reader,wasm,trust.policy) as mapper:
+        for end in calendar:
+            slab=raw[start:end];frame,_=manifest.make(trust.policy,start,slab,mapper(slab))
+            frames.append(frame);chain=fork_checkpoint.append(chain,frame.statement());start=end
+    _,bi,_,bg=source._histories(trust,frames)
+    return dict(signed_raw_prefix=tree.at(start).root.hex(),records=len(raw),calendar=calendar,
+                original_carry=fork_checkpoint.source_journal(trust.policy,start,len(calendar),chain).hex(),
+                original_binary_roots=[e.state.mapping.hex() for e in bi],original_grouped_roots=[e.root.hex() for e in bg])
+
+
 def run(folder,root,online):
     tool=build(folder);case=root/'checkpoint-boundaries-2026-11-19/go49152.json'
     signed=b64decode(json.loads(case.read_bytes())['SignedHead'],validate=True)
@@ -116,24 +132,28 @@ def run(folder,root,online):
         (folder/f'prior-{old}.wire').write_bytes(boot);assert tiles.bootstrap_read(tool,old,pin,boot)==signed
         bootstraps[old]=(domain,boot);out[old]=dict(compact_bootstrap_bytes=len(boot),consistency_hashes=len(domain['Proof']),
                                                    direct_sdk_bootstrap=asdict(charge),cases={})
-        cache={m:tiles.Cache(store) for m in ('sdk-full','sdk-prefix','http-ranges','http-one-span')}
+        cache={m:tiles.Cache(store) for m in ('sdk-full','sdk-prefix','http-ranges','http-one-span','http-signed-objects')}
         for name,req in original['cases'].items():
             if req['old']!=old:continue
             lo,hi=req['left'],req['right'];hints={}
             for i in range(lo//256,(hi-1)//256+1):
                 w=min(256,old-i*256);whole=tiles.tile(-1,i,min(256,N-i*256));body,_=store.get(whole)
-                hints[tiles.tile(-1,i,w)]=tiles.records(body,min(256,N-i*256))[:w]
+                hints[whole]=tiles.records(body,min(256,N-i*256));hints[tiles.tile(-1,i,w)]=hints[whole][:w]
             per={}
             for m,session in cache.items():
                 per[m]={}
                 for label,client in (('cold',tiles.Cache(store)),('ordered_session',session)):
-                    rows,c=tiles.query(client,hints,tool,signed,old,pin,old,pin,lo,hi,m,local,domain=domain)
+                    method='http-ranges' if m=='http-signed-objects' else m
+                    rows,c=tiles.query(client,hints,tool,signed,old,pin,old,pin,lo,hi,method,local,domain=domain,
+                                       object_total=N if m=='http-signed-objects' else None)
                     assert tuple(rows)==corpus.rows[lo:hi];per[m][label]=asdict(c)
             compact,bare=relay_prior(tiles.Cache(store),local,tool,signed,domain,boot,old,pin,lo,hi,rows)
             assert read_prior_packet(tool,old,pin,lo,hi,compact)==rows
             (folder/(name+'.prior-proof')).write_bytes(compact)
             out[old]['cases'][name]=dict(bare_range_if_verified_prior=bare,self_contained=len(compact),methods=per)
-    pin=priors[144];data,_=store.get(tiles.tile(-1,0,144));separate,prices=body_wire(bootstraps[144][1],data)
+    pin=priors[144];data,_=store.get(tiles.tile(-1,0,144));full_range,transport=store.get(tiles.tile(-1,0),0,len(data))
+    require((full_range if transport['status']==206 else full_range[:len(data)])==data,'the archived historical data differs from its full immutable parent')
+    separate,prices=body_wire(bootstraps[144][1],data)
     # All prefix leaves are already materialized, so a separate consistency proof repeats some binary components.
     r=Reader((folder/'entire-old.proof').read_bytes());require(r.take(8)==b'TGrange1' and r.take(r.number(4))==signed,'different deployed source')
     actual=[r.take(r.number(4)) for _ in range(144)];assert actual==[row for _,_,row in tiles.records(data,144)]
@@ -148,12 +168,17 @@ def run(folder,root,online):
     except ValueError:pass
     else:raise AssertionError('changed native consistency link accepted')
     return dict(official_signed_size=N,prior=out,go144_held_pin=pin.hex(),semantic=normalized,semantic_wire=prices,
-                joint_signed_data_wire=joint_prices,best_actual_data_wire=len(wire),
+                joint_signed_data_wire=joint_prices,best_actual_data_wire=len(wire),verified_full_parent_status=transport['status'],
                 semantic_body_origin_bytes=len(data),semantic_packet_sha256=sha256(wire).hexdigest(),rejected_invalid_link=True)
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--out',type=Path,default=Path('tmp/deployed-tlog-tiles-2026-11-22'))
-    p.add_argument('--root',type=Path,default=Path('tmp'));p.add_argument('--fetch',action='store_true');a=p.parse_args()
-    result=run(a.out,a.root,a.fetch);(a.out/'prior-results.json').write_text(json.dumps(result,sort_keys=True)+'\n')
+    p.add_argument('--root',type=Path,default=Path('tmp'));p.add_argument('--fetch',action='store_true');p.add_argument('--read',type=Path)
+    p.add_argument('--pin');p.add_argument('--calendar',nargs='+',type=int);a=p.parse_args()
+    if a.read:
+        require(a.pin and a.calendar,'detached source needs its pinned historical root and original publication calendar')
+        result=fresh(build(a.out),a.read.read_bytes(),bytes.fromhex(a.pin),a.calendar,a.root)
+    else:
+        result=run(a.out,a.root,a.fetch);(a.out/'prior-results.json').write_text(json.dumps(result,sort_keys=True)+'\n')
     print(json.dumps({k:v for k,v in result.items() if k!='prior'},sort_keys=True))

@@ -178,7 +178,7 @@ def coalesce(spans):
     return out
 
 
-def read_cells(cache,c,tool,signed,cells,total,mode,local,domain=None):
+def read_cells(cache,c,tool,signed,cells,total,mode,local,domain=None,object_total=None):
     values={q:cache.nodes[q] for q in cells if q in cache.nodes};new=[q for q in cells if q not in values]
     c.cached_values=len(values);c.fresh_values=len(new)
     if not new:return values
@@ -190,7 +190,7 @@ def read_cells(cache,c,tool,signed,cells,total,mode,local,domain=None):
         native=sdk(tool,'verify',signed,new,local,domain=domain)
         require(native['Saved']==len(paths) and set(native['Objects'])==set(paths),'different authenticated tile plan')
         values.update(zip(new,map(bytes.fromhex,native['Hashes']),strict=True));return values
-    slots,groups=plan_slots(new,total)
+    slots,groups=plan_slots(new,total if object_total is None else object_total)
     known={}
     for name,spans in groups.items():
         spans=coalesce(spans)
@@ -229,11 +229,12 @@ def data(cache,hints,c,total,old,lo,hi,mode):
     c.records_hashed=len(outs);c.local_input_bytes=sum(map(len,outs));return first,outs
 
 
-def query(cache,hints,tool,signed,total,root,old,old_root,lo,hi,mode,local,*,domain=None):
+def query(cache,hints,tool,signed,total,root,old,old_root,lo,hi,mode,local,*,domain=None,object_total=None):
     require(0<=lo<hi<=old and mode in ('sdk-full','sdk-prefix','http-ranges','http-one-span'),'invalid checked range mode')
-    c=Charge();start,rows=data(cache,hints,c,total,old,lo,hi,mode)
+    require(object_total is None or mode.startswith('http') and object_total>=total,'incompatible signed tile catalogue')
+    c=Charge();start,rows=data(cache,hints,c,total if object_total is None else object_total,old,lo,hi,mode)
     hidden=shape(total,old,start,start+len(rows));cells=sorted({q for a,w in hidden for q in perfect(a,w)})
-    vals=read_cells(cache,c,tool,signed,cells,total,mode,local,domain)
+    vals=read_cells(cache,c,tool,signed,cells,total,mode,local,domain,object_total)
     siblings=[fold(vals[q] for q in perfect(a,w)) for a,w in hidden]
     computed,earlier,material=close(total,old,start,rows,siblings)
     require(computed==root and earlier==old_root,'static origin material fails the independently held signed/old roots')
