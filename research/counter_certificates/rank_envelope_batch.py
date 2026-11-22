@@ -476,7 +476,59 @@ def _raw_packet(cut, cuts, selected, pins, output):
             output.extend(cut.subroot(start,width))
 
 
-def _read_raw(n,cuts,selected,pins,leaves,reader,observe=None):
+def layout_splits(n,heads):
+    """One last-peak boundary suffices to expose every peak of a ragged terminal head."""
+    layouts=[layout for size,layout,_ in heads if size==n]
+    if not layouts or n.bit_count()<=1:
+        return ()
+    peaks=[(1<<h,h) for h in reversed(range(n.bit_length())) if n>>h & 1]
+    canonical=peaks[-1][1]
+    for _,left in reversed(peaks[:-1]):
+        canonical=left,canonical
+    if any(layout.assemble(peaks,lambda a,b:(a,b))!=canonical for layout in layouts):
+        return (n & (n-1),)
+    return ()
+
+
+def _layouts(pins,heads):
+    layouts={}
+    for size, layout, expected in heads:
+        require(uint(size) and size in pins and digest(expected),"alternate head needs its original time pin")
+        if size:
+            layouts.setdefault(size,[]).append((layout,expected))
+        else:
+            require(expected==TreeHash.empty,"different empty alternate root")
+    return layouts
+
+
+def _layout_folds(peaks,heads,join):
+    # Numeric expression identifiers make the tariff independent of accidentally equal hash bytes.
+    atoms=[(width,(i,value)) for i,(width,value) in enumerate(peaks)]
+    cache={}
+    def combine(a,b):
+        key=a[0],b[0]
+        if key not in cache:
+            cache[key]=len(atoms)+len(cache),join(a[1],b[1])
+        return cache[key]
+    canonical=atoms[-1][1]
+    for _,left in reversed(atoms[:-1]):
+        canonical=combine(left,canonical)
+    other=[layout.assemble(atoms,combine)[1] for layout,_ in heads]
+    return canonical[1],other,len(cache)-(len(atoms)-1)
+
+
+def layout_hashes(pins,heads):
+    extra=0
+    for size,group in _layouts(pins,heads).items():
+        peaks=[(1<<h,None) for h in reversed(range(size.bit_length())) if size>>h & 1]
+        extra+=_layout_folds(peaks,group,lambda _a,_b:None)[2]
+    return extra
+
+
+def _read_raw(n,cuts,selected,pins,leaves,reader,observe=None,heads=()):
+    layouts=_layouts(pins,heads)
+    if n in layouts and not layout_splits(n,heads):
+        require(all(expected==pins[n] for _,expected in layouts.pop(n)),"different canonical terminal head")
     if not n:
         return 0
     points=set(selected)
@@ -498,6 +550,7 @@ def _read_raw(n,cuts,selected,pins,leaves,reader,observe=None):
             observe(start,width,node)
         if width.bit_count()!=1:
             require(end==n,"ragged interior raw frontier")
+            require(end not in layouts,"missing native terminal peaks for alternate root")
             for _,left in reversed(stack):
                 node=join(left,node)
             require(node==pins[n],"wrong original covering root")
@@ -509,9 +562,16 @@ def _read_raw(n,cuts,selected,pins,leaves,reader,observe=None):
                 observe(end-width,width,node)
         stack.append((width,node))
         if end in pins:
-            value=node
-            for j in range(len(stack)-2,-1,-1):
-                value=join(stack[j][1],value)
+            # At a strict old cut, these are already its exact maximal perfect native peaks.
+            if end in layouts:
+                group=layouts[end]
+                value,others,_=_layout_folds(stack,group,join)
+                require(all(got==expected for got,(_,expected) in zip(others,group,strict=True)),
+                        "different alternate historical root")
+            else:
+                value=node
+                for j in range(len(stack)-2,-1,-1):
+                    value=join(stack[j][1],value)
             require(value==pins[end],"different original historical root")
     return hashes
 

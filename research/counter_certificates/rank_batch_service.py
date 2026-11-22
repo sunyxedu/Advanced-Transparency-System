@@ -122,7 +122,7 @@ def requests_at(requests,views,final):
     return pins,qs
 
 
-def build(s,requests,tariff=joint.Tariff(),*,strategy="best",derived=True,bulk=True):
+def build(s,requests,tariff=joint.Tariff(),*,strategy="best",derived=True,bulk=True,alternate_heads=()):
     source=s.sources["ordinary"]
     final=source[1].state
     ids=sorted({req[0] for req in requests})
@@ -139,11 +139,11 @@ def build(s,requests,tariff=joint.Tariff(),*,strategy="best",derived=True,bulk=T
         nodes[k]=forest
         claimed[k]=joint.batch_positions(forest,rows)
     body,stats=inferred.encode(s.tree.at(final.size),nodes,qs,claimed,pins,s.raw,tariff,
-                               strategy=strategy,derive_roots=derived,bulk=bulk)
+                               strategy=strategy,derive_roots=derived,bulk=bulk,alternate_heads=alternate_heads)
     return caps.encode([b"RBviews2" if derived else b"RBviews1",issued,paths,body]),dict(stats,issuances=len(issued),directory=len(paths))
 
 
-def read(source,requests,packet):
+def read(source,requests,packet,*,alternate_heads=()):
     value=caps.decode(packet)
     require(type(value) is list and len(value)==4 and value[0] in (b"RBviews1",b"RBviews2"),"invalid original batch envelope")
     tag,issued,paths,body=value
@@ -155,11 +155,12 @@ def read(source,requests,packet):
     refs=directory_read(final.mapping,qs,paths,derived=derived)
     def bind(actual):
         directory_read(final.mapping,qs,paths,derived=True,values=actual)
-    answers,stats=inferred.read(final.size,refs,qs,pins,body,bind_roots=bind if derived else None)
+    answers,stats=inferred.read(final.size,refs,qs,pins,body,bind_roots=bind if derived else None,
+                                alternate_heads=alternate_heads)
     return tuple(answers[k,n,lo,hi,last] for _,n,_,k,lo,hi,last,_ in requests),stats
 
 
-def cold(trust,image,host,notes,requests,packet):
+def cold(trust,image,host,notes,requests,packet,*,alternate_heads=()):
     v=caps.decode(packet)
     require(type(v) is list and len(v)==4 and v[0]==b"RBcold01" and type(v[1]) is bytes,
             "bad original cold response")
@@ -167,4 +168,4 @@ def cold(trust,image,host,notes,requests,packet):
         path=Path(d)/"source.receipt"
         path.write_bytes(v[1])
         source=binary.verify_source(trust,image,[path],host,v[2],notes)
-    return read(source,requests,v[3])
+    return read(source,requests,v[3],alternate_heads=alternate_heads)

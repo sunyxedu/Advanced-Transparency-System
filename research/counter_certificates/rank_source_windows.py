@@ -42,7 +42,7 @@ def tiles(frames):
     return result
 
 
-def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,early=True,cover_index=None):
+def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,early=True,cover_index=None,alternate_heads=()):
     states=archive.views["ordinary"]
     if cover_index is not None:
         require(uint(cover_index) and cover_index<len(states),"unknown source cover")
@@ -75,19 +75,19 @@ def build(archive,requests,tariff=joint.Tariff(),*,strategy="best",bulk=True,ear
         claimed[key]=joint.batch_positions(forests[key],windows)
     ends=tuple(a+w for a,w in tiles(rows))
     proof,stats=inferred.encode(archive.tree.at(n),forests,qs,claimed,pins,archive.raw,tariff,
-                                 derive_roots=True,extra_cuts=ends,strategy=strategy,bulk=bulk)
+                                 derive_roots=True,extra_cuts=ends,strategy=strategy,bulk=bulk,alternate_heads=alternate_heads)
     need_cover=not any(r[1]==n for r in requests)
     return [b"RBcarry2" if early else b"RBcarry1",bytes(header),states[-1].raw if need_cover else None,proof],dict(
         stats,layout=len(header),expanded_epochs=through)
 
 
-def read(kind,carry,signed,requests,packet,notes=None):
+def read(kind,carry,signed,requests,packet,notes=None,*,alternate_heads=()):
     def raw_link(n,cover):
         return signed_link(carry.trust.origin,signed,SimpleNamespace(size=n,raw=cover),notes)
-    return _read(kind,carry,requests,packet,raw_link)
+    return _read(kind,carry,requests,packet,raw_link,alternate_heads=alternate_heads)
 
 
-def _read(kind,carry,requests,packet,raw_link):
+def _read(kind,carry,requests,packet,raw_link,*,alternate_heads=()):
     require(kind in ("ordinary","grouped") and type(packet) is list and len(packet)==4 and packet[0] in (b"RBcarry1",b"RBcarry2"),
             "wrong original cumulative window certificate")
     tag,header,cover,proof=packet
@@ -171,11 +171,11 @@ def _read(kind,carry,requests,packet,raw_link):
             views=grouped
         checked_requests(kind,requests,context,dict(enumerate(views)))
     answers,stats=inferred.read(n,{key:[None]*counts[key] for key in qs},qs,pins,proof,bind_roots=bind,
-                                extra_cuts=tuple(a+w for a,w in required),observe_raw=observe)
+                                extra_cuts=tuple(a+w for a,w in required),observe_raw=observe,alternate_heads=alternate_heads)
     return tuple(answers[route(k).to_bytes(32,"big"),size,lo,hi,last] for _,size,_,k,lo,hi,last,_ in requests),stats
 
 
-def cold(kind,trust,host,notes,requests,packet):
+def cold(kind,trust,host,notes,requests,packet,*,alternate_heads=()):
     v=caps.decode(packet)
     require(type(v) is list and len(v)==4 and v[0]==b"RCorig01" and type(v[1]) is bytes,
             "unknown bare-source cold envelope")
@@ -183,4 +183,4 @@ def cold(kind,trust,host,notes,requests,packet):
         path=Path(d)/"mapper.receipt"
         path.write_bytes(v[1])
         carry=source.authenticate(trust,path,host)
-    return read(kind,carry,v[2],requests,v[3],notes)
+    return read(kind,carry,v[2],requests,v[3],notes,alternate_heads=alternate_heads)

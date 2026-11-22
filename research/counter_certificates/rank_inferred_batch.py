@@ -11,7 +11,10 @@ import rank_envelope_batch as joint
 from vindex_history import uint
 
 
-def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,strategy="best",derive_roots=False,extra_cuts=(),bulk=False,rounded=False):
+def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,strategy="best",derive_roots=False,extra_cuts=(),bulk=False,rounded=False,alternate_heads=()):
+    alternate_heads=tuple(alternate_heads)
+    extra_hashes=joint.layout_hashes(pins,alternate_heads)
+    extra_cuts=(*extra_cuts,*joint.layout_splits(cut.n,alternate_heads))
     cuts,keys,_,wanted=joint._prepare(forests,requests,claimed,pins,cut.n,extra_cuts)
     modes=("mixed","raw","posting") if strategy=="best" else (strategy,)
     best=None
@@ -52,9 +55,11 @@ def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,str
                 bitmap[j//8] |= 1 << (j%8)
         out.extend(bitmap)
     joint._raw_packet(cut,cuts,selected,pins,out)
-    stats=dict(cost=cost,cuts=solves,bytes=len(out),table_bytes=table_bytes,raw_openings=len(selected))
+    stats=dict(cost=cost+extra_hashes*tariff.hash,cuts=solves,bytes=len(out),table_bytes=table_bytes,raw_openings=len(selected))
     if rounded:
-        stats["certified_lower"]=min(bounds)
+        stats["certified_lower"]=min(bounds)+extra_hashes*tariff.hash
+    if alternate_heads:
+        stats["layout_hashes"]=extra_hashes
     return bytes(out),stats
 
 
@@ -143,7 +148,9 @@ def _requirements(qs,pins,certain,ambiguous):
     return joint.Windows(latest)
 
 
-def read(n,forests,requests,pins,packet,*,bind_roots=None,extra_cuts=(),observe_raw=None):
+def read(n,forests,requests,pins,packet,*,bind_roots=None,extra_cuts=(),observe_raw=None,alternate_heads=()):
+    alternate_heads=tuple(alternate_heads)
+    extra_cuts=(*extra_cuts,*joint.layout_splits(n,alternate_heads))
     cuts=joint._params(n,pins)
     require(all(uint(t) and 0<t<=n for t in extra_cuts),"invalid original tile boundary")
     cuts=tuple(sorted(set(cuts).union(t for t in extra_cuts if t<n)))
@@ -189,7 +196,7 @@ def read(n,forests,requests,pins,packet,*,bind_roots=None,extra_cuts=(),observe_
         require(not len(wanted)%8 or bits[-1] < 1 << (len(wanted)%8),"noncanonical raw selection padding")
         selected=tuple(p for j,p in enumerate(wanted) if bits[j//8]>>(j%8)&1)
         require(0<len(selected)<len(wanted),"redundant explicit raw mask")
-    hashes=len(wanted)+joint._read_raw(n,cuts,selected,pins,leaves,r,observe_raw)
+    hashes=len(wanted)+joint._read_raw(n,cuts,selected,pins,leaves,r,observe_raw,alternate_heads)
     r.done()
     certified=set(selected)
     actual_roots={k:[] for k in keys}
