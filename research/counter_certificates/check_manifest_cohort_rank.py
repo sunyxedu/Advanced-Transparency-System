@@ -27,7 +27,9 @@ def run(case, family, root, *, columns=False):
         return transport.decode(wire),dict(cold=len(wire)+contexts[context],transport=len(wire),
                                           context=contexts[context],prover=stats)
     for name,ordinary in scenarios(data,"ordinary",frames,include_all=False,
-                                   suffix_cohorts=family=="suffix",prefix_cohorts=family=="prefix"):
+                                   suffix_cohorts=family in ("suffix","isolated"),prefix_cohorts=family=="prefix"):
+        if family=="isolated":
+            ordinary=ordinary[:int(name.split("-")[-1])]
         queries={"ordinary":ordinary}
         queries["grouped"]=[[*q[:-1],release("grouped",data.views["grouped"][q[0]])[2]] for q in ordinary]
         target=tuple(wanted(data,ordinary))
@@ -59,7 +61,7 @@ def run(case, family, root, *, columns=False):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("case",choices=("sabre","go"))
-    p.add_argument("family",choices=("prefix","suffix","epoch"))
+    p.add_argument("family",choices=("prefix","suffix","epoch","isolated"))
     p.add_argument("--temporary",type=Path,default=Path("tmp"))
     p.add_argument("--columns",action="store_true")
     args=p.parse_args()
