@@ -3,7 +3,8 @@
 from itertools import product
 from random import Random
 
-from immutable_range_online import Additive, online_parents
+from immutable_range_online import Additive, frame_weight, native_online_parents, online_parents
+from prefix_compaction_cost import evaluate
 from immutable_range_ledger import Frame, Tariff, Plan, bounded, price, blocks, unlimited
 from immutable_range_lws import two_range_frontier, two_ranges
 
@@ -49,6 +50,35 @@ def quadratic(tariff,q,required=()):
     return best[-1]
 
 
+def native_phases(c,a,b,k):
+    """Independent offline replay of the recursive Figure 9 schedule."""
+    if k==1:
+        return [a]*(b-a)
+    parent=[]
+    base=a
+    while base<b:
+        proposed=native_phases(c,base,b,k-1)
+        used=0
+        for t,i in enumerate(proposed,base+1):
+            full=c.interval(a,t)+4
+            used+=c.interval(i,t)+4
+            if used>(k-1)*full:
+                parent.append(a)
+                base=t
+                break
+            parent.append(i)
+        else:
+            break
+    return parent
+
+
+def set_cost(frames,subset):
+    if not subset:
+        return 0
+    keys={k for i in subset for k,_ in frames[i].groups}
+    return sum(frame_weight(frames[i]) for i in subset)+3*len(keys)+6*(not keys)+(0 in subset)
+
+
 def check():
     rng = Random(734193)
     cases = 0
@@ -56,6 +86,9 @@ def check():
         for repeat in range(10):
             fs = tuple(Frame(tuple((k,rng.randrange(1,9)) for k in rng.sample(range(7),rng.randrange(5)))) for _ in range(n))
             c = Tariff(fs)
+            u={i for i in range(n) if rng.randrange(2)}
+            v={i for i in range(n) if rng.randrange(2)}
+            assert set_cost(fs,u)<=set_cost(fs,u|v)<=set_cost(fs,u)+set_cost(fs,v)
             q = tuple(rng.randrange(10) for _ in fs)
             for a in range(n+1):
                 cur = 0
@@ -63,6 +96,7 @@ def check():
                     if a < b:
                         expect = literal(fs,a,b)
                         assert c.interval(a,b)==c.edge(a,b)['blocks']==expect
+                        assert set_cost(fs,range(a,b))==expect+4
                         w=c.fixed[b]-c.fixed[a]
                         assert 7*w<=8*expect and 4*expect<=7*w
                         assert expect >= (c.interval(a+1,b) if a+1<b else 0)
@@ -82,6 +116,11 @@ def check():
             if n and repeat<2:
                 add=bounded(Additive(c),min(4,n))
                 for d,ap in add.items():
+                    native=tuple(native_online_parents(fs,d))
+                    evaluate((1,)*n,native,d)
+                    assert native==tuple(native_phases(c,0,n,d))
+                    if n<=6:
+                        assert price(c,native)+4*n<=d*(brute(c,(0,)*n,d)+4*n)
                     online=tuple(online_parents(fs,d))
                     opt=ds[d]
                     assert price(c,online,q)<=2*d*opt.cost
@@ -97,6 +136,8 @@ def check():
                 for d,p in ds.items():
                     assert p.cost==brute(c,q,d)
             cases += 1
+    pair=Tariff(synthetic([[0],[1]]))
+    assert pair.interval(0,2)-pair.interval(0,1)-pair.interval(1,2)==4
     for middle, last, sign in (((),(2,),-1),((1,),(0,),1)):
         c=Tariff(synthetic([(0,),middle,last]))
         delta=c.interval(0,2)+c.interval(1,3)-c.interval(0,3)-c.interval(1,2)
