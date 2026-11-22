@@ -66,13 +66,12 @@ def _prefix(node,cut):
     return hist.join(left.ref,_prefix(right,cut))
 
 
-def evidence(archive,journal,cuts):
-    cuts=tuple(cuts);ends=[v.size for v in archive.views['ordinary'][1:]]
-    _cuts(cuts,ends[-1])
-    out=bytearray(b'BUinput1'+archive.trust.raw_image+journal+pack('>I',len(cuts)))
-    out.extend(b''.join(pack('>Q',v) for v in cuts))
-    tree=archive.tree.at(ends[-1]);base=0
-    for i,end in enumerate(ends):
+def frames_evidence(archive,cuts,begin,epochs):
+    views=archive.views['ordinary'];out=bytearray()
+    tree=archive.tree.at(views[epochs].size)
+    base=views[begin].size
+    for i in range(begin,epochs):
+        end=views[i+1].size
         selected=cuts[bisect_right(cuts,base):bisect_left(cuts,end)]
         header,nodes=stored_frame(archive,i,base,end,rows=bool(selected))
         out.extend(pack('>II',header.count,header.groups))
@@ -89,6 +88,12 @@ def evidence(archive,journal,cuts):
         else:out.extend(header.names)
         base=end
     return bytes(out)
+
+
+def evidence(archive,journal,cuts):
+    cuts=tuple(cuts);views=archive.views['ordinary'];_cuts(cuts,views[-1].size)
+    tag=b'BUinput1'+archive.trust.raw_image+journal+pack('>I',len(cuts))
+    return tag+b''.join(pack('>Q',v) for v in cuts)+frames_evidence(archive,cuts,0,len(views)-1)
 
 
 @dataclass(frozen=True,slots=True)
@@ -122,8 +127,13 @@ def verify(image,original,proof):
     r=Reader(proof);require(r.take(8)==b'BUinput1' and r.take(32)==image and r.take(84)==original,'different original parent')
     count=r.number(4);require(count*8<=len(r.data)-r.at,'truncated query vector')
     cuts=tuple(r.number(8) for _ in range(count));_cuts(cuts,end)
-    peaks=[];base=0;old=carry.EMPTY_CHAIN;rows=[]
-    for epoch in range(1,epochs+1):
+    raw,rows=_frames(policy,end,epochs,original[52:],cuts,r,0,0,carry.EMPTY_CHAIN,[])
+    return b'BUcert01'+image+original+raw+pack('>I',len(rows))+catalogue(rows).root,rows
+
+
+def _frames(policy,end,epochs,end_chain,cuts,r,begin,base,old,peaks):
+    rows=[]
+    for epoch in range(begin+1,epochs+1):
         size=r.number(4);groups=r.number(4);stop=base+size
         require(0<size<=1<<20 and stop<=end,'inconsistent original frame bounds')
         here=cuts[bisect_right(cuts,base):bisect_left(cuts,stop)]
@@ -151,9 +161,22 @@ def verify(image,original,proof):
         if _crosses(cuts,stop-1,stop):rows.append(Cut(stop,epoch,old,fold(tuple(h for _,h in peaks))))
         base=stop
     r.done()
-    require(base==end and old==original[52:] and tuple(v.size for v in rows)==cuts,'different original semantic history')
-    raw=fold(tuple(h for _,h in peaks))
-    return b'BUcert01'+image+original+raw+pack('>I',len(rows))+catalogue(rows).root,rows
+    require(base==end and old==end_chain and tuple(v.size for v in rows)==cuts,'different original semantic history')
+    return fold(tuple(h for _,h in peaks)),rows
+
+
+def suffix(policy,authenticated_terminal,cuts,proof):
+    """The authenticated terminal must bind its original CPCHAIN and raw root in the SAME source execution."""
+    epoch,end=authenticated_terminal.epoch,authenticated_terminal.size
+    require(digest(policy) and digest(authenticated_terminal.chain) and digest(authenticated_terminal.raw),'invalid trusted terminal')
+    cuts=tuple(cuts);_cuts(cuts,end)
+    r=Reader(proof);begin,base=r.number(4),r.number(8)
+    require(0<=begin<epoch and begin<=base<cuts[0] and (base==0)==(begin==0),'invalid start of source suffix')
+    old=r.take(32) if begin else carry.EMPTY_CHAIN
+    peaks=[(w,r.take(32)) for w in aligned_widths(0,base)]
+    raw,rows=_frames(policy,end,epoch,authenticated_terminal.chain,cuts,r,begin,base,old,peaks)
+    require(raw==authenticated_terminal.raw,'raw peaks disagree with source-certified terminal')
+    return rows
 
 
 def expose(rows,ids):
