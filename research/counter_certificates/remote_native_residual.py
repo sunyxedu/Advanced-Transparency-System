@@ -49,7 +49,7 @@ def row_value(v):
 
 class Remote:
     def __init__(self,calendar,hits,grouped,file,mode,cap,*,build=False,cache_limit=0,name_major=True):
-        require(mode in ('sha','private','cached') and 2<=cap<=1<<24,'invalid installed reorder profile')
+        require(mode in ('sha','private','cached') and 1<=cap<=1<<24,'invalid installed reorder profile')
         self.calendar=calendar;self.hits=hits;self.grouped=grouped;self.mode=mode;self.cap=cap
         self.file=Path(file);self.build=build;self.offset_stream=None;self.n=0;self.metrics={}
         self.db=None;self.name_major=grouped and name_major

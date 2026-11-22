@@ -22,8 +22,13 @@ FIELD=(1<<521)-1
 def take(f,n):
     require(0<=n,'invalid byte count')
     value=f.read(n)
-    require(len(value)==n,'truncated reorder tape')
-    return value
+    if len(value)==n:return value
+    pieces=[value];left=n-len(value)
+    while left:
+        piece=f.read(left)
+        require(piece,'truncated reorder tape')
+        pieces.append(piece);left-=len(piece)
+    return b''.join(pieces)
 
 
 def natural(f):

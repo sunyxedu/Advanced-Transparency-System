@@ -154,16 +154,20 @@ def read(trust,kind,calendar,requests,file,reader,wasm,go,*,transport_batch=256,
                             require(len(names)==len(batch),'incomplete mapper results')
                             def emitted():
                                 for j,(value,labels) in enumerate(zip(batch,names,strict=True)):
-                                    h=TreeHash.leaf(value);raw.add(h)
+                                    digest=TreeHash.leaf(value)
+                                    raw.add(digest)
                                     require(all(key_bytes(k) for k in labels),'invalid original key')
-                                    for k in sorted(set(labels)):
-                                        if conditioned:covered.record(k,epoch,pos+j,h,value)
-                                        else:
-                                            requests_state.witness(k,pos+j,value)
-                                            yield k,pos+j,h
+                                    for key in sorted(set(labels)):
+                                        yield key,pos+j,digest,value
                             if conditioned:
-                                for _ in emitted():raise RuntimeError('unexpected output to group spool')
-                            else:source.add(epoch,emitted())
+                                for key,position,digest,value in emitted():
+                                    covered.record(key,epoch,position,digest,value)
+                            else:
+                                def to_store():
+                                    for key,position,digest,value in emitted():
+                                        requests_state.witness(key,position,value)
+                                        yield key,position,digest
+                                source.add(epoch,to_store())
                             pos+=len(batch)
                         if chronological:source.end(epoch)
                 require(next(values,None) is None and pos==n,'extra rows beyond original release')

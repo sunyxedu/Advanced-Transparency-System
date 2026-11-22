@@ -10,14 +10,12 @@ from tempfile import TemporaryDirectory
 from check_ct_certified_service import policy
 from check_shared_native_histories import obtain
 from ct_cold_disclosure import TreeHash
-from ct_semantic_index import varint
 from check_extension_crossover import brotli_bytes
 import external_prefix_caps as caps
 import shared_window_genesis as old
 import shared_window_genesis_head as signed
 import checkpoint_manifest as manifest
 from native_reorder_tape import Sender,Receiver
-from packed_digit_runs import require
 from temporal_replay_reader import read
 import zstandard
 
@@ -58,6 +56,13 @@ def permutations():
             changed,_=wire(True);rejects(lambda:check(changed))
         rejects(lambda:check(data+b'z'))
         reports[mode]=cost
+    one=Sender(lambda x:x)
+    for value in values:one.observe(value)
+    rejects(lambda:one.encode('sha',1,lambda x:x))
+    data,fee=one.encode('cached',1,lambda x:x)
+    r=Receiver(BytesIO(data),lambda x:x,lambda x:x,'cached',1,len(values),40,fee['cached'])
+    for v in values:r.observe(v)
+    assert list(r.ordered())==sorted(values);r.finish()
     return reports
 
 

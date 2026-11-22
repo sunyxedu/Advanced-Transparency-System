@@ -73,10 +73,11 @@ def _peel(src,dst,b):
 
 def schedule(target,cap):
     """Each transition preserves order inside its b queues. Choose a constructive queue/run bound."""
-    require(type(cap) is int and cap>=2,'at least two reorder lanes are required')
+    require(type(cap) is int and cap>=1,'invalid FIFO lane budget')
     n=len(target);require(sorted(target)==list(range(n)),'not a permutation of the source')
     source=list(range(n))
     if target==source:return []
+    require(cap>1,'a single FIFO cannot change record order')
     ranks=[0]*n
     for pos,i in enumerate(target):ranks[i]=pos
     colors=coloring(source,ranks);width=max(colors.values())+1
