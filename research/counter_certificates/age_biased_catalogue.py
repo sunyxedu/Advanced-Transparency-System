@@ -17,20 +17,25 @@ def budget(i):
     return exact_height((i+2)//3)
 
 
+def age_mass_run(i):
+    h=budget(i)
+    return h,3*capacity(h,h,h)+1
+
+
 class Geometry:
     """For N certificates use a common integer unit 2^-B and exactly one consecutive dyadic span per birth."""
-    def __init__(self,n):
+    def __init__(self,n,*,mass_run=age_mass_run):
         require(uint(n),'invalid chronological certificate count')
         self.count=n
-        self.B=budget(n-1) if n else 0
+        self.B=mass_run(n-1)[0] if n else 0
         self.starts=[]
         self.coords=[]
         self.units=[]
         start=coordinate=0
-        for h in range(self.B+1):
-            if start==n:
-                break
-            stop=min(n,3*capacity(h,h,h)+1)
+        while start<n:
+            h,end=mass_run(start)
+            stop=min(n,end)
+            require(start<stop and 0<=h<=self.B,'invalid chronological budget run')
             step=1<<(self.B-h)
             self.starts.append(start)
             self.coords.append(coordinate)
@@ -79,16 +84,14 @@ def geometry(n):
     return Geometry(n)
 
 
-def age_root(leaves):
+def age_root(leaves,*,mass_run=age_mass_run):
     """Hash a chronological birth stream in linear native joins and logarithmic working space."""
     peaks=[]
-    h=0
-    next_band=4
+    h,next_band=mass_run(0)
     for i,value in enumerate(leaves):
         require(digest(value),'invalid typed certificate leaf')
         if i==next_band:
-            h+=1
-            next_band=3*capacity(h,h,h)+1
+            h,next_band=mass_run(i)
         exponent=-h
         n=1
         while peaks and peaks[-1][0]==exponent:
@@ -106,10 +109,10 @@ def age_root(leaves):
     return value
 
 
-def read(count,i,leaf,proof):
+def read(count,i,leaf,proof,*,scheme=geometry):
     """Return the calculated native root; siblings are bottom-up hashes with implicit counts and directions."""
     require(digest(leaf) and type(proof) is bytes,'invalid chronological proof')
-    path=geometry(count).path(i)
+    path=scheme(count).path(i)
     require(len(proof)==32*len(path),'incorrect chronological certificate proof size')
     h=leaf
     for j,(l,r,left) in enumerate(reversed(path)):
@@ -118,13 +121,13 @@ def read(count,i,leaf,proof):
     return h
 
 
-def read_many(count,leaves,proof):
+def read_many(count,leaves,proof,*,scheme=geometry):
     """Calculate the root from (birth ID, typed digest) pairs and the opaque frontier in left-to-right order."""
     pairs=sorted(leaves.items() if hasattr(leaves,'items') else leaves)
     ids=[i for i,_ in pairs]
     require(type(proof) is bytes and all(uint(i) and i<count and digest(h) for i,h in pairs)
             and all(a<b for a,b in zip(ids,ids[1:])),'invalid chronological multiproof selection')
-    g=geometry(count)
+    g=scheme(count)
     cursor=0
     def visit(a,e,lo,hi):
         nonlocal cursor
@@ -159,7 +162,8 @@ class Head:
 
 
 class AgeCatalogue:
-    def __init__(self,leaves=(),*,source_size=0):
+    def __init__(self,leaves=(),*,source_size=0,mass_run=age_mass_run):
+        self.mass_run=mass_run
         self.leaves=[]
         self.peaks=[]
         self.root=None
@@ -183,12 +187,10 @@ class AgeCatalogue:
                 rewrites+=1
                 v.value=h
                 changed.append(v)
-        band=budget(len(self.leaves)) if adds else 0
-        next_band=3*capacity(band,band,band)+1
+        band,next_band=self.mass_run(len(self.leaves)) if adds else (0,0)
         for h in adds:
             if len(self.leaves)==next_band:
-                band+=1
-                next_band=3*capacity(band,band,band)+1
+                band,next_band=self.mass_run(len(self.leaves))
             exponent=-band
             node=Node(1,h)
             self.leaves.append(node)
