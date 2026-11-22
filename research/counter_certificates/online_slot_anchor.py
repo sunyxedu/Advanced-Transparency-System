@@ -22,7 +22,7 @@ from vindex_history import digest, uint
 
 
 def job(trust,frames,checkpoint,claims):
-    require(len(frames)==checkpoint.view.epoch and len(claims)==2 and checkpoint.scope==trust.rules().scope,
+    require(0<len(frames)==checkpoint.view.epoch and len(claims)==2 and checkpoint.scope==trust.rules().scope,
             "different original prefix or authority list")
     header=profile_wire(trust.rules(),trust.origin.encode(),trust.raw_image)
     raw=b"OSinput1"+header+b"".join(image+field(journal) for image,journal in claims)+pack(">I",len(frames))
@@ -57,7 +57,7 @@ def expand_prior(kind,trust,compact,signed,request):
     flag=r.number(1)
     held,mode=divmod(flag,4)
     e,n=natural(r),natural(r)
-    require(held<=1 and mode<3 and len(signed)==7 and type(request) in (tuple,list) and len(request)==8,
+    require(held<=1 and mode<3 and type(signed) is list and len(signed)==7 and type(request) in (tuple,list) and len(request)==8,
             "invalid native authority fields")
     if mode:
         size,raw=(signed[1],signed[2]) if mode==1 else (request[1],request[2])
@@ -136,7 +136,7 @@ _SIGNATURE={b"OSresum1":3,b"OSgen001":2,b"OSlocal1":2,b"OSlocal2":2}
 
 def pack_delivery(value):
     """Use the same lossless choices for the anchored protocol and its complete genesis controls."""
-    require(type(value) is list and value and value[0] in _SIGNATURE and type(value[1]) is bytes,
+    require(type(value) is list and len(value)>3 and value[0] in _SIGNATURE and type(value[1]) is bytes,
             "unsupported slot transport")
     native=value.copy()
     j=_SIGNATURE[value[0]]
@@ -152,6 +152,7 @@ def pack_delivery(value):
 
 
 def unpack_delivery(data):
+    require(type(data) is bytes,"expected a transported slot response")
     if not data.startswith(b"OStrans1"):
         return caps.decode(data)
     r=Reader(data)
