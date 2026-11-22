@@ -61,6 +61,9 @@ def original_runs():
             guess=list(rows);guess[empty]=b'';guess[wrong]=rows[(wrong+1)%8]
             answer,work=original_replay(kind,trust,link,dates,q,guess,{empty},1,payload,s.reader,wasm,s.notes)
             assert answer==gold and sorted((empty,wrong))==work['suspect']
+        early=[v for v in q if v[0]<=1]
+        earlier,_=original_replay(kind,trust,link,dates,early,guess,{empty},1,payload,s.reader,wasm,s.notes)
+        assert earlier==[v for r,v in zip(q,gold,strict=True) if r[0]<=1]
         bad=[v.copy() for v in q];bad[-1][-1]=bytes(32)
         reject(lambda:original_replay(kind,trust,link,dates,bad,guess,{empty},1,payload,s.reader,wasm,s.notes))
         # An alternate signed original is not authorized by an untrusted field sheet.

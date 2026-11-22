@@ -229,9 +229,20 @@ class GroupIndex:
 
 def read(trust, kind, calendar, requests, wire, reader, wasm, go=None, *, observed_views=None, transport_batch=1,
          retained_records=None):
-    pins,issued,count=public_request(calendar,requests)
-    require(kind in ('ordinary','grouped'),'unknown native auxiliary representation')
+    _,_,count=public_request(calendar,requests)
     evidence,rows,transmitted=unpack(wire,count)
+    return read_rows(trust,kind,calendar,requests,evidence,rows,reader,wasm,go,transmitted=transmitted,
+                     observed_views=observed_views,transport_batch=transport_batch,retained_records=retained_records)
+
+
+def read_rows(trust,kind,calendar,requests,evidence,rows,reader,wasm,go=None,*,transmitted=None,
+              observed_views=None,transport_batch=1,retained_records=None,through_terminal=False):
+    pins,issued,count=public_request(calendar,requests)
+    last_epoch=max(issued,default=0)
+    if through_terminal:
+        last_epoch=len(calendar)
+        count=calendar[-1] if calendar else 0
+    require(kind in ('ordinary','grouped') and len(rows)==count,'wrong original raw replay extent')
     tree=Directory(TreeHash,True)
     leaves=[TreeHash.leaf(r) for r in rows]
     for leaf in leaves:
@@ -253,7 +264,7 @@ def read(trust, kind, calendar, requests, wire, reader, wasm, go=None, *, observ
         require(wasm is not None and sha256(Path(wasm).read_bytes()).digest()==trust.policy,'unapproved direct mapper')
         with policy(reader,wasm,trust.policy) as project:
             base=0
-            for i,end in enumerate(calendar[:max(issued,default=0)],1):
+            for i,end in enumerate(calendar[:last_epoch],1):
                 if kind=='ordinary':
                     additions,seen=native.frame(base,end,rows,leaves,project,keys,positions,transport_batch=transport_batch)
                     groups+=additions
@@ -281,7 +292,7 @@ def read(trust, kind, calendar, requests, wire, reader, wasm, go=None, *, observ
         answers.append(tuple((p,rows[p]) for p in selected))
     distinct=set(pins)|{count}
     work=dict(external_signed_size=size,source_records=count,source_bytes=sum(map(len,rows)),
-                        native_frames=max(issued,default=0),old_auxiliary_pins=len(issued),raw_pins=len(pins),
+                        native_frames=last_epoch,old_auxiliary_pins=len(issued),raw_pins=len(pins),
                         group_updates=groups,key_occurrences=incidences,signature_siblings=siblings,
                         signed_frontier_forks=forks,raw_leaf_hashes=count,public_rfc_forks=count-count.bit_count()+
                         sum(n.bit_count()-1 for n in distinct if n),queries=len(requests),receipt_bytes=0)

@@ -107,10 +107,6 @@ def original_replay(kind,trust,signal,calendar,requests,guesses,holes,budget,wir
     n=calendar[-1];sheet=open_sheet(wire,n)
     require(not sheet['raw'] and len(guesses)==n,'wrong raw-replay lane')
     rows,cost=restored(guesses,holes,budget,sheet)
-    # Materialize precisely the legacy zero-receipt input. The original verifier checks the external
-    # signature, every held raw/native root, the installed policy, and every normalized output.
-    _,_,count=genesis.public_request(calendar,requests)
-    require(count==n,'raw replay sheet must end at the last requested application issuance')
-    data=genesis.TAG+b'\1'+caps.encode([signal,genesis.record_tape(rows,1),None])
-    answers,work=genesis.read(trust,kind,calendar,requests,data,reader,wasm,go,transport_batch=256)
+    answers,work=genesis.read_rows(trust,kind,calendar,requests,signal,rows,reader,wasm,go,
+                                   through_terminal=True,transport_batch=256)
     return answers,dict(**cost,**work)
