@@ -3,7 +3,7 @@
 use risc0_zkvm::{guest::env,sha::{Digest,Impl,Sha256}};
 use std::io::{BufReader,Read};
 
-risc0_zkvm::guest::entry!(main);
+#[cfg(not(feature="sparse"))] risc0_zkvm::guest::entry!(main);
 
 fn word(r:&mut impl Read)->u32 {let mut t=[0;4];r.read_exact(&mut t).unwrap();u32::from_be_bytes(t)}
 fn hash(b:&[u8])->Digest {*Impl::hash_bytes(b)}
@@ -118,3 +118,6 @@ fn main(){
     env::commit_slice(b"SFclaim1");env::commit_slice(&epochs.to_be_bytes());env::commit_slice(&(seen as u64).to_be_bytes());
     env::commit_slice(raw_root.as_bytes());env::commit_slice(root(&cut_peaks,join).as_bytes());
 }
+
+#[cfg(feature="sparse")]
+mod sparse;
