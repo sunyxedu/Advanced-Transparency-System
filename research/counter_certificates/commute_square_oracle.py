@@ -99,3 +99,47 @@ def bounds(occupied,requests):
                 raise ArithmeticError("unknown square update")
     return dict(base=base,changed_quadrants=leaves,matching=matching,deterministic_extra=online-base,
                 twice_random_extra=twice_random)
+
+
+class MatchingSelector:
+    """One public orientation and at most one unmatched preference, against an oblivious trace."""
+
+    def __init__(self,order):
+        if order not in (0,1):
+            raise ValueError("invalid issued starting orientation")
+        self.order=order
+        self.bias=None
+
+    def choose(self,occupied,updated,coin):
+        _,_,_,matrix,unit,kind=tariff(occupied,updated)
+        if kind in (0,1):
+            free_entry=matrix[kind]==matrix[2+kind]==unit
+            if free_entry or self.bias is None or self.bias==kind:
+                self.bias=self.order=kind
+            else:
+                self.bias=None
+                self.order=coin()
+        elif kind=="free":
+            self.bias=None
+            self.order=coin()
+        if self.order not in (0,1):
+            raise ValueError("orientation coin must return 0 or 1")
+        return self.order
+
+
+class ThresholdSelector:
+    """A single fixed perturbation; draw uniformly from [-R,R] independently of the release trace."""
+
+    def __init__(self,threshold):
+        self.threshold=threshold
+        self.difference=0
+        self.order=int(self.difference<threshold)
+
+    def observe(self,cost_a,cost_b):
+        self.difference+=cost_b-cost_a
+        self.order=int(self.difference<self.threshold)
+        return self.order
+
+    def choose(self,occupied,updated):
+        _,_,_,matrix,_,_=tariff(occupied,updated)
+        return self.observe(matrix[0],matrix[3])

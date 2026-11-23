@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from random import Random
 
-from commute_square_oracle import all_cache_cost,bounds,tariff
+from commute_square_oracle import MatchingSelector, ThresholdSelector, all_cache_cost, bounds, tariff
 
 
 OUT=Path("tmp/quadrant-commute-2026-11-23")
@@ -85,6 +85,48 @@ def heavy_lower(occupied,rounds):
                 randomized_twice=2*opt+r["twice_random_extra"],leaf_sha=r["changed_quadrants"])
 
 
+def check_selectors():
+    rng=Random(9332)
+    checked=0
+    for initial in (0,7,15):
+        for _ in range(80):
+            trace=[rng.randrange(16) for _ in range(8)]
+            row, col, prefs=0,0,0
+            budgets=[1,3]
+            exp_matching=0
+            for coins in product(range(2),repeat=len(trace)+1):
+                bits=iter(coins)
+                ctrl=MatchingSelector(next(bits))
+                occupied=initial
+                for u in trace:
+                    old=ctrl.order
+                    _,_,_,matrix,_,_=tariff(occupied,u)
+                    new=ctrl.choose(occupied,u,lambda:next(bits))
+                    exp_matching+=matrix[2*old+new]
+                    occupied|=u
+            report=bounds(initial,trace)
+            assert exp_matching==(2*report["base"]+report["twice_random_extra"])*(1<<len(trace))
+            occupied=initial
+            for u in trace:
+                occupied,_,_,matrix,_,kind=tariff(occupied,u)
+                row+=matrix[0];col+=matrix[3];prefs+=kind in (0,1)
+            for r in budgets:
+                expense=changes=0
+                for theta in range(-r,r+1):
+                    algo=ThresholdSelector(theta)
+                    occupied=initial
+                    for u in trace:
+                        old=algo.order
+                        _,_,_,matrix,_,_=tariff(occupied,u)
+                        new=algo.choose(occupied,u)
+                        expense+=matrix[2*old+new]
+                        changes+=old!=new
+                        occupied|=u
+                assert changes<=prefs and expense<=(2*r+1)*(min(row,col)+r)+prefs
+            checked+=1
+    return checked
+
+
 def main():
     total=0
     # All 3-event words from every starting occupancy, all 4-event words at the two meaningful plateaus.
@@ -106,7 +148,7 @@ def main():
                 u&=seen
             req.append(u);seen|=u
         limits(p,req);total+=1
-    result=dict(actual_hash_oracles=check_native(),checked_traces=total,
+    result=dict(actual_hash_oracles=check_native(),checked_traces=total,random_selector_checks=check_selectors(),
                 tight_phases=[heavy_lower(p,20) for p in (7,15)])
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/"finite.json").write_text(json.dumps(result,indent=2)+"\n")
