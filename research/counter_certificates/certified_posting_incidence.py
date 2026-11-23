@@ -73,6 +73,10 @@ class _Remaining:
                 i+=i&-i
 
 
+class CountingLimit(ValueError):
+    pass
+
+
 class Incidence:
     def __init__(self,columns,counts,*,max_states=None):
         self.n=columns
@@ -106,7 +110,7 @@ class Incidence:
             lo,hi=max(0,columns-(possible-remaining)),min(columns,remaining)
             self.states+=hi-lo+1
             if max_states is not None and self.states>max_states:
-                raise ValueError('incidence counting exceeds installed state budget')
+                raise CountingLimit('incidence counting exceeds installed state budget')
             row={}
             for u in range(lo,hi+1):
                 row[u]=sum(weight for z,tail,ways,weight in self._options(i,u))
