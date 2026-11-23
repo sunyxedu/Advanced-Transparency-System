@@ -46,9 +46,18 @@ def ref_of(encoded):
 
 
 class Full:
-    def __init__(self, value):
+    def __init__(self, value, *, generated=False):
         nodes, self.rules, entries, self.current = value
         self.nodes = nodes
+        self.by = dict(entries)
+        require(len(entries)==len(self.by) and all(type(i) is int and 0<=i<len(nodes) for i in self.current),
+                'invalid date root or duplicate key')
+        if not generated:
+            self.validate()
+        self.roots = tuple(ref_of(nodes[i][0]) for i in self.current)
+
+    def validate(self):
+        nodes = self.nodes
         require(nodes and nodes[0]==[EMPTY.wire()],'wrong empty native term')
         for i,node in enumerate(nodes[1:],1):
             require(len(node)==3,'invalid native node arity')
@@ -64,10 +73,6 @@ class Full:
                 require(len(rule)==5 and all(type(x) is int for x in rule)
                         and 0<rule[0] and 0<=rule[1]<v and 0<=rule[2]<v
                         and min(rule[3:])>=0,'invalid temporal routing rule')
-        self.by = dict(entries)
-        require(len(entries)==len(self.by) and all(type(i) is int and 0<=i<len(nodes) for i in self.current),
-                'invalid date root or duplicate key')
-        self.roots = tuple(ref_of(nodes[i][0]) for i in self.current)
 
     @staticmethod
     def freeze(history):
@@ -158,7 +163,7 @@ class LinearHistory:
         macro = History(blocks,whole,method='four',build_births=False,allow_gaps=True)
         self.joins = len(macro.native.pairs)
         macro_data = Full.freeze(macro)
-        self.macro = Full(macro_data)
+        self.macro = Full(macro_data,generated=True)
         self.blocks = []
         archive = []
         self.roots = []
@@ -172,7 +177,7 @@ class LinearHistory:
             kept = Full.freeze(local) if dense else None
             saved_roots = [v.wire() for v in local.roots]
             archive.append([size,kept,[] if dense else rows,saved_roots])
-            self.blocks.append(Microblock(size,Full(kept) if dense else None,() if dense else rows,local.roots))
+            self.blocks.append(Microblock(size,Full(kept,generated=True) if dense else None,() if dense else rows,local.roots))
             for ref in local.roots:
                 outside = self.macro.roots[i]
                 self.roots.append(paired(outside,ref))
