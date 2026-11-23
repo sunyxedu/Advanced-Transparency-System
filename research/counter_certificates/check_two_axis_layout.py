@@ -51,23 +51,48 @@ def prices(tree,activity,*,preinstalled=False):
     return sum(m.bit_count() for m in costs),height,costs
 
 
-def heldout(tree,names,bits):
+def has_literal(tree):
+    todo=[tree]
+    while todo:
+        node=todo.pop()
+        if type(node) is tuple:
+            if node[0]==0:
+                return True
+            todo.extend(node[2:])
+    return False
+
+
+def heldout(tree,names,bits,*,canonical_hash_regions=False):
     """Keep the trained feature tests; newly seen keys enter a routed Patricia at the reached training tip."""
     plain={k:field(v,bits) for k,v in names.items()}
     hashed={k:k for k in names}
     if tree is None:
         return radix(hashed,hashed,256,1)
+    pure=set()
+    def skeleton(node):
+        if type(node) is int:
+            return True
+        axis,_,a,b=node
+        sa,sb=skeleton(a),skeleton(b)
+        if sa and sb and axis==1:
+            pure.add(id(node))
+            return True
+        return False
+    if canonical_hash_regions:
+        skeleton(tree)
     buckets=defaultdict(list)
     for key in names:
         node=tree
-        while type(node) is tuple:
+        while type(node) is tuple and id(node) not in pure:
             axis,bit,a,b=node
             value,width=(plain[key],bits) if axis==0 else (key,256)
             node=b if (value>>(width-1-bit))&1 else a
-        buckets[node].append(key)
+        handle=(1,id(node)) if type(node) is tuple else (0,node)
+        buckets[handle].append(key)
     def expand(node):
-        if type(node) is int:
-            return radix(buckets[node],hashed,256,1)
+        if type(node) is int or id(node) in pure:
+            handle=(1,id(node)) if type(node) is tuple else (0,node)
+            return radix(buckets[handle],hashed,256,1)
         axis,bit,a,b=node
         return axis,bit,expand(a),expand(b)
     return expand(tree)
@@ -108,6 +133,9 @@ def tests():
                 tr=Training(names,acts,bit,preinstalled=prior)
                 plans=exhaustive(names,bit)
                 options=[prices(t,acts,preinstalled=prior)[:2] for t in plans]
+                for axis in (0,1):
+                    rr=tr.round_robin(axis)
+                    assert (rr.cost,rr.height)==prices(rr.tree,acts,preinstalled=prior)[:2]
                 for cap in [None,*range(n)]:
                     eligible=[v for v in options if cap is None or v[1]<=cap]
                     try:
@@ -173,6 +201,7 @@ def measure(case,n,width,bits):
         training=Training(names,events,bits)
         fit_cpu=process_time()-start
         single=OneSwitch(names,events,bits)
+        alternating=[training.round_robin(a) for a in (0,1)]
         for capped in (False,True):
             cap=training.hash_height if capped else None
             start=process_time()
@@ -180,6 +209,7 @@ def measure(case,n,width,bits):
             choose_cpu=process_time()-start
             one,one_cost,one_height=single.best(cap)
             assert fitted.cost<=one_cost and (cap is None or fitted.height<=cap)
+            assert all(fitted.cost<=rr.cost for rr in alternating if cap is None or rr.height<=cap)
             train_hash=sum((m&((1<<cut)-1)).bit_count() for m in base_prices)
             if label=="full":
                 current=fitted.tree
@@ -190,6 +220,7 @@ def measure(case,n,width,bits):
                 tail=None; base_migration=0
                 one_tail=None
                 total=cost; one_total=one_actual
+                regional_tail=None;regional_total=cost;regional_h=h
             else:
                 current=heldout(fitted.tree,learned_names,bits)
                 cost,h,masks=prices(current,activity)
@@ -200,7 +231,13 @@ def measure(case,n,width,bits):
                 one_tail=sum((m>>cut).bit_count() for m in one_masks)
                 base_migration=max(0,len(names)-1)
                 total=train_hash+tail+base_migration
-                one_total=train_hash+one_tail+base_migration
+                remains_native=bits==0 or one.starts==[0] and one.lengths==[0]
+                one_total=train_hash+one_tail+(0 if remains_native else base_migration)
+                regional=heldout(fitted.tree,learned_names,bits,canonical_hash_regions=True)
+                _,regional_h,reg_prices=prices(regional,activity)
+                assert sum((m&((1<<cut)-1)).bit_count() for m in reg_prices)==fitted.cost
+                regional_tail=sum((m>>cut).bit_count() for m in reg_prices)
+                regional_total=train_hash+regional_tail+(base_migration if has_literal(fitted.tree) else 0)
             name=label+("-capped" if capped else "")
             report["scenarios"][name]=dict(training_end=dates[cut-1],training_epochs=cut,training_keys=len(names),
                 hash_training=train_hash,score=fitted.cost,height=fitted.height,work=fitted.work,
@@ -208,6 +245,9 @@ def measure(case,n,width,bits):
                 choosing_cpu=choose_cpu,tail_forks=tail,full_recode_forks=base_migration,
                 switches_paid_total_forks=total,actual_final_height=h,single_tail=one_tail,
                 single_full_recode_total=one_total,single_final_height=one_final_h,
+                canonical_hash_regions_tail=regional_tail,canonical_hash_regions_total=regional_total,
+                canonical_hash_regions_height=regional_h,
+                alternating_binary=[dict(first_axis=a,cost=rr.cost,height=rr.height) for a,rr in enumerate(alternating)],
                 fitted_tree_sha256=sha256(caps.encode(fitted.tree)).hexdigest())
             print(case,width,name,fitted.cost,one_cost,total,one_total,h,fitted.work["states"],flush=True)
     return report

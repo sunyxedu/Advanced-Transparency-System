@@ -123,6 +123,15 @@ class Training:
             choices.append((1,255-ybit,intern(a),intern(b)))
             self.cells[cid].options=tuple(choices)
             self.work["transitions"]+=len(choices)
+        self._price(levels)
+        self.work["states"]=len(self.cells)
+        if self.work["element_visits"]>self.work["pair_bound"]:
+            raise ArithmeticError("state membership exceeded the global compressed prefix product")
+        if self.work["candidate_memberships"]>n+2*self.work["element_visits"]:
+            raise ArithmeticError("reconsidered more than two partitions per reached rectangle")
+
+    def _price(self,levels):
+        """Score cells by ascending member count, after the source-specific rectangle graph is constructed."""
         for layer in levels[2:]:
             for cid in layer:
                 cell=self.cells[cid]
@@ -142,11 +151,6 @@ class Training:
                 cell.cost,cell.height,_,cell.choice=min(scored)
                 cell.min_height=min(heights)
                 cell.options=tuple(enriched)
-        self.work["states"]=len(self.cells)
-        if self.work["element_visits"]>self.work["pair_bound"]:
-            raise ArithmeticError("state membership exceeded the global compressed prefix product")
-        if self.work["candidate_memberships"]>n+2*self.work["element_visits"]:
-            raise ArithmeticError("reconsidered more than two partitions per reached rectangle")
 
     def best(self,height=None):
         if height is not None and (type(height) is not int or height<0):
@@ -201,3 +205,28 @@ class Training:
             else:
                 todo.extend(((cid,h,True),(right,h-1,False),(left,h-1,False)))
         return Result(built[self.root],cost,depth,dict(self.work,cap_states=len(bounded)))
+
+    def round_robin(self,first_axis):
+        """Binary first-discriminating-bit analogue of alternating discriminative bytes in RCAS."""
+        if type(first_axis) is not int or first_axis not in (0,1):
+            raise ValueError("unknown first axis")
+        if self.root is None:
+            return Result(None,0,0,self.work.copy())
+        built={}
+        cost=height=0
+        tasks=[(self.root,first_axis,0,False)]
+        while tasks:
+            cid,preferred,depth,finish=tasks.pop()
+            cell=self.cells[cid]
+            if cell.count==1:
+                built[cid]=cell.key
+                height=max(height,depth)
+                continue
+            choice=next((v for v in cell.options if v[0]==preferred),cell.options[0])
+            axis,bit,left,right,price=choice
+            if finish:
+                built[cid]=(axis,bit,built.pop(left),built.pop(right))
+            else:
+                cost+=price
+                tasks.extend(((cid,preferred,depth,True),(right,1-axis,depth+1,False),(left,1-axis,depth+1,False)))
+        return Result(built[self.root],cost,height,self.work.copy())
