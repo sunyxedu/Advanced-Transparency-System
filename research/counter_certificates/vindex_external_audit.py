@@ -63,6 +63,7 @@ def externally_sort(rows,area,memory):
 
 class NodeTape:
     def __init__(self,path,block_rows=64,*,readonly=False):
+        require(type(block_rows) is int and block_rows>0,'invalid timeline block size')
         self.path=path;self.width=block_rows;self.chunk=block_rows*NODE.size;self.reads=0;self.writes=0
         self.file=path.open('rb' if readonly else 'w+b',buffering=0)
         self.total=path.stat().st_size//NODE.size if readonly else 0
@@ -125,7 +126,7 @@ class ExternalAudit:
             self.stats['mpt_leaf_hashes']+=1
             return self.tape.add(t,top,0,key_ref,version,mpt_leaf(key,value))
         for _,epoch,p in it:
-            require(p>old_pos and epoch>=when and epoch,'unordered or duplicated sorted posting')
+            require(p>old_pos and 1<=epoch<=self.limit and epoch>=when,'unordered, out-of-calendar or duplicated sorted posting')
             if when and when!=epoch:top=output(when)
             self.files['positions'].write(U64.pack(p));digest=TreeHash.leaf(U64.pack(p));n=count
             self.files['perfect'].write(digest);self.stats['value_leaves']+=1
@@ -147,6 +148,9 @@ class ExternalAudit:
         self.head=first
 
     def build(self,sorted_rows,epochs):
+        require(type(epochs) is int and 0<=epochs<1<<64 and self.tape.current is not None and not hasattr(self,'limit'),
+                'a fresh external audit and valid calendar are required')
+        self.limit=epochs
         for k,items in groupby(sorted_rows,key=lambda r:r[0]):
             if self.last is not None:
                 require(self.last<k,'external key order violated');b=split(self.last,k)
