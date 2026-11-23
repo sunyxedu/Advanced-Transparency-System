@@ -191,6 +191,22 @@ def certified_reports(trace,queries,answers,pins):
                 cells=len(cells),windows=len(ranges),keys=len(keys),distinct_exposed_originals=len(atoms))
 
 
+def certified_counts_packed(trace,queries,answers,pins):
+    """Deterministic simultaneous counters with their actual multiword size charged."""
+    ranges,keys,cells,_,atoms=compile_obligations(trace,queries,answers,pins)
+    width=max(1,(trace.source.size.bit_length()+7)//8)
+    totals=trace.projection({k:1<<(8*width*j) for j,k in enumerate(keys)})
+    expected=defaultdict(list)
+    for (i,j),v in cells.items():expected[i].append((j,v))
+    for i,(a,b) in enumerate(ranges):
+        result=sum(totals[t] for t in trace.cover(a,b)).to_bytes(width*len(keys),'little')
+        require(all(int.from_bytes(result[width*j:width*(j+1)],'little')==v for j,v in expected[i]),
+                'incorrect packed historical counts')
+    return dict(channels=1,semantic_nodes=len(trace.nodes),cells=len(cells),windows=len(ranges),keys=len(keys),
+                packed_counter_bits=8*width,packed_node_limbs=sum((v.bit_length()+63)//64 for v in totals),
+                distinct_exposed_originals=len(atoms))
+
+
 def support_packet(cells):
     """An honest 0/1 support factorization in a canonical sparse wire."""
     factors=[[[[i,1] for i in rows],[[j,1] for j in cols]] for rows,cols in rectangles(cells)]
@@ -210,7 +226,7 @@ def _support(packet,cells,n,d):
             'incomplete public query support')
     result={}
     for (i,j),entry in zip(sorted(cells),entries,strict=True):
-        require(type(entry) is list and len(entry)==3 and entry[:2]==[i,j] and
+        require(type(entry) is list and len(entry)==3 and uint(entry[0]) and uint(entry[1]) and entry[:2]==[i,j] and
                 type(entry[2]) is int and 0<entry[2]<FIELD,'wrong or zero requested-cell weight')
         result[i,j]=entry[2]
     parsed=[]
@@ -235,11 +251,15 @@ def _trial(trace,keys,cells,cover,weights,factors,beta):
     return true_mask==factored_mask and observed==expected
 
 
-def certified_counts(trace,queries,answers,pins,packet,*,rounds=2):
+def certified_counts(trace,queries,answers,pins,packet=None,*,rounds=2):
     """Private challenges are sampled only after all transmitted values are fixed."""
     require(type(rounds) is int and rounds>=1,'invalid challenge count')
     ranges,keys,cells,_,atoms=compile_obligations(trace,queries,answers,pins)
-    weights,factors=_support(packet,cells,len(ranges),len(keys))
+    if packet is None:
+        weights=dict.fromkeys(cells,1)
+        factors=[([(i,1) for i in rows],[(j,1) for j in columns]) for rows,columns in rectangles(cells)]
+    else:
+        weights,factors=_support(packet,cells,len(ranges),len(keys))
     cover=[trace.cover(a,b) for a,b in ranges]
     for _ in range(rounds):
         beta=[randbelow(FIELD) for _ in keys]
