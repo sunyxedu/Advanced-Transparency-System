@@ -23,12 +23,18 @@ def column_packets(code, vectors):
 
 
 class FingerprintRepair:
-    def __init__(self, n, demands, seed=0):
+    def __init__(self, n, demands, seed=0, *, matrices=None):
         self.demands = tuple(demands)
         require(type(n) is int and n > 0 and self.demands, 'empty subscriber family')
         tag_demands = [d for d in self.demands if d.errors]
-        self.tags = Codec.generate(Plan(n, tag_demands), prime=P, seed=seed)
-        self.payload = Codec.generate(Plan(n, [as_erasures(d) for d in self.demands]), prime=P, seed=seed+1)
+        tags = Plan(n, tag_demands)
+        payload = Plan(n, [as_erasures(d) for d in self.demands])
+        if matrices is None:
+            self.tags = Codec.generate(tags, prime=P, seed=seed)
+            self.payload = Codec.generate(payload, prime=P, seed=seed+1)
+        else:
+            self.tags = Codec(tags, P, matrices[0])
+            self.payload = Codec(payload, P, matrices[1])
 
     def publish(self, rows):
         require(len(rows) == self.payload.plan.size and all(type(x) is bytes for x in rows),
