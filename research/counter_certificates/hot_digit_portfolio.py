@@ -12,6 +12,75 @@ class Event:
     version: int
     ids: tuple
     free: tuple
+    prefix_free: tuple = ()
+
+
+def sha_bundles(event):
+    """The optional SHA blocks for a flat digit and each possible singled-out child."""
+    a,b=event.ids[1][0],event.ids[0][0]
+    flat=(('flat',a,b),)
+    complements=tuple((('prefix',j,*children[:2]),('triple',j,*children))
+                      for j,children in enumerate(event.ids))
+    prepaid={term for j in event.free for term in complements[j]}
+    prepaid.update(complements[j][0] for j in event.prefix_free)
+    return (flat,*complements),prepaid
+
+
+def sha_optimal_runs(events):
+    """Exact shortest path after projecting retained computation onto surviving native terms."""
+    costs={frozenset():0}
+    trace=[]
+    for t,event in enumerate(events):
+        bundles,prepaid=sha_bundles(event)
+        future=set()
+        if t+1<len(events):
+            next_bundles,next_prepaid=sha_bundles(events[t+1])
+            future=set().union(*next_bundles)-next_prepaid
+        next_costs={};parents={}
+        for state,previous in costs.items():
+            available=state|prepaid
+            for action,requirements in enumerate(bundles):
+                paid=available.union(requirements)
+                outgoing=frozenset(paid & future)
+                cost=previous+2+sum(term not in available for term in requirements)
+                if outgoing not in next_costs or cost<next_costs[outgoing]:
+                    next_costs[outgoing]=cost
+                    parents[outgoing]=state,action-1
+        trace.append(parents);costs=next_costs
+    state=frozenset();schedule={};minimum=costs[state]
+    for event,parents in zip(reversed(events),reversed(trace),strict=True):
+        state,choice=parents[state];schedule[event.version]=choice
+    return minimum,schedule
+
+
+class InsuredPrefixes:
+    """Use only released observations and reserve the cost of restoring the ordinary flat prefix."""
+    def __init__(self,policy):
+        self.policy=policy;self.credit=0;self.work=0;self.reference=0
+        self.live={}
+
+    def select(self,region,event,hit,run):
+        bundles,prepaid=sha_bundles(event)
+        old_flat,retained,old_debt=self.live.get(region,(None,set(),0))
+        flat=bundles[0][0];active=set().union(*bundles)
+        available=prepaid | (active & retained)
+        reference=2+int(old_flat!=flat)
+        choices=[]
+        for index,requirements in enumerate(bundles):
+            choice=index-1
+            work=2+sum(term not in available for term in requirements)
+            debt=int(choice!=-1 and flat not in available)
+            credit=self.credit+reference-work-debt+old_debt
+            if credit<0:continue
+            eager=self.policy=='insured-repeat' and hit>=0 and run>=2 and choice==hit
+            # At equal total charge use a known hot child when its helper is ready.
+            warm=choice>=0 and requirements[-1] in available
+            rank=(not eager,-credit,not warm,choice<0 or choice!=hit,choice!=-1,choice)
+            choices.append((rank,choice,work,debt,credit,requirements))
+        _,choice,work,debt,self.credit,requirements=min(choices)
+        self.work+=work;self.reference+=reference
+        self.live[region]=flat,available.union(requirements),debt
+        return choice
 
 
 def choices(rule,parts):
@@ -55,10 +124,12 @@ class HotDigit(Canonical):
         self.policy=policy;self.plan=plan
         self.regions={}
         self.mandatory={}
+        self.prepaid_prefix={}
         self.events=defaultdict(list)
         self.fixed=0;self.full=0
         self.decision_counts=defaultdict(int)
         self.balance=0
+        self.sha=InsuredPrefixes(policy) if policy in ('insured','insured-repeat') else None
 
     def node(self,i,rule,parts):
         point=self.base.nodes[i]
@@ -76,20 +147,27 @@ class HotDigit(Canonical):
         old,counters,everfree,last,run=self.regions.get(prefix,(None,{},set(),-1,0))
         if previous:
             old_three=tuple(v for m,v in previous)
+            missing=next(s for s in range(4) if (1<<s) not in dict(previous))
+            self.prepaid_prefix[prefix]=missing,old_three[:2]
             for s in range(4):
                 if tuple(x for j,x in enumerate(parts) if s!=j)==previous:
                     everfree.add((s,old_three))
         free=tuple(s for s in range(4) if (s,triples[s]) in everfree)
+        paid_prefix=self.prepaid_prefix.get(prefix)
+        pre=() if paid_prefix is None or triples[paid_prefix[0]][:2]!=paid_prefix[1] else (paid_prefix[0],)
+        event=Event(i,triples,free,pre)
         if self.policy=='record':
-            self.events[prefix].append(Event(i,triples,free))
+            self.events[prefix].append(event)
         dirty=[k for k in range(4) if old is None or old[k]!=parts[k][1]]
         hit=dirty[0] if len(dirty)==1 else -1
         run=run+1 if hit==last and hit>=0 else 1
         specs=choices(rule,physical)
         warm=[j for j,spec in enumerate(specs) if spec in self.store.forks]
         selected=-1
-        if self.policy=='oracle':
+        if self.policy in ('oracle','sha-opt'):
             selected=self.plan[i]
+        elif self.sha is not None:
+            selected=self.sha.select(prefix,event,hit,run)
         elif self.policy=='flat' or self.policy=='record':
             pass
         elif warm:
