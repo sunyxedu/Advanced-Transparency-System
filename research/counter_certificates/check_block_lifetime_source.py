@@ -18,11 +18,11 @@ from packed_digit_runs import require
 import shared_manifest_source as carry
 
 
-def check(case):
+def check(case, covering=False):
     dates = [20, 144, 189] if case == 'go' else [16, 128, 464]
     out = Path('tmp/block-lifetime-2026-11-23')
     out.mkdir(exist_ok=True, parents=True)
-    releases = Releases(2)
+    releases = Releases(2, covering=covering)
     stages = []
     old = []
     for n in dates:
@@ -54,8 +54,21 @@ def check(case):
                 m = pin.view.size-1
                 aux = pin.view.mapping if kind == 'ordinary' else pin.grouped.root
                 qs.append([e, m, data.tree.at(m).root, common, max(0,m-5), m, True, aux])
+            before_birth = []
+            for e in range(epoch + 1):
+                held = old[e]
+                boundary = old[min(epoch,e + (e % 2))].view
+                if boundary.size == held.view.size:
+                    continue
+                known_names = {k for frame in data.labels[:held.view.size] for k in frame}
+                later = {k for frame in data.labels[held.view.size:boundary.size] for k in frame}
+                if later - known_names:
+                    aux = held.view.mapping if kind == 'ordinary' else held.grouped.root
+                    before_birth.append([e,held.view.size,held.view.raw,min(later-known_names),0,held.view.size,True,aux])
+            qs.extend(before_birth)
             expected = wanted(data, qs)
-            packets = [respond(arc,data,q,kind) for q in qs]
+            require(all(not a for a in wanted(data,before_birth)), 'expected a historical absence')
+            packets = [respond(arc,data,q,kind,covering_epoch=old[q[0]].cover_epoch) for q in qs]
             got = [read(old[q[0]],q,p,kind) for q,p in zip(qs,packets,strict=True)]
             require(got == expected, 'different original raw answer')
             q = list(qs[-1])
@@ -66,16 +79,28 @@ def check(case):
                 pass
             else:
                 raise AssertionError('accepted a different independently held directory')
-            result[kind] = dict(queries=len(qs), answer=sha256(wire.encode(got)).hexdigest(),
+            for q, packet in zip(qs, packets, strict=True):
+                held = old[q[0]]
+                if held.cover_epoch > held.epoch:
+                    bad = list(q)
+                    bad[1:3] = [held.cover_view.size, held.cover_view.raw]
+                    try:
+                        read(held, bad, packet, kind)
+                    except ValueError:
+                        break
+                    raise AssertionError('accepted a query past its original cutoff')
+            result[kind] = dict(queries=len(qs),future_birth_absences=len(before_birth), answer=sha256(wire.encode(got)).hexdigest(),
                                 response_bytes=len(best_transport(packets)[0]))
         stages.append(dict(cut=n, epoch=epoch, newly_authorized=len(pins), source_receipt=sha256(receipt.read_bytes()).hexdigest(),
                            opening_bytes=len(best_transport([receipt.read_bytes(),signed,opened])[0]),
                            archive_bytes=len(blob), scopes=result))
         print(case, n, stages[-1]['opening_bytes'], result['ordinary'], flush=True)
-    (out/(case+'-deadlines.json')).write_text(json.dumps(stages,indent=2)+'\n')
+    (out/(case+('-cover' if covering else '')+'-deadlines.json')).write_text(json.dumps(stages,indent=2)+'\n')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('case', choices=('go','sabre'))
-    check(parser.parse_args().case)
+    parser.add_argument('--cover', action='store_true')
+    args = parser.parse_args()
+    check(args.case, args.cover)

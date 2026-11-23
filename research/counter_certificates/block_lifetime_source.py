@@ -8,6 +8,7 @@ import bulk_patricia_source as original_reader
 from ct_balance_log import route
 import external_prefix_caps as wire
 from lifetime_transpose import Ref
+from later_cover_directory import Boundary
 import named_patricia_source
 import nested_binary_control as typed
 import nested_terminal
@@ -20,12 +21,15 @@ class Pin:
     epoch: int
     view: object
     grouped: object
+    cover_epoch: int
+    cover_view: object
     root: Ref
 
 
 class Releases:
-    def __init__(self, width):
-        self.publisher = Publisher(width)
+    def __init__(self, width, *, covering=False):
+        self.publisher = Boundary(width) if covering else Publisher(width)
+        self.covering = covering
         self.frontiers = {}
         self.views = ()
         self.grouped = ()
@@ -59,7 +63,8 @@ class Releases:
 
     def pin(self, e):
         require(type(e) is int and 0 <= e < len(self.views), 'release has not been authenticated')
-        return Pin(e, self.views[e], self.grouped[e], self.publisher.roots[e])
+        u = self.publisher.covered_at(e) if self.covering else e
+        return Pin(e, self.views[e], self.grouped[e], u, self.views[u], self.publisher.roots[u])
 
 
 class Points:
@@ -73,21 +78,24 @@ class Points:
                             [[side, ref.count, ref.digest] for side, ref in path]])
 
 
-def respond(reader, original, query, kind):
+def respond(reader, original, query, kind, *, covering_epoch=None):
     epoch, n, raw, name, lo, hi, latest, mapping = query
     view = original.views['ordinary'][epoch]
     require(kind in ('ordinary', 'grouped'), 'wrong source kind')
     expected = view.mapping if kind == 'ordinary' else original.views['grouped'][epoch].root
     require(expected == mapping, 'wrong original directory root')
+    u = epoch if covering_epoch is None else covering_epoch
+    require(epoch <= u < len(original.views['ordinary']), 'wrong covering release')
+    cover = original.views['ordinary'][u]
     part = None
     history = original.ordinary.versions.get(route(name))
     if history:
         dates, roots = history
-        i = bisect_right(dates, view.size) - 1
+        i = bisect_right(dates, cover.size) - 1
         if i >= 0:
             part = roots[i]
-    return named_patricia_source.response(Points(reader), epoch, (name,n,raw,lo,hi,latest), part,
-                                          original.tree.at(view.size), original.raw)
+    return named_patricia_source.response(Points(reader), u, (name,n,raw,lo,hi,latest), part,
+                                          original.tree.at(cover.size), original.raw)
 
 
 def read(held, query, packet, kind):
@@ -96,6 +104,8 @@ def read(held, query, packet, kind):
     require(kind in ('ordinary', 'grouped'), 'wrong source kind')
     expected = view.mapping if kind == 'ordinary' else held.grouped.root
     require(epoch == held.epoch and expected == mapping, 'different independently held historical source root')
+    require(type(n) is int and n <= view.size and (n != view.size or raw == view.raw),
+            'requested interval exceeds the historical source cutoff')
     _, item, _, _, _ = wire.decode(packet)
     claimed = typed.head(original_reader.item(item)) if item is not None else None
 
@@ -107,5 +117,5 @@ def read(held, query, packet, kind):
         require(bound == (claimed.posting if claimed else None), 'different source posting terminal')
         return claimed
 
-    return named_patricia_source.read(None, root, view, (name,n,raw,lo,hi,latest), packet,
+    return named_patricia_source.read(None, root, held.cover_view, (name,n,raw,lo,hi,latest), packet,
                                       verify_point=verify_point)
