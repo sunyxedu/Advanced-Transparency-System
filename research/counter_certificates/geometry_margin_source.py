@@ -201,19 +201,26 @@ def partition_named(frame,runs,types,selected):
 
 class Archive:
     def __init__(self,records):
+        self._build((base,len(fan),rows,raw,*residual(base,rows,fan)) for base,rows,fan,raw,*_ in records)
+
+    @classmethod
+    def from_residual_frames(cls,frames):
+        result=cls.__new__(cls);result._build(frames);return result
+
+    def _build(self,frames):
         initial=residual_hashes(0,(),())
         self.frames=[Frame(0,0,0,TreeHash.empty,0,EMPTY,*initial)];self.roots=[None];self.residuals=[((),())]
         self.histories={};self.catalogue=Directory(TreeHash,True);self.catalogue.append_leaf(self.frames[0].leaf());heads={}
         tree=None;end=0
-        for e,(base,rows,fan,raw,*_) in enumerate(records,1):
-            require(base==end and len(fan)>0,'different original source prefix');end+=len(fan)
-            runs,types=residual(base,rows,fan);cs,ts=residual_hashes(len(fan),runs,types)
+        for e,(base,width,rows,raw,runs,types) in enumerate(frames,1):
+            require(base==end and width>0,'different original source prefix');end+=width
+            cs,ts=residual_hashes(width,runs,types)
             for key,f,l,c in rows:
                 history=self.histories.setdefault(key,[]);require(not history or history[-1][0]<e,'duplicate group in frame')
                 history.append((e,f,l,c));heads[key]=advance(heads.get(key,START),e,f,l,c)
                 tree=put(tree,key,len(history),heads[key])
             count,digest=tree.ref if tree else (0,EMPTY)
-            record=Frame(e,base,len(fan),raw,count,digest,cs,ts)
+            record=Frame(e,base,width,raw,count,digest,cs,ts)
             self.frames.append(record);self.catalogue.append_leaf(record.leaf());self.roots.append(tree);self.residuals.append((runs,types))
 
     def frame(self,e):

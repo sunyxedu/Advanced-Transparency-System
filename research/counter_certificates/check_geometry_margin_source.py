@@ -24,22 +24,22 @@ import margin_source as margin
 from packed_digit_runs import require
 
 
-def build():
-    revision='354ffbb';root=Path.cwd();rel='research/counter_certificates/ct_semantic_vm'
-    sdk=root/'tmp/ct-semantic-vm-2026-11-18';target=(geo.AREA/'rv-target').resolve();arch='riscv32im-risc0-zkvm-elf'
+def build(*,revision='354ffbb',name='geometry_margin_source',folder=geo.AREA,image=geo.APPROVED):
+    root=Path.cwd();rel='research/counter_certificates/ct_semantic_vm'
+    sdk=root/'tmp/ct-semantic-vm-2026-11-18';target=(folder/'rv-target').resolve();arch='riscv32im-risc0-zkvm-elf'
     settings=dict(os.environ,RUSTC=str(sdk/'rust/bin/rustc'),CARGO_TARGET_DIR=str(target),CARGO_NET_OFFLINE='true',
         CARGO_TARGET_RISCV32IM_RISC0_ZKVM_ELF_RUSTFLAGS='-C passes=lower-atomic -C link-arg=-Ttext=0x00200800 -C panic=abort --cfg getrandom_backend="custom"')
-    geo.AREA.mkdir(parents=True,exist_ok=True)
-    with TemporaryDirectory(dir=geo.AREA) as temp:
+    folder.mkdir(parents=True,exist_ok=True)
+    with TemporaryDirectory(dir=folder) as temp:
         stage=Path(temp).resolve()
         with tarfile.open(fileobj=BytesIO(subprocess.check_output(['git','archive',revision,rel]))) as archive:archive.extractall(stage,filter='data')
         subprocess.run(['cargo','build','--offline','--locked','--release','--target',arch,'--manifest-path',stage/rel/'step/Cargo.toml',
-            '--bin','geometry_margin_source'],env=settings,check=True)
-        dest=stage/'image';id_=subprocess.check_output([HOST,'pack',target/arch/'release/geometry_margin_source',dest],text=True).strip()
-        require(id_==geo.APPROVED,'different installed geometric source');program=dest.read_bytes()
-        if (geo.AREA/'guest.bin').exists():require((geo.AREA/'guest.bin').read_bytes()==program,'different packed program')
-        (geo.AREA/'guest.bin').write_bytes(program);(geo.AREA/'guest.id').write_text(id_+'\n')
-        (geo.AREA/'rebuild.json').write_text(json.dumps(dict(image=id_,size=len(program),sha256=sha256(program).hexdigest(),
+            '--bin',name],env=settings,check=True)
+        dest=stage/'image';id_=subprocess.check_output([HOST,'pack',target/arch/'release'/name,dest],text=True).strip()
+        require(id_==image,'different installed geometric source');program=dest.read_bytes()
+        if (folder/'guest.bin').exists():require((folder/'guest.bin').read_bytes()==program,'different packed program')
+        (folder/'guest.bin').write_bytes(program);(folder/'guest.id').write_text(id_+'\n')
+        (folder/'rebuild.json').write_text(json.dumps(dict(image=id_,size=len(program),sha256=sha256(program).hexdigest(),
             commit=subprocess.check_output(['git','rev-parse',revision],text=True).strip()),indent=2)+'\n')
 
 
