@@ -5,6 +5,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from heapq import merge
 from itertools import groupby
+import os
 from pathlib import Path
 from struct import Struct
 
@@ -22,12 +23,18 @@ NODE=Struct('>HQQ32s')  # bit/256, child pointers or terminal payload pointer, d
 ROOT=Struct('>Q32s')
 SENTINEL=bytes(32)
 LENGTH=Struct('>I')
+RUN=Struct('>HBQQ')
+BLOCK_BYTES=8192
+
+
+def blocks(n):return (n+BLOCK_BYTES-1)//BLOCK_BYTES
 
 
 def records(path,form,stats=None):
     with path.open('rb') as src:
+        if stats is not None:stats['scan_read_blocks']+=blocks(path.stat().st_size)
         while True:
-            chunk=src.read(form.size*max(1,8192//form.size))
+            chunk=src.read(form.size*max(1,BLOCK_BYTES//form.size))
             if not chunk:return
             require(len(chunk)%form.size==0,'truncated external records')
             if stats is not None:stats['logical_read_bytes']+=len(chunk)
@@ -43,6 +50,7 @@ def external_sort(source,dest,width,capacity,fanin,stats):
     def spill():
         nonlocal count
         buf.sort();blob=b''.join(framed(v) for v in buf);run(0,count).write_bytes(blob);stats['logical_write_bytes']+=len(blob)
+        stats['scan_write_blocks']+=blocks(len(blob))
         count+=1;buf.clear()
     for data in source:
         require(type(data)is bytes and (0<len(data)<=2048 if width is None else len(data)==width),'invalid external sort record');buf.append(data)
@@ -57,6 +65,7 @@ def external_sort(source,dest,width,capacity,fanin,stats):
                 streams=(records(path,form,stats) if form else variable_records(path,stats) for path in paths)
                 for data, in merge(*streams):
                     external=framed(data);out.write(external);stats['logical_write_bytes']+=len(external)
+            stats['scan_write_blocks']+=blocks(run(stage+1,j).stat().st_size)
             for path in paths:path.unlink()
         count=(count+fanin-1)//fanin;stage+=1
     run(stage,0).replace(dest);stats['sort_merge_passes']+=stage
@@ -64,6 +73,7 @@ def external_sort(source,dest,width,capacity,fanin,stats):
 
 def variable_records(path,stats):
     with path.open('rb') as file:
+        stats['scan_read_blocks']+=blocks(path.stat().st_size)
         while True:
             prefix=file.read(LENGTH.size)
             if not prefix:return
@@ -75,13 +85,14 @@ def variable_records(path,stats):
 class Fan:
     def __init__(self,stack,scratch,stats,prefix):
         self.stack,self.scratch,self.stats,self.prefix=stack,scratch,stats,prefix
-        self.files={}
+        self.files={};self.sizes=defaultdict(int)
 
     def write(self,key,data):
         if key not in self.files:
             path=self.scratch/(self.prefix+'-'+'-'.join(map(str,key))+'.bin')
             self.files[key]=self.stack.enter_context(path.open('wb'));self.stats['nonempty_output_streams']+=1
         self.files[key].write(data);self.stats['logical_write_bytes']+=len(data)
+        old=self.sizes[key];self.sizes[key]+=len(data);self.stats['scan_write_blocks']+=blocks(self.sizes[key])-blocks(old)
 
 
 class Peek:
@@ -171,6 +182,9 @@ def route(changes,plans,depth,writers,stats):
 class Channels:
     def __init__(self,scratch,dest,stats):self.scratch,self.dest,self.stats=scratch,dest,stats;self.readers={}
 
+    def events(self,origin,side):
+        return records(self.scratch/f'edge-{origin}-{self.dest}-{side}.bin',EDGE,self.stats)
+
     def side(self,parent,side,intervals):
         prev=0;previous_source=258
         for dest,key,s,start,stop,origin in intervals:
@@ -178,7 +192,7 @@ class Channels:
                     (not prev or start==prev) and origin<previous_source,'incorrect historical child sequence')
             prev,previous_source=stop,origin;idx=(origin,side)
             if idx not in self.readers:
-                self.readers[idx]=Peek(records(self.scratch/f'edge-{origin}-{dest}-{side}.bin',EDGE,self.stats))
+                self.readers[idx]=Peek(self.events(origin,side))
             source=self.readers[idx]
             require(source.value is not None and source.value[:2]==(parent,start),'missing first child digest at active edge')
             time=start-1
@@ -188,6 +202,73 @@ class Channels:
         if prev:require(prev==MAX,'truncated child validity')
 
     def done(self):require(all(r.value is None for r in self.readers.values()),'unconsumed native history stream')
+
+
+class PackedInput(Channels):
+    """Multiple runs in each shared spool; only run boundary blocks can be shared."""
+    def __init__(self,spools,dest):
+        super().__init__(spools.scratch,dest,spools.stats)
+        self.bounds={};self.files={};self.pinned=[set(),set()];self.cache={};self.fetches=0;self.expected=0
+        index=spools.close(spools.dirs,(dest,))
+        if index is not None:
+            for source,side,lo,hi in records(index,RUN,self.stats):
+                require(lo<hi and (source,side) not in self.bounds,'bad historical run directory')
+                self.bounds[source,side]=lo,hi
+                self.pinned[side].update((lo//BLOCK_BYTES,(hi-1)//BLOCK_BYTES))
+        for side in range(2):
+            path=spools.close(spools.data,(dest,side))
+            if path is not None:
+                self.files[side]=path.open('rb',buffering=0);self.expected+=blocks(path.stat().st_size)
+        self.stats['peak_pinned_boundary_blocks']=max(self.stats['peak_pinned_boundary_blocks'],sum(map(len,self.pinned)))
+        self.stats['peak_incoming_runs']=max(self.stats['peak_incoming_runs'],len(self.bounds))
+
+    def block(self,side,index):
+        key=side,index
+        if key in self.cache:return self.cache[key]
+        v=os.pread(self.files[side].fileno(),BLOCK_BYTES,index*BLOCK_BYTES)
+        require(v,'bad packed native event offset');self.fetches+=1
+        self.stats['scan_read_blocks']+=1;self.stats['logical_read_bytes']+=len(v)
+        if index in self.pinned[side]:self.cache[key]=v
+        return v
+
+    def events(self,origin,side):
+        pos,stop=self.bounds[origin,side];carry=b''
+        while pos<stop:
+            index,offset=divmod(pos,BLOCK_BYTES);v=self.block(side,index)
+            n=min(stop-pos,len(v)-offset);require(n>0,'truncated chronological channel')
+            data=carry+v[offset:offset+n];pos+=n;used=len(data)//EDGE.size*EDGE.size
+            yield from EDGE.iter_unpack(memoryview(data)[:used]);carry=data[used:]
+        require(not carry,'misaligned packed historical run')
+
+    def done(self):
+        super().done()
+        require(set(self.bounds)==set(self.readers) and self.fetches==self.expected,
+                'packed history was not consumed in exactly one physical read per occupied block')
+        self.stats['packed_edge_reads']+=self.fetches
+        for f in self.files.values():f.close()
+
+
+class PackedEdges:
+    def __init__(self,context,scratch,stats):
+        self.scratch,self.stats=scratch,stats
+        self.data=Fan(context,scratch,stats,'packed-data');self.dirs=Fan(context,scratch,stats,'packed-index')
+        self.start={}
+
+    def write(self,key,data):
+        origin,dest,side=key;group=dest,side
+        self.start.setdefault((origin,dest,side),self.data.sizes[group]);self.data.write(group,data)
+        self.stats['peak_open_output_files']=max(self.stats['peak_open_output_files'],len(self.data.files)+len(self.dirs.files))
+
+    def finish_depth(self):
+        for (origin,dest,side),start in self.start.items():
+            self.dirs.write((dest,),RUN.pack(origin,side,start,self.data.sizes[dest,side]))
+        self.stats['packed_runs']+=len(self.start);self.start.clear()
+
+    @staticmethod
+    def close(group,key):
+        f=group.files.pop(key,None)
+        if f is None:return None
+        path=Path(f.name);f.close();return path
 
 
 def combined(bit,left,right,store,stats):
@@ -201,25 +282,28 @@ def combined(bit,left,right,store,stats):
         yield t,ptr,digest
 
 
-def compute(folder,scratch,epochs,stats,capacity,fanin):
+def compute(folder,scratch,epochs,stats,capacity,fanin,*,packed=True):
     """Consume birth and leaf change streams sorted by (route,epoch), with bound, already stored terminal payloads."""
     external_sort(final_topology(scratch/'births.bin',stats),scratch/'preorder.bin',TOPO.size,capacity,fanin,stats)
     levels=lifetimes(scratch/'preorder.bin',scratch,stats,capacity,fanin)
-    with (folder/'nodes').open('ab') as archive:
+    with ExitStack() as all_files:
+        archive=all_files.enter_context((folder/'nodes').open('ab'))
+        spools=PackedEdges(all_files,scratch,stats) if packed else None
         require(archive.tell()%NODE.size==0,'bad initial leaf file');count=archive.tell()//NODE.size
+        old_bytes=archive.tell()
         def store(bit,a,b,h):
             nonlocal count
             archive.write(NODE.pack(bit,a,b,h));stats['archive_bytes_written']+=NODE.size;count+=1;return count
         for depth in levels:
             by_node=groupby(records(scratch/f'routes-{depth}.bin',ROUTE,stats),lambda z:z[0])
             with ExitStack() as handles:
-                writers=Fan(handles,scratch,stats,'edge')
+                writers=spools if packed else Fan(handles,scratch,stats,'edge')
                 if depth==257:
                     leaves=groupby(records(scratch/'leaves.bin',EDGE,stats),lambda z:z[0])
                     for (k,changes),(v,steps) in zip(leaves,by_node,strict=True):
                         require(k==v,'mismatched terminal route');route(((t,p,h) for _,t,p,h in changes),steps,depth,writers,stats)
                 else:
-                    bank=Channels(scratch,depth,stats)
+                    bank=PackedInput(spools,depth) if packed else Channels(scratch,depth,stats)
                     groups=groupby(records(scratch/f'incoming-{depth}.bin',ROSTER,stats),lambda z:z[1])
                     for (k,edges),(v,steps) in zip(groups,by_node,strict=True):
                         require(k==v,'different canonical Patricia node');sides=[[],[]]
@@ -227,11 +311,15 @@ def compute(folder,scratch,epochs,stats,capacity,fanin):
                         stream=combined(depth-1,bank.side(k,0,sides[0]),bank.side(k,1,sides[1]),store,stats)
                         route(stream,steps,depth,writers,stats)
                     bank.done()
-    tree=Channels(scratch,0,stats)
-    path=scratch/'incoming-0.bin';head=Peek(tree.side(SENTINEL,0,records(path,ROSTER,stats) if path.exists() else ()))
-    ptr,digest=0,pat.EMPTY
-    with (folder/'roots').open('wb') as out:
-        for e in range(epochs+1):
-            if head.value is not None and head.value[0]==e:_,ptr,digest=head.take()
-            out.write(ROOT.pack(ptr,digest));stats['archive_bytes_written']+=ROOT.size
-    require(head.value is None,'native update after last publication');tree.done()
+                if packed:spools.finish_depth()
+        tree=PackedInput(spools,0) if packed else Channels(scratch,0,stats)
+        path=scratch/'incoming-0.bin';head=Peek(tree.side(SENTINEL,0,records(path,ROSTER,stats) if path.exists() else ()))
+        ptr,digest=0,pat.EMPTY
+        with (folder/'roots').open('wb') as out:
+            for e in range(epochs+1):
+                if head.value is not None and head.value[0]==e:_,ptr,digest=head.take()
+                out.write(ROOT.pack(ptr,digest));stats['archive_bytes_written']+=ROOT.size
+        require(head.value is None,'native update after last publication');tree.done()
+        if packed:require(not spools.data.files and not spools.dirs.files and not spools.start,'unconsumed historical output channel')
+    stats['scan_write_blocks']+=blocks((folder/'nodes').stat().st_size)-blocks(old_bytes)
+    stats['scan_write_blocks']+=blocks((folder/'roots').stat().st_size)

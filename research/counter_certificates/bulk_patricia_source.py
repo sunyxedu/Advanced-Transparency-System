@@ -11,6 +11,8 @@ from tempfile import TemporaryDirectory
 
 from balance_radix import Head
 import bulk_patricia_timelines as timelines
+import bulk_bi_issuances as certified
+from checkpoint_buffer import compact_ref
 from checkpoint_service import State
 from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
@@ -21,7 +23,7 @@ import nested_binary_control as typed
 import nested_postings as posts
 import nested_terminal as term
 from packed_digit_runs import require
-from rfc_catalog_query import consistency_path,verify_consistency
+from rfc_catalog_query import consistency_path,inclusion_path,verify_consistency
 import single_posting_merkle as pat
 
 
@@ -39,25 +41,33 @@ def item(data):
     v=term.Item(num,height,posts.Ref(first,last,count,digest),top);v.encode();return v
 
 
-def normalize(folder,scratch,raw_rows,dates,mapper,stats,batch):
+def normalize(folder,scratch,raw_rows,dates,mapper,stats,batch,source):
     iterator=iter(raw_rows);peaks=[];position=0
     with ExitStack() as stack:
         raw,offsets,merkle,cuts=[stack.enter_context((folder/k).open('wb')) for k in ('raw','offsets','raw-merkle','raw-cuts')]
+        forests=stack.enter_context((scratch/'raw-forests.bin').open('wb')) if source else None
         cuts.write(CUT.pack(0,TreeHash.empty));stats['archive_bytes_written']+=CUT.size
         for epoch,end in enumerate(dates,1):
+            stats['publications']=epoch
             require(type(end)is int and position<=end<timelines.MAX,'invalid raw publication calendar')
+            if source:require(0<end-position<=1<<20,'invalid clock in original source ABI')
+            tiles=certified.Tiles(position,end) if source else None
             while position<end:
                 group=list(islice(iterator,min(batch,end-position)));require(group,'missing original records')
                 applied=mapper(group)
                 for row,labels in zip(group,applied,strict=True):
                     require(type(row)is bytes and len(row)<1<<32,'original record too large')
                     offsets.write(U64.pack(raw.tell()));raw.write(SIZE.pack(len(row)));raw.write(row)
-                    leaf=TreeHash.leaf(row);h=leaf;merkle.write(h);width=position
+                    leaf=TreeHash.leaf(row);h=leaf;merkle.write(h);width=position;height=1
+                    end_tile=tiles is not None and position+1==tiles.end;tile=leaf if end_tile and tiles.current==1 else None
                     stats['archive_bytes_written']+=U64.size+SIZE.size+len(row)+32
                     while width&1:
-                        h=TreeHash.join(peaks.pop(),h);merkle.write(h);width>>=1
+                        h=TreeHash.join(peaks.pop(),h);merkle.write(h);width>>=1;height*=2
+                        if end_tile and tiles.current==height:tile=h
                         stats['original_perfect_joins']+=1;stats['archive_bytes_written']+=32
                     peaks.append(h)
+                    if end_tile:
+                        require(tile is not None,'missing original aligned source tree');tiles.add(tile)
                     for name in labels:
                         require(key_bytes(name),'unacceptable key from original mapper')
                         yield OCC.pack(route(name).to_bytes(32,'big'),epoch,position,leaf)+name
@@ -68,6 +78,7 @@ def normalize(folder,scratch,raw_rows,dates,mapper,stats,batch):
                 root=peaks[-1]
                 for prior in reversed(peaks[:-1]):root=TreeHash.join(prior,root);stats['raw_publication_joins']+=1
             cuts.write(CUT.pack(end,root));stats['archive_bytes_written']+=CUT.size
+            if forests is not None:forests.write(tiles.root());stats['logical_write_bytes']+=32
         require(next(iterator,None) is None,'original records follow terminal publication')
     stats['original_rows']=position
 
@@ -87,12 +98,13 @@ class HistoryStore:
         return v,p
 
 
-def leaf_changes(folder,scratch,stats):
+def leaf_changes(folder,scratch,stats,source):
     def read_events():
         for raw, in timelines.variable_records(scratch/'events.bin',stats):
             require(len(raw)>OCC.size,'empty keyed occurrence');yield (*OCC.unpack_from(raw),raw[OCC.size:])
     with ExitStack() as stack:
         births,changes=[stack.enter_context((scratch/k).open('wb')) for k in ('births.bin','leaves.bin')]
+        groups=stack.enter_context((scratch/'unsorted-groups.bin').open('wb')) if source else None
         nodes,payloads,postfile=[stack.enter_context((folder/k).open('wb')) for k in ('nodes','leaf-data','postings')]
         storage=HistoryStore(postfile,stats);node_id=0
         for key,ks in groupby(read_events(),lambda r:r[0]):
@@ -110,6 +122,9 @@ def leaf_changes(folder,scratch,stats):
                     require(p>previous,'unordered original occurrence');previous=p;last_hash=h
                     entry=storage.append(posts.atom(p,h),0,0,h);posts.carry(count,peaks,entry,storage.join_posts);count+=1
                 root=posts.fold(peaks,storage.join_posts);require(root is not None,'empty temporal key group')
+                if groups is not None:
+                    value=U64.pack(epoch)+name+b'\0'+key+compact_ref(root[0]);groups.write(SIZE.pack(len(value))+value)
+                    stats['logical_write_bytes']+=SIZE.size+len(value)
                 belt._append_value((term.one(root[0]),root[1]));v,pp=belt.root
                 digest=pat.leaf(routed,typed.head(v)).digest;node_id+=1
                 payloads.write(PAYLOAD.pack(key,v.encode(),pp));nodes.write(timelines.NODE.pack(256,node_id,0,digest))
@@ -118,16 +133,21 @@ def leaf_changes(folder,scratch,stats):
         stats['posting_records']=storage.last
 
 
-def build(folder,raw_rows,dates,mapper,*,batch=128,sort_records=8192,merge_fanin=16):
+def build(folder,raw_rows,dates,mapper,*,batch=128,sort_records=8192,merge_fanin=16,source=None):
     folder=Path(folder);require(not folder.exists() and batch>0,'require an unused destination and a nonempty input batch')
     folder.parent.mkdir(exist_ok=True,parents=True);stats=defaultdict(int)
     with TemporaryDirectory(dir=folder.parent) as stage, TemporaryDirectory(dir=folder.parent) as work:
         root=Path(stage)/'archive';root.mkdir();scratch=Path(work)
-        events=normalize(root,scratch,raw_rows,dates,mapper,stats,batch)
+        events=normalize(root,scratch,raw_rows,dates,mapper,stats,batch,source)
         timelines.external_sort(events,scratch/'events.bin',None,sort_records,merge_fanin,stats)
-        leaf_changes(root,scratch,stats)
-        timelines.compute(root,scratch,len(dates),stats,sort_records,merge_fanin)
-        stats['publications']=len(dates);(root/'metrics.json').write_text(json.dumps(dict(stats),sort_keys=True,indent=2)+'\n')
+        leaf_changes(root,scratch,stats,source)
+        stats['scan_write_blocks']+=sum(timelines.blocks((scratch/k).stat().st_size) for k in ('births.bin','leaves.bin'))
+        stats['scan_write_blocks']+=sum(timelines.blocks((root/k).stat().st_size) for k in ('nodes','leaf-data','postings','raw','offsets','raw-merkle','raw-cuts'))
+        epochs=stats['publications'];timelines.compute(root,scratch,epochs,stats,sort_records,merge_fanin)
+        if source:
+            stats['scan_write_blocks']+=sum(timelines.blocks((scratch/k).stat().st_size) for k in ('raw-forests.bin','unsorted-groups.bin'))
+            certified.finish(root,scratch,epochs,source,stats,sort_records,merge_fanin)
+        (root/'metrics.json').write_text(json.dumps(dict(stats),sort_keys=True,indent=2)+'\n')
         root.rename(folder)
     return dict(stats)
 
@@ -136,12 +156,13 @@ def build(folder,raw_rows,dates,mapper,*,batch=128,sort_records=8192,merge_fanin
 class RawCut:
     data:object
     n:int
+    file:str='raw-merkle'
 
     def subroot(self,a,w):
         require(0<=a<a+w<=self.n,'subtree outside original cutoff');height=w.bit_length()-1;unit=1<<height
         require(a%unit==0,'noncanonical original SHA subtree')
         end=a+unit;index=2*(end-1)-(end-1).bit_count()+height
-        digest=self.data.field('raw-merkle',32,index)
+        digest=self.data.field(self.file,32,index)
         return digest if w==unit else TreeHash.join(digest,self.subroot(end,w-unit))
 
 
@@ -167,6 +188,11 @@ class Reader:
     def state(self,e):
         n,h=self.record('raw-cuts',CUT,e);ptr,m=self.record('roots',timelines.ROOT,e);return State(n,h,m),ptr
 
+    def issuance(self,e):
+        num=(self.folder/'issuance-vm').stat().st_size//32-1;require(type(e)is int and 0<=e<=num,'invalid original issuance selector')
+        state,_=self.state(e);vm=self.field('issuance-vm',32,e)
+        return [e,state.encode(),vm,inclusion_path(RawCut(self,num,'issuance-merkle'),e-1) if e else ()]
+
     def raw(self,p):
         at,=self.record('offsets',U64,p);f=self.file('raw');f.seek(at);prefix=f.read(4);require(len(prefix)==4,'missing original body')
         n,=SIZE.unpack(prefix);v=f.read(n);require(len(v)==n,'truncated original bytes');self.reads['raw']+=1;return v
@@ -176,7 +202,7 @@ class Reader:
 
     def evidence(self,epoch,pin,key,low,high,latest):
         state,ptr=self.state(epoch);require(0<=low<=high<=pin<=state.size and type(latest)is bool,'bad original indexed interval')
-        routed=route(key);siblings=bytearray();branches=bytearray();raw=[];entry=[0];pp=0
+        routed=route(key);siblings=bytearray();entry=[0];pp=0
         while ptr:
             bit,l,r,_=self.record('nodes',timelines.NODE,ptr-1)
             if bit==256:
@@ -186,16 +212,20 @@ class Reader:
                 break
             step=pat.direction(routed,bit);ptr,sib=(r,l) if step else (l,r)
             siblings.extend(bytes([bit])+self.record('nodes',timelines.NODE,sib-1)[3])
-        pending=[pp] if pp and low<high else []
+        changes,raw=self.posting_evidence(pp,low,high,latest)
+        path=consistency_path(RawCut(self,state.size),pin)
+        return caps.encode([b'BTtime01',entry,bytes(siblings),changes,raw,b''.join(path)])
+
+    def posting_evidence(self,pp,low,high,latest):
+        branches=bytearray();raw=[];pending=[self.post(pp)] if pp and low<high else []
         while pending:
-            p=pending.pop();v,l,r,_=self.post(p)
+            v,l,r,_=pending.pop()
             if v.last<low or v.first>=high:continue
             if v.count==1:raw.append(self.raw(v.first));continue
-            left=self.post(l)[0];right=self.post(r)[0];branches.extend(left.encode()+right.encode())
-            if latest:pending.append(r if right.first<high else l)
-            else:pending.extend((r,l))
-        path=consistency_path(RawCut(self,state.size),pin)
-        return caps.encode([b'BTtime01',entry,bytes(siblings),bytes(branches),raw,b''.join(path)])
+            left=self.post(l);right=self.post(r);branches.extend(left[0].encode()+right[0].encode())
+            if latest:pending.append(right if right[0].first<high else left)
+            else:pending.extend((right,left))
+        return bytes(branches),raw
 
 
 def verify(state,pin,raw_root,key,low,high,latest,packet):
@@ -214,6 +244,11 @@ def verify(state,pin,raw_root,key,low,high,latest,packet):
         require(len(entry)==2 and entry[0]==2,'unknown historical terminal');v=item(entry[1]);head=typed.head(v);root=v.ref;occupant=q
         require(root.last<state.size,'posting after held original cutoff')
     sib=tuple((path[i],path[i+1:i+33]) for i in range(0,len(path),33));pat.Path(occupant,head,sib).open(state.mapping,q)
+    return posting_read(root,low,high,latest,changes,bodies)
+
+
+def posting_read(root,low,high,latest,changes,bodies):
+    require(type(changes)is bytes and type(bodies)is list,'bad original posting proof bodies')
     pending=[root] if root and low<high else [];at=idx=0;answer=[]
     while pending:
         v=pending.pop()
