@@ -27,14 +27,15 @@ class Cell:
 
 
 class Bank:
-    def __init__(self):
+    def __init__(self,route_dictionary=()):
         self.cells=[]
         self.indices={}
         self.patterns={}
         self.snapshots=[]
+        self.high=-1
         self.births={}
-        self.names=[]
-        self.name_ids={}
+        self.names=sorted(set(route_dictionary))
+        self.name_ids={k:j for j,k in enumerate(self.names)}
 
     def remember(self,cell):
         if cell is None:return
@@ -49,6 +50,7 @@ class Bank:
 
     def carried(self,k,at):
         if k in self.births and at<self.births[k]:return None
+        if at>self.high:return UNKNOWN
         for later,node in self.snapshots:
             if later<at:continue
             v=node
@@ -117,13 +119,12 @@ def encode(root,routes,heads,bank,*,at,reuse=True,depth=0):
         carry=bank.indices.get(node.digest)
         if carry is not None and bank.cells[carry].sample is not None:return hidden(node,bank)
         a,b=node.left,node.right
-        # Anchor depth is precomputed by the original persistent archive. Select
-        # a shallow descendant without walking a whole subtree for an absence.
-        da=0 if type(a) is pat.Leaf else a.anchor_depth
-        db=0 if type(b) is pat.Leaf else b.anchor_depth
-        if da<=db:
-            anchors[a.digest]=a;return branch(node,anchor_key(a.digest),hidden(b,bank))
-        anchors[b.digest]=b;return branch(node,hidden(a,bank),anchor_key(b.digest))
+        # Exact current wire size includes prefix-compressed names and previously
+        # authenticated digest references. A closest leaf need not be cheapest.
+        anchors[a.digest]=a;anchors[b.digest]=b
+        first=branch(node,anchor_key(a.digest),hidden(b,bank))
+        second=branch(node,hidden(a,bank),anchor_key(b.digest))
+        return first if len(first)<=len(second) else second
     anchors={}
     def visit(node,queries,known,remaining):
         if node is None:return b'\0'
@@ -151,7 +152,8 @@ def encode(root,routes,heads,bank,*,at,reuse=True,depth=0):
 
 
 def decode(packet,root,routes,heads,bank,*,at,reuse=True,items=None):
-    require(len(routes)==len(heads)==len(set(routes)),'incorrect native lookup declarations')
+    require(type(at) is int and 0<=at<1<<64 and len(routes)==len(heads)==len(set(routes)),
+            'incorrect native lookup declarations')
     pending=[];cross=0
     for k,w in zip(routes,heads,strict=True):
         previous=bank.carried(k,at) if reuse else UNKNOWN
@@ -160,7 +162,7 @@ def decode(packet,root,routes,heads,bank,*,at,reuse=True,items=None):
     if not packet:
         require(not pending,'missing original directory verification')
         return dict(forks=0,leaves=0,previous_cells=0,temporal_exclusions=0,cross_time_terminals=cross,new_patterns=0)
-    r=Reader(packet);new=[];forks=leaves=references=0
+    r=Reader(packet);new=[];referenced=set();forks=leaves=references=0
     def parse(parent=-1):
         nonlocal forks,leaves,references
         tag=r.number(1)
@@ -169,7 +171,7 @@ def decode(packet,root,routes,heads,bank,*,at,reuse=True,items=None):
         if tag==1:node=Cell(r.take(32))
         elif tag==2:
             j=natural(r);require(j<len(bank.cells),'unknown earlier native cell');node=bank.cells[j]
-            require(node.bit<0 or parent<node.bit,'misplaced historical fork');references+=1
+            require(node.bit<0 or parent<node.bit,'misplaced historical fork');references+=1;referenced.add(node.digest)
         elif tag in (3,4,5):
             if tag==4:
                 j=natural(r);require(j<len(routes) and heads[j] is not None,'incorrect current target leaf')
@@ -179,6 +181,7 @@ def decode(packet,root,routes,heads,bank,*,at,reuse=True,items=None):
                 else:
                     j=natural(r);require(j<len(bank.names),'unknown route key');k=bank.names[j]
                 h=Head(natural(r),natural(r),r.take(32))
+            require(h.last<=at,'posting head exceeds its authenticated source prefix')
             node=Cell(pat.leaf(k,h).digest,key=k,head=h,sample=k);leaves+=1
         else:
             require(tag==6,'invalid historical Patricia operation');bit=r.number(1)
@@ -196,11 +199,17 @@ def decode(packet,root,routes,heads,bank,*,at,reuse=True,items=None):
     learned={};named={};stops=0
     def learn(pattern,bound):
         learned[pattern]=min(learned.get(pattern,bound),bound)
-    def inspect(v,targets,known,carried):
+    def inspect(v,targets,known,carried,cached=False):
         nonlocal stops
         if v is None:
             require(all(w is None for _,w in targets),'positive in empty original state');return
+        cached=cached or v.digest in referenced
+        if cached and not targets:
+            if carried[0]:learn(carried,at)
+            if v.sample is not None:learn((ALL,v.sample),at)
+            return
         if v.key is not None:
+            require(v.head.last<=at,'reused leaf is newer than original issuance')
             require(all((v.head if v.key==k else None)==w for k,w in targets),'wrong present/absent native route')
             learn((ALL,v.key),v.head.last-v.head.count+1)
             if v.head.count==1:named[v.key]=v.head.last
@@ -220,8 +229,8 @@ def decode(packet,root,routes,heads,bank,*,at,reuse=True,items=None):
         require(not ((x^carried[1])&m&carried[0]),'inconsistent ancestor routing facts')
         m|=carried[0];x|=carried[1]
         digit=1<<(255-v.bit)
-        inspect(v.left,[(k,w) for k,w in keep if not k&digit],left,(m|digit,x))
-        inspect(v.right,[(k,w) for k,w in keep if k&digit],right,(m|digit,x|digit))
+        inspect(v.left,[(k,w) for k,w in keep if not k&digit],left,(m|digit,x),cached)
+        inspect(v.right,[(k,w) for k,w in keep if k&digit],right,(m|digit,x|digit),cached)
     inspect(node,pending,bank.licensed(at) if reuse else (),(0,0))
     for v in new:bank.remember(v)
     if items is not None:
@@ -236,5 +245,6 @@ def decode(packet,root,routes,heads,bank,*,at,reuse=True,items=None):
         require(bank.births.setdefault(k,first)==first,'contradictory original key birth')
     for p,bound in learned.items():bank.patterns[p]=min(bank.patterns.get(p,bound),bound)
     bank.snapshots.append((at,node))
+    bank.high=max(bank.high,at)
     return dict(forks=forks,leaves=leaves,previous_cells=references,temporal_exclusions=stops,
                 cross_time_terminals=cross,new_patterns=len(learned))
