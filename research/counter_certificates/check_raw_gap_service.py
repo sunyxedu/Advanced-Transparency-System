@@ -105,7 +105,7 @@ def pack_cases(case,n,budget,*,pages=False):
     print(case,n,len(tests),flush=True)
 
 
-def child(case,role,area,raw,warm,pages=False,sparse=False):
+def child(case,role,area,raw,warm,pages=False,sparse=False,spans=None):
     _,trust,_,wasm,vm,go=config(case)
     guard=ROOT/case/('guard-sparse' if sparse else 'guard')/'check'
     profile=json.loads((guard.parent/'profile.json').read_bytes())
@@ -117,15 +117,16 @@ def child(case,role,area,raw,warm,pages=False,sparse=False):
                                    through_terminal=True,transport_batch=256)
     else:
         packet=transport((area/('warm' if warm else 'wire')).read_bytes())
-        pin=(ROOT/('raw-gap-pages.id' if pages else 'raw-gap.id')).read_text().strip()
+        pin=(ROOT/('raw-span.id' if spans is not None else 'raw-gap-pages.id' if pages else 'raw-gap.id')).read_text().strip()
         approved=Path('installed.journal').read_bytes() if warm else None
         ans,stats=read(trust,role,dates,q,packet,pin,Path('stock-verifier').resolve(),guard,go,
                        installed_journal=approved,sparse=sparse)
     return caps.encode([sha256(caps.encode(v)).digest() for v in ans]),stats
 
 
-def verify(case,n,budget,pages=False,sparse=False):
-    base=ROOT/(case+str(n))/(('p' if pages else 'b')+str(budget));checks={}
+def verify(case,n,budget,pages=False,sparse=False,spans=None):
+    stem='span'+str(spans)+'-' if spans is not None else 'p' if pages else 'b'
+    base=ROOT/(case+str(n))/(stem+str(budget));checks={}
     store,_,_,wasm,vm,go=config(case)
     guard=ROOT/case/('guard-sparse' if sparse else 'guard')/'check'
     for name,v in json.loads((base/'packets.json').read_bytes()).items():
@@ -134,7 +135,7 @@ def verify(case,n,budget,pages=False,sparse=False):
             with TemporaryDirectory() as folder:
                 tmp=Path(folder)
                 for f in (store/'trust',wasm,vm,go,guard,guard.parent/'profile.json',ROOT/'raw-sha.so',
-                          ROOT/('raw-gap-pages.id' if pages else 'raw-gap.id')):
+                          ROOT/('raw-span.id' if spans is not None else 'raw-gap-pages.id' if pages else 'raw-gap.id')):
                     link=tmp/f;link.parent.mkdir(parents=True,exist_ok=True);link.symlink_to(f.resolve())
                 (tmp/'stock-verifier').symlink_to(HOST.resolve())
                 if key=='installed' and v['receipt_bytes']:
@@ -142,7 +143,8 @@ def verify(case,n,budget,pages=False,sparse=False):
                     (tmp/'installed.journal').symlink_to((base/'native.verified').resolve())
                 elif key=='installed':(tmp/'installed.journal').write_bytes(b'')
                 cmd=[sys.executable,ENTRY,'child',case,str(n),str(budget),'--area',str(area),'--role',role,*flags,
-                     *(['--pages'] if pages else []),*(['--sparse-memory'] if sparse else [])]
+                     *(['--pages'] if pages else []),*(['--sparse-memory'] if sparse else []),
+                     *(['--spans',str(spans)] if spans is not None else [])]
                 r=subprocess.run(cmd,cwd=tmp,capture_output=True)
                 if r.returncode:raise RuntimeError(r.stderr.decode())
                 assert r.stdout==(area/'expected').read_bytes()
@@ -158,13 +160,14 @@ if __name__=='__main__':
     p.add_argument('--area',type=Path);p.add_argument('--role');p.add_argument('--raw',action='store_true');p.add_argument('--warm',action='store_true')
     p.add_argument('--pages',action='store_true')
     p.add_argument('--sparse-memory',action='store_true')
+    p.add_argument('--spans',type=int)
     a=p.parse_args()
     if a.action=='make':make(a.case,a.n,a.budget)
     if a.action=='prove':
         job=ROOT/(a.case+str(a.n))/('b'+str(a.budget))/'native.job'
         for step in ('execute','prove','verify'):guest(job,step)
     if a.action=='pack':pack_cases(a.case,a.n,a.budget,pages=a.pages)
-    if a.action=='verify':verify(a.case,a.n,a.budget,a.pages,a.sparse_memory)
+    if a.action=='verify':verify(a.case,a.n,a.budget,a.pages,a.sparse_memory,a.spans)
     if a.action=='child':
-        result,stats=child(a.case,a.role,a.area,a.raw,a.warm,a.pages,a.sparse_memory)
+        result,stats=child(a.case,a.role,a.area,a.raw,a.warm,a.pages,a.sparse_memory,a.spans)
         sys.stdout.buffer.write(result);print(json.dumps(stats),file=sys.stderr)

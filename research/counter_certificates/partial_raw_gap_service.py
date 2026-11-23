@@ -80,6 +80,7 @@ class SparseRow:
     missing:list
     digest:bytes
     facts:list
+    complete_value:bytes|None=None
 
     def dense(self):
         out=bytearray(self.n)
@@ -200,12 +201,17 @@ def answer(trust,role,calendar,questions,issued,leaves,labels,full):
 
 
 def read(trust,role,dates,questions,packet,approved_guest,host,guard,go,*,installed_journal=None,sparse=False):
-    require(type(packet) is list and len(packet)==8 and packet[0] in (b'RGlog001',b'RGpage01'),'unknown source proof')
+    require(type(packet) is list and len(packet)==8 and packet[0] in (b'RGlog001',b'RGpage01',b'RSlog001'),'unknown source proof')
     paged=packet[0]==b'RGpage01'
+    spans=packet[0]==b'RSlog001'
     _,signal,encoded,receipt,first,side,overlay,scope=packet
     require(scope==dates and type(encoded) is list and dates and len(encoded)==dates[-1] and type(receipt) is bytes
             and type(side) is bytes and type(overlay) is list,'wrong original log extent')
-    source=[sparse_opened(v,terms=paged) for v in encoded]
+    if spans:
+        from raw_span_projection import parse_span
+        source=[parse_span(v) for v in encoded]
+    else:
+        source=[sparse_opened(v,terms=paged) for v in encoded]
     leaves=[r.digest for r in source];facts=[v for r in source for v in r.facts]
     issued,high=raw_context(trust,dates,questions,signal,leaves,go)
     if facts:
@@ -217,7 +223,10 @@ def read(trust,role,dates,questions,packet,approved_guest,host,guard,go,*,instal
         else:
             require(not receipt,'unexpected repeated installed source proof')
             journal=installed_journal
-        if paged:
+        if spans:
+            from raw_span_projection import accept
+            accept(journal,first,facts,side)
+        elif paged:
             from raw_gap_pages import accept_pages
             accept_pages(journal,first,facts,side)
         else:
@@ -232,14 +241,17 @@ def read(trust,role,dates,questions,packet,approved_guest,host,guard,go,*,instal
                 and type(item[1]) is bytes and item[0] not in patch,'invalid returned data')
         i,data=item
         patch[i]=source[i].patch(data)
-    full_rows=patch.copy()
+    full_rows={i:r.complete_value for i,r in enumerate(source) if r.complete_value is not None}
+    require(not full_rows.keys()&patch.keys(),'duplicate original body')
+    full_rows.update(patch)
     def full(i):
         if i not in full_rows:
             require(not source[i].missing,'omitted bytes of a requested original record')
             full_rows[i]=source[i].dense()
         return full_rows[i]
     result,used=answer(trust,role,dates,questions,issued,leaves,labels,full)
-    require(set(patch)=={i for i in used if source[i].missing},'unneeded or missing original output patch')
+    require(set(patch)=={i for i in used if source[i].missing and source[i].complete_value is None},
+            'unneeded or missing original output patch')
     return result,dict(external_signed_size=high,source_rows=len(source),gaps=len(facts),
         masked_bytes=sum(r.n-sum(len(v) for _,v in r.chunks) for r in source),
         supplied_mapper_bytes=sum(sum(len(v) for _,v in r.chunks) if sparse else r.n for r in source),
