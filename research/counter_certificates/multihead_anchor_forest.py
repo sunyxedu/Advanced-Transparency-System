@@ -110,7 +110,7 @@ class Planner:
         best=None
         for mask in range(1<<len(representatives)):
             elected=tuple(i for j,i in enumerate(representatives) if mask>>j&1)
-            for flags in range(1<<len(self.ragged)):
+            for flags in self.masks(elected):
                 candidate=self.candidate(elected,flags)
                 if candidate is None:continue
                 key=(*candidate.cost,len(elected),elected,flags)
@@ -118,8 +118,22 @@ class Planner:
         require(best is not None,'no authenticated raw opening for all demanded bodies')
         return best[1]
 
-    def verify(self,plan,bodies,known,checks,extra):
-        """Known roots must already be authenticated. Every active list checksum is independently held."""
+    def masks(self,elected):
+        """Only branch at reachable suffix nodes whose expansion could deliver a new child."""
+        initial=set(self.trusted).union(*(self.lists[i] for i in elected))
+        stack=[(0,initial,0)]
+        while stack:
+            first,allowed,flags=stack.pop()
+            for i in range(first,len(self.ragged)):
+                v=self.ragged[i]
+                if v not in allowed:continue
+                l,r=children(v)
+                if v not in self.trusted or l not in self.trusted or r not in self.trusted:
+                    stack.append((i+1,allowed|{l,r},flags|(1<<i)))
+            yield flags
+
+    def derive(self,plan,bodies,known,extra):
+        """Reconstruct literal values; callers MUST check every active list against its binding authority."""
         require(isinstance(plan,Forest) and self.candidate(plan.lists,plan.ragged)==plan,
                 'opening forest does not license every original body')
         require(set(bodies)==self.targets and all(type(v) is bytes for v in bodies.values())
@@ -136,6 +150,11 @@ class Planner:
         for p,body in bodies.items():bind((p,1),TreeHash.leaf(body))
         for v in plan.joins:
             l,r=children(v);bind(v,TreeHash.join(vals[l],vals[r]))
+        return vals
+
+    def verify(self,plan,bodies,known,checks,extra):
+        """Known roots must already be authenticated. Every active list checksum is independently held."""
+        vals=self.derive(plan,bodies,known,extra)
         for i in plan.lists:
             n,expected=checks[i]
             require(anchor_digest(n,self.lists[i],lambda a,b:vals[a,b])==expected,'wrong original anchor checksum')
