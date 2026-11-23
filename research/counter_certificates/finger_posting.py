@@ -58,9 +58,12 @@ class Archive:
         return self.deep(tree.left, self.push(tree.middle, carry), (suffix[3], element))
 
     def append(self, p, original_leaf):
-        require(self.tree is None or self.tree.node.ref.last < p, "non-chronological occurrence")
+        self.append_node(native.Node.single(p, original_leaf))
+
+    def append_node(self, node):
+        require(self.tree is None or self.tree.node.ref.last < node.ref.first, "non-chronological posting")
         before = self.joins
-        self.tree = self.push(self.tree, native.Node.single(p, original_leaf))
+        self.tree = self.push(self.tree, node)
         self.leaves += 1
         self.maximum = max(self.maximum, self.joins - before)
 

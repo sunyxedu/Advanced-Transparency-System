@@ -8,19 +8,21 @@ from block_lifetime_source import Releases
 import external_prefix_caps as wire
 from finger_posting import Archive
 import nested_binary_control as typed
+import nested_postings
 from packed_digit_runs import require
 import shared_manifest_source as carry
 from shared_order_source import records
 
 
 class FingerReleases(Releases):
+    domain = b"FPsched1"
     def __init__(self, width):
         super().__init__(width, covering=True)
         self.logs, self.versions = {}, {}
         self.occurrences = self.canonical_joins = self.wrapped_heads = 0
         self.normalized_cpu = self.finger_cpu = self.group_authority_cpu = self.outer_cpu = 0
 
-    def accept(self, trust, host, notes, receipt, signed, opened, incidence):
+    def accept(self, trust, host, notes, receipt, signed, opened, incidence=None):
         start = process_time()
         verified = carry.verify(trust, receipt, host, signed, opened, notes)
         self.group_authority_cpu += process_time() - start
@@ -39,7 +41,7 @@ class FingerReleases(Releases):
         self.statements = statements
         self.scope, self.views, self.grouped = scope, source.binary_views, source.grouped_views
         if not self.schedules:
-            self.schedules.append(sha256(wire.encode([b"FPsched1", scope, self.publisher.window])).digest())
+            self.schedules.append(sha256(wire.encode([self.domain, scope, self.publisher.window])).digest())
         seal = sha256(wire.encode([b"FPflush1", self.schedules[-1], known, len(statements), self.views[-1].encode(),
                                   self.grouped[-1].root, self.grouped[-1].cut.wire()])).digest()
         self.schedules.extend([seal] * (len(statements) - known))
@@ -88,3 +90,33 @@ class FingerReleases(Releases):
     def serving_data(self, source):
         return SimpleNamespace(raw=source.raw, tree=source.tree, views={"ordinary": self.views, "grouped": self.grouped},
                                ordinary=SimpleNamespace(versions=self.versions))
+
+
+class FingerGroups(FingerReleases):
+    """Preserve each genuine NP group intact. Publishing requires only its source-confirmed root descriptor."""
+    domain = b"FGsched1"
+
+    def install_frames(self, manifests, material=None):
+        for m in manifests:
+            start = process_time()
+            edits = {}
+            for key, ref in m.rows:
+                if key not in self.logs:
+                    self.logs[key] = Archive()
+                node = material[key, ref.first] if material is not None else nested_postings.Node(ref)
+                require(node.ref == ref, "wrong original group root")
+                self.logs[key].append_node(node)
+                part = self.logs[key].part()
+                dates, versions = self.versions.setdefault(key, ([], []))
+                dates.append(m.base + m.count)
+                versions.append(part)
+                edits[key.to_bytes(32, "big")] = typed.head(part.item).posting
+                self.occurrences += ref.count
+            self.wrapped_heads += len(edits)
+            self.finger_cpu += process_time() - start
+            start = process_time()
+            self.publisher.append(edits)
+            self.outer_cpu += process_time() - start
+        start = process_time()
+        self.publisher.flush()
+        self.outer_cpu += process_time() - start

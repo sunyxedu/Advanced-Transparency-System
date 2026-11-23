@@ -4,6 +4,7 @@ import argparse
 from bisect import bisect_left
 from collections import Counter, defaultdict
 from dataclasses import replace
+from copy import deepcopy
 from hashlib import sha256
 import json
 import os
@@ -23,12 +24,13 @@ from check_shared_window_service import wanted
 from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as wire
-from finger_cover_source import FingerReleases
+from finger_cover_source import FingerGroups, FingerReleases
 from later_cover_directory import Boundary
 from margin_source import AREA as MARGIN
 from multihead_repair_receiver import best_transport
 from original_extension_indexes import build_case
 from packed_digit_runs import require
+from rfc_catalog_query import consistency_path, verify_consistency
 import shared_manifest_source as carry
 
 
@@ -87,9 +89,10 @@ def paired(modes, qs, expected, role, *, registered):
     return result, packets
 
 
-def reread(trust, host, notes, qs, role, recorded, packets, finger, expected_pins):
+def reread(trust, host, notes, qs, role, recorded, packets, name, expected_pins):
     """First reader needs only the original profile, real receipts/openings, public questions and received bytes."""
-    issuer = FingerReleases(2) if finger else Releases(2, covering=True)
+    issuer = {"native": lambda: Releases(2, covering=True), "finger": lambda: FingerReleases(2),
+              "keep-groups": lambda: FingerGroups(2)}[name]()
     with TemporaryDirectory() as scratch:
         path = Path(scratch) / "original.receipt"
         for stage in wire.decode(wire.encode(recorded)):
@@ -103,10 +106,54 @@ def reread(trust, host, notes, qs, role, recorded, packets, finger, expected_pin
     return output
 
 
+def disclosed_packet(s, pins, qs, gold):
+    coords = sorted({(q[0], q[1]) for q in qs})
+    bridges = [b"".join(consistency_path(s.tree.at(pins[e].view.size), n)) for e, n in coords]
+    used = sorted({p for item in gold for p, _ in item})
+    return [bridges, [s.raw[p] for p in used]]
+
+
+def read_disclosed(trust, host, notes, qs, role, recorded, payload, expected_pins):
+    """Receiving all authenticated groups already permits direct answers and sharing returned raw bodies."""
+    issuer = FingerReleases(2)
+    postings = defaultdict(list)
+    with TemporaryDirectory() as scratch:
+        path = Path(scratch) / "genuine.receipt"
+        for certificate, signed, opened, details in wire.decode(wire.encode(recorded)):
+            path.write_bytes(certificate)
+            issuer.accept(trust, host, notes, path, signed, opened, details)
+            for p, h, keys in details:
+                for key in keys:
+                    postings[key].append((p, h))
+    bridges, bodies = payload
+    held_raw = {}
+    slices = []
+    requested = {}
+    for e, n, raw, name, lo, hi, last, aux in qs:
+        pin = issuer.pin(e)
+        require(pin.commitment() == expected_pins[e] and aux == (pin.view.mapping if role == "ordinary" else pin.grouped.root)
+                and 0 <= lo <= hi <= n <= pin.view.size and type(last) is bool, "wrong original query or schedule")
+        require(held_raw.setdefault((e, n), raw) == raw, "contradictory old raw head")
+        row = postings.get(route(name).to_bytes(32, "big"), ())
+        left = bisect_left(row, lo, key=lambda v:v[0])
+        right = bisect_left(row, hi, key=lambda v:v[0])
+        found = row[max(left, right - 1) if last else left:right]
+        requested.update(found)
+        slices.append(found)
+    require(len(held_raw) == len(bridges) and len(requested) == len(bodies), "incomplete actual source answer")
+    for ((e, n), h), path in zip(sorted(held_raw.items()), bridges, strict=True):
+        view = issuer.pin(e).view
+        require(len(path) % 32 == 0, "bad old raw inclusion bridge")
+        verify_consistency(n, view.size, h, view.raw, tuple(path[j:j + 32] for j in range(0, len(path), 32)))
+    raw = dict(zip(sorted(requested), bodies, strict=True))
+    require(all(TreeHash.leaf(v) == requested[p] for p, v in raw.items()), "substituted raw original")
+    return [tuple((p, raw[p]) for p, _ in row) for row in slices]
+
+
 def small(case):
     cuts = [20, 144, 189] if case == "go" else [16, 128, 464]
-    native, finger = Releases(2, covering=True), FingerReleases(2)
-    stores = {"native": [], "finger": []}
+    native, finger, intact = Releases(2, covering=True), FingerReleases(2), FingerGroups(2)
+    stores = {"native": [], "finger": [], "keep-groups": []}
     stages, old, old_raw = [], [], 0
     for n in cuts:
         if n == 189:
@@ -126,9 +173,13 @@ def small(case):
         start = process_time()
         finger.accept(s.trust, s.host, s.notes, receipt, signed, opened, incidence)
         finger_time = process_time() - start
+        start = process_time()
+        intact.accept(s.trust, s.host, s.notes, receipt, signed, opened, s.grouped.group_nodes)
+        intact_time = process_time() - start
         old_raw = n
         stores["native"].append(common)
         stores["finger"].append([*common, incidence])
+        stores["keep-groups"].append(common)
         original_pins = [native.pin(i) for i in range(epoch + 1)]
         alternate = [finger.pin(i) for i in range(epoch + 1)]
         require(alternate[:len(old)] == old, "previously enrolled auxiliary roots changed")
@@ -136,9 +187,12 @@ def small(case):
         for a, b in zip(original_pins, alternate, strict=True):
             require((a.epoch, a.view, a.grouped, a.cover_epoch, a.cover_view)
                     == (b.epoch, b.view, b.grouped, b.cover_epoch, b.cover_view), "different original dates or source")
-        archives = {name: pack_archive(issuer.publisher) for name, issuer in (("native", native), ("finger", finger))}
+        group_pins = [intact.pin(i) for i in range(epoch + 1)]
+        archives = {name: pack_archive(issuer.publisher)
+                    for name, issuer in (("native", native), ("finger", finger), ("keep-groups", intact))}
         modes = {"native": (native, s, original_pins, Reader(archives["native"])),
-                 "finger": (finger, finger.serving_data(s), alternate, Reader(archives["finger"]))}
+                 "finger": (finger, finger.serving_data(s), alternate, Reader(archives["finger"])),
+                 "keep-groups": (intact, intact.serving_data(s), group_pins, Reader(archives["keep-groups"]))}
         roles = {}
         for kind in ("ordinary", "grouped"):
             qs = original_queries(s, native, kind)
@@ -147,12 +201,29 @@ def small(case):
             for name in modes:
                 ids = [p.commitment() for p in modes[name][2]]
                 start = process_time()
-                restored = reread(s.trust, s.host, s.notes, qs, kind, stores[name], packets[name], name == "finger", ids)
+                restored = reread(s.trust, s.host, s.notes, qs, kind, stores[name], packets[name], name, ids)
                 require(restored == required, "unregistered cold reader output")
                 values[name]["cold_reenrollment_and_read_cpu"] = process_time() - start
                 values[name]["complete_cold_bytes"] = len(best_transport([stores[name], packets[name]])[0])
+            explicit = disclosed_packet(s, alternate, qs, required)
+            start = process_time()
+            require(read_disclosed(s.trust, s.host, s.notes, qs, kind, stores["finger"], explicit,
+                                   [p.commitment() for p in alternate]) == required, "direct complete enrollment differs")
+            elapsed = process_time() - start
+            disclosure = dict(complete_cold_bytes=len(best_transport([stores["finger"], explicit])[0]),
+                              cold_cpu=elapsed)
             roles[kind] = dict(questions=len(qs), records=sum(map(len, required)), methods=values,
-                               answer=sha256(wire.encode(required)).hexdigest())
+                               answer=sha256(wire.encode(required)).hexdigest(), direct_full_registration=disclosure)
+            if kind == "ordinary" and n == s.views["ordinary"][-1].size:
+                import rank_batch_service as direct
+                classic, _ = direct.build(s, qs)
+                bundle = [b"RBcold01", s.receipts[kind].read_bytes(), s.signature, classic]
+                start = process_time()
+                answered, _ = direct.cold(s.trust, s.images[kind], s.host, s.notes, qs, wire.encode(bundle))
+                elapsed = process_time() - start
+                require(list(answered) == required, "ordinary original cold endpoint differs")
+                roles[kind]["one_terminal_original_bi"] = dict(complete_cold_bytes=len(best_transport(bundle)[0]),
+                                                              cold_cpu=elapsed)
             q, pkt = qs[-1], packets["finger"][-1]
             pin = alternate[q[0]]
             for badpin in (replace(pin, schedule=original_pins[q[0]].schedule), replace(pin, root=original_pins[q[0]].root)):
@@ -163,7 +234,18 @@ def small(case):
                         pass
                     else:
                         raise AssertionError("cross-profile native source was accepted")
+        denied = []
+        if n == cuts[-1] and incidence:
+            altered = deepcopy(stores["finger"])
+            altered[-1][-1][0][1] = bytes(32)
+            try:
+                reread(s.trust, s.host, s.notes, [], "ordinary", altered, [], "finger", [])
+            except ValueError:
+                denied.append("substituted original occurrence leaf")
+            else:
+                raise AssertionError("unopened source occurrence used in new posting shape")
         summary = dict(raw=n, native_issuer_cpu=baseline_time, finger_issuer_cpu=finger_time,
+                       group_finger_issuer_cpu=intact_time, group_finger_joins=sum(v.joins for v in intact.logs.values()),
                        cumulative_native_mmb_joins=sum(v.joins for v in native.frontiers.values()),
                        cumulative_finger_joins=sum(v.joins for v in finger.logs.values()),
                        verified_group_rebuild_joins=finger.canonical_joins, finger_wrapped_heads=finger.wrapped_heads,
@@ -172,7 +254,7 @@ def small(case):
                        registration_bytes={k:len(best_transport(v)[0]) for k, v in stores.items()},
                        outer_archive_bytes={k:len(v) for k,v in archives.items()},
                        group_open_cpu=finger.normalized_cpu, source_verification_cpu=finger.group_authority_cpu,
-                       posting_cpu=finger.finger_cpu, outer_cpu=finger.outer_cpu, roles=roles)
+                       posting_cpu=finger.finger_cpu, outer_cpu=finger.outer_cpu, roles=roles, denied=denied)
         stages.append(summary)
         print(case, n, roles["ordinary"]["methods"], flush=True)
     return stages
@@ -181,6 +263,9 @@ def small(case):
 def large(case, count, width):
     from check_four_slot_workloads import load
     from check_named_prefix_patricia import inputs, calendar, trace
+    import checkpoint_manifest as manifest
+    import nested_binary_control as typed
+    import nested_terminal
     rows, labels, leaves, sample, trust, mapper_cpu = inputs(case, count)
     cadence = 0 if case == "go" else 32
     dates = calendar(case, count, cadence)
@@ -191,6 +276,16 @@ def large(case, count, width):
     origin = sha256(b"".join(v.raw + v.mapping for v in views)).hexdigest()
     require(anchor["original_native"] == origin, "wrong original native clock")
     versions = {route(k): ([views[e].size for e, _ in vs], [node for _, node in vs]) for k, vs in parts.items()}
+    start = process_time()
+    old_state = {}
+    for m in manifests:
+        for key, ref in m.rows:
+            if key not in old_state:
+                old_state[key] = nested_terminal.Frontier()
+            actual_head = old_state[key].append_leaf(ref)
+            typed.head(actual_head)
+    old_posting_seconds = process_time() - start
+    assert all(v.root == versions[k][1][-1].item for k, v in old_state.items())
     original = SimpleNamespace(raw=rows, tree=sample.tree, views={"ordinary":views}, ordinary=SimpleNamespace(versions=versions))
     native = Boundary(width)
     start = process_time()
@@ -204,6 +299,17 @@ def large(case, count, width):
     finger.views = views
     finger_seconds = process_time() - start
     stable = finger.serving_data(original)
+    handles = {}
+    for m in manifests:
+        a, b = m.base, m.base + m.count
+        same, nodes = manifest.from_leaves(trust.policy, a, leaves[a:b], labels[a:b])
+        require(same.statement() == m.statement(), "different source normalization binding")
+        handles.update({(k, v.ref.first): v for k, v in nodes})
+    intact = FingerGroups(width)
+    start = process_time()
+    intact.install_frames(manifests, handles)
+    intact_seconds = process_time() - start
+    intact.views = views
     positions = defaultdict(list)
     for p, row in enumerate(labels):
         for k in set(row):
@@ -212,13 +318,15 @@ def large(case, count, width):
     require(never not in positions, "expected a genuine miss")
     names = sorted(positions)
     rng = Random(8121)
-    cohorts = {"original": ([], []), "old-first": ([], [])}
+    cohorts = {"original": ([], []), "old-first": ([], []), "first-actual": ([], [])}
     for i, v in enumerate(views):
         here = rng.choice(edits[i - 1])[0] if i and edits[i - 1] else hot
         spec = [(hot, False, max(0, v.size - 16), v.size), (here, True, max(0, v.size - 16), v.size),
                 (rng.choice(names), True, max(0, v.size - 17), max(0, v.size - 1)),
                 (never, False, max(0, v.size - 16), v.size)]
-        for cohort, configs in (("original", spec),
+        born = positions[hot][0]
+        first_actual = [(hot, False, born, born + 1), (hot, True, born, born + 1)] if born < v.size else []
+        for cohort, configs in (("original", spec), ("first-actual", first_actual),
                                 ("old-first", [(hot, False, 0, min(16, v.size)),(hot, True, 0, min(16, v.size))])):
             qs, expected = cohorts[cohort]
             for name, last, low, high in configs:
@@ -229,7 +337,8 @@ def large(case, count, width):
                 expected.append(tuple((p, rows[p]) for p in (hits[-1:] if last else hits)))
     modes = {}
     archives = {}
-    for tag, directory, archive in (("native", native, original), ("finger", finger.publisher, stable)):
+    for tag, directory, archive in (("native", native, original), ("finger", finger.publisher, stable),
+                                    ("keep-groups", intact.publisher, intact.serving_data(original))):
         held = []
         for e, view in enumerate(views):
             u = directory.covered_at(e)
@@ -246,6 +355,9 @@ def large(case, count, width):
                 source="actual signed raw prefix and approved original WASM replay", releases=len(dates), delay=width,
                 occurrences=finger.occurrences, canonical_rebuild_joins=finger.canonical_joins,
                 finger_joins=sum(v.joins for v in finger.logs.values()), wrapped_heads=finger.wrapped_heads,
+                group_finger_joins=sum(v.joins for v in intact.logs.values()), group_finger_posting_cpu=intact.finger_cpu,
+                group_finger_and_outer_cpu=intact_seconds,
+                native_posting_cpu=old_posting_seconds, native_mmb_joins=sum(tree.joins for tree in old_state.values()),
                 finger_outer_joins=finger.publisher.joins, original_outer_joins=native.joins,
                 original_group_and_native_trie_cpu=original_build_cpu, mapper_seconds=mapper_cpu,
                 native_boundary_cpu=boundary_seconds, verified_finger_setup_cpu=finger_seconds,
