@@ -55,14 +55,14 @@ def response(archive, epoch, query, part, tree, rows):
                         b''.join(consistency_path(tree,pin))])
 
 
-def read(layout, served_root, original, query, packet):
+def read(layout, served_root, original, query, packet,*,verify_point=verify):
     name, pin, raw_pin, low, high, latest = query
     require(all(type(x) is int for x in (pin,low,high)) and 0 <= low <= high <= pin <= original.size and type(latest) is bool,
             'different original window')
     proof,item,ancestors,records,consistency = caps.decode(packet)
     require(type(consistency) is bytes and len(consistency)%32==0,'bad original raw pin bridge')
     verify_consistency(pin,original.size,raw_pin,original.raw,tuple(consistency[i:i+32] for i in range(0,len(consistency),32)))
-    head = verify(layout,served_root,name,proof)
+    head = verify_point(layout,served_root,name,proof)
     value = disk.item(item) if item is not None else None
     require(typed.head(value)==head and (value is None or value.ref.last < original.size),'different original posting head')
     return disk.posting_read(value.ref if value else None,low,high,latest,ancestors,records)
