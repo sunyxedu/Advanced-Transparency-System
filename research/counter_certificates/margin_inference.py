@@ -9,7 +9,7 @@ from packed_digit_runs import require
 class Margins:
     """All coordinates are local to one unchanged original frame; input metadata is independently authenticated."""
     def __init__(self,fanout,rows,*,extrema=True):
-        self.n=len(fanout);self.meta=dict(rows);self.extrema=extrema
+        self.n=len(fanout);self.meta=dict(rows);self.extrema=extrema;self.fanout=tuple(fanout)
         require(all(type(c) is int and 0<=c<=len(rows) for c in fanout),'invalid source fanout')
         diff=[0]*(self.n+1);self.unknown={};self.fixed={}
         def force(lo,hi):

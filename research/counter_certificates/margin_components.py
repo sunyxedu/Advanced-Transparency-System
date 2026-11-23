@@ -50,7 +50,7 @@ def check_assignment(scope,actual):
     require(counts==scope.cols,'residual source assignment misses its fanout')
 
 
-def components(scope,actual):
+def components(scope,actual,*,peeling=False):
     from scipy.sparse import csr_matrix
     from scipy.sparse.csgraph import connected_components
     import numpy as np
@@ -76,15 +76,27 @@ def components(scope,actual):
         for j in links:
             u=labels[j]
             if v!=u and u not in ports[v]:ports[v].add(u);indeg[u]+=1
-    queue=deque(i for i,d in enumerate(indeg) if d==0)
+    queue=deque(i for i,d in enumerate(indeg) if d==0);order=[]
     ranks=original.copy()
     while queue:
-        v=queue.popleft()
+        v=queue.popleft();order.append(v)
         for u in ports[v]:
             ranks[u]=max(ranks[u],ranks[v]+original[u]);indeg[u]-=1
             if not indeg[u]:queue.append(u)
-    return ({k:ranks[labels[i]] for k,i in rows.items()},[ranks[labels[i]] for i in cols],
-            dict(vertices=len(graph),arcs=len(edges),components=n,levels=max(ranks,default=0)))
+    stats=dict(vertices=len(graph),arcs=len(edges),components=n,levels=max(ranks,default=0))
+    if peeling:
+        # Ordinary iterative zero/full row/column peeling leaves vertices between two directed cycles.
+        cyclic=[x>1 for x in np.bincount(labels,minlength=n)]
+        before=cyclic.copy();after=cyclic.copy()
+        for v in order:
+            if before[v]:
+                for u in ports[v]:before[u]=True
+        for v in reversed(order):
+            after[v]|=any(after[u] for u in ports[v])
+        core=[bool(before[i] and after[i]) for i in range(n)]
+        stats['core_rows']={k for k,i in rows.items() if core[labels[i]]}
+        stats['core_cols']=[core[labels[i]] for i in cols]
+    return {k:ranks[labels[i]] for k,i in rows.items()},[ranks[labels[i]] for i in cols],stats
 
 
 def check_labels(scope,rows,cols,facts=()):
