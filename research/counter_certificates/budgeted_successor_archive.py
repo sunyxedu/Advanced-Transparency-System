@@ -1,6 +1,8 @@
 """Sparse historical successor archives with separately limited provider joins and client chain extension."""
 
 from bisect import bisect_left
+from contextlib import contextmanager
+from contextvars import ContextVar
 from struct import pack
 from types import SimpleNamespace
 
@@ -10,6 +12,19 @@ from monotone_graph import Reader
 from rank_page_cover import split_size
 from single_successor_index import K0, key_step, point_sections, successor, terminal
 from successor_path_archive import stop
+
+
+_state_blocks = ContextVar('successor_state_blocks',default=None)
+
+
+@contextmanager
+def memoized_states():
+    """Share rolling-state reconstruction within one producer request."""
+    token = _state_blocks.set({})
+    try:
+        yield
+    finally:
+        _state_blocks.reset(token)
 
 
 def regular(index, extra):
@@ -74,11 +89,26 @@ class Chain:
         self.work['state_reads'] += 1
         block,tail = divmod(j,self.stride)
         h = self.seeds[block-1] if block else K0
-        for i in range(j-tail,j):
+        if not tail:
+            return h
+        previous = 0
+        cache = _state_blocks.get()
+        if cache is not None:
+            states = cache.setdefault((self,block),[])
+            previous = len(states)
+            if tail<=previous:
+                return states[tail-1]
+            if previous:
+                h = states[-1]
+        for i in range(j-tail+previous,j):
             p = self.positions[i]
             prev = self.positions[i-1]+1 if i else 0
             h = key_step(prev,h,p,self.raw[p])
-        self.work['chain_steps'] += tail
+            if cache is not None:
+                states.append(h)
+        self.work['chain_steps'] += tail-previous
+        if cache is not None:
+            self.work['session_state_words'] += tail-previous
         return h
 
 
@@ -192,7 +222,7 @@ def decode(index,data):
     stored = {},{}
     for kind,a,w in sorted(upper_words((count,heads),selected,joins)):
         stored[kind][a,w] = reader.take(32)
-    work = dict(state_reads=0,chain_steps=0,native_leaves=0,merkle_joins=0,stored_reads=0)
+    work = dict(state_reads=0,chain_steps=0,native_leaves=0,merkle_joins=0,stored_reads=0,session_state_words=0)
     histories = {}
     occurrences = [None]*count
     terminal_keys = [None]*heads
