@@ -40,8 +40,8 @@ def handle(slot):
 
 
 class Slots:
-    def __init__(self):
-        self.native = Native()
+    def __init__(self, native=None):
+        self.native = Native() if native is None else native
         self.capacity = 1
         self.full = None
 
@@ -104,7 +104,7 @@ class Block:
 
 
 class Publisher:
-    def __init__(self, window, *, stable=False, eager=False):
+    def __init__(self, window, *, stable=False, eager=False, native=None):
         require(type(window) is int and window > 0, 'invalid release window')
         self.window = window
         self.stable = stable
@@ -116,7 +116,7 @@ class Publisher:
         sentinel = Row(b'', b'', b'')
         self.observations = {b'': [(0, sentinel)]}
         self.sealed = {b'': sentinel}
-        self.slots = Slots()
+        self.slots = Slots(native)
         self.slots.full = self.slots.leaf(sentinel)
         self.pending = []
         self.roots = [self.slots.native.refs[self.slots.full.node]]
@@ -150,14 +150,11 @@ class Publisher:
         if self.stable or len(self.pending) == self.window:
             self.flush()
 
-    def flush(self):
-        if not self.pending:
-            return
-        first = len(self.roots)
-        size = len(self.pending)
+    def plan(self, frames):
+        size = len(frames)
         self.slots.grow(len(self.slot))
         changes = defaultdict(list)
-        for t, frame in enumerate(self.pending):
+        for t, frame in enumerate(frames):
             for key, row in frame.items():
                 changes[key].append((t, row))
         updated = {self.slot[k]: self.slots.leaf(versions[-1][1]) for k, versions in changes.items()}
@@ -166,7 +163,7 @@ class Publisher:
             self.slots.materialize(full)
         if size == 1 or not updated:
             outer, local = full, None
-            next_roots = [self.slots.native.refs[self.slots.materialize(full)]] * size
+            next_roots = [self.slots.materialize(full)] * size
         else:
             outer = self.slots.replace(self.slots.full, dict.fromkeys(updated))
             spans = []
@@ -182,13 +179,23 @@ class Publisher:
             self.local_joins += len(native.pairs) - before
             complement = self.slots.materialize(outer)
             before = len(native.pairs)
-            next_roots = [native.refs[native.merge(complement, node)] for node in local.current]
+            next_roots = [native.merge(complement, node) for node in local.current]
             self.top_joins += len(native.pairs) - before
-        self.by_date.extend([len(self.blocks)] * size)
-        self.blocks.append(Block(first, self.slots.capacity, outer, local))
-        self.roots.extend(next_roots)
+        return full, outer, local, next_roots
+
+    def install(self, plan):
+        full, outer, local, ids = plan
+        self.by_date.extend([len(self.blocks)] * len(ids))
+        self.blocks.append(Block(len(self.roots), self.slots.capacity, outer, local))
+        self.roots.extend(self.slots.native.refs[i] for i in ids)
         self.slots.full = full
-        self.sealed.update((k, versions[-1][1]) for k, versions in changes.items())
+
+    def flush(self):
+        if not self.pending:
+            return
+        self.install(self.plan(self.pending))
+        for frame in self.pending:
+            self.sealed.update(frame)
         self.pending.clear()
 
     def open(self, t, query):
