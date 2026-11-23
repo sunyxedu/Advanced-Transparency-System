@@ -4,7 +4,7 @@ from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 
 from packed_digit_runs import require
-from semantic_cut_replay import positions
+from semantic_cut_replay import Ranges, positions
 
 
 def constraints(actual, sensitive, prefix, *, first=True):
@@ -45,7 +45,7 @@ def stab(ends, dates):
     return selected
 
 
-class Sensitive:
+class Sensitive(Ranges):
     def __init__(self, n, postings, queries):
         spans = []
         for lo, hi, latest in queries:
@@ -56,19 +56,7 @@ class Sensitive:
                     lo = postings[j - 1]
             if lo < hi:
                 spans.append((lo, hi))
-        self.starts, self.ends = [], []
-        for lo, hi in sorted(spans):
-            if self.ends and lo <= self.ends[-1]:
-                self.ends[-1] = max(self.ends[-1], hi)
-            else:
-                self.starts.append(lo)
-                self.ends.append(hi)
-
-    def last(self, lo, hi):
-        index = bisect_left(self.starts, hi) - 1
-        if index >= 0 and min(hi, self.ends[index]) > lo:
-            return min(hi, self.ends[index]) - 1
-        return -1
+        super().__init__(spans)
 
 
 def sparse_constraints(n, postings, windows, *, first):

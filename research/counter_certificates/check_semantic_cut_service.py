@@ -13,7 +13,6 @@ from check_shared_window_service import wanted
 import external_prefix_caps as caps
 from native_crossover_reader import carriage
 import rank_batch_service as indexed
-from semantic_cut_replay import positions
 from semantic_cut_schedule import frontier
 import semantic_cut_service as service
 import shared_native_histories as full
@@ -110,11 +109,11 @@ def controls(s, folder, cohort, reqs, gold):
 
 def crossing(s, dates):
     all_names = {k for row in s.labels for k in row}
-    truth = service.occurrences(s.labels, all_names)
+    truth = service.posting_positions(s.labels, all_names)
     selected = []
-    for k, bits in truth.items():
-        if bits.bit_count() == 2:
-            first, last = positions(bits)
+    for k, hits in truth.items():
+        if len(hits) == 2:
+            first, last = hits
             if any(first < d <= last for d in dates[:-1]):
                 selected.append(k)
     qs = []
@@ -140,8 +139,8 @@ def run(case, n, first):
         windows = {}
         for _, _, _, key, lo, hi, last, _ in qs:
             windows.setdefault(key, []).append((lo, hi, last))
-        truth = service.occurrences(s.labels, windows)
-        choices = frontier(n, dates[:-1], {k: tuple(positions(v)) for k, v in truth.items()}, windows, first=first)
+        truth = service.posting_positions(s.labels, windows)
+        choices = frontier(n, dates[:-1], truth, windows, first=first)
         plans = {}
         schedules = []
         for w in range(len(dates)):

@@ -1,5 +1,6 @@
 """Forced historical membership from authenticated count/extrema and forward mapper observations."""
 
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 
 from packed_digit_runs import require
@@ -51,6 +52,68 @@ EMPTY_TAIL = Tail(0, -1)
 
 
 @dataclass(frozen=True)
+class Bounds:
+    start: int
+    end: int
+    fixed: tuple
+    lo: int
+    hi: int
+    count: int | None
+
+    @classmethod
+    def between(cls, start, end, before, after):
+        require(0 <= start < end, "unordered observation cuts")
+        before.check(start)
+        if after is None:
+            return cls(start, end, (), start, end, None)
+        require(type(before) is type(after), "different sampled descriptor types")
+        after.check(end)
+        count = after.count - before.count
+        require(0 <= count <= end - start, "nonmonotone posting count")
+        if not count:
+            require(before == after, "unchanged count changed its extrema")
+            return cls(start, end, (), start, start, 0)
+        require(start <= after.last, "incompatible successive last positions")
+        fixed = (after.last,)
+        low = start
+        if isinstance(after, Head):
+            require(after.first == before.first if before.count else after.first >= start,
+                    "incompatible successive first positions")
+            if not before.count:
+                if after.first < after.last:
+                    fixed = (after.first, after.last)
+                low = min(after.first + 1, after.last)
+        count -= len(fixed)
+        require(0 <= count <= after.last - low, "infeasible posting change")
+        return cls(start, end, fixed, low, after.last, count)
+
+
+class Ranges:
+    """Sorted disjoint half-open ranges; enumeration is proportional to the output."""
+
+    def __init__(self, spans):
+        self.starts, self.ends = [], []
+        for lo, hi in sorted(spans):
+            if self.ends and lo <= self.ends[-1]:
+                self.ends[-1] = max(self.ends[-1], hi)
+            else:
+                self.starts.append(lo)
+                self.ends.append(hi)
+
+    def last(self, lo, hi):
+        index = bisect_left(self.starts, hi) - 1
+        if index >= 0 and min(hi, self.ends[index]) > lo:
+            return min(hi, self.ends[index]) - 1
+        return -1
+
+    def elements(self, lo, hi):
+        i = bisect_right(self.ends, lo)
+        while i < len(self.starts) and self.starts[i] < hi:
+            yield from range(max(lo, self.starts[i]), min(hi, self.ends[i]))
+            i += 1
+
+
+@dataclass(frozen=True)
 class Gap:
     start: int
     end: int
@@ -60,30 +123,8 @@ class Gap:
 
     @classmethod
     def between(cls, start, end, before, after):
-        require(0 <= start < end, "unordered observation cuts")
-        before.check(start)
-        if after is None:
-            return cls(start, end, 0, interval(start, end), None)
-        require(type(before) is type(after), "different sampled descriptor types")
-        after.check(end)
-        count = after.count - before.count
-        require(0 <= count <= end - start, "nonmonotone posting count")
-        if not count:
-            require(before == after, "unchanged count changed its extrema")
-            return cls(start, end, 0, 0, 0)
-        require(start <= after.last, "incompatible successive last positions")
-        positive = 1 << after.last
-        low = start
-        if isinstance(after, Head):
-            require(after.first == before.first if before.count else after.first >= start,
-                    "incompatible successive first positions")
-            if not before.count:
-                positive |= 1 << after.first
-                low = after.first
-        free = interval(low, after.last + 1) & ~positive
-        count -= positive.bit_count()
-        require(0 <= count <= free.bit_count(), "infeasible posting change")
-        return cls(start, end, positive, free, count)
+        limits = Bounds.between(start, end, before, after)
+        return cls(start, end, sum(1 << p for p in limits.fixed), interval(limits.lo, limits.hi), limits.count)
 
     def first_stop(self, truth, demanded):
         """Earliest prefix end forced by this actual membership tape and its sensitive coordinates."""

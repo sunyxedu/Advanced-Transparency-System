@@ -16,7 +16,8 @@ from packed_digit_runs import require
 import rank_batch_service as native
 import rank_envelope_batch as raw
 import semantic_cut_headers as headers
-from semantic_cut_replay import EMPTY, EMPTY_TAIL, Gap, Head, determine, interval, positions, required_prefixes
+from semantic_cut_replay import EMPTY, EMPTY_TAIL, Bounds, Head
+import semantic_cut_sparse_read as sparse
 import shared_issuance_cover as issuance
 from vindex_history import uint
 
@@ -60,38 +61,30 @@ def _gaps(n, samples, views, windows, paths, first):
         else:
             values = headers.read(view.mapping, windows, view.size, path)
         for k, after in values.items():
-            by_key[k].append(Gap.between(start, view.size, previous[k], after))
+            by_key[k].append(Bounds.between(start, view.size, previous[k], after))
             previous[k] = after
         start = view.size
     if start < n:
         for k in windows:
-            by_key[k].append(Gap.between(start, n, previous[k], None))
+            by_key[k].append(Bounds.between(start, n, previous[k], None))
     return by_key
 
 
-def occurrences(names, windows):
-    bits = dict.fromkeys(windows, 0)
-    for i, row in enumerate(names):
-        for k in set(row).intersection(bits):
-            bits[k] |= 1 << i
-    return bits
+def add_positions(table, names, offset):
+    for i, row in enumerate(names, offset):
+        for k in set(row).intersection(table):
+            table[k].append(i)
+
+
+def posting_positions(names, windows):
+    table = {k: [] for k in windows}
+    add_positions(table, names, 0)
+    return table
 
 
 def _answered(reqs, gaps, observed, end):
-    visible = interval(0, end)
-    knowledge = {}
-    for key, blocks in gaps.items():
-        yes = unknown = 0
-        for gap in blocks:
-            known, pending = gap.partial(observed[key], visible)
-            yes |= known
-            unknown |= pending
-        knowledge[key] = yes, unknown
-    result = []
-    for _, _, _, key, lo, hi, latest, _ in reqs:
-        hit = determine(*knowledge[key], lo, hi, latest)
-        result.append(tuple(positions(hit)))
-    return result
+    knowledge = {k: sparse.knowledge(blocks, observed[k], end) for k, blocks in gaps.items()}
+    return [sparse.answer(knowledge[key], lo, hi, latest) for _, _, _, key, lo, hi, latest, _ in reqs]
 
 
 def build(s, reqs, samples, *, first=True):
@@ -102,9 +95,8 @@ def build(s, reqs, samples, *, first=True):
     paths = ([_dated_directory(s.ordinary, i, windows) for i in samples] if first else
              [headers.make(s.ordinary.native[i], windows, views[i].size) for i in samples])
     gaps = _gaps(n, samples, views, windows, paths, first)
-    truth = occurrences(s.labels[:n], windows)
-    spans = required_prefixes(gaps, truth, windows, (0,))
-    end = spans[0][1] if spans else 0
+    truth = posting_positions(s.labels[:n], windows)
+    end = sparse.original_prefix(n, gaps, truth, windows)
     answers = _answered(reqs, gaps, truth, end)
     extra = sorted({p for group in answers for p in group if p >= end})
     opened = [*range(end), *extra]
@@ -124,7 +116,7 @@ def read(source, reqs, body, trust, reader, wasm, *, samples=None):
             and type(additional) is list and all(type(p) is bytes for p in [*prefix, *additional]),
             "invalid semantic observation rows")
     gaps = _gaps(n, ids, views, windows, paths, body[0] == b"SCheads1")
-    labels = []
+    observed = {k: [] for k in windows}
     if prefix:
         require(sha256(Path(wasm).read_bytes()).digest() == trust.policy, "wrong executable mapper")
         with policy(reader, wasm, trust.policy) as project:
@@ -133,8 +125,8 @@ def read(source, reqs, body, trust, reader, wasm, *, samples=None):
                 rows = prefix[i:i + 256]
                 names = project(rows)
                 require(len(names) == len(rows), "short original mapper output")
-                labels.extend(names)
-    answers = _answered(reqs, gaps, occurrences(labels, windows), len(prefix))
+                add_positions(observed, names, i)
+    answers = _answered(reqs, gaps, observed, len(prefix))
     extra = sorted({p for group in answers for p in group if p >= len(prefix)})
     require(len(extra) == len(additional), "missing or excess results outside executed prefix")
     bodies = dict(enumerate(prefix))
@@ -147,6 +139,7 @@ def read(source, reqs, body, trust, reader, wasm, *, samples=None):
     return results, dict(replayed=len(prefix), extra_raw=len(extra), distinct_raw=len(bodies), raw_multiproof=len(proof),
                          raw_joins=joins, raw_bytes=sum(map(len, bodies.values())), issue_opening=len(issued),
                          directory_openings=sum(map(len, paths)), old_raw_pins=len(pins),
+                         sampled_key_gaps=sum(map(len, gaps.values())), replayed_postings=sum(map(len, observed.values())),
                          issued_views=len(views), returned=sum(map(len, results)))
 
 
