@@ -11,9 +11,9 @@ from birth_registry import head as birth_head
 from check_ct_certified_service import policy as run_mapper
 from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
-from ct_semantic_index import key_bytes, varint
+from ct_semantic_index import key_bytes
 from interleaved_replay import Relay, build
-from interleaved_replay_plan import choose,two_lanes
+from interleaved_replay_plan import choose,peak,two_lanes
 import nested_postings as hist
 from packed_digit_runs import require
 from registered_rows import Entry,combined
@@ -47,13 +47,14 @@ def secondary_key(v):
     return int.from_bytes(v[1:33],'big')
 
 
-def registered_events(groups,epochs,counts,policy):
+def registered_events(groups,epochs,counts,policy,*,reverse=False):
     used=[0]*len(counts);starts=list(accumulate(counts,initial=0))
     for name,entries in groupby(groups,key=lambda x:x[0]):
         key=route(name);previous=None;rank=0
         for _,e,ref in entries:
             require(1<=e<len(counts) and used[e]<counts[e],'unavailable original group ordinal')
-            idx=starts[e]+used[e];used[e]+=1
+            index_in_frame=counts[e]-1-used[e] if reverse else used[e]
+            idx=starts[e]+index_in_frame;used[e]+=1
             slot=bisect_left(epochs,e)
             require(slot<len(epochs),'group beyond selected original checkpoint')
             if previous is None:
@@ -87,31 +88,67 @@ def registered_roots(events,epochs,counts,policy):
     return distinct_runs(zip(rows.finish(),births.finish(len(epochs)),strict=True),lambda r,b:combined(policy,r,b))
 
 
+class Descending:
+    __slots__=('value',)
+    def __init__(self,value):self.value=value
+    def __lt__(self,other):return self.value>other.value
+    def __eq__(self,other):return self.value==other.value
+
+
+def ordering(grouped,reverse):
+    if not reverse:return key_name if grouped else key_route
+    def key(v):
+        name,p,_=parts(v)
+        return (Descending(name),p) if grouped else (-route(name),name,p)
+    return key
+
+
+def secondary_tape(rows,order,calendar,epochs,policy,capacity,method,reverse):
+    groups=list(posting_groups((rows[i] for i in order),calendar))
+    counts=[0]*(epochs[-1]+1)
+    for _,e,_ in groups:counts[e]+=1
+    other=list(registered_events(groups,epochs,counts,policy,reverse=reverse))
+    orders=[sorted((i for i,v in enumerate(other) if v[:1]==k),key=lambda i:secondary_key(other[i]))
+            for k in (b'B',b'R')]
+    if method=='literal':
+        seq=orders[0]+orders[1];keep=set()
+    else:
+        seq,keep=two_lanes(orders,capacity,[len(v) for v in other],exact_one=method=='exact')
+    return build(other,seq,keep),counts
+
+
 def prepare(rows, calendar, epochs, role, policy, capacity, *, method):
-    grouped=role=='grouped';key=key_name if grouped else key_route
+    grouped=role=='grouped';key=ordering(grouped,False)
     order=sorted(range(len(rows)),key=lambda i:key(rows[i]))
     def selection(values,seq,b):
         if method=='literal':return set()
         return choose(seq,b,[len(v) for v in values],exact_one=method=='exact')
     first=selection(rows,order,capacity)
+    reverse=False;plan_info={}
+    if method=='rectangle' and rows:
+        from relay_rectangle_plan import chain
+        ranks=[0]*len(rows)
+        for j,i in enumerate(order):ranks[i]=j
+        width=min(capacity+1,len(rows))
+        flipped,picked,_,plan_info=chain(ranks,width,step=1)
+        back=ordering(grouped,True)
+        descending=sorted(range(len(rows)),key=lambda i:back(rows[i]))
+        box_order=descending if flipped else order
+        picked=set(picked)
+        require(peak(box_order,picked)<=capacity,'infeasible lifted block chain')
+        other=selection(rows,descending,capacity)
+        reverse,order,first=max(((False,order,first),(True,descending,other),(flipped,box_order,picked)),
+                                key=lambda z:(len(z[2]),sum(len(rows[i]) for i in z[2])))
+        plan_info.update(box_rows=len(picked),box_reversed=flipped,selected_reversed=reverse)
     tapes=[build(rows,order,first)]
     counts=None
     if grouped:
-        groups=list(posting_groups((rows[i] for i in order),calendar))
-        counts=[0]*(epochs[-1]+1)
-        for _,e,_ in groups:counts[e]+=1
-        other=list(registered_events(groups,epochs,counts,policy))
-        orders=[sorted((i for i,v in enumerate(other) if v[:1]==k),key=lambda i:secondary_key(other[i]))
-                for k in (b'B',b'R')]
-        if method=='literal':
-            seq=orders[0]+orders[1];keep=set()
-        else:
-            seq,keep=two_lanes(orders,capacity,[len(v) for v in other],exact_one=method=='exact')
-        tapes.append(build(other,seq,keep))
-    return tapes,counts
+        secondary,counts=secondary_tape(rows,order,calendar,epochs,policy,capacity,method,reverse)
+        tapes.append(secondary)
+    return tapes,counts,reverse,plan_info
 
 
-def read(trust,role,calendar,requests,rawfile,reader,wasm,go,streams,counts,capacity):
+def read(trust,role,calendar,requests,rawfile,reader,wasm,go,streams,counts,capacity,*,reverse=False,box_header=None):
     require(role in ('ordinary','grouped'),'unknown native issuance')
     grouped=role=='grouped'
     pins,issued,n=public_request(calendar,requests)
@@ -120,8 +157,13 @@ def read(trust,role,calendar,requests,rawfile,reader,wasm,go,streams,counts,capa
             len(counts)==epochs[-1]+1 and counts[0]==0 and all(type(x) is int and 0<=x<1<<64 for x in counts)),
             'different historical scope or frame count')
     require(wasm is not None and sha256(Path(wasm).read_bytes()).digest()==trust.policy,'unapproved mapper')
-    key=key_name if grouped else key_route
-    main=Relay(streams[0],capacity,key,max_row=65535+42)
+    require(type(reverse) is bool,'invalid native key traversal')
+    key=ordering(grouped,reverse)
+    if box_header is None:
+        main=Relay(streams[0],capacity,key,max_row=65535+42)
+    else:
+        from historical_relay_boxes import BoxRelay
+        main=BoxRelay(box_header,streams[0],ordering(grouped,False),key,reverse,capacity)
     extra=Relay(streams[1],capacity,secondary_key,max_row=100,lane=lambda v:v[:1]) if grouped else None
     queries=Queries(requests)
     with TemporaryDirectory() as home, inflated(rawfile) as (layout,stream):
@@ -146,11 +188,11 @@ def read(trust,role,calendar,requests,rawfile,reader,wasm,go,streams,counts,capa
                 require(pos==n and next(records,None) is None,'wrong original sequence extent')
             groups=posting_groups(main.ordered(chronological()),calendar)
             if grouped:
-                events=registered_events(groups,epochs,counts,trust.rules())
+                events=registered_events(groups,epochs,counts,trust.rules(),reverse=reverse)
                 roots=registered_roots(extra.ordered(events),epochs,counts,trust.rules())
             else:
                 roots,_,_=collect(((route(k),e,0,ref) for k,e,ref in groups),epochs,None,trust.rules(),None,
-                                  ordinary=True,grouped=False)
+                                  ordinary=True,grouped=False,reverse=reverse)
         module=tape.finish()
         require(module is None or sha256(module).digest()==trust.policy,'wrong delivered mapper')
         high,_,_=signed.read_verified_prefix(raw,tape.evidence[1],public)
