@@ -39,6 +39,14 @@ class Anonymous:
                 sum(w*c for w,c in zip(self.widths,self.values,strict=True)),'residual volume mismatch')
 
     def solve(self,cap=None):
+        if len(self.rows)==1 and self.mult[0]==1:
+            a,b,r=self.rows[0]
+            require(all(c in (0,1) and (c==0 or a<=p<b) for p,c in zip(self.represent,self.values,strict=True)),
+                    'singleton row cannot account for these columns')
+            # One unresolved row: subtract all original forced entries and the column margin is its bit.
+            raw=[0 if c else 2 for c in self.values]
+            remap={v:i+1 for i,v in enumerate(sorted({1,*raw}))}
+            return ([remap[1]],[remap[x] for x in raw]),dict(pairs=len(self.values),singleton=True)
         return type_solution(self.rows,self.mult,list(zip(self.widths,self.values,strict=True)),self.extents,max_pairs=cap)
 
     def install(self,row_labels,column_labels):
