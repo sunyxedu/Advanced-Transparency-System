@@ -14,6 +14,7 @@ from block_lifetime_directory import Publisher, answer
 from check_four_slot_workloads import load
 import external_prefix_caps as wire
 from packed_digit_runs import require
+from insured_lifetime_directory import Insured
 
 AREA = Path('tmp/block-lifetime-2026-11-23')
 
@@ -39,9 +40,9 @@ def workload(frames):
     return result
 
 
-def run(frames, points, width):
+def run(frames, points, width, insured=False):
     start = process_time()
-    pub = Publisher(width)
+    pub = Insured(width) if insured else Publisher(width)
     for f in frames:
         pub.append(f)
     pub.flush()
@@ -64,7 +65,8 @@ def run(frames, points, width):
             path_lengths.append(len(proof[1]))
             sizes.append(len(packet(proof)))
     elapsed = process_time() - start
-    return dict(joins=pub.joins, boundary_joins=pub.joins - pub.top_joins - pub.local_joins, inside_joins=pub.local_joins,
+    return dict(accepted=sum(d[3] for d in pub.decisions) if insured else None,
+                scheduled=len(pub.decisions) if insured else None, joins=pub.joins, boundary_joins=pub.joins - pub.top_joins - pub.local_joins, inside_joins=pub.local_joins,
                 top_joins=pub.top_joins, archive_bytes=len(archive), checked=len(sizes),
                 bytes_per_proof=sum(sizes)/len(sizes), max_siblings=max(path_lengths),
                 archive_sha256=sha256(archive).hexdigest(), publish_seconds=build,
@@ -75,6 +77,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('case', choices=('go', 'sabre', 'argon'))
     parser.add_argument('--repeats', type=int, default=3)
+    parser.add_argument('--insured', action='store_true')
     args = parser.parse_args()
     dates, edits, _, origin = load(args.case, 0 if args.case == 'go' else 32)
     frames = [{k.to_bytes(32, 'big'): h.posting for _, k, h in f} for f in edits]
@@ -82,7 +85,7 @@ def main():
     out = dict(original=origin, releases=len(dates), changes=sum(map(len, frames)), measurements={})
     AREA.mkdir(parents=True, exist_ok=True)
     for w in dict.fromkeys([1, 4, 16, 64, len(frames)]):
-        trials = [run(frames, points, w) for _ in range(args.repeats)]
+        trials = [run(frames, points, w, args.insured) for _ in range(args.repeats)]
         result = dict(trials[0])
         for k in result:
             if k.endswith('seconds'):
@@ -93,7 +96,7 @@ def main():
         print(args.case, w, result['joins'], result['archive_bytes'], round(result['publish_seconds'], 4),
               round(result['bytes_per_proof'], 1), flush=True)
     out['median_repetitions'] = args.repeats
-    (AREA / (args.case + '.json')).write_text(json.dumps(out, indent=2) + '\n')
+    (AREA / (args.case + ('-insured' if args.insured else '') + '.json')).write_text(json.dumps(out, indent=2) + '\n')
 
 
 if __name__ == '__main__':
