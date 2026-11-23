@@ -2,12 +2,14 @@
 
 import argparse
 from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter
+from time import perf_counter_ns
 
 from build_raw_row_projection import ROOT, PAGE_ID, ID, HOST
 from check_raw_row_projection import material, sets
@@ -16,6 +18,7 @@ from check_shared_window_genesis import config
 from check_shared_window_service import wanted
 import external_prefix_caps as caps
 from multihead_repair_receiver import best_transport,transport
+from native_reorder_tape import natural
 from packed_digit_runs import require
 from partial_wasm_guard import ROOT as GUARD_ROOT
 import partial_raw_gap_service as gaps
@@ -76,6 +79,7 @@ def drive(n,budget,mode):
         import shared_window_genesis as genesis
         require(tag==b'RGfull01' and official==signal and calendar==selected and genesis.records(tape,layout,end)==list(raw[:end]),
                 'unmatched public signature, raw rows or cohort')
+        (case/'literal-cold').write_bytes(literal.read_bytes())
         obj=rows.build_delivery(entries,raw,table,end,positions,selected,q,signal,page_receipt,reuse_outputs=0)
         obj[0]=b'RRpgLog1';obj[4]=pages.prefix(end);arms={'pages':obj}
         residual=[i for i in range(end) if i not in positions and any(entries[i][1])]
@@ -111,11 +115,26 @@ def drive(n,budget,mode):
 
 
 def child(case,arm,variant,folder):
+    from check_interleaved_cold_cost import cpu
+    started=perf_counter_ns();cpu0=cpu()
     _,trust,_,_,_,go=config('sabre');guard=GUARD_ROOT/'sabre/guard-sparse/check'
     profile=json.loads((guard.parent/'profile.json').read_bytes())
     require(profile['policy']==trust.policy.hex() and sha256(guard.read_bytes()).hexdigest()==profile['sha256'],'unexpected guard')
     q=read_questions(codec.decode((folder/'req').read_bytes()));dates=caps.decode((folder/'dates').read_bytes())
     packet=columns.restore(transport((folder/(arm+'-'+variant)).read_bytes()),q,expected_dates=dates)
+    if arm=='literal':
+        import shared_window_genesis as genesis
+        from partial_wasm_guard import sparse_evaluate
+        tag,signal,calendar,layout,tape=packet
+        require(tag==b'RGfull01' and calendar==dates,'different real complete-row control')
+        values=genesis.records(tape,layout,dates[-1]);leaves=[rows.TreeHash.leaf(v) for v in values]
+        held,high=gaps.raw_context(trust,dates,q,signal,leaves,go)
+        labels=sparse_evaluate(guard,[(len(v),[(0,v)] if v else []) for v in values])
+        ans,positions=gaps.answer(trust,case.split('-')[0],dates,q,held,leaves,labels,values.__getitem__)
+        work=dict(source_rows=len(values),external_signed_size=high,returned_positions=len(positions),masked_bytes=0,
+                  receipt_bytes=0,supplied_mapper_bytes=sum(map(len,values)))
+        work.update(verify_ns=perf_counter_ns()-started,verify_cpu=cpu()-cpu0)
+        return caps.encode([sha256(caps.encode(a)).digest() for a in ans]),work
     approved=PAGE_ID if arm=='pages' else ID if arm=='shared-single' else GUARD_ROOT/'raw-gap-pages.id'
     require(packet[0]=={'pages':b'RRpgLog1','shared-single':b'RRlog001','matched-gap':b'RGpage01'}[arm],
             'unexpected program for this source claim')
@@ -126,6 +145,7 @@ def child(case,arm,variant,folder):
     else:
         ans,work=rows.read(trust,case.split('-')[0],dates,q,packet,approved.read_text().strip(),Path('stock-verifier').resolve(),guard,go,
                            installed=journal,sparse=True)
+    work.update(verify_ns=perf_counter_ns()-started,verify_cpu=cpu()-cpu0)
     return caps.encode([sha256(caps.encode(a)).digest() for a in ans]),work
 
 
@@ -155,11 +175,35 @@ def verify(n,budget):
     (d/'pages.checked.json').write_text(json.dumps(results,indent=2)+'\n');print(n,len(results),flush=True)
 
 
+def negative(n):
+    d=ROOT/('sabre'+str(n));tag=f'ordinary-{n}-few' if n==464 else 'ordinary-sparse'
+    area=d/'paged'/tag;_,trust,_,_,_,go=config('sabre');guard=GUARD_ROOT/'sabre/guard-sparse/check'
+    dates=caps.decode((area/'dates').read_bytes());qs=read_questions(codec.decode((area/'req').read_bytes()))
+    obj=columns.restore(transport((area/'pages-warm').read_bytes()),qs,expected_dates=dates)
+    journal=(d/'pages.verified').read_bytes();borrowed=dict(obj[5]);faults=[]
+    for i,packet in enumerate(obj[2]):
+        if i==0 or i in borrowed:continue
+        f=BytesIO(packet);length=natural(f);m=rows.get_mask(f,length)
+        if any(m) and len(f.read())>32:
+            bad=list(obj);bad[2]=list(obj[2]);bad[2][i]=packet[:-1]+bytes([packet[-1]^1]);faults.append(('changed observed byte at original digest',bad,journal));break
+    require(faults,'missing nonreturned visible original for tamper check')
+    changed=list(obj);sizes,side=obj[4];require(sizes[0]>1,'unexpected first native page')
+    changed[4]=[[1,sizes[0]-1,*sizes[1:]],side];faults.append(('spliced original rows into different valid page dimensions',changed,journal))
+    faults.append(('substituted genuine ordinary single-row journal',obj,(ROOT/'sabre464/dense.verified').read_bytes()))
+    reasons={}
+    for title,bad,auth in faults:
+        try:rows.read(trust,'ordinary',dates,qs,bad,PAGE_ID.read_text().strip(),HOST,guard,go,installed=auth,sparse=True)
+        except ValueError as why:reasons[title]=str(why)
+        else:raise AssertionError('accepted '+title)
+    (d/'pages.negative.json').write_text(json.dumps(reasons,indent=2)+'\n');print(n,reasons)
+
+
 if __name__=='__main__':
-    a=argparse.ArgumentParser(description=__doc__);a.add_argument('action',choices=('make','warm','pack','verify','child'))
+    a=argparse.ArgumentParser(description=__doc__);a.add_argument('action',choices=('make','warm','pack','verify','child','negative'))
     a.add_argument('n',type=int);a.add_argument('budget',type=int);a.add_argument('--case');a.add_argument('--arm')
     a.add_argument('--variant');a.add_argument('--area',type=Path);v=a.parse_args()
     if v.action=='child':
         data,stats=child(v.case,v.arm,v.variant,v.area);sys.stdout.buffer.write(data);print(json.dumps(stats),file=sys.stderr)
     elif v.action=='verify':verify(v.n,v.budget)
+    elif v.action=='negative':negative(v.n)
     else:drive(v.n,v.budget,v.action)
