@@ -53,9 +53,12 @@ def entropy():
         assert all((r[0],r[-1],len(r))==(0,w+1,s+2) for r in rows)
         seen.add(f.payload()[1])
     assert len(seen)==comb(D,D//2)**s
-    one=Matrix.from_rows(3,[[0,2],[1,2],[0,1],[0,1]]);two=Matrix.from_rows(3,[[1,2],[0,2],[0,1],[0,1]])
+    known=[[0,1,3,4],[0,2,3,4],[0,1,2,4],[0,1,2,4]]
+    swapped=[known[1],known[0],*known[2:]]
+    one=Matrix.from_rows(5,known);two=Matrix.from_rows(5,swapped)
+    assert [(r[0],r[-1],len(r)) for r in known]==[(r[0],r[-1],len(r)) for r in swapped]
     assert (one.degrees,one.fanout,one.energy)==(two.degrees,two.fanout,two.energy) and all(a[1]==b[1] for a,b in zip(one.corrections,two.corrections,strict=True))
-    try:audit_edits(3,one.degrees,one.fanout,two.corrections,lambda i,p:p in one.window(i,0,3))
+    try:audit_edits(5,one.degrees,one.fanout,two.corrections,lambda i,p:p in one.window(i,0,5))
     except ValueError:pass
     else:raise AssertionError('accepted wrong holes with exactly the same original margins and moment')
     return dict(gaussian_and_durfee=checks,identical_margins_matrices=len(seen),false_hole_rejected=True)
