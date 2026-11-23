@@ -77,12 +77,15 @@ std::vector<Box> candidates(const std::vector<int>& ranks,int width) {
     return out;
 }
 
+#include "relay_bucket_refresh.hpp"
+
 struct Collection {
     std::vector<Box> boxes;
     std::size_t raw;
     int n;
-    explicit Collection(const int* input,int count,int width) :
-        boxes(candidates(std::vector<int>(input,input+count),width)),raw(boxes.size()),n(count) {
+    explicit Collection(const int* input,int count,int width,int precision=0) :
+        boxes(precision ? near_half(std::vector<int>(input,input+count),width,precision) :
+                          candidates(std::vector<int>(input,input+count),width)),raw(boxes.size()),n(count) {
         std::sort(boxes.begin(),boxes.end());
         boxes.erase(std::unique(boxes.begin(),boxes.end()),boxes.end());
         if (boxes.size()>static_cast<std::size_t>(std::numeric_limits<int>::max()/2))
@@ -102,6 +105,15 @@ extern "C" void* rb_candidates(const int* ranks,int n,int width,std::uint64_t* r
 }
 
 extern "C" void rb_destroy(void* p) {delete static_cast<relay_bucket::Collection*>(p);}
+
+extern "C" void* rb_near_half(const int* ranks,int n,int width,int precision,std::uint64_t* raw,std::uint64_t* unique) {
+    if(!ranks || n<=0 || width<=0 || width>n || precision<2 || !raw || !unique) return nullptr;
+    try {
+        auto p=std::make_unique<relay_bucket::Collection>(ranks,n,width,precision);
+        *raw=p->raw;*unique=p->boxes.size();
+        return p.release();
+    } catch(...) {return nullptr;}
+}
 
 extern "C" int rb_copy(const void* handle,int* out,std::uint64_t capacity) {
     auto* p=static_cast<const relay_bucket::Collection*>(handle);
