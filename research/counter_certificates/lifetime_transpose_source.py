@@ -12,6 +12,7 @@ from ct_cold_disclosure import TreeHash
 import external_prefix_caps as caps
 import lifetime_transpose as lt
 import lifetime_validity_flat as flat
+from lifetime_stable_control import Stable
 from monotone_graph import Reader
 import nested_binary_control as binary
 import nested_postings as posts
@@ -26,7 +27,7 @@ def leaf(e,size,raw,mapping,ref):
     return TreeHash.leaf(b'LTdated1'+pack('>QQ',e,size)+raw+mapping+ref.wire())
 
 
-def compile_frames(frames,method):
+def source_versions(frames):
     front={};previous={};lives=[];epochs=len(frames)+1;events=[{}]
     for e,m in enumerate(frames,1):
         updates={}
@@ -40,8 +41,18 @@ def compile_frames(frames,method):
             previous[key]=e,head;updates[key]=head
         events.append(updates)
     lives.extend((birth,epochs,key,head) for key,(birth,head) in previous.items())
-    if method in ('flat','grouped'):return flat.Flat(epochs,lives,method=='grouped'),events
-    return lt.History(epochs,sorted(lives,key=lambda x:(x[0],x[2])),method=method),events
+    return epochs,sorted(lives,key=lambda x:(x[0],x[2])),events
+
+
+def instantiate(epochs,lives,method):
+    if method=='stable':return Stable(epochs,lives)
+    if method in ('flat','grouped'):return flat.Flat(epochs,lives,method=='grouped')
+    return lt.History(epochs,lives,method=method)
+
+
+def compile_frames(frames,method):
+    epochs,lives,events=source_versions(frames)
+    return instantiate(epochs,lives,method),events
 
 
 def register(trust,host,note,fields):
@@ -130,7 +141,7 @@ def read(trust,pin,header,questions,wire):
     tag,scope,method,extent,final,epochs,catalogue,count,birth,fixed=header
     static=method in ('flat','grouped')
     require(header_hash(header)==pin and tag==b'LTcert01' and scope==trust.rules().scope and
-            method in ('sqrt','dyadic','flat','grouped') and type(extent)is int and extent>=0 and lt.word(final) and
+            method in ('sqrt','dyadic','stable','flat','grouped') and type(extent)is int and extent>=0 and lt.word(final) and
             type(epochs)is int and epochs>0 and lt.word(catalogue) and type(count)is int and count>=0 and lt.word(birth) and
             type(fixed)is bytes and len(fixed)==(40 if static else 0),'different registered source')
     label,dates,paths,bridges,posting,bodies=wire

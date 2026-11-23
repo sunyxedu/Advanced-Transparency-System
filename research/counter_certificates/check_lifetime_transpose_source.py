@@ -8,6 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter
+from lifetime_stable_control import Stable
 
 from check_causal_cochange_origin import HOST,public
 from check_extended_source_queries import questions,native,cold
@@ -45,6 +46,11 @@ def isolated(kind,config,notes,registration,pin,header,queries,wire):
 
 def counts(h,events):
     st,roots=stable(events)
+    if isinstance(h,Stable):
+        require(h.roots==tuple(st.refs[u] for u in roots),'different stable partition roots')
+        return dict(epochs=len(events),keys=len(h.keys),versions=len(h.lives),native_joins=len(h.native.pairs),
+                    stable_joins=len(st.pairs),height=max(h.native.height[u] for u in h.current),stable_height=max(st.height[u] for u in roots),
+                    native_atoms=len(h.native.atoms),birth_registry_hashes=max(0,len(h.keys)-1))
     if isinstance(h,flat.Flat):
         D=len(h.keys);I=len(h.lives)
         depth=((max(1,D)-1).bit_length()+max(((len(v)-1).bit_length() for v in h.by.values()),default=0)
@@ -75,7 +81,7 @@ def run(case,n):
     goal=answer_hash(wanted(s,qs));direct=native(s,'ordinary',qs)
     require(answer_hash(cold(s,'ordinary',qs,direct))==goal,'different complete original BI')
     d={};last_header=None
-    for method in ('sqrt','dyadic','flat','grouped'):
+    for method in ('sqrt','dyadic','stable','flat','grouped'):
         reg=[b'LTreg001',method,*shared];hist,views,directory,head,events=source.register(trust,HOST,notes,reg)
         require(tuple(views)==tuple(s.views['ordinary']),'different original issued cut ledger')
         r=source.make(hist,views,directory,qs,s);pin=source.header_hash(head)
@@ -111,7 +117,7 @@ def large(case,n,width):
     for end in calendar(case,n,width):
         m,_=manifests.from_leaves(trust.policy,start,leaves[start:end],labels[start:end]);frames.append(m);start=end
     modes={};fingerprint=sha256()
-    for method in ('dyadic','sqrt','flat','grouped'):
+    for method in ('dyadic','sqrt','stable','flat','grouped'):
         tic=perf_counter();h,events=source.compile_frames(frames,method);seconds=perf_counter()-tic
         stat=counts(h,events);expected={};read_count=siblings=0
         for t,f in enumerate(events):
