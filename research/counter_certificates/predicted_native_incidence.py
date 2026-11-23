@@ -11,6 +11,7 @@ from compact_snapshot_hash import get_points,put_points
 from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
 from ct_semantic_index import varint
+import external_prefix_caps as cbor
 from group_native_bi import requested_leaves
 from monotone_graph import Reader
 import native_incidence_windows as native
@@ -201,7 +202,11 @@ def read(source,kind,q,body,*,reader,wasm,maximum_extra=0):
     _,pins=windows.parameters(kind,source,views,q,n,h)
     require(all(all(hi<=ends[covers[k]] for _,hi,_ in asks[k]) for k in keys),'per-key cover precedes requested window')
     by,present=_basis(kind,keys,covers,paths,ends)
-    r=Reader(locs);points=tuple(get_points(r,n,n)) if locs else ();r.done()
+    require(type(records) is list and type(extra_hashes) is bytes,'invalid original body/hash pools')
+    # Every listed member gets its hash from an actual body, an explicit digest,
+    # a supplied raw frontier singleton, or the already authenticated first leaf.
+    maximum=min(n,len(records)+len(extra_hashes)//32+len(cbor.encode(links))//32+2)
+    r=Reader(locs);points=tuple(get_points(r,maximum,n)) if locs else ();r.done()
     wanted=_unmask(points,mask)
     require(type(records) is list and len(records)==len(wanted) and all(type(x) is bytes for x in records),
             'missing original bodies')
