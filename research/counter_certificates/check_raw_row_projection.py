@@ -23,6 +23,7 @@ from packed_digit_runs import require
 import partial_raw_gap_service as gaps
 from partial_wasm_guard import ROOT as GUARD_ROOT
 import raw_row_projection as rows
+import row_projection_transport as columns
 import shared_window_genesis as genesis
 import shared_window_genesis_head as signed
 from shared_window_service import release,pack_questions,read_questions
@@ -98,7 +99,7 @@ def pack_cases(case,n,budget,warm_only=False):
     if not warm_only:
         for name,journal in [('all',expected),('dense',dense_expected)]:
             require((d/(name+'.verified')).read_bytes()==journal,'missing stock-verified row evidence')
-    counter={};literals={}
+    counter={};literals={};prices={}
     for label,role,dates,q in sets(s):
         sub=d/label;sub.mkdir(exist_ok=True)
         gap=original/label
@@ -128,10 +129,10 @@ def pack_cases(case,n,budget,warm_only=False):
             receipt=b'' if warm_only else (d/(name+'.receipt')).read_bytes()
             obj=rows.build_delivery(entries,s.raw,table,end,positions,dates,q,signal,receipt,reuse_outputs=mode)
             warm=list(obj);warm[3]=b''
-            encoded,codec_name=best_transport(warm);(sub/f'warm-{mode}').write_bytes(encoded)
+            encoded,codec_name=columns.best(warm,q,memo=prices);(sub/f'warm-{mode}').write_bytes(encoded)
             arm=dict(warm=len(encoded),warm_codec=codec_name,opaque_table_words=len(obj[4])//32)
             if not warm_only:
-                encoded,codec_name=best_transport(obj);(sub/f'cold-{mode}').write_bytes(encoded)
+                encoded,codec_name=columns.best(obj,q,memo=prices);(sub/f'cold-{mode}').write_bytes(encoded)
                 arm.update(cold=len(encoded),cold_codec=codec_name,receipt_bytes=len(obj[3]),proof=name)
             arms[mode]=arm
         counter[label]=dict(requests=len(q),positions=len(positions),raw_output_bytes=sum(len(s.raw[i]) for i in positions),
@@ -148,7 +149,7 @@ def child(case,role,folder,packet):
             'different original guarded WASM implementation')
     dates=caps.decode((folder/'dates').read_bytes());q=read_questions(codec.decode((folder/'req').read_bytes()))
     installed=Path('installed.journal')
-    ans,work=rows.read(trust,role,dates,q,transport((folder/packet).read_bytes()),ID.read_text().strip(),
+    ans,work=rows.read(trust,role,dates,q,columns.restore(transport((folder/packet).read_bytes()),q,expected_dates=dates),ID.read_text().strip(),
                        Path('stock-verifier').resolve(),guard,go,installed=installed.read_bytes() if installed.exists() else None)
     return caps.encode([sha256(caps.encode(v)).digest() for v in ans]),work
 
@@ -176,10 +177,10 @@ def verify(case,n,budget):
 
 
 def negative(case,n,budget):
-    d=ROOT/(case+str(n));area=d/f'ordinary-{n}-sparse'
+    d=ROOT/(case+str(n));area=d/f'ordinary-{n}-few'
     _,trust,_,_,_,go=config(case);guard=GUARD_ROOT/case/'guard'/'check'
     q=read_questions(codec.decode((area/'req').read_bytes()));dates=caps.decode((area/'dates').read_bytes())
-    base=transport((area/'warm-0').read_bytes());good=(d/'all.verified').read_bytes()
+    base=columns.restore(transport((area/'warm-0').read_bytes()),q);good=(d/'all.verified').read_bytes()
     def run(packet,request=q,journal=good):
         return rows.read(trust,'ordinary',dates,request,packet,ID.read_text().strip(),HOST,guard,go,installed=journal)
     baseline,work=run(base)

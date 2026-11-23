@@ -11,7 +11,7 @@ from ct_semantic_index import varint, verified_journal
 from native_reorder_tape import natural,take
 from packed_digit_runs import require
 from partial_raw_gap_service import answer,cover_hash,proof,raw_context
-from partial_wasm_guard import evaluate
+from partial_wasm_guard import evaluate, sparse_evaluate
 from rank_page_cover import Directory
 import shared_window_genesis as genesis
 import raw_row_pages as pages
@@ -115,7 +115,7 @@ def build_delivery(entries,rows,tree,n,positions,dates,questions,signal,receipt,
     return [b'RRlog001',signal,records,receipt if ids else b'',proof(tree,ids) if ids else b'',overlay,dates,int(reuse_outputs)]
 
 
-def read(trust,role,dates,questions,packet,image,host,guard,go,*,installed=None):
+def read(trust,role,dates,questions,packet,image,host,guard,go,*,installed=None,sparse=False):
     require(type(packet) is list and len(packet)==8 and packet[0] in (b'RRlog001',b'RRpgLog1'),'unknown original projection')
     paged=packet[0]==b'RRpgLog1'
     _,signal,records,receipt,side,overlay,scope,reuse=packet
@@ -129,7 +129,7 @@ def read(trust,role,dates,questions,packet,image,host,guard,go,*,installed=None)
                 and type(item[1])is bytes and item[0] not in supplied,'invalid returned native bytes')
         supplied[item[0]]=item[1]
     pins,_,_=genesis.public_request(dates,questions)
-    rows=[];masks=[];leaves=[];reconstructed={};ids=[];facts={};partial=ordinal=hidden_bytes=total=0
+    rows=[];masks=[];missing=[];frames=[];leaves=[];reconstructed={};ids=[];facts={};partial=ordinal=hidden_bytes=total=0
     for i,encoded in enumerate(records):
         require(type(encoded) is bytes,'missing original native projection')
         r=BytesIO(encoded);n=natural(r);total+=n
@@ -137,14 +137,17 @@ def read(trust,role,dates,questions,packet,image,host,guard,go,*,installed=None)
         mask=get_mask(r,n);hidden=any(mask);borrowed=bool(reuse and i in supplied and hidden)
         claimed=(pins[1] if i==0 and 1 in pins else None) if hidden else None
         if hidden and i not in supplied and claimed is None:claimed=take(r,32)
-        vis=r.read();visible=BytesIO(vis);extra=BytesIO(supplied.get(i,b''));row=bytearray(n);complete=bytearray(n) if i in supplied else None
+        vis=r.read();visible=BytesIO(vis);extra=BytesIO(supplied.get(i,b''));row=None if sparse else bytearray(n)
+        complete=bytearray(n) if i in supplied else None;parts=[]
         for omitted,a,b in chunks(n,mask):
             if omitted:
                 hidden_bytes+=b-a
                 if complete is not None:complete[a:b]=take(extra,b-a)
             else:
-                row[a:b]=take(visible,b-a)
-                if complete is not None:complete[a:b]=row[a:b]
+                actual=take(visible,b-a)
+                if sparse:parts.append((a,actual))
+                else:row[a:b]=actual
+                if complete is not None:complete[a:b]=actual
         require(not visible.read(1) and not extra.read(1) and (complete is None or hidden),'bad visible or returned native bytes')
         if complete is not None:
             known=TreeHash.leaf(complete)
@@ -156,9 +159,10 @@ def read(trust,role,dates,questions,packet,image,host,guard,go,*,installed=None)
                 ids.append(ordinal);facts[ordinal]=pages.term(n,mask,claimed,vis) if paged else fact(n,mask,claimed,vis)
             if not borrowed or reuse!=2:ordinal+=1
             partial+=1
-        else:claimed=TreeHash.leaf(row)
-        rows.append(bytes(row));leaves.append(claimed)
-        masks.append(bytes(0 if j//8<len(mask) and mask[j//8] & (1<<(j%8)) else 1 for j in range((n+64)//64)))
+        else:claimed=TreeHash.leaf(vis)
+        rows.append((None if hidden else vis) if sparse else bytes(row));leaves.append(claimed);missing.append(hidden)
+        if sparse:frames.append((n,parts))
+        else:masks.append(bytes(0 if j//8<len(mask) and mask[j//8] & (1<<(j%8)) else 1 for j in range((n+64)//64)))
     issued,high=raw_context(trust,dates,questions,signal,leaves,go)
     if ids:
         if installed is None:
@@ -175,11 +179,12 @@ def read(trust,role,dates,questions,packet,image,host,guard,go,*,installed=None)
             root=cover_hash(int.from_bytes(journal[8:12],'big'),ids,facts.__getitem__,lambda a,w:take(f,32))
             require(root==journal[12:] and not f.read(1),'visible bytes are not a projection of the certified original')
     else:require(not receipt and (side==[[],b''] if paged else not side),'unneeded native row evidence')
-    labels,_=evaluate(guard,rows,masks)
+    labels=sparse_evaluate(guard,frames) if sparse else evaluate(guard,rows,masks)[0]
     def full(i):
-        require(all(masks[i]) or i in reconstructed,'missing requested original body')
+        require(not missing[i] or i in reconstructed,'missing requested original body')
         return reconstructed.get(i,rows[i])
     answers,used=answer(trust,role,dates,questions,issued,leaves,labels,full)
-    require(set(supplied)=={i for i in used if not all(masks[i])},'unneeded or missing requested original')
+    require(set(supplied)=={i for i in used if missing[i]},'unneeded or missing requested original')
     return answers,dict(source_rows=len(rows),external_signed_size=high,masked_bytes=hidden_bytes,
-                        certified_rows=len(ids),partial_rows=partial,returned_positions=len(used),receipt_bytes=len(receipt))
+                        certified_rows=len(ids),partial_rows=partial,returned_positions=len(used),receipt_bytes=len(receipt),
+                        supplied_mapper_bytes=total-hidden_bytes if sparse else total)
