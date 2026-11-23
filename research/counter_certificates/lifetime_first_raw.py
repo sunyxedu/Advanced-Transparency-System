@@ -43,8 +43,6 @@ def choices(original,receipt,signed,*,public_calendar=None):
 
 def read(trust,host,note,requests,receipt,signed,body,mapper,public_calendar):
     require(mapper is not None and len(body)==4,'original mapper and complete raw disclosure required')
-    driver,wasm=mapper
-    require(sha256(Path(wasm).read_bytes()).digest()==trust.policy,'unapproved original mapper')
     tag,dates,layout,tape=body
     if tag==PUBLIC:
         require(receipt==b'' and dates is None and public_calendar is not None,
@@ -54,6 +52,7 @@ def read(trust,host,note,requests,receipt,signed,body,mapper,public_calendar):
             and all(type(b) is int and 0<b-a<=1<<20 for a,b in zip((0,*dates),dates))
             and type(dates[-1]) is int and 0<dates[-1]<1<<64 and type(layout) is int and layout in range(3),
             'bad original raw frame calendar or tape encoding')
+    licensed=None
     if tag!=PUBLIC:
         with TemporaryDirectory() as d:
             path=Path(d)/'original'
@@ -62,6 +61,15 @@ def read(trust,host,note,requests,receipt,signed,body,mapper,public_calendar):
             licensed=carry.authenticate(trust,path,host)
             require((licensed.epochs,licensed.size)==(len(dates),dates[-1]),'unbound original frame count or terminal extent')
     rows=genesis.records(tape,layout,dates[-1])
+    return replay_rows(trust,signed,note,requests,dates,rows,mapper,licensed=licensed)
+
+
+def replay_rows(trust,signed,note,requests,dates,rows,mapper,*,licensed=None):
+    driver,wasm=mapper
+    require(sha256(Path(wasm).read_bytes()).digest()==trust.policy,'unapproved original mapper')
+    require(len(rows)==dates[-1] and 0<len(dates)<trust.rules().stride and
+            all(type(b) is int and 0<b-a<=1<<20 for a,b in zip((0,*dates),dates)),
+            'incomplete original replay or invalid frame calendar')
     indexed=Directory(TreeHash,True)
     leaves=[TreeHash.leaf(r) for r in rows]
     for h in leaves:
@@ -86,7 +94,7 @@ def read(trust,host,note,requests,receipt,signed,body,mapper,public_calendar):
             m,_=manifest.from_leaves(trust.policy,start,leaves[start:stop],labels)
             frames.append(m)
             start=stop
-    if tag==CARRY:
+    if licensed is not None:
         projection=carry.open_frames(licensed,tuple(frames),signed,note)
     else:
         # The agreed calendar determines the canonical views. The rebuild checks the operator signature and consistency.
