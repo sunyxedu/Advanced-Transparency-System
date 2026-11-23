@@ -1,6 +1,7 @@
 """Compose native SHA gap reachability proofs with observed raw bytes and the unmodified stateful mapping."""
 
 from bisect import bisect_left
+from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
 from itertools import groupby
@@ -14,7 +15,7 @@ import checkpoint_manifest as manifest
 import external_prefix_caps as caps
 from native_reorder_tape import natural,take
 from packed_digit_runs import require
-from partial_wasm_guard import evaluate
+from partial_wasm_guard import evaluate,sparse_evaluate
 from rank_page_cover import Directory,split_size
 from raw_sha_opening import IV,segment
 import shared_window_genesis as genesis
@@ -72,7 +73,37 @@ def prepare(rows,schedule):
     return packets,b'RGjob001'+pack('>I',tree.count)+job.getvalue(),journal,tree,blocks
 
 
-def opened(packet,*,max_bytes=(4<<20)-12):
+@dataclass
+class SparseRow:
+    n:int
+    chunks:list
+    missing:list
+    digest:bytes
+    facts:list
+
+    def dense(self):
+        out=bytearray(self.n)
+        for at,data in self.chunks:out[at:at+len(data)]=data
+        return bytes(out)
+
+    def mask(self):
+        mask=bytearray(b'\1')*((self.n+64)//64)
+        for a,c in self.missing:mask[a:a+c]=bytes(c)
+        return bytes(mask)
+
+    def patch(self,data):
+        dst=bytearray(self.n)
+        for at,v in self.chunks:dst[at:at+len(v)]=v
+        p=0
+        for a,c in self.missing:
+            lo=max(0,64*a-1);hi=min(self.n,64*(a+c)-1)
+            require(p+hi-lo<=len(data),'incomplete returned raw bytes')
+            dst[lo:hi]=data[p:p+hi-lo];p+=hi-lo
+        require(p==len(data) and p and TreeHash.leaf(dst)==self.digest,'returned bytes disagree with source')
+        return bytes(dst)
+
+
+def sparse_opened(packet,*,max_bytes=(4<<20)-12,terms=False):
     f=BytesIO(packet);n=natural(f);ng=natural(f);size=n+1
     require(n<=max_bytes and ng<=size//64,'oversized partial raw frame')
     runs=[];pos=0
@@ -80,19 +111,26 @@ def opened(packet,*,max_bytes=(4<<20)-12):
         start=pos+natural(f);count=natural(f);end=start+count
         require(count and end<=size//64,'incorrect hidden block range')
         runs.append((start,count,take(f,32)));pos=end
-    visible=f.read()
-    require(len(visible)==size-64*sum(c for _,c,_ in runs),'wrong amount of actual original data')
-    supplied=BytesIO(visible);raw=bytearray(size);mask=bytearray(b'\1')*((n+64)//64)
-    pos=0;state=IV;facts=[]
+    require(len(packet)-f.tell()==size-64*sum(c for _,c,_ in runs),'wrong amount of actual original data')
+    chunks=[];facts=[];pos=0;state=IV
+    def keep(at,data):
+        if at==0 and data:
+            require(data[0]==0,'incorrect original leaf domain')
+            if len(data)>1:chunks.append((0,data[1:]))
+        elif data:chunks.append((at-1,data))
     for start,count,after in runs:
-        v=take(supplied,64*(start-pos));raw[64*pos:64*start]=v
+        v=take(f,64*(start-pos));keep(64*pos,v)
         before=segment(state,pos,v,final=False)
-        facts.append(TreeHash.leaf(statement(start,count,before,after)))
-        mask[start:start+count]=bytes(count)
+        term=statement(start,count,before,after)
+        facts.append(term[8:] if terms else TreeHash.leaf(term))
         pos=start+count;state=after
-    tail=supplied.read();raw[64*pos:]=tail
-    require(raw[0]==0,'incorrect original leaf domain')
-    return bytes(raw[1:]),bytes(mask),segment(state,pos,tail,final=True),facts
+    tail=f.read();keep(64*pos,tail)
+    return SparseRow(n,chunks,[(a,c) for a,c,_ in runs],segment(state,pos,tail,final=True),facts)
+
+
+def opened(packet,*,max_bytes=(4<<20)-12,terms=False):
+    row=sparse_opened(packet,max_bytes=max_bytes,terms=terms)
+    return row.dense(),row.mask(),row.digest,row.facts
 
 
 def cover_hash(n,ids,known,opaque):
@@ -161,16 +199,16 @@ def answer(trust,role,calendar,questions,issued,leaves,labels,full):
     return result,used
 
 
-def read(trust,role,dates,questions,packet,approved_guest,host,guard,go,*,installed_journal=None):
-    require(type(packet) is list and len(packet)==8 and packet[0]==b'RGlog001','unknown source proof')
+def read(trust,role,dates,questions,packet,approved_guest,host,guard,go,*,installed_journal=None,sparse=False):
+    require(type(packet) is list and len(packet)==8 and packet[0] in (b'RGlog001',b'RGpage01'),'unknown source proof')
+    paged=packet[0]==b'RGpage01'
     _,signal,encoded,receipt,first,side,overlay,scope=packet
     require(scope==dates and type(encoded) is list and dates and len(encoded)==dates[-1] and type(receipt) is bytes
             and type(side) is bytes and type(overlay) is list,'wrong original log extent')
-    source=[opened(v) for v in encoded];rows=[r[0] for r in source];masks=[r[1] for r in source]
-    leaves=[r[2] for r in source];facts=[v for r in source for v in r[3]]
+    source=[sparse_opened(v,terms=paged) for v in encoded]
+    leaves=[r.digest for r in source];facts=[v for r in source for v in r.facts]
     issued,high=raw_context(trust,dates,questions,signal,leaves,go)
     if facts:
-        require(type(first) is int and first>=0,'invalid first certified native gap')
         if installed_journal is None:
             require(receipt,'missing independent native source proof')
             with TemporaryDirectory() as temp:
@@ -179,29 +217,32 @@ def read(trust,role,dates,questions,packet,approved_guest,host,guard,go,*,instal
         else:
             require(not receipt,'unexpected repeated installed source proof')
             journal=installed_journal
-        accept_facts(journal,range(first,first+len(facts)),facts,side)
+        if paged:
+            from raw_gap_pages import accept_pages
+            accept_pages(journal,first,facts,side)
+        else:
+            require(type(first) is int and first>=0,'invalid first certified native gap')
+            accept_facts(journal,range(first,first+len(facts)),facts,side)
     else:require(not receipt and not side and first==0,'unused original gap material')
-    labels,_=evaluate(guard,rows,masks)
+    if sparse:labels=sparse_evaluate(guard,[(r.n,r.chunks) for r in source])
+    else:labels,_=evaluate(guard,[r.dense() for r in source],[r.mask() for r in source])
     patch={}
     for item in overlay:
-        require(type(item) is list and len(item)==2 and type(item[0]) is int and 0<=item[0]<len(rows)
+        require(type(item) is list and len(item)==2 and type(item[0]) is int and 0<=item[0]<len(source)
                 and type(item[1]) is bytes and item[0] not in patch,'invalid returned data')
         i,data=item
-        dest=bytearray(rows[i]);p=0
-        for k,b in enumerate(masks[i]):
-            if not b:
-                a=max(0,64*k-1);z=min(len(dest),64*(k+1)-1);n=z-a
-                require(p+n<=len(data),'returned raw value incomplete')
-                dest[a:z]=data[p:p+n];p+=n
-        require(p==len(data) and p and TreeHash.leaf(bytes(dest))==leaves[i],'returned bytes disagree with source')
-        patch[i]=bytes(dest)
+        patch[i]=source[i].patch(data)
+    full_rows=patch.copy()
     def full(i):
-        require(all(masks[i]) or i in patch,'omitted bytes of a requested original record')
-        return patch.get(i,rows[i])
+        if i not in full_rows:
+            require(not source[i].missing,'omitted bytes of a requested original record')
+            full_rows[i]=source[i].dense()
+        return full_rows[i]
     result,used=answer(trust,role,dates,questions,issued,leaves,labels,full)
-    require(set(patch)=={i for i in used if not all(masks[i])},'unneeded or missing original output patch')
-    return result,dict(external_signed_size=high,source_rows=len(rows),gaps=len(facts),masked_bytes=sum(sum(
-        min(len(r),64*(i+1)-1)-max(0,64*i-1) for i,b in enumerate(m) if not b) for r,m in zip(rows,masks)),
+    require(set(patch)=={i for i in used if source[i].missing},'unneeded or missing original output patch')
+    return result,dict(external_signed_size=high,source_rows=len(source),gaps=len(facts),
+        masked_bytes=sum(r.n-sum(len(v) for _,v in r.chunks) for r in source),
+        supplied_mapper_bytes=sum(sum(len(v) for _,v in r.chunks) if sparse else r.n for r in source),
         returned_positions=len(used),receipt_bytes=len(receipt))
 
 

@@ -50,14 +50,19 @@ def make(case,n,budget):
     print(r,flush=True)
 
 
-def pack_cases(case,n,budget):
+def pack_cases(case,n,budget,*,pages=False):
     home,s,runs=prim(case,n)
-    base=home/('b'+str(budget))
-    chosen=caps.decode((base/'schedule').read_bytes());packets,job,journal,tree,_=prepare(s.raw,chosen)
-    assert job==(base/'native.job').read_bytes() and journal==(base/'native.journal').read_bytes()
+    source=home/('b'+str(budget));base=home/(('p' if pages else 'b')+str(budget))
+    chosen=caps.decode((source/'schedule').read_bytes());packets,job,journal,tree,_=prepare(s.raw,chosen)
+    assert job==(source/'native.job').read_bytes() and journal==(source/'native.journal').read_bytes()
     receipt=(base/'native.receipt').read_bytes() if tree.count else b''
     tests={}
     dates=[release('ordinary',v)[0] for v in s.views['ordinary'][1:]]
+    directory=None
+    if pages:
+        from raw_gap_pages import Pages
+        directory=Pages(packets,job,dates)
+        assert directory.journal==(base/'native.verified').read_bytes()
     for j,end in enumerate(dates):
         for role in ('ordinary','grouped'):
             qs=questions(s,role,False)
@@ -67,10 +72,22 @@ def pack_cases(case,n,budget):
             absent=b'gap-proof-control-absent'
             ks=next((sorted(a) for a in s.labels[:end] if a),[absent])
             qs+=[[j+1,end,root,k,0,end,last,auxiliary] for k in [absent,ks[0]] for last in (False,True)]
-            for cohort,q in [('sparse',qs)]+([('all',s.requests[role])] if j==len(dates)-1 else []):
+            from collections import Counter
+            frequency=Counter(k for names in s.labels[:end] for k in set(names))
+            rare=min(frequency,key=lambda k:(frequency[k],k)) if frequency else absent
+            popular=max(frequency,key=lambda k:(frequency[k],k)) if frequency else absent
+            few=[]
+            for t in range(j+2):
+                size,raw,aux=release(role,s.views[role][t])
+                for k,last in ((rare,False),(popular,True),(absent,False)):
+                    few.append([t,size,raw,k,0,size,last,aux])
+            for cohort,q in [('sparse',qs),('few',few)]+([('all',s.requests[role])] if j==len(dates)-1 else []):
                 expected=wanted(s,q);positions={p for ans in expected for p,_ in ans}
                 sig=signed.prove(s.trust.origin,s.signature,s.tree,end,s.notes)
                 obj=delivery(s.raw,packets,tree,end,positions,dates[:j+1],sig,receipt)
+                if pages:
+                    obj[0]=b'RGpage01'
+                    obj[4],obj[5]=directory.prefix(sum(len(links) for _,links in packets[:end]))
                 rep=len(obj[3]);wire,method=best_transport(obj)
                 warm=list(obj);warm[3]=b'';installed,enc=best_transport(warm)
                 # Strong literal competitor can use each of the three existing layouts and identical compressors.
@@ -88,9 +105,9 @@ def pack_cases(case,n,budget):
     print(case,n,len(tests),flush=True)
 
 
-def child(case,role,area,raw,warm):
+def child(case,role,area,raw,warm,pages=False,sparse=False):
     _,trust,_,wasm,vm,go=config(case)
-    guard=ROOT/case/'guard'/'check'
+    guard=ROOT/case/('guard-sparse' if sparse else 'guard')/'check'
     profile=json.loads((guard.parent/'profile.json').read_bytes())
     assert profile['policy']==trust.policy.hex() and sha256(guard.read_bytes()).hexdigest()==profile['sha256']
     dates=caps.decode((area/'dates').read_bytes());q=read_questions(codec.decode((area/'req').read_bytes()))
@@ -100,35 +117,38 @@ def child(case,role,area,raw,warm):
                                    through_terminal=True,transport_batch=256)
     else:
         packet=transport((area/('warm' if warm else 'wire')).read_bytes())
-        pin=(ROOT/'raw-gap.id').read_text().strip()
+        pin=(ROOT/('raw-gap-pages.id' if pages else 'raw-gap.id')).read_text().strip()
         approved=Path('installed.journal').read_bytes() if warm else None
-        ans,stats=read(trust,role,dates,q,packet,pin,Path('stock-verifier').resolve(),guard,go,installed_journal=approved)
+        ans,stats=read(trust,role,dates,q,packet,pin,Path('stock-verifier').resolve(),guard,go,
+                       installed_journal=approved,sparse=sparse)
     return caps.encode([sha256(caps.encode(v)).digest() for v in ans]),stats
 
 
-def verify(case,n,budget):
-    base=ROOT/(case+str(n))/('b'+str(budget));checks={}
+def verify(case,n,budget,pages=False,sparse=False):
+    base=ROOT/(case+str(n))/(('p' if pages else 'b')+str(budget));checks={}
     store,_,_,wasm,vm,go=config(case)
-    guard=ROOT/case/'guard'/'check'
+    guard=ROOT/case/('guard-sparse' if sparse else 'guard')/'check'
     for name,v in json.loads((base/'packets.json').read_bytes()).items():
         role=name.split('-')[0];area=(base/name).resolve();result={}
         for key,flags in [('cold',[]),('installed',['--warm']),('literal',['--raw'])]:
             with TemporaryDirectory() as folder:
                 tmp=Path(folder)
-                for f in (store/'trust',wasm,vm,go,guard,guard.parent/'profile.json',ROOT/'raw-gap.id'):
+                for f in (store/'trust',wasm,vm,go,guard,guard.parent/'profile.json',ROOT/'raw-sha.so',
+                          ROOT/('raw-gap-pages.id' if pages else 'raw-gap.id')):
                     link=tmp/f;link.parent.mkdir(parents=True,exist_ok=True);link.symlink_to(f.resolve())
                 (tmp/'stock-verifier').symlink_to(HOST.resolve())
                 if key=='installed' and v['receipt_bytes']:
                     # The authorized reader installed the independently verified journal, priced in the cold arm.
                     (tmp/'installed.journal').symlink_to((base/'native.verified').resolve())
                 elif key=='installed':(tmp/'installed.journal').write_bytes(b'')
-                cmd=[sys.executable,ENTRY,'child',case,str(n),str(budget),'--area',str(area),'--role',role,*flags]
+                cmd=[sys.executable,ENTRY,'child',case,str(n),str(budget),'--area',str(area),'--role',role,*flags,
+                     *(['--pages'] if pages else []),*(['--sparse-memory'] if sparse else [])]
                 r=subprocess.run(cmd,cwd=tmp,capture_output=True)
                 if r.returncode:raise RuntimeError(r.stderr.decode())
                 assert r.stdout==(area/'expected').read_bytes()
                 result[key]=json.loads(r.stderr)
         checks[name]=result
-    (base/'checked.json').write_text(json.dumps(checks,indent=2)+'\n');print(case,n,len(checks),flush=True)
+    (base/('sparse-memory-checked.json' if sparse else 'checked.json')).write_text(json.dumps(checks,indent=2)+'\n');print(case,n,len(checks),flush=True)
 
 
 if __name__=='__main__':
@@ -136,13 +156,15 @@ if __name__=='__main__':
     p.add_argument('action',choices=('make','prove','pack','verify','child'));p.add_argument('case',choices=('go','sabre'))
     p.add_argument('n',type=int);p.add_argument('budget',type=int)
     p.add_argument('--area',type=Path);p.add_argument('--role');p.add_argument('--raw',action='store_true');p.add_argument('--warm',action='store_true')
+    p.add_argument('--pages',action='store_true')
+    p.add_argument('--sparse-memory',action='store_true')
     a=p.parse_args()
     if a.action=='make':make(a.case,a.n,a.budget)
     if a.action=='prove':
         job=ROOT/(a.case+str(a.n))/('b'+str(a.budget))/'native.job'
         for step in ('execute','prove','verify'):guest(job,step)
-    if a.action=='pack':pack_cases(a.case,a.n,a.budget)
-    if a.action=='verify':verify(a.case,a.n,a.budget)
+    if a.action=='pack':pack_cases(a.case,a.n,a.budget,pages=a.pages)
+    if a.action=='verify':verify(a.case,a.n,a.budget,a.pages,a.sparse_memory)
     if a.action=='child':
-        result,stats=child(a.case,a.role,a.area,a.raw,a.warm)
+        result,stats=child(a.case,a.role,a.area,a.raw,a.warm,a.pages,a.sparse_memory)
         sys.stdout.buffer.write(result);print(json.dumps(stats),file=sys.stderr)
