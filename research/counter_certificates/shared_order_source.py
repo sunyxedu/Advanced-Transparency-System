@@ -15,6 +15,7 @@ import rank_envelope_batch as rfc
 import shared_issuance_cover as issued
 import shared_manifest_source as carry
 from shared_order_frontier import Archive,read
+from shared_order_pairs import build as pair_catalogues
 
 
 def records(manifests,rows):
@@ -58,18 +59,25 @@ def register(trust,native_image,host,notes,packet):
             "normalized releases do not reach the independently verified native issuer")
     data=records(original.manifests,catalogue)
     trees={o:Archive(data,o) for o in ("chronological","keyed","morton")}
-    return caps.encode([b"SOheld01",bytes.fromhex(native_image),trust.policy,trust.raw_image,source[0].scope,
+    left,right,_=pair_catalogues(trees["morton"],max(1,(len(data)-1).bit_length()))
+    return caps.encode([b"SOheld02",bytes.fromhex(native_image),trust.policy,trust.raw_image,source[0].scope,
                         source[1].wire(),source[2],source[3],
-                        trees["morton"].root,pair(trees["chronological"].root,trees["keyed"].root)])
+                        trees["morton"].root,pair(trees["chronological"].root,trees["keyed"].root),pair(left.root,right.root)])
+
+
+def authorities(trust,native_image,pin,held):
+    require(sha256(held).digest()==pin,"different held rank authorization")
+    tag,image,p,r,scope,last,size,outer,*values=caps.decode(held)
+    require(tag in (b"SOheld01",b"SOheld02") and len(values)==(2 if tag==b"SOheld01" else 3) and
+            (image,p,r,scope)==(bytes.fromhex(native_image),trust.policy,trust.raw_image,trust.rules().scope),
+            "wrong source semantics")
+    rd=Reader(last);endpoint=binary.Endpoint.parse(rd);rd.done()
+    return (trust.rules(),endpoint,size,outer),{k:tuple(v) for k,v in zip(("morton","dual","paired"),values)}
 
 
 def authority(trust,native_image,pin,held):
-    require(sha256(held).digest()==pin,"different held rank authorization")
-    tag,image,p,r,scope,last,size,outer,morton,dual=caps.decode(held)
-    require((tag,image,p,r,scope)==(b"SOheld01",bytes.fromhex(native_image),trust.policy,trust.raw_image,trust.rules().scope),
-            "wrong source semantics")
-    rd=Reader(last);endpoint=binary.Endpoint.parse(rd);rd.done()
-    return (trust.rules(),endpoint,size,outer),tuple(morton),tuple(dual)
+    source,roots=authorities(trust,native_image,pin,held)
+    return source,roots["morton"],roots["dual"]
 
 
 def projection(requests):
@@ -86,16 +94,20 @@ def prove(source,trees,requests,mode):
     qs=sorted(set(projection(requests)))
     if mode=="morton":
         child=b"";data=trees["morton"].prove(qs,source.raw)
-    else:
+    elif mode=="dual":
         child=trees["chronological"].root[1]
         data=trees["keyed"].prove(qs,source.raw)
+    else:
+        require(mode=="paired","unknown ranked directory")
+        left,right=trees["paired"]
+        child=left.root[1];data=right.prove(qs,source.raw)
     return [b"SOquery1",mode,source.catalogues["ordinary"].prove(ids),bytes(paths),child,data]
 
 
 def receive(trust,native_image,pin,held,requests,packet):
-    source,morton,dual=authority(trust,native_image,pin,held)
+    source,roots=authorities(trust,native_image,pin,held)
     tag,mode,rawviews,rawcuts,other,proof=packet
-    require(tag==b"SOquery1" and mode in ("morton","dual") and requests,"wrong rank response")
+    require(tag==b"SOquery1" and mode in roots and requests,"wrong rank response")
     ids=sorted({q[0] for q in requests});views=issued.verify(source,ids,rawviews)
     final=source[1].state;pins,_=native.requests_at(requests,views,final)
     rd=Reader(rawcuts)
@@ -103,11 +115,11 @@ def receive(trust,native_image,pin,held,requests,packet):
     # The alternate root must be a full digest, and its position in the combined anchor is fixed.
     if mode=="morton":
         require(other==b"","unneeded secondary root")
-        binding=None;expected=morton
+        binding=None;expected=roots[mode]
     else:
         require(type(other) is bytes and len(other)==32,"missing alternate authorized root")
-        expected=dual
-        binding=lambda got:pair((dual[0],other),got)
+        expected=roots[mode]
+        binding=lambda got:pair((expected[0],other),got)
     requests_by_rank=projection(requests);unique=sorted(set(requests_by_rank))
     values,metrics=read(expected,unique,proof,root_binding=binding)
     table=dict(zip(unique,values,strict=True))

@@ -25,6 +25,7 @@ from multihead_repair_receiver import best_transport,transport
 from packed_digit_runs import require
 import rank_batch_service as native
 from shared_order_frontier import Archive
+from shared_order_pairs import build as pair_catalogues,ordinary_pool,pack_dag,reopen
 import shared_order_source as shared
 import shared_manifest_source as carry
 import shared_window_codec as codec
@@ -79,16 +80,26 @@ def run(case):
     held,boot=checked(case,"register",setup,image)
     records=shared.records(manifests,rowdata)
     trees={k:Archive(records,k) for k in ("chronological","keyed","morton")}
+    left,right,shared_nodes=pair_catalogues(trees["morton"],max(1,(len(records)-1).bit_length()))
+    trees["paired"]=(left,right)
+    old_pool,old_ptrs=ordinary_pool(trees["chronological"],trees["keyed"])
+    old_file=pack_dag(trees["morton"].rows,old_pool,old_ptrs)
+    new_file=pack_dag(trees["morton"].rows,left.pool,[left.top,right.top])
+    assert reopen(old_file)==[trees["chronological"].root,trees["keyed"].root] and reopen(new_file)==[left.root,right.root]
+    (OUT/(case+"-conventional.dag")).write_bytes(old_file);(OUT/(case+"-paired.dag")).write_bytes(new_file)
     _,root,dual=shared.authority(s.trust,image,sha256(held).digest(),held)
     assert root==trees["morton"].root and dual==shared.pair(trees["chronological"].root,trees["keyed"].root)
     report=dict(raw_rows=len(s.raw),occurrences=len(records),operator_size=s.sources["ordinary"][2],
                 original_carry=sha256(source_file.read_bytes()).hexdigest(),ordinary_issuer=image,
-                setup_bytes=boot,held_bytes=len(held),held_digest=sha256(held).hexdigest(),sets={})
+                setup_bytes=boot,held_bytes=len(held),held_digest=sha256(held).hexdigest(),paired=shared_nodes,sets={})
+    report["conventional_unique_joins"]=len(old_pool.forks)+1
+    report["reopened_occurrence_archives"]=dict(conventional_bytes=len(old_file),paired_bytes=len(new_file),
+        conventional_sha256=sha256(old_file).hexdigest(),paired_sha256=sha256(new_file).hexdigest())
     for label,qs in (("rare",questions(s,"ordinary",False)),("popular",questions(s,"ordinary",True)),
                      ("all",s.requests["ordinary"])):
         gold=wanted(s,qs);check=wire_digest(gold)
         methods={}
-        for mode in ("morton","dual","direct"):
+        for mode in ("morton","dual","paired","direct"):
             pack=[native.build(s,qs)[0]] if mode=="direct" else shared.prove(s,trees,qs,mode)
             result,size=checked(case,mode,pack,image,held=held,requests=qs)
             digest,count,stats=caps.decode(result)
