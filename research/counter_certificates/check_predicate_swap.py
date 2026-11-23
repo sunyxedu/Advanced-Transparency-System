@@ -101,6 +101,9 @@ def run():
     assert point_verify(t,broken.digest,victim.name,make.point(t,broken,victim.name)) is None
     forged=caps.encode([b'PSswap01',11,[],[c.digest for c in fake if c]])
     rejected(lambda:check.verify(t,old.digest,p,q,forged,exact=False))
+    for malformed in (None,[],False,23,[True]):
+        invalid=caps.decode(forged);invalid[3][0]=malformed
+        rejected(lambda:check.verify(t,old.digest,p,q,caps.encode(invalid),exact=True))
     # Concealing true Q splitting as two whole rows changes no root in this weaker lookup-preservation mode.
     noop=caps.encode([b'PSswap01',5,[],[old.l.digest,old.r.digest]])
     assert check.verify(t,old.digest,p,q,noop,exact=False).root==old.digest

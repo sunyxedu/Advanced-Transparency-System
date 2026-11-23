@@ -145,6 +145,8 @@ def verify(tests,old_root,p,q,encoded,*,exact=True,original_root=None,facts=None
         if type(node)is bytes:
             require(digest(node) and node!=native.EMPTY and not pending(node),'opaque fragment lacks necessary semantic evidence')
             h=node;work['opaque_fragments']+=1
+        elif not (type(node) is list and node and type(node[0]) is int):
+            raise ValueError('malformed semantic proof node')
         elif node[0]==1:
             require(len(node) in (3,4),'bad semantic leaf');k,h=legacy_leaf(node[1],node[2]);left=pending(h);work['semantic_leaves']+=1
             named=any(code<B for code in left)
@@ -177,7 +179,7 @@ def verify(tests,old_root,p,q,encoded,*,exact=True,original_root=None,facts=None
         if facts is not None:learned.append((h,old|need))
         return h
     def fragment(node,old,need,member):
-        if type(node)is bytes or node[0]!=5:return check(node,old,need,member)
+        if type(node)is bytes or type(node)is not list or not node or node[0]!=5:return check(node,old,need,member)
         require(len(node)==2 and type(node[1])is list and node[1],'invalid direct semantic frontier')
         tokens=iter(node[1]);stop=object();stack=[(False,old,None)];results=[]
         while stack:
