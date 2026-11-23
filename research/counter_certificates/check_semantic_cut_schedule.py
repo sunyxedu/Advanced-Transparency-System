@@ -4,8 +4,8 @@ from itertools import combinations
 from random import Random
 
 from check_semantic_cut_replay import answer
-from semantic_cut_replay import Head, Tail, demand
-from semantic_cut_schedule import constraints, optimum, stab
+from semantic_cut_replay import Head, Tail, demand, positions
+from semantic_cut_schedule import constraints, frontier, sparse_constraints, stab
 
 
 def choices(dates):
@@ -65,14 +65,18 @@ def optimality(first):
                                if summary(v, cut, first) == summary(actual[k], cut, first)), default=0)
                 options.append((len(cut), penalty))
             sensitive = {k: demand(x, windows[k]) for k, x in actual.items()}
+            posts = {k: list(positions(x)) for k, x in actual.items()}
+            assert sparse_constraints(n, posts, windows, first=first) == constraints(actual, sensitive, 0, first=first)
+            plans = frontier(n, dates, posts, windows, first=first)
             for t in range(n + 1):
                 plan = stab(constraints(actual, sensitive, t, first=first), dates)
                 need = min((w for w, p in options if p <= t), default=None)
                 assert (None if plan is None else len(plan)) == need
                 checks += 1
             for w in range(len(dates) + 1):
-                t, chosen = optimum(n, dates, w, actual, windows, first=first)
+                t, chosen = plans.plan(w)
                 assert t == min(p for b, p in options if b <= w)
+                assert len(chosen) == min(b for b, p in options if p <= t)
                 for k in actual:
                     assert not any(low.bit_length() > t and summary(v, chosen, first) == summary(actual[k], chosen, first)
                                    for v, low in rivals[k])
@@ -87,4 +91,9 @@ if __name__ == "__main__":
         cases, checked = optimality(first)
         result["full" if first else "outer"] = dict(exact_swap_signatures=check_swaps(first),
                                                       multisource_families=cases, budget_queries=checked)
+    large = 10 ** 15
+    plans = frontier(4 * large, [large + 1], {0: [large, 3 * large]}, {0: [(0, 4 * large, False)]},
+                     first=False)
+    assert plans.plan(0) == (large + 1, []) and plans.plan(1) == (0, [large + 1])
+    result["sparse_address_horizon"] = 4 * large
     print(json.dumps(result))
