@@ -3,7 +3,7 @@
 from itertools import combinations, accumulate
 from random import Random
 
-from bidirectional_cover_calendar import Calendar, Read
+from bidirectional_cover_calendar import Calendar, Read, Session, raw_sessions
 
 
 def direct(model, sites, reads=None):
@@ -68,7 +68,34 @@ def check():
     assert sum(adaptive) < sum(geometric)
     assert direct(comparison,geometric)[0] == 3455
     assert direct(comparison,adaptive)[0] == 322
-    print(dict(families=families,schedules=schedules,gaps=gaps,geometric=3455,mixed=322))
+    shared=0
+    for n in range(8):
+        for _ in range(20):
+            mass=[rng.randrange(8) for _ in range(n)]
+            prefix=list(accumulate(mass,initial=0))
+            sessions=[]
+            for j in range(9):
+                t=rng.randrange(n+1)
+                spans=tuple(tuple(sorted((rng.randrange(t+1),rng.randrange(t+1)))) for _ in range(rng.randrange(7)))
+                sessions.append(Session(t,spans,rng.randrange(1,4),None if j%3==0 else rng.randrange(18)))
+            model=raw_sessions(prefix,sessions)
+            best=model.frontier(n)
+            for k in range(n+1):
+                costs=[]
+                for sites in combinations(range(1,n+1),k):
+                    exact=0
+                    for session in sessions:
+                        previous=max((x for x in sites if x<=session.arrival),default=0)
+                        touched={x for a,b in session.windows for x in range(max(a,previous),b)}
+                        charge=sum(mass[x] for x in touched)
+                        if session.fallback is not None:
+                            charge=min(charge,session.fallback)
+                        exact+=charge*session.weight
+                    assert model.price(sites).excess==exact
+                    costs.append(exact)
+                    shared+=1
+                assert best[k].total==min(costs)
+    print(dict(families=families,schedules=schedules,gaps=gaps,session_schedules=shared,geometric=3455,mixed=322))
 
 
 if __name__ == '__main__':

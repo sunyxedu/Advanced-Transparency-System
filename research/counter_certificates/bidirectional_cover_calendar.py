@@ -175,3 +175,52 @@ class Calendar:
         if statistics is not None:
             statistics.update(smawk_oracle_calls=calls, histogram_buckets=len(self.tables))
         return results
+
+
+@dataclass(frozen=True)
+class Session:
+    arrival: int
+    windows: tuple
+    weight: int = 1
+    fallback: int | None = None
+
+
+def raw_sessions(scan, sessions, opening_fees=None):
+    """Compile exact shared scan work at one arrival into disjoint virtual demands.
+
+    Each [a,h) uses independently licensable frame boundaries. A whole-session
+    fallback caps the volume collectively. Trimming the latest scan mass is an
+    algebraic representation of the alternative, including partial boundary cost.
+    """
+    scan = tuple(scan)
+    if not scan or scan[0] != 0 or any(type(i) is not int or i < 0 for i in scan) or any(
+            a>b for a,b in zip(scan,scan[1:])):
+        raise ValueError('invalid raw scan prefix costs')
+    requests=[]
+    for session in sessions:
+        if (not isinstance(session,Session) or type(session.arrival) is not int or
+                not 0<=session.arrival<len(scan) or type(session.weight) is not int or session.weight<0):
+            raise ValueError('invalid fresh session')
+        left = session.fallback
+        if left is not None and (type(left) is not int or left<0):
+            raise ValueError('invalid whole-session alternative')
+        merged=[]
+        for a,h in sorted(session.windows):
+            if type(a) is not int or type(h) is not int or not 0<=a<=h<=session.arrival:
+                raise ValueError('an authenticated scan window is unavailable at session arrival')
+            if a==h:
+                continue
+            if merged and a<=merged[-1][1]:
+                merged[-1]=(merged[-1][0],max(h,merged[-1][1]))
+            else:
+                merged.append((a,h))
+        for a,h in reversed(merged):
+            volume=scan[h]-scan[a]
+            if left is not None:
+                volume=min(volume,left)
+                left-=volume
+            if volume:
+                requests.append(Read(h,session.arrival,session.weight,volume))
+            if left==0:
+                break
+    return Calendar(scan,(0,)*len(scan),requests,opening_fees)

@@ -1,12 +1,13 @@
 """Price historical static snapshot placement against real Go windows and independently replayed raw fanout."""
 
 from bisect import bisect_left, bisect_right
+from collections import defaultdict
 from hashlib import sha256
 from itertools import accumulate
 import json
 from pathlib import Path
 
-from bidirectional_cover_calendar import Calendar, Read
+from bidirectional_cover_calendar import Calendar, Read, Session, raw_sessions
 from check_ct_certified_service import policy
 from check_scaled_go_trace import held_history
 from checkpoint_service import State
@@ -60,6 +61,7 @@ def run():
         assert [sha256(caps.encode(a)).digest() for a in ans]==caps.decode((group/'golden').read_bytes())
         for arrival in ('live','deferred','mixed'):
             reads=[]
+            at=defaultdict(list)
             for j,q in enumerate(qs):
                 i,_,_,_,lo,hi,_,_=q
                 h=bisect_left(ends,hi) if lo<hi else 0
@@ -67,6 +69,7 @@ def run():
                    else i if j%3==1 else min(horizon,i+8))
                 a=min(h,bisect_right(ends,lo)-1)
                 reads.append(Read(h,t,fallback=raw[h]-raw[a]))
+                at[t].append((a,h))
             base=Calendar(raw,[0]*(horizon+1),reads)
             gs=base.price(fixed)
             best=gs
@@ -83,6 +86,20 @@ def run():
                 no_static=base.price(()).excess,eager=base.price(range(1,horizon+1)).excess,
                 geometric_scan_bytes=gs.excess,selected_scan_bytes=best.excess,selected=best.sites,
                 selected_digest_bytes=sum(fees[i] for i in best.sites))
+            groups=[Session(t,tuple(spans)) for t,spans in at.items()]
+            joint=raw_sessions(raw,groups)
+            chosen=joint.price(fixed)
+            for tariff in (0,1,8):
+                variant=raw_sessions(raw,groups,[b*tariff for b in fees])
+                for candidate in variant.frontier(len(fixed)):
+                    s=joint.price(candidate.sites)
+                    if sum(fees[i] for i in s.sites)<=budget and (
+                        s.excess,sum(fees[i] for i in s.sites)) < (chosen.excess,sum(fees[i] for i in chosen.sites)):
+                        chosen=s
+            report['cases'][name+'-'+arrival]['shared_by_arrival']=dict(
+                sessions=len(groups),geometric_scan_bytes=joint.price(fixed).excess,
+                selected_scan_bytes=chosen.excess,selected=chosen.sites,
+                selected_digest_bytes=sum(fees[i] for i in chosen.sites))
     OUT.mkdir(exist_ok=True,parents=True)
     (OUT/'large-calendar.json').write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps(report,sort_keys=True))
