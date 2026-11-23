@@ -84,6 +84,19 @@ def sampled_run(history,probability,seed):
                 locator=locator(hints,len(history)))
 
 
+def original_changes(frames):
+    postings = {}
+    for manifest in frames:
+        updates,rows = [],[]
+        for k,ref in manifest.rows:
+            posts = postings.setdefault(k,nested_terminal.Archive())
+            step = posts.add(nested_postings.Node(ref))
+            updates.append([[history.item_wire(x) for x in step.prior],step.old,step.new])
+            old,new = nested_terminal.advance(ref,step)
+            rows.append((k,key_head(old),key_head(new)))
+        yield manifest,updates,rows
+
+
 def main(area):
     s = large_source()
     frames = source_manifest(s)
@@ -101,7 +114,6 @@ def main(area):
     frozen = FixedBuckets(trained)
     frozen_early = []
     known = {}
-    nested = {}
     base = genesis(s.trust.policy,s.trust.rules().scope)
     learned = Archive(base,{}, {},())
     flat_nodes,flat_states = {},[EMPTY]
@@ -109,18 +121,10 @@ def main(area):
     rb = rg = EMPTY
     costs = Counter()
     spent = Counter()
-    for e,m in enumerate(frames,1):
-        updates = []
-        rows = []
-        for k,ref in m.rows:
-            posts = nested.setdefault(k,nested_terminal.Archive())
-            witness = posts.add(nested_postings.Node(ref))
-            wire = [[history.item_wire(x) for x in witness.prior],witness.old,witness.new]
-            updates.append(wire)
-            old,new = nested_terminal.advance(ref,witness)
-            rows.append((k,key_head(old),key_head(new)))
-            assert known.get(k)==key_head(old)
-            known[k] = key_head(new)
+    for e,(m,updates,rows) in enumerate(original_changes(frames),1):
+        for k,old,new in rows:
+            assert known.get(k)==old
+            known[k] = new
         proof,work = learned.append(m,updates)
         assert (learned.latest.size,learned.latest.raw,learned.latest.chain)==(raw_views[e].size,raw_views[e].raw,s.ordinary.states[e].vm)
         costs['learned'] += work['created']
