@@ -38,23 +38,29 @@ class _Training(ListTraining):
         self.work['transitions']+=len(options)
         return index
 
-    def _finish(self):
+    def _finish(self,*,canonical=False):
         # Assign the same public IDs as the list backend, independently of how
         # the cells were built. This also checks that no unnecessary cell exists.
-        old=self.cells;order=[self.root];renumber={self.root:0};pending=[self.root]
-        while pending:
-            v=pending.pop()
-            for _,_,left,right in old[v].options:
-                for cid in (left,right):
-                    if cid not in renumber:
-                        renumber[cid]=len(order);order.append(cid)
-                        if old[cid].count>1:pending.append(cid)
-        if len(order)!=len(old):raise ArithmeticError('generated unreachable two-axis cells')
-        self.root=0;self.cells=[old[i] for i in order];layers=[[] for _ in range(len(self.keys)+1)]
+        if not canonical:
+            old=self.cells;order=[self.root];renumber=[-1]*len(old);renumber[self.root]=0;pending=[self.root]
+            while pending:
+                v=pending.pop()
+                for _,_,left,right in old[v].options:
+                    for cid in (left,right):
+                        if renumber[cid]<0:
+                            renumber[cid]=len(order);order.append(cid)
+                            if old[cid].count>1:pending.append(cid)
+            if len(order)!=len(old):raise ArithmeticError('generated unreachable two-axis cells')
+            self.root=0;self.cells=[old[i] for i in order]
+            del old,order,pending
+            for c in self.cells:
+                c.options=tuple((axis,bit,renumber[a],renumber[b]) for axis,bit,a,b in c.options)
+            del renumber
+        layers=[[] for _ in range(len(self.keys)+1)]
         for i,c in enumerate(self.cells):
-            c.options=tuple((axis,bit,renumber[a],renumber[b]) for axis,bit,a,b in c.options);layers[c.count].append(i)
-        self._price(layers);self.work['states']=len(order)
-        if len(order)>self.work['canonical_state_bound']:raise ArithmeticError('too many nonempty restricted trie cells')
+            layers[c.count].append(i)
+        self._price(layers);self.work['states']=len(self.cells)
+        if len(self.cells)>self.work['canonical_state_bound']:raise ArithmeticError('too many nonempty restricted trie cells')
 
 
 @dataclass(slots=True)
@@ -117,7 +123,8 @@ class MergeTraining(_Training):
                 parts.append(hash_base(lo,hi));self.work['terminal_nodes']+=2*(hi-lo)-1;continue
             mid=bisect_left(xs,((xs[lo]>>bit)|1)<<bit,lo,hi)
             tasks.extend(((lo,hi,bits-1-bit),(mid,hi,-1),(lo,mid,-1)))
-        self.root=parts[0].cid;self.work['structural_cpu']=process_time()-start;start=process_time()
+        self.root=parts[0].cid;del parts,order,xs,ys
+        self.work['structural_cpu']=process_time()-start;start=process_time()
         self._finish();self.work['pricing_cpu']=process_time()-start
         if self.work['states']!=self.work['terminal_nodes']+self.work['mixed_melds']:
             raise ArithmeticError('a restricted meld failed to create a unique cell')
@@ -220,6 +227,7 @@ class RangeTraining(_Training):
                 left,right=((l,cut-1,a,b),(cut,r,a,b)) if axis==0 else ((l,r,a,cut-1),(l,r,cut,b))
                 options.append((axis,width-1-bit,intern(*oracle.clip(*left)),intern(*oracle.clip(*right))))
             self.cells[v].options=tuple(options);self.work['transitions']+=len(options)
-        self.work.update(range_queries=oracle.calls,saturated_queries=oracle.one_dimensional,
-                         rank_levels=oracle.xy.steps+oracle.yx.steps,structural_cpu=process_time()-start)
-        start=process_time();self._finish();self.work['pricing_cpu']=process_time()-start
+        self.work.update(range_queries=oracle.calls,saturated_queries=oracle.one_dimensional,rank_levels=oracle.xy.steps+oracle.yx.steps)
+        del boxes,oracle,order,xvals
+        self.work['structural_cpu']=process_time()-start;start=process_time()
+        self._finish(canonical=True);self.work['pricing_cpu']=process_time()-start
