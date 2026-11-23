@@ -67,8 +67,10 @@ def child(mode):
     qs=caps.decode(get('questions'))
     packet=get('packet')
     host,notes=Path('host').resolve(),Path('notes').resolve()
+    supplied=dict(mapper=(Path('mapper').resolve(),Path('wasm').resolve()),
+                  public_calendar=caps.decode(get('calendar')),authority=get('authority').decode())
     if mode=='inspect':
-        answers,p=fused.read_projection(trust,host,notes,qs,packet)
+        answers,p=fused.read_projection(trust,host,notes,qs,packet,**supplied)
         headers={}
         for profile in ('linear','linear-density','sqrt','dyadic','stable','flat','grouped'):
             _,_,_,header,_=source.register_projection(trust,profile,p)
@@ -78,7 +80,7 @@ def child(mode):
             intervals=sum(len(m.rows) for m in p.manifests),frames=len(p.manifests))))
     else:
         try:
-            answers,enrollment=source.read_first(trust,host,notes,qs,packet,method='linear-density' if mode=='enroll' else None)
+            answers,enrollment=source.read_first(trust,host,notes,qs,packet,method='linear-density' if mode=='enroll' else None,**supplied)
         except ValueError:
             require(mode=='reject','rejected an honest cold packet')
             print('rejected')
@@ -89,7 +91,7 @@ def child(mode):
 
 def check(case,n):
     s,parent,signed=current(case,n)
-    graph,_,_,_,notes=public(case)
+    graph,_,wasm,driver,notes=public(case)
     qs=queries(s)
     answers=tuple(wanted(s,qs))
     expected=answer_hash(answers).hex()
@@ -104,8 +106,10 @@ def check(case,n):
     absent=sum(q[3]==b'unregistered-original-case-key' and not result for q,result in zip(qs,answers,strict=True))
     require(positive_latest and absent and any(not q[6] and ans for q,ans in zip(qs,answers,strict=True)),
             'expected hits, historical misses, latest and full windows')
-    alternatives=fused.packed_choices(s,parent.read_bytes(),signed,qs)
-    best=min(alternatives,key=lambda name:len(alternatives[name][1]))
+    calendar=[v.size for v in s.views['ordinary'][1:]]
+    alternatives=fused.packed_choices(s,parent.read_bytes(),signed,qs,allow_replay=True,public_calendar=calendar)
+    held_carry=[key for key in alternatives if fused.permitted('carry',key)]
+    best=min(held_carry,key=lambda name:len(alternatives[name][1]))
     output=AREA/(f'{case}{n}-fused')
     output.mkdir(exist_ok=True)
     stats={}
@@ -114,6 +118,9 @@ def check(case,n):
         (d/'trust').write_bytes((graph/'trust').read_bytes())
         (d/'host').symlink_to(HOST.resolve())
         (d/'notes').symlink_to(notes.resolve())
+        (d/'wasm').symlink_to(wasm.resolve())
+        (d/'mapper').symlink_to(driver.resolve())
+        (d/'calendar').write_bytes(caps.encode(calendar))
         def invoke(action,requests,packet):
             (d/'questions').write_bytes(caps.encode(requests))
             (d/'packet').write_bytes(packet)
@@ -122,6 +129,7 @@ def check(case,n):
             return process.stdout.decode().strip()
         registered={name:v['registered_pin'] for name,v in old['layouts'].items()}
         for name,(codec,packet) in alternatives.items():
+            (d/'authority').write_bytes(b'canonical' if name=='raw-canonical' else b'carry')
             (output/(name+'.cold')).write_bytes(packet)
             snapshot=json.loads(invoke('inspect',qs,packet))
             require(snapshot['answer']==expected and snapshot['headers']==registered
@@ -136,6 +144,14 @@ def check(case,n):
                 different[early][col]=bytes(32)
                 require(invoke('reject',different,packet)=='rejected','accepted changed old raw or BI pin')
             stats[name]=dict(bytes=len(packet),codec=codec,sha256=sha256(packet).hexdigest())
+            if name=='raw-canonical':
+                (d/'authority').write_bytes(b'carry')
+                require(invoke('reject',qs,packet)=='rejected','unauthenticated calendar accepted as a CARRY receipt')
+            elif name=='raw-carry':
+                fields=transport(packet)
+                fields[3][1][0]+=1
+                require(invoke('reject',qs,wire(fields))=='rejected','accepted incorrect actual source calendar')
+        (d/'authority').write_bytes(b'carry')
         require(invoke('enroll',qs,alternatives[best][1])==expected+' '+registered['linear-density'],
                 'first reader returned a different warmed context')
     result=dict(case=case,size=n,requests=len(qs),positive_latest=positive_latest,absent=absent,

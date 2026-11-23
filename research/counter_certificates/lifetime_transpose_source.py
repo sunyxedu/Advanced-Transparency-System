@@ -78,17 +78,21 @@ def register_projection(trust,method,source):
     return hist,views,catalogue,header,events
 
 
-def make_first(original,receipt,signed,questions):
+def make_first(original,receipt,signed,questions,*,authority='carry',allow_replay=False,public_calendar=None):
     """Choose a complete first-reader packet for original BI queries and optional local enrollment."""
-    from lifetime_fused_source import packed_choices
-    choices = packed_choices(original,receipt,signed,questions)
-    return min(choices.values(),key=lambda entry:len(entry[1]))[1]
+    from lifetime_fused_source import packed_choices,permitted
+    choices = packed_choices(original,receipt,signed,questions,allow_replay=allow_replay,
+                             public_calendar=public_calendar)
+    allowed=[value for name,value in choices.items() if permitted(authority,name)]
+    require(allowed,'no available reader at the requested original source authority')
+    return min(allowed,key=lambda entry:len(entry[1]))[1]
 
 
-def read_first(trust,host,note,questions,packet,*,method=None):
+def read_first(trust,host,note,questions,packet,*,method=None,authority='carry',mapper=None,public_calendar=None):
     """Verify a full cold answer and optionally enroll a local retrospective layout."""
     from lifetime_fused_source import read_projection
-    answers,projection = read_projection(trust,host,note,questions,packet)
+    answers,projection = read_projection(trust,host,note,questions,packet,authority=authority,mapper=mapper,
+                                         public_calendar=public_calendar)
     enrollment = register_projection(trust,method,projection) if method is not None else None
     return answers,enrollment
 

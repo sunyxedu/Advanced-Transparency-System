@@ -79,7 +79,7 @@ def _read_literal(original,signed,note,questions,body):
     return tuple(tuple((p,values[p]) for p,_ in matches) for matches in results),projection
 
 
-def packed_choices(original,receipt,signed,questions):
+def packed_choices(original,receipt,signed,questions,*,allow_replay=False,public_calendar=None):
     """Return each complete losslessly transported original-source packet, including receipt and signature."""
     frames=carry.from_binary_job(original.trust,original.ordinary.job()[0])
     kind='ordinary'
@@ -93,15 +93,30 @@ def packed_choices(original,receipt,signed,questions):
     for name,body in alternatives.items():
         packet,codec=best_transport([b'LFfirst1',receipt,signed,body])
         output[name]=codec,packet
+    if allow_replay:
+        from lifetime_first_raw import choices
+        output.update(choices(original,receipt,signed,public_calendar=public_calendar))
+    else:
+        require(public_calendar is None,'raw controls require local replay')
     return output
 
 
-def read_projection(trust,host,note,questions,packet):
+def permitted(authority,name):
+    require(authority in ('carry','canonical'),'unknown required source authority')
+    return authority=='canonical' or name!='raw-canonical'
+
+
+def read_projection(trust,host,note,questions,packet,*,authority='carry',mapper=None,public_calendar=None):
     fields=transport(packet)
     require(type(fields) is list and len(fields)==4 and fields[0]==b'LFfirst1'
             and type(fields[1]) is bytes,'unknown complete lifetime source packet')
     _,receipt,signed,body=fields
     require(type(body) is list and body,'missing original source disclosure')
+    import lifetime_first_raw as replay
+    names={replay.CARRY:'raw-carry',replay.PUBLIC:'raw-canonical'}
+    require(permitted(authority,names.get(body[0],'carry')),'packet does not establish the required original authority')
+    if body[0] in names:
+        return replay.read(trust,host,note,questions,receipt,signed,body,mapper,public_calendar)
     with TemporaryDirectory() as d:
         p=Path(d)/'original'
         p.write_bytes(receipt)
