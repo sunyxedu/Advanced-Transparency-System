@@ -10,9 +10,9 @@ from time import process_time
 
 from measure_traffic_aware_merkle import inputs,windows
 from packed_digit_runs import require
-from traffic_aware_archive import Hot,Cold,Routes,pack_book
+from traffic_aware_archive import Hot,Cold,pack_book
 from traffic_aware_merkle import Training
-from traffic_linked_directory import EMPTY,HistoricalOrder,LinkedStore,Publisher,answer,decode,read
+from traffic_linked_directory import EMPTY,HistoricalOrder,LinkedStore,Publisher,answer,birth_permutation,decode,read,routes_with_order
 from traffic_linked_transition import make,verify
 
 
@@ -36,10 +36,21 @@ def prepare_frames(frames,cut,meta):
 def prepare(case):return prepare_frames(*inputs(case))
 
 
-def run(case,material,method,policy,*,train_links=True,ties='lex',old_only=False,shape_builder=None,refreshes=None):
+def run(case,material,method,policy,*,train_links=True,ties='lex',old_only=False,shape_builder=None,refreshes=None,birth_order='route'):
     frames,linked,births,order,cut,meta=material;store=LinkedStore();hot=Hot(None,store);cold=Cold(store)
     train=linked if train_links else frames
     activity=[tuple(k for k,old,_ in rows if not old_only or old is not None) for rows in train]
+    if birth_order=='source':
+        within={k:j for rows in frames for j,(k,old,_) in enumerate(rows) if old is None}
+    elif birth_order=='raw' and case=='go':
+        from ct_balance_log import route
+        from measure_run_source_controls import large_source
+        first={}
+        for p,labels in enumerate(large_source().labels):
+            for name in labels:first.setdefault(route(name),p)
+        within={k:(first[k],k) for k in births}
+    else:
+        require(birth_order=='route','unknown original birth order');within={k:k for k in births}
     shape_changes=[];native_roots=[0];heads={};training=[];timer=process_time();build_cpu=0
     if refreshes is not None:steps=dict(refreshes)
     elif policy.startswith('after-'):
@@ -64,16 +75,17 @@ def run(case,material,method,policy,*,train_links=True,ties='lex',old_only=False
             dt=process_time()-t
             build_cpu+=dt;shape_changes.append((e,shape));hot=Hot(shape,store);cold=Cold(store)
             require(hot.leaves.keys()<=births.keys(),'proposal has unknown leaf names')
-            ordered=sorted(heads,key=lambda k:(births[k],k));commands=[(k,heads[k]) for k in ordered]
+            ordered=sorted(heads,key=lambda k:(births[k],within[k]));commands=[(k,heads[k]) for k in ordered]
             training.append(dict(at=e,from_release=a+1,through=z,read_keys=len(ordered),fit_keys=len(learn.names),cpu=dt))
         else:
             if e==1:shape_changes.append((1,None))
-            commands=[(k,v) for k,_,v in rows]
+            commands=sorted(((k,v) for k,_,v in rows),key=lambda kv:(births[kv[0]],within[kv[0]]))
         hr=hot.put((k,v) for k,v in commands if k in hot.leaves)
         cr=cold.put((k,v) for k,v in commands if k not in hot.leaves)
         native_roots.append(store.join(hr,cr) if e in steps or commands else native_roots[-1])
     publish_cpu=process_time()-timer
     label=f'{method}-{policy}-'+('linked' if train_links else 'heads')+(f'-{ties}' if ties!='lex' else '')+('-old' if old_only else '')
+    if birth_order!='route':label+='-admit-'+birth_order
     area=OUT/case/label;area.mkdir(parents=True,exist_ok=True)
     book=pack_book(births,shape_changes);(area/'routes').write_bytes(book);(area/'order').write_bytes(order.encode())
     names=sorted(births);wide,_=store.encode(native_roots,names,False);(area/'wide.archive').write_bytes(wide)
@@ -81,7 +93,10 @@ def run(case,material,method,policy,*,train_links=True,ties='lex',old_only=False
     pooled,_=store.encode(native_roots,names,True,pool_heads=True);(area/'values.archive').write_bytes(pooled)
     sourcefile='values.archive' if len(pooled)<len(direct) else 'key-id.archive'
     packed=(area/sourcefile).read_bytes()
-    routes=Routes((area/'routes').read_bytes());nodes,hashes,mass,roots=decode(packed,sorted(routes.born))
+    extra=birth_permutation(births,within) if birth_order!='route' else b''
+    if extra:(area/'birth-order').write_bytes(extra)
+    routes=routes_with_order((area/'routes').read_bytes(),(area/'birth-order').read_bytes() if extra else None)
+    nodes,hashes,mass,roots=decode(packed,sorted(routes.born))
     order=HistoricalOrder.load((area/'order').read_bytes(),routes.born,len(frames))
     require([hashes[v] for v in roots]==[store.hashes[v] for v in native_roots],'divergent persisted original source roots')
     # The old/new transition receiver receives an old root, true original changes and one
@@ -121,7 +136,8 @@ def run(case,material,method,policy,*,train_links=True,ties='lex',old_only=False
         transitions_bytes=(area/'transitions').stat().st_size,
         retained_wide=len(wide),retained_key_ids=len(direct),retained_shared_heads=len(pooled),best_layout=sourcefile,
         locator_bytes=len(book),
-        optional_fast_predecessor_index=len(order.encode()),all_in_key_ids=len(packed)+len(book)+len(order.encode()),
+        birth_order=birth_order,birth_order_bytes=len(extra),optional_fast_predecessor_index=len(order.encode()),
+        all_in_key_ids=len(packed)+len(book)+len(order.encode())+len(extra),
         roots_digest=sha256(b''.join(hashes[v] for v in roots)).hexdigest(),
         archive_sha256=sha256(packed).hexdigest(),stock_linked_receipt=False)
     (area/'metrics.json').write_text(json.dumps(result,indent=2)+'\n')
@@ -135,8 +151,9 @@ if __name__=='__main__':
         default=['birth-rfc','prefix-early','prefix-half','future','rolling'])
     a.add_argument('--heads-only',action='store_true');a.add_argument('--old-only',action='store_true')
     a.add_argument('--ties',choices=('lex','reverse','first'),default='lex')
-    opt=a.parse_args();material=prepare(opt.case)
+    a.add_argument('--birth-order',choices=('route','source','raw'),default='route');opt=a.parse_args();material=prepare(opt.case)
     for method in opt.methods:
         for policy in opt.policies:
             if policy=='birth-rfc' and method!=opt.methods[0]:continue
-            run(opt.case,material,method,policy,train_links=not opt.heads_only,ties=opt.ties,old_only=opt.old_only)
+            run(opt.case,material,method,policy,train_links=not opt.heads_only,ties=opt.ties,
+                old_only=opt.old_only,birth_order=opt.birth_order)

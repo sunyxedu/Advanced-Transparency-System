@@ -8,7 +8,7 @@ from struct import pack
 
 from balance_radix import Head
 from check_cochange_source import flat_update
-from cochange_merkle_map import EMPTY,Ref,node_reference
+from cochange_merkle_map import EMPTY,Ref,Session,node_reference
 from joint_binary_map import JointDirectory
 from measure_run_source_controls import large_source
 from measure_traffic_aware_merkle import inputs
@@ -58,6 +58,10 @@ def flat_control(frames,names,area):
             require(ref==Ref(count,height,h),'incorrect old flat native node');recovered.append(ref);cells[ref]=fields
         actual=[recovered[get(w)] for _ in roots]
         require(actual==roots and not r.read(1),'incorrect original historical flat roots');sizes[f.name]=f.stat().st_size
+        search=Session(store=cells)
+        for e,rows in enumerate(frames,1):
+            for k,old,h in rows:
+                require(search.find(actual[e-1],k)==old and search.find(actual[e],k)==h,'wrong reloaded old/new AVL lookup')
     return dict(attempted=attempts,memoized=len(store),memoized_blocks=3*len(store),root_nodes=len(ordered),
                 orphaned_memo_terms=len(store)-len(ordered),retained=sizes,best_bytes=min(sizes.values()),
                 includes_key_dictionary=True,needs_locator=False)

@@ -55,22 +55,25 @@ def make(nodes,hashes,mass,roots,routes,epoch,source_changes,linked_edits):
             require(nodes[u][1]==k,'incorrect source leaf path');points[side][u]=k
     _agree(nodes,mass,(roots[epoch-1],roots[epoch]),opened,points)
     old_refs={};wire=bytearray(b'TAdelta1')
-    def write(side,v):
-        if not v:wire.append(0);return
-        if v in points[side]:
-            k=points[side][v];wire.append(2)
-            if side:wire.extend(varint(new_ids[k]))
+    def write(side,root):
+        todo=[root]
+        while todo:
+            v=todo.pop()
+            if not v:wire.append(0);continue
+            if v in points[side]:
+                k=points[side][v];wire.append(2)
+                if side:wire.extend(varint(new_ids[k]))
+                else:
+                    _,_,(nxt,h)=nodes[v];wire.extend(_key(k,ids)+_key(nxt,ids))
+                    if k not in src:wire.extend(h)
+                    else:require(src[k][0]==h,'source did not supply the old head')
+            elif v in opened[side]:
+                wire.append(3);_,a,b=nodes[v];todo.extend((b,a))
             else:
-                _,_,(nxt,h)=nodes[v];wire.extend(_key(k,ids)+_key(nxt,ids))
-                if k not in src:wire.extend(h)
-                else:require(src[k][0]==h,'source did not supply the old head')
-        elif v in opened[side]:
-            wire.append(3);_,a,b=nodes[v];write(side,a);write(side,b)
-        else:
-            wire.append(1)
-            if side:
-                require(v in old_refs,'missing conserved old fragment');wire.extend(varint(old_refs[v]))
-            else:old_refs[v]=len(old_refs);wire.extend(hashes[v])
+                wire.append(1)
+                if side:
+                    require(v in old_refs,'missing conserved old fragment');wire.extend(varint(old_refs[v]))
+                else:old_refs[v]=len(old_refs);wire.extend(hashes[v])
     write(0,roots[epoch-1]);write(1,roots[epoch])
     return bytes(wire)
 
@@ -85,10 +88,9 @@ def verify(old_root,source_changes,wire):
         tag=take(r,1)[0]
         if tag==1:return int.from_bytes(take(r,32),'big')
         j=natural(r);require(tag==0 and j<len(keys),'unknown source key reference');return keys[j]
-    def parse(side,root):
-        tag=take(r,1)[0]
+    def terminal(side,tag,is_root):
         if tag==0:
-            require(root,'empty child inside native accumulator');return EMPTY
+            require(is_root,'empty child inside native accumulator');return EMPTY
         if tag==1:
             if side:
                 j=natural(r);require(j<len(shared) and j not in used,'duplicated or invented original subtree')
@@ -105,13 +107,20 @@ def verify(old_root,source_changes,wire):
                 require(k not in old_rows and h is not None,'new or duplicate point in old state')
                 old_rows[k]=nxt,h;work['old_leaves']+=1
             return leaf(k,nxt,h)
-        require(tag==3,'unknown native transition instruction')
-        a=parse(side,False);b=parse(side,False)
-        work['new_forks' if side else 'old_forks']+=1
-        return sha256(b'\1'+a+b).digest()
-    require(parse(False,True)==old_root,'incorrect originating native directory')
+        raise ValueError('unknown native transition instruction')
+    def parse(side):
+        parents=[]
+        while True:
+            tag=take(r,1)[0]
+            if tag==3:
+                parents.append(None);work['new_forks' if side else 'old_forks']+=1;continue
+            h=terminal(side,tag,not parents)
+            while parents and parents[-1] is not None:h=sha256(b'\1'+parents.pop()+h).digest()
+            if not parents:return h
+            parents[-1]=h
+    require(parse(False)==old_root,'incorrect originating native directory')
     new_rows=edits(source_changes,old_rows,old_root==EMPTY);new_keys=sorted(new_rows)
-    result=parse(True,True)
+    result=parse(True)
     require(len(used)==len(shared) and len(seen)==len(new_keys) and not r.read(1),'dropped original subtree or source edit')
     work['shared']=len(shared);work['bytes']=len(wire)
     return result,work

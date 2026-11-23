@@ -7,7 +7,7 @@ from struct import pack
 
 from native_reorder_tape import take
 from packed_digit_runs import require
-from traffic_aware_archive import Store
+from traffic_aware_archive import Store,Routes
 from word_trie_locator import WordTrie
 
 
@@ -147,6 +147,42 @@ def decode(data,keys):
         nodes.append((1,a,b));hashes.append(h);mass.append(mass[a]+mass[b])
     roots=[get(w) for _ in range(e)];require(not r.read(1) and all(i<len(nodes) for i in roots),'wrong linked roots')
     return nodes,hashes,mass,roots
+
+
+def birth_permutation(births,within):
+    epochs={}
+    for k,e in births.items():epochs.setdefault(e,[]).append(k)
+    out=bytearray(b'TAbirth1')
+    for e,group in sorted(epochs.items()):
+        ordered=sorted(group);real=sorted(group,key=lambda k:within[k])
+        if len(ordered)<=1:continue
+        if real==ordered:out.append(0);continue
+        ids={k:i for i,k in enumerate(ordered)};w=max(1,((len(ordered)-1).bit_length()+7)//8)
+        out.append(1)
+        for k in real:out.extend(ids[k].to_bytes(w,'big'))
+    return bytes(out)
+
+
+def routes_with_order(route_tape,permutation=None):
+    routes=Routes(route_tape)
+    if permutation is None:return routes
+    r=BytesIO(permutation);require(take(r,8)==b'TAbirth1','incorrect physical birth permutation')
+    epochs={}
+    for k,e in routes.born.items():epochs.setdefault(e,[]).append(k)
+    offset={}
+    for e,c in sorted(epochs.items()):
+        group=sorted(c)
+        if len(group)>1:
+            mode=take(r,1)[0];require(mode in (0,1),'invalid admission-order mode')
+            if mode:
+                w=max(1,((len(c)-1).bit_length()+7)//8);ids=[int.from_bytes(take(r,w),'big') for _ in c]
+                require(sorted(ids)==list(range(len(group))),'incorrect rank permutation');group=[group[j] for j in ids]
+        offset.update((k,j) for j,k in enumerate(group))
+    require(not r.read(1),'unused birth permutation')
+    for i,(codes,head,_,_) in enumerate(routes.plans):
+        cold=sorted((routes.born[k],offset[k],k) for k in routes.born if k not in codes)
+        routes.plans[i]=codes,head,[e for e,_,_ in cold],{k:j for j,(_,_,k) in enumerate(cold)}
+    return routes
 
 
 class HistoricalOrder:
