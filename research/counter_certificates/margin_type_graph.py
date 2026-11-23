@@ -44,25 +44,48 @@ def types(scope):
     return patterns,headers,groups,extents
 
 
-def quotient(scope,*,max_pairs=None):
+def wide_flow(arcs,source,sink):
+    """FIFO push-relabel on the bipartite type graph, with exact Python integer capacities."""
+    size=sink+1;residual=[{} for _ in range(size)]
+    for (u,v),cap in arcs.items():
+        residual[u][v]=cap;residual[v][u]=0
+    links=[list(row) for row in residual]
+    height=[0]*size;height[source]=size
+    excess=[0]*size;cursor=[0]*size;pending=deque()
+    def push(u,v,amount):
+        if amount and v not in (source,sink) and excess[v]==0:pending.append(v)
+        residual[u][v]-=amount;residual[v][u]+=amount;excess[u]-=amount;excess[v]+=amount
+    for v in links[source]:push(source,v,residual[source][v])
+    while pending:
+        u=pending.popleft()
+        while excess[u]:
+            if cursor[u]==len(links[u]):
+                height[u]=1+min(height[v] for v in links[u] if residual[u][v]);cursor[u]=0
+            else:
+                v=links[u][cursor[u]]
+                if residual[u][v] and height[u]==height[v]+1:push(u,v,min(excess[u],residual[u][v]))
+                else:cursor[u]+=1
+    return excess[sink],{(u,v):cap-residual[u][v] for (u,v),cap in arcs.items()}
+
+
+def type_solution(headers,multiplicity,columns,extents,*,max_pairs=None):
+    """columns contains (number of exchangeable coordinates, individual residual fanout)."""
     from scipy.sparse import csr_matrix
     from scipy.sparse.csgraph import maximum_flow
     import numpy as np
-    patterns,headers,groups,extents=types(scope)
     n=sum(b-a for a,b in extents)
     if max_pairs is not None and n>max_pairs:return None,dict(pairs=n)
-    d=len(headers);m=len(groups);s=d+m;t=s+1;arcs={}
+    d=len(headers);m=len(columns);s=d+m;t=s+1;arcs={}
     pair={}
     for i,(a,b,r) in enumerate(headers):
-        copies=len(patterns[a,b,r]);arcs[s,i]=copies*r
+        copies=multiplicity[i];arcs[s,i]=copies*r
         l,h=extents[i]
         for j in range(l,h):
-            full=copies*len(groups[j]);pair[i,j]=full
-            cap=min(full,copies*r,len(groups[j])*scope.cols[groups[j][0]])
+            full=copies*columns[j][0];pair[i,j]=full
+            cap=min(full,copies*r,columns[j][0]*columns[j][1])
             if cap:arcs[i,d+j]=cap
-    for j,items in enumerate(groups):
-        arcs[d+j,t]=len(items)*scope.cols[items[0]]
-    total=sum(scope.cols)
+    for j,(width,quota) in enumerate(columns):arcs[d+j,t]=width*quota
+    total=sum(width*quota for width,quota in columns)
     # The compiled implementation has signed 32-bit flow storage. The fallback retains larger integers.
     if total<1<<30:
         src=[a for a,b in arcs];dst=[b for a,b in arcs]
@@ -72,23 +95,28 @@ def quotient(scope,*,max_pairs=None):
         coo=solved.flow.tocoo()
         flow={(int(i),int(j)):int(x) for i,j,x in zip(coo.row,coo.col,coo.data,strict=True) if x>0}
     else:
-        import networkx as nx
-        g=nx.DiGraph();g.add_nodes_from(range(t+1))
-        for (a,b),c in arcs.items():g.add_edge(a,b,capacity=c)
-        value,routes=nx.maximum_flow(g,s,t)
+        value,flow=wide_flow(arcs,s,t)
         require(value==total,'infeasible wide quotient margins')
-        flow={(a,b):c for a,v in routes.items() for b,c in v.items() if c>0}
     graph=[[] for _ in range(t-1)]
     for (i,j),full in pair.items():
         z=flow.get((i,d+j),0)
         if z<full:graph[i].append(d+j)
         if z:graph[d+j].append(i)
     level=rank_graph(graph)
+    return (level[:d],level[d:]),dict(pairs=n,rows=d,columns=m,flow=total)
+
+
+def quotient(scope,*,max_pairs=None):
+    patterns,headers,groups,extents=types(scope)
+    solution,stats=type_solution(headers,[len(patterns[h]) for h in headers],
+                                [(len(ps),scope.cols[ps[0]]) for ps in groups],extents,max_pairs=max_pairs)
+    if solution is None:return None,stats
+    level,column_level=solution
     labels={k:level[i] for i,h in enumerate(headers) for k in patterns[h]}
     cols=[0]*scope.n
     for j,items in enumerate(groups):
-        for p in items:cols[p]=level[d+j]
-    return (labels,cols),dict(pairs=n,rows=d,columns=m,flow=total)
+        for p in items:cols[p]=column_level[j]
+    return (labels,cols),stats
 
 
 class Gale:
