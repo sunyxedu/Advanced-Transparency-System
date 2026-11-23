@@ -225,3 +225,13 @@ def verify_rolled(header,count,expected,known,witness):
     if value!=expected:
         raise ValueError("different rolling root, descriptor, or child")
     return 2*(count-start)
+
+
+def verify_rolled_header(header,count,expected,trailer):
+    """Bind a public descriptor (e.g. an occupancy mask) through the last ordinary hash link."""
+    if type(count) is not int or count<1 or len(trailer)!=(2 if count>1 else 1):
+        raise ValueError("wrong public rolling trailer")
+    child=trailer[-1]
+    if type(child) is not bytes or len(child)!=32:
+        raise ValueError("wrong terminal child")
+    return verify_rolled(header,count,expected,{count-1:child},trailer[:-1])

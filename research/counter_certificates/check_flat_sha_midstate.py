@@ -5,7 +5,8 @@ import json
 from pathlib import Path
 from random import Random
 
-from flat_sha_midstate import FlatSlots, Live, PrefixPool, blocks, common_blocks, padded, rolled, rolled_open, structural_cost, verify_rolled
+from flat_sha_midstate import (FlatSlots,Live,PrefixPool,blocks,common_blocks,padded,rolled,rolled_open,
+                               structural_cost,verify_rolled,verify_rolled_header)
 import raw_sha_opening as engine
 
 
@@ -61,6 +62,14 @@ def main():
     neg=0
     for m in range(1,16):
         c=[rnd.randbytes(32) for _ in range(m)];h=rnd.randbytes(13);t=rolled(h,c)
+        trailer=([t[-2]] if m>1 else [])+[c[-1]]
+        assert verify_rolled_header(h,m,t[-1],trailer)==2
+        try:
+            verify_rolled_header(h+b"!",m,t[-1],trailer)
+        except ValueError:
+            neg+=1
+        else:
+            raise AssertionError("accepted a substituted authenticated occupancy descriptor")
         for _ in range(8):
             idx=sorted(rnd.sample(range(m),rnd.randrange(1,m+1)));known={i:c[i] for i in idx};proof=rolled_open(t,c,iter(idx))
             assert verify_rolled(h,m,t[-1],known,proof)==2*(m-min(idx))
