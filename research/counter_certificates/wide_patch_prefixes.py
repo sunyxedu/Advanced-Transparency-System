@@ -24,6 +24,24 @@ def single_optimum(width,residual):
     return (level+1)*width-(1<<level)*residual
 
 
+def single_depth_optimum(width,tail,weights):
+    """Optimize a nonnegative cost at every depth of the prepared trie; return cost and group splits."""
+    require(len(weights)==width-tail and 1<=tail<=width and all(w>=0 for w in weights),
+            'invalid singleton prefix tariffs')
+    cumulative=[0]
+    for w in weights:
+        cumulative.append(w+cumulative[-1])
+    costs=[0]*(width+1)
+    splits=[None]*(width+1)
+    for m in range(tail+1,width+1):
+        def branch(a):
+            return costs[a]+cumulative[width-max(tail,a)]
+        best,left=min((branch(a)+branch(m-a),a) for a in range(1,m//2+1))
+        costs[m]=best-2*cumulative[width-m]
+        splits[m]=left
+    return costs[width],splits
+
+
 class Recipe:
     def __init__(self,width,changes,residual):
         require(1 <= changes <= residual <= width < 2**32,'invalid preparation size')

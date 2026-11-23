@@ -11,7 +11,8 @@ from check_four_slot_workloads import load
 from ct_balance_log import route
 from named_prefix_patricia import _proof, verify as verify_original
 from wide_flat_source_cache import frames,make_profile
-from wide_patch_prefixes import Recipe,Prepared,absorb,lower_bounds,single_optimum,verify
+from wide_patch_prefixes import (Recipe,Prepared,absorb,lower_bounds,single_optimum,
+                                 single_depth_optimum,verify)
 
 
 def digest(index):
@@ -38,7 +39,7 @@ def reject(test):
     raise AssertionError('modified native opening accepted')
 
 
-def unrestricted_single(width,tail):
+def unrestricted_single(width,tail,weights=None):
     """Exhaust all ways to assign remaining targets to distinct next token labels at a prefix."""
     @lru_cache(maxsize=None)
     def cost(remaining, targets):
@@ -53,7 +54,8 @@ def unrestricted_single(width,tail):
                 group=allowed
                 while group:
                     new=served|group
-                    price=score+1+cost(remaining-1,group.bit_count())
+                    tariff=weights[width-remaining] if weights is not None else 1
+                    price=score+tariff+cost(remaining-1,group.bit_count())
                     if price<future.get(new,float('inf')):
                         future[new]=price
                     group=(group-1)&allowed
@@ -76,6 +78,10 @@ def small():
                     assert cache.preparation==single_optimum(n,q)
                     if n<=7:
                         assert cache.preparation==unrestricted_single(n,q)
+                        weights=list(range(1,n-q+1))
+                        assert single_depth_optimum(n,q,weights)[0]==unrestricted_single(n,q,weights)
+                        equal=[1]*(n-q)
+                        assert single_depth_optimum(n,q,equal)[0]==cache.preparation
                 for changes in combinations(range(n),d):
                     edits={i:digest(100+i) for i in changes}
                     root,tokens=compare(cache,changes,edits)
