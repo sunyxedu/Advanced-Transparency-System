@@ -91,7 +91,7 @@ class LinkedStore(Store):
             self.hashes.append(leaf(key,*value))
         return self.leaves[entry]
 
-    def encode(self,roots,keys,compact):
+    def encode(self,roots,keys,compact,*,pool_heads=False):
         live=set();stack=list(roots)
         while stack:
             v=stack.pop()
@@ -102,9 +102,18 @@ class LinkedStore(Store):
         ids={v:i for i,v in enumerate([0,*leaves,*branches])};w=max(1,(len(live).bit_length()+7)//8)
         names={k:i for i,k in enumerate(keys)};kw=max(1,((len(names)-1).bit_length()+7)//8) if compact else 32
         put=lambda k:(names[k] if compact else k).to_bytes(kw,'big')
-        out=bytearray(b'TAlink01'+pack('>QQQBBB',len(leaves),len(branches),len(roots),w,kw,int(compact)))
+        require(not pool_heads or compact,'pooled field encoding needs a shared key dictionary')
+        mode=2 if pool_heads else int(compact)
+        out=bytearray(b'TAlink01'+pack('>QQQBBB',len(leaves),len(branches),len(roots),w,kw,mode))
+        if pool_heads:
+            pool=sorted({(self.words[i][1],self.words[i][2][1]) for i in leaves})
+            value_id={v:j for j,v in enumerate(pool)};vw=max(1,((len(pool)-1).bit_length()+7)//8)
+            out.extend(pack('>Q',len(pool)))
+            for k,h in pool:out.extend(put(k)+h)
         for v in leaves:
-            _,k,(nxt,h)=self.words[v];out.extend(self.hashes[v]+put(k)+put(nxt)+h)
+            _,k,(nxt,h)=self.words[v]
+            fields=value_id[k,h].to_bytes(vw,'big')+put(nxt) if pool_heads else put(k)+put(nxt)+h
+            out.extend(self.hashes[v]+fields)
         for v in branches:
             _,a,b=self.words[v];out.extend(self.hashes[v]+ids[a].to_bytes(w,'big')+ids[b].to_bytes(w,'big'))
         for v in roots:out.extend(ids[v].to_bytes(w,'big'))
@@ -115,15 +124,22 @@ def decode(data,keys):
     r=BytesIO(data);require(take(r,8)==b'TAlink01','invalid linked archive')
     get=lambda n:int.from_bytes(take(r,n),'big')
     n,m,e,w,kw,compact=get(8),get(8),get(8),get(1),get(1),get(1)
-    require(compact in (0,1) and 0<w<=8 and 0<kw<=(8 if compact else 32) and (compact or kw==32)
+    require(compact in (0,1,2) and 0<w<=8 and 0<kw<=(8 if compact else 32) and (compact or kw==32)
             and n+m<=len(data)//32,'invalid linked archive field widths')
     def key():
         j=get(kw)
         if not compact:return j
         require(j<len(keys),'unknown shared route');return keys[j]
+    if compact==2:
+        nv=get(8);require(nv<=n,'surplus linked head entries');vw=max(1,((nv-1).bit_length()+7)//8)
+        values=[(key(),take(r,32)) for _ in range(nv)]
     nodes=[None];hashes=[EMPTY];mass=[0]
     for _ in range(n):
-        h=take(r,32);k,nxt=key(),key();v=take(r,32);require(h==leaf(k,nxt,v),'false linked leaf')
+        h=take(r,32)
+        if compact==2:
+            j=get(vw);require(j<nv,'unbound original linked head');k,v=values[j];nxt=key()
+        else:k,nxt=key(),key();v=take(r,32)
+        require(h==leaf(k,nxt,v),'false linked leaf')
         nodes.append((0,k,(nxt,v)));hashes.append(h);mass.append(1)
     for _ in range(m):
         h=take(r,32);a,b=get(w),get(w)
@@ -158,6 +174,12 @@ class HistoricalOrder:
     def encode(self):
         width=max(1,(self.never.bit_length()+7)//8)
         return b'TAorder1'+pack('>QB',self.n,width)+b''.join(v.to_bytes(width,'big') for v in self.tree[1:self.n])
+
+    @classmethod
+    def load(cls,data,births,horizon):
+        result=cls(births,horizon)
+        require(result.encode()==data,'incorrect historical predecessor accelerator')
+        return result
 
 
 def answer(nodes,hashes,roots,routes,order,e,q):
