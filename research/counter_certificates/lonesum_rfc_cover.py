@@ -58,14 +58,14 @@ def independent(columns,weights):
 
 class Tree:
     def __init__(self,n):
-        require(type(n)is int and n>0,'expected a nonempty original RFC tree')
+        require(type(n)is int and n>=0,'expected a valid original RFC tree size')
         self.n=n;self.children=[]
         def build(lo,width):
             if width==1:return lo
             w=split_size(width);a=build(lo,w);b=build(lo+w,width-w)
             self.children.append((a,b))
             return n+len(self.children)-1
-        self.root=build(0,n)
+        self.root=build(0,n) if n else None
 
     def frontier(self,opened):
         if not opened:return 0
@@ -84,19 +84,28 @@ def conflicts(types):
 
 
 def exact(columns,weights,b,*,limit=200000):
-    """Enumerate hidden type chains for the positive-price control, with a checked explicit search bound."""
+    """Enumerate maximal hidden type chains at nondecreasing prices, with an explicit search bound."""
     require(len(columns)==len(weights) and type(b)is int and b>0 and all(type(w)is int and w>=b for w in weights),
             'whole-type enumeration requires nondecreasing cost when opening a column')
-    keys,types=grouped(columns);tree=Tree(len(columns));all_leaves=frozenset(range(tree.n));best=(sum(weights),all_leaves);visits=0
-    def visit(start,previous,hidden):
-        nonlocal best,visits
-        visits+=1;require(visits<=limit,'type-chain enumeration limit')
-        opened=all_leaves-hidden;price=tree.price(opened,weights,b)
+    if not columns:return 0,frozenset(),1
+    keys,types=grouped(columns);tree=Tree(len(columns));all_leaves=frozenset(range(tree.n))
+    best=(sum(weights),all_leaves);visits=0
+    # A path of immediate inclusions from a minimal to a maximal type is exactly a maximal chain.
+    pred=[];children=[[] for _ in keys];stack=[]
+    raw_masks=[sum(1<<p for p in types[k]) for k in keys]
+    for j,k in enumerate(keys):
+        p=sum(1<<i for i in range(j) if inside(keys[i],k));pred.append(p)
+        if not p:stack.append((j,raw_masks[j]))
+        while p:
+            i=p.bit_length()-1;children[i].append(j);p&=~(1<<i|pred[i])
+    while stack:
+        j,hidden=stack.pop()
+        if children[j]:
+            stack.extend((i,hidden|raw_masks[i]) for i in children[j])
+            continue
+        visits+=1;require(visits<=limit,'maximal type-chain enumeration limit')
+        opened=frozenset(p for p in all_leaves if hidden>>p&1==0);price=tree.price(opened,weights,b)
         if price<best[0]:best=(price,opened)
-        for i in range(start,len(keys)):
-            k=keys[i]
-            if previous is None or inside(previous,k):visit(i+1,k,hidden.union(types[k]))
-    visit(0,None,frozenset())
     return *best,visits
 
 
@@ -113,6 +122,7 @@ def half_cover(columns,weights,b):
     """One integral s–t flow gives a checkable half-integral lower bound and a factor-two original-RFC plan."""
     n=len(columns);require(n==len(weights) and type(b)is int and b>0 and all(type(w)is int and w>=0 for w in weights),
                            'invalid original byte tariff')
+    if not n:return Rounded(frozenset(),0,0,0,0)
     tree=Tree(n);types,positions=grouped(columns)
     prices=[w-b for w in weights]+[b]*len(tree.children);prices[tree.root]+=b
     type_start=len(prices);prices.extend([0]*len(types))

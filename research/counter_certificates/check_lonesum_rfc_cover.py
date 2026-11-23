@@ -67,6 +67,23 @@ def cut_value(v,edges):
     return max(sum((mask>>i^mask>>j)&1 for i,j in edges) for mask in range(1<<v))
 
 
+def public_layers():
+    es=((0,1),(0,2),(1,2));v=3;cs=reduction(v,es);n=len(cs)
+    schedule=[layer for u,z in es for layer in (u,z,u,z)]
+    original=margins(cs,2*v);ambiguous=[]
+    for flags in range(1<<n):
+        candidate=tuple(((1<<(2*layer))-1)|(1<<(2*layer+(flags>>p&1))) for p,layer in enumerate(schedule))
+        if candidate!=cs and margins(candidate,2*v)==original:
+            ambiguous.append(sum(1<<p for p in range(n) if candidate[p]!=cs[p]))
+    for mode in range(1<<n):
+        assert all(wrong&mode for wrong in ambiguous)==is_chain(cs[p] for p in range(n) if not(mode>>p&1))
+    raw=[bytes([(c>>(2*layer+1))&1])+sha256(p.to_bytes(8,'big')).digest() for p,(c,layer) in enumerate(zip(cs,schedule))]
+    want=2*len(es)*(33+32)-32*cut_value(v,es)
+    value,selection,_=cover.exact(cs,[33]*n,32)
+    assert want==value==physical(cs,selection,raw,32)
+    return dict(valid_alternative_signs=len(ambiguous),checked_legal_masks=1<<n,signed_raw_width=33)
+
+
 def graph_tests():
     tested=brute=sha_checks=0
     for v in (2,3,4):
@@ -87,6 +104,10 @@ def graph_tests():
 
 def prices():
     rng=Random(9162);checked=0
+    assert cover.decode([0],[],{})==() and cover.exact([],[],32)==(0,frozenset(),1)
+    assert cover.half_cover([],[],32).price==0
+    ladder=[(1<<i)-1 for i in range(80)]
+    assert cover.exact(ladder,[32]*len(ladder),32,limit=1)==(0,frozenset(),1)
     for n in range(1,10):
         for j in range(45):
             cols=[rng.randrange(32) for _ in range(n)]
@@ -103,6 +124,6 @@ def prices():
 
 
 if __name__=='__main__':
-    out={'margin_decisions':oracle(),'weighted_fee_cases':prices(),**graph_tests()}
+    out={'margin_decisions':oracle(),'weighted_fee_cases':prices(),'public_layer_codec':public_layers(),**graph_tests()}
     AREA.mkdir(parents=True,exist_ok=True);(AREA/'oracle.json').write_text(json.dumps(out,indent=2)+'\n')
     print(out,flush=True)
