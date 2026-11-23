@@ -95,8 +95,10 @@ class Hot:
         self.store=store;self.parents=[];self.children=[];self.leaves={};self.value=[]
         def visit(v):
             if type(v) is int:
+                require(0<=v<1<<256 and v not in self.leaves,'invalid or duplicated layout key')
                 i=len(self.parents);self.leaves[v]=i;child=None
             else:
+                require(type(v) is tuple and len(v)==2,'expected a full binary layout')
                 a=visit(v[0]);b=visit(v[1]);i=len(self.parents)
                 self.parents[a]=self.parents[b]=i;child=(a,b)
             self.children.append(child);self.parents.append(-1);self.value.append(0)

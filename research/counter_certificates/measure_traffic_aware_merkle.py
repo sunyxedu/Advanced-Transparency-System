@@ -118,10 +118,19 @@ def windows(policy,m,early,cut):
     raise ValueError('unknown historical training schedule')
 
 
-def replay(case,method,policy,frames,births,birth,cut,metadata,area,*,alpha=Fraction(1,5),ties='lex',passes=2,only_existing=False):
+def replay(case,method,policy,frames,births,birth,cut,metadata,area,*,alpha=Fraction(1,5),ties='lex',passes=2,
+           only_existing=False,shape_builder=None,refreshes=None):
+    """A custom shape_builder(Training) returns key integers in a nested binary tuple.
+
+    Explicit refreshes map a one-based publication to a zero-based half-open
+    training interval. Building from those observations is the caller's information contract.
+    Existing keys outside a returned hot shape go into the regular fallback.
+    """
     native=Store();hot=Hot(None,native);cold=Cold(native);history=[tuple(k for k,_,_ in v) for v in frames]
     if only_existing:history=[tuple(k for k,old,_ in v if old is not None) for v in frames]
-    steps=windows(policy,len(history),metadata['training_early'],cut)
+    steps=windows(policy,len(history),metadata['training_early'],cut) if refreshes is None else dict(refreshes)
+    require(all(type(e) is int and 1<=e<=len(frames) and type(a) is int and type(b) is int
+                and 0<=a<=b<=len(frames) for e,(a,b) in steps.items()),'invalid traffic training interval')
     changes=[];roots=[0];now={};epochs=[];training=[];build_cpu=0;start=process_time()
     for epoch,rows in enumerate(frames,1):
         before=native.counts();timer=process_time()
@@ -130,8 +139,10 @@ def replay(case,method,policy,frames,births,birth,cut,metadata,area,*,alpha=Frac
         refresh=steps.get(epoch)
         if refresh is not None:
             a,b=refresh;t=process_time();trainer=Training(history[a:b])
-            shape=trainer.shape(method,alpha=alpha,kl_passes=passes,ties=ties);t=process_time()-t;build_cpu+=t
+            shape=trainer.shape(method,alpha=alpha,kl_passes=passes,ties=ties) if shape_builder is None else shape_builder(trainer)
+            t=process_time()-t;build_cpu+=t
             hot=Hot(shape,native);cold=Cold(native);changes.append((epoch,shape))
+            require(hot.leaves.keys()<=births.keys(),'layout contains a name absent from the entire source')
             live=sorted(now,key=lambda k:(births[k],k))
             hr=hot.put((k,now[k]) for k in live if k in hot.leaves)
             cr=cold.put((k,now[k]) for k in live if k not in hot.leaves)
@@ -175,7 +186,7 @@ def replay(case,method,policy,frames,births,birth,cut,metadata,area,*,alpha=Frac
     total_sha=summed('leaf_sha')+summed('join_sha');total_calls=summed('leaf_calls')+summed('join_calls')
     result=dict(case=case,method=method,policy=policy,pair_threshold=str(alpha),ties=ties,kl_passes=passes,
         release_count=len(frames),checked_updates=checked,final_keys=len(now),checked_every_historical_root=True,
-        future_information=policy in ('future','prefix-retro'),training_and_reconfiguration=training,coded_native=stats,
+        future_information=any(b>=e for e,(_,b) in steps.items()),training_and_reconfiguration=training,coded_native=stats,
         leaf_requests=summed('leaf_calls'),join_requests=summed('join_calls'),actual_leaf_hashes=summed('leaf_sha'),
         actual_branch_hashes=summed('join_sha'),sha_calls=total_sha,sha_blocks=2*total_sha,training_only_old_heads=only_existing,
         native_calls_including_birth=total_calls+birth['hashes'],cached_hashes_including_birth=total_sha+birth['unique_terms'],
