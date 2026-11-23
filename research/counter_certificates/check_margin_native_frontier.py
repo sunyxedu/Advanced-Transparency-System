@@ -2,7 +2,7 @@
 
 from random import Random
 from check_margin_inference import candidates,fixture,proof_rows,subtree_options
-from margin_native_frontier import optimal,verify
+from margin_native_frontier import optimal,verify,wire_optimum,decode_hint,encode_hint
 from margin_native_cut import minimum
 from margin_tie_opening import read
 
@@ -53,7 +53,7 @@ def strict(h):
 
 
 def main():
-    rng=Random(247);cases=0
+    rng=Random(247);cases=0;packet_cases=0
     for _ in range(300):
         n=rng.randrange(5,9);D=rng.randint(2,4)
         values=[tuple(i for i in range(n) if rng.getrandbits(1)) for _ in range(D)]
@@ -66,7 +66,28 @@ def main():
         while hi in gaps and rng.getrandbits(1):hi+=1
         best=optimal(scope,trees,k,lo,hi)
         assert best.cost==brute(scope,trees,k,lo,hi);cases+=1
-    print(cases,'independent all-frontier optima;', [strict(h) for h in (3,4,6,8)])
+        if packet_cases<35 and n<=7:
+            from itertools import product
+            real=wire_optimum(scope,trees,k,lo,hi);roots={r:tr.root.ref for r,tr in trees.items()}
+            assert decode_hint(n,lo,hi,real.hint)==real.columns
+            verify(scope.fanout,roots,k,lo,hi,real.columns,real.packets)
+            menus=[[b'',*(w for w in subtree_options(trees[r].root) if w[0]==2)] for r in scope.unknown]
+            minimum=float('inf')
+            for combo in product(*menus):
+                packets={r:w for r,w in zip(scope.unknown,combo,strict=True) if w}
+                cost=len(packets)+sum(map(len,packets.values()))
+                if cost>=minimum:continue
+                for mask in range(1<<n):
+                    J=[p for p in range(n) if mask>>p&1]
+                    if not set(range(lo,hi))<=set(J):continue
+                    try:verify(scope.fanout,roots,k,lo,hi,J,packets)
+                    except ValueError:continue
+                    modes=['bits','runs','include','exclude']
+                    if J==list(range(lo,hi)):modes.append('default')
+                    minimum=min(minimum,cost+min(len(encode_hint(n,lo,hi,J,m)) for m in modes))
+            assert real.cost==minimum;packet_cases+=1
+    print(cases,'independent all-frontier optima;',packet_cases,'complete priced cut programs;',
+          [strict(h) for h in (3,4,6,8)])
 
 
 if __name__=='__main__':main()

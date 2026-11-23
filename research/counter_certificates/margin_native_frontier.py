@@ -32,6 +32,41 @@ class Opening:
     packets:dict
     cost:int
     direct:int
+    hint:bytes=b''
+
+
+def encode_hint(n,lo,hi,J,mode):
+    if mode is None:return b''
+    selected=set(J);default=set(range(lo,hi));width=max(1,(n.bit_length()+7)//8)
+    if mode=='default':
+        require(selected==default,'unexpected default cut');return b''
+    if mode=='bits':
+        bits=bytearray((n+7)//8)
+        for i in selected:bits[i//8]|=1<<(i%8)
+        return b'B'+bits
+    if mode in ('include','exclude'):
+        ids=sorted(selected-default if mode=='include' else set(range(n))-selected)
+        return (b'I' if mode=='include' else b'E')+b''.join(i.to_bytes(width,'big') for i in ids)
+    require(mode=='runs','unknown cut hint')
+    bounds=[i for i in range(n+1) if (i in selected)!=((i-1) in selected)]
+    return b'R'+b''.join(i.to_bytes(width,'big') for i in bounds)
+
+
+def decode_hint(n,lo,hi,hint):
+    if not hint:return tuple(range(lo,hi))
+    width=max(1,(n.bit_length()+7)//8);tag,data=hint[:1],hint[1:]
+    if tag==b'B':
+        require(len(data)==(n+7)//8 and (not n%8 or data[-1]<(1<<(n%8))),'bad native cut bitmap')
+        return tuple(i for i in range(n) if data[i//8]>>(i%8)&1)
+    require(len(data)%width==0,'truncated cut coordinate')
+    ids=[int.from_bytes(data[i:i+width],'big') for i in range(0,len(data),width)]
+    require(ids==sorted(set(ids)) and all(i<=n for i in ids),'unordered cut coordinates')
+    if tag==b'R':
+        require(len(ids)%2==0,'unfinished cut run')
+        return tuple(i for a,b in zip(ids[::2],ids[1::2],strict=True) for i in range(a,b))
+    require(tag in (b'I',b'E') and all(i<n and not lo<=i<hi for i in ids),'incorrect explicit cut')
+    out=set(range(lo,hi))|set(ids) if tag==b'I' else set(range(n))-set(ids)
+    return tuple(sorted(out))
 
 
 def verify(fanout,groups,key,lo,hi,columns,packets,*,base=0):
@@ -47,7 +82,7 @@ def verify(fanout,groups,key,lo,hi,columns,packets,*,base=0):
     for target in targets:checked.check_zero(target,range(lo,hi),columns)
 
 
-def optimal(scope,trees,key,lo,hi,*,base=0):
+def optimal(scope,trees,key,lo,hi,*,base=0,hint_mode=None,row_bytes=0):
     require(scope.extrema and 0<=lo<=hi<=scope.n,'invalid original empty-window scope')
     roots={k:pt.root.ref for k,pt in trees.items()}
     expected={k:(v.first-base,v.last-base,v.count) for k,v in roots.items()}
@@ -55,7 +90,7 @@ def optimal(scope,trees,key,lo,hi,*,base=0):
     target=trees.get(key)
     if not target or not eligible(target.root.ref,lo+base,hi+base):
         verify(scope.fanout,roots,key,lo,hi,(),{},base=base)
-        return Opening((),{},0,0)
+        return Opening(tuple(range(lo,hi)) if hint_mode is not None else (),{},0,0)
     positions={k:sorted(tree.where) for k,tree in trees.items()}
     require(bisect_left(positions[key],lo+base)==bisect_left(positions[key],hi+base),'claimed empty window has a genuine hit')
     at={id(n):i for i,n in enumerate(target.nodes)}
@@ -67,10 +102,11 @@ def optimal(scope,trees,key,lo,hi,*,base=0):
         if not children:break
         v=children[0]
     direct=encode(target,set(path))
-    best=Opening((),{key:direct},len(direct),len(direct))
+    direct_cost=len(direct)+row_bytes
+    best=Opening(tuple(range(lo,hi)) if hint_mode is not None else (),{key:direct},direct_cost,direct_cost)
     verify(scope.fanout,roots,key,lo,hi,best.columns,best.packets,base=base)
     for cut_index,stop in enumerate(path):
-        compulsory=set(path[:cut_index]);fixed_cost=sum(target.price[i] for i in compulsory)
+        compulsory=set(path[:cut_index]);fixed_cost=sum(target.price[i] for i in compulsory)+row_bytes*bool(compulsory)
         if fixed_cost>=best.cost:continue
         model=SparseClosure()
         def node():return model.node(0)
@@ -96,17 +132,40 @@ def optimal(scope,trees,key,lo,hi,*,base=0):
                 p=rank[r.first];q=rank[r.last];enter=node();leave=node()
                 pos_tree.attach(enter,p+1,q)
                 gap_tree.attach(leave,p,q)
-                pay(enter,leave,tree.price[i]);spec[k,i]=(enter,leave)
+                pay(enter,leave,tree.price[i]+(row_bytes if i==0 else 0));spec[k,i]=(enter,leave)
         pos=positions[key];a,b=bisect_right(pos,stop_ref.first),bisect_left(pos,stop_ref.last)
         model.fixed.extend((columns[p-base],False) for p in pos[a:b])
         model.fixed.extend((columns[p],True) for p in range(max(lo,stop_ref.first+1-base),min(hi,stop_ref.last-base)))
+        width=max(1,(scope.n.bit_length()+7)//8);constant=0
+        if hint_mode is not None:
+            model.fixed.extend((columns[p],True) for p in range(lo,hi))
+            if hint_mode=='default':model.fixed.extend((v,False) for j,v in enumerate(columns) if not lo<=j<hi)
+            elif hint_mode=='bits':constant=1+(scope.n+7)//8
+            elif hint_mode in ('include','exclude'):
+                constant=1
+                for j,v in enumerate(columns):
+                    if lo<=j<hi:continue
+                    if hint_mode=='include':model.costs[v]+=width
+                    else:constant+=width;model.costs[v]-=width
+            elif hint_mode=='runs':
+                constant=1;model.costs[columns[0]]+=width;model.costs[columns[-1]]+=width
+                for v,w in zip(columns,columns[1:]):pay(v,w,width);pay(w,v,width)
+            else:raise ValueError('unknown cut hint tariff')
         score,side=model.solve(())
-        if fixed_cost+score>=best.cost:continue
+        if fixed_cost+score+constant>=best.cost:continue
         J=tuple(p for p,v in enumerate(columns) if side[v]);opened={k:set() for k in trees};opened[key].update(compulsory)
         for (k,i),(enter,leave) in spec.items():
             if side[enter] and not side[leave]:opened[k].add(i)
         packets={k:encode(trees[k],s) for k,s in opened.items() if s}
-        cost=sum(map(len,packets.values()));require(cost==fixed_cost+score,'wrong native hyperedge price')
+        hint=encode_hint(scope.n,lo,hi,J,hint_mode)
+        cost=sum(map(len,packets.values()))+row_bytes*len(packets)+len(hint)
+        require(cost==fixed_cost+score+constant,'wrong native hyperedge price')
         verify(scope.fanout,roots,key,lo,hi,J,packets,base=base)
-        best=Opening(J,packets,cost,len(direct))
+        best=Opening(J,packets,cost,direct_cost,hint)
     return best
+
+
+def wire_optimum(scope,trees,key,lo,hi,*,base=0):
+    width=max(1,((len(trees)-1).bit_length()+7)//8)
+    return min((optimal(scope,trees,key,lo,hi,base=base,hint_mode=mode,row_bytes=width)
+                for mode in ('default','bits','include','exclude','runs')),key=lambda plan:plan.cost)
