@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 from struct import pack,unpack
 import re
-import shutil
 import subprocess
 import sys
 
@@ -119,9 +118,16 @@ def _run(binary,data,mode,count,observation_size):
         v=f.read(4);require(len(v)==4,'truncated mapper word')
         return unpack('<I',v)[0]
     for _ in range(count):
-        body=BytesIO(result.read(word(result)))
+        size=word(result);packet=result.read(size)
+        require(8<=size<=4<<20 and len(packet)==size,'incorrect original mapper result size')
+        body=BytesIO(packet)
         require(word(body)==1,'different mapper output ABI')
-        keys=[body.read(word(body)) for _ in range(word(body))]
+        amount=word(body);require(amount<=(size-8)//5,'incorrect original mapper output count')
+        keys=[]
+        for _ in range(amount):
+            length=word(body);require(1<=length<=1024,'incorrect original key size')
+            name=body.read(length);require(len(name)==length,'truncated original key')
+            keys.append(name)
         require(all(key_bytes(k) for k in keys) and not body.read(1),'invalid mapper labels')
         labels.append(set(keys))
     seen=result.read()
