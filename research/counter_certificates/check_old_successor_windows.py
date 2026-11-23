@@ -107,6 +107,19 @@ def run(case,n,dest):
         assert checked.stdout==gold
         records['existing-parent'] = dict(cold=target.stat().st_size,cover=proof[-1][1],
                                           old_projection_bytes=len(caps.encode(proof[-2])))
+        # A reader may hold an occurrence root at a date on which this request asks no key question.
+        one = [next(q for q in questions if q[0]==len(material.cuts)-1 and q[4]<q[5])]
+        only = history.build(s,index,material,role,one,1,0,extra_epochs=[e for e,_ in known])
+        public = [b'SColdQ01',pack_questions(one),known,1]
+        request = base/(role+'-other-held.request')
+        request.write_bytes(codec.encode(public)[0])
+        sw,br,_ = carriage([b'QXsucc01',cert,s.signature,[1,parent,compact_claim(role,s.sources[role],one),only]])
+        target = base/(role+'-other-held.wire')
+        target.write_bytes(min((sw,br),key=len))
+        checked = isolated(case,role,request,target)
+        assert checked.returncode==0,checked.stderr[-800:]
+        assert checked.stdout==caps.encode(wanted(s,one))
+        records['one-question-all-pins'] = dict(cold=target.stat().st_size,held=len(known))
         results[role] = dict(requests=len(questions),answer_sha256=sha256(gold).hexdigest(),results=records)
     (base/'verified.json').write_text(json.dumps(results,indent=2)+'\n')
     print(case,n,{r:(v['requests'],v['results']['b3-t1']) for r,v in results.items()},flush=True)
