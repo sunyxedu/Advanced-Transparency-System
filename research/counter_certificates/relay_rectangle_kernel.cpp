@@ -2,8 +2,6 @@
 #include <array>
 #include <cstdint>
 #include <numeric>
-#include <queue>
-#include <set>
 #include <vector>
 
 namespace {
@@ -15,32 +13,34 @@ struct Planner {
     int w, step;
     std::vector<Box> boxes;
 
-    void cell(const std::vector<int>& points, int lo_y, int hi_y) {
-        if (static_cast<int>(points.size()) < w) return;
+    std::vector<int> local_rank;
+
+    void cell(const std::vector<int>& points, const std::vector<int>& by_y, int lo, int hi) {
+        int m=hi-lo;
         for (bool back : {false, true}) {
-            std::priority_queue<int> lowest;
-            std::priority_queue<int,std::vector<int>,std::greater<int>> highest;
-            int old_low = rank.size(), old_high = -1;
-            int used = 0;
-            for (int t=0; t<static_cast<int>(points.size()); ++t) {
-                int i = back ? points[points.size()-1-t] : points[t];
-                int y = rank[i];
-                if (used<w) {lowest.push(y); highest.push(y);}
-                else {
-                    if (y<lowest.top()) {lowest.pop(); lowest.push(y);}
-                    if (y>highest.top()) {highest.pop(); highest.push(y);}
+            std::vector<bool> seen(m);
+            int kth_low=-1,kth_high=m,old_low=m,old_high=-1;
+            for (int t=0;t<m;++t) {
+                int i=back ? points[m-1-t] : points[t];
+                int y=local_rank[i]-lo;
+                seen[y]=true;
+                if (t<w) {
+                    kth_low=std::max(kth_low,y);
+                    kth_high=std::min(kth_high,y);
+                } else {
+                    if (y<kth_low) do {--kth_low;} while (!seen[kth_low]);
+                    if (y>kth_high) do {++kth_high;} while (!seen[kth_high]);
                 }
-                ++used;
-                if (used<w || ((used-w)%step && used!=static_cast<int>(points.size()))) continue;
-                int a = back ? i : points.front(), b = back ? points.back() : i;
-                // An unchanged y threshold only expands x and is dominated by the earlier candidate.
-                if (lowest.top()<old_low) {
-                    old_low=lowest.top();
-                    boxes.push_back({a,b,lo_y,old_low});
+                int used=t+1;
+                if (used<w || ((used-w)%step && used!=m)) continue;
+                int a=back ? i : points.front(), b=back ? points.back() : i;
+                if (kth_low<old_low) {
+                    old_low=kth_low;
+                    boxes.push_back({a,b,rank[by_y[lo]],rank[by_y[lo+kth_low]]});
                 }
-                if (highest.top()>old_high) {
-                    old_high=highest.top();
-                    boxes.push_back({a,b,old_high,hi_y});
+                if (kth_high>old_high) {
+                    old_high=kth_high;
+                    boxes.push_back({a,b,rank[by_y[lo+kth_high]],rank[by_y[hi-1]]});
                 }
             }
         }
@@ -48,7 +48,7 @@ struct Planner {
 
     void split_y(const std::vector<int>& by_x, const std::vector<int>& by_y, int first, int last) {
         if (last-first<w) return;
-        cell(by_x,rank[by_y[first]],rank[by_y[last-1]]);
+        cell(by_x,by_y,first,last);
         if (last-first==1) return;
         int mid=first+(last-first)/2;
         int pivot=rank[by_y[mid]];
@@ -65,6 +65,7 @@ struct Planner {
         std::iota(x.begin(),x.end(),lo);
         auto y=x;
         std::sort(y.begin(),y.end(),[&](int a,int b){return rank[a]<rank[b];});
+        for(int i=0;i<hi-lo;++i) local_rank[y[i]]=i;
         split_y(x,y,0,hi-lo);
         if (hi-lo>1) {
             int mid=lo+(hi-lo)/2;
@@ -107,7 +108,7 @@ extern "C" int relay_boxes(const int* data,int n,int width,int step,int* output,
         std::vector<int> ranks(data,data+n);
         std::vector<bool> seen(n);
         for (int x:ranks) {if (x<0 || x>=n || seen[x]) return -1;seen[x]=true;}
-        Planner p{ranks,width,step,{}};
+        Planner p{ranks,width,step,{},std::vector<int>(n)};
         if(width==1) {
             for (int i=0;i<n;++i) p.boxes.push_back({i,i,ranks[i],ranks[i]});
         } else p.split_x(0,n);

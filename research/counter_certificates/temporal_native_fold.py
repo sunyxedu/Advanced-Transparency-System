@@ -31,8 +31,9 @@ def changes(left,right,at,merge):
 
 
 class PatriciaHistory:
-    def __init__(self):
+    def __init__(self,*,reverse=False):
         self.pending=[];self.last=None;self.series=[]
+        self.reverse=reverse
         self.forks=0;self.visits=0;self.leaves=0;self.pending_runs=0;self.peak_runs=0
 
     def _close(self):
@@ -52,12 +53,14 @@ class PatriciaHistory:
             if i<len(suffix) and suffix[i][0]==t:old=suffix[i][1];i+=1
             if j<len(late) and late[j][0]==t:other=late[j][1];j+=1
             a,b=(old,other) if early is left else (other,old)
+            if self.reverse:a,b=b,a
             self.visits+=1;self.forks+=1
             early.append((t,patricia.fork_hash(bit,a,b)))
         self.series=early
         self.peak_runs=max(self.peak_runs,self.pending_runs+len(self.series))
 
     def add(self,key,series):
+        if self.reverse:key=((1<<256)-1)^key
         require(series and (self.last is None or self.last<key),'unordered native key histories')
         if self.last is not None:
             bit=256-(self.last^key).bit_length()
@@ -137,9 +140,9 @@ class RowHistory:
         return distinct_runs(zip(self.counts,self.headers,strict=True),self.suite.root)
 
 
-def collect(groups,epochs,counts,policy,keep_row,*,ordinary=True,grouped=True):
+def collect(groups,epochs,counts,policy,keep_row,*,ordinary=True,grouped=True,reverse=False):
     """groups is ordered by (route, epoch); epoch and absolute row ID refer to the original frame order."""
-    bi=PatriciaHistory();birth=PatriciaHistory();total_groups=0
+    bi=PatriciaHistory(reverse=reverse);birth=PatriciaHistory(reverse=reverse);total_groups=0
     require(counts is not None or not grouped,'chronological row counts required for BG2')
     limit=epochs[-1]
     for key,records in groupby(groups,key=lambda v:v[0]):
