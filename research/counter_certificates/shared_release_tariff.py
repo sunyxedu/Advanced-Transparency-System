@@ -198,28 +198,26 @@ class Lines:
 
 
 def simple_schedule(stages):
-    """O(m log²m) for equal direct/restart tariffs with a common raw-genesis alternative."""
+    """O(m log m) uncapacitated lot sizing for equal direct/restart costs and no reader-specific outside option."""
     stages=tuple(stages);_check(stages)
     require(all(s.resume==s.direct and all(h==0 for h,w in s.readers) for s in stages),'simple source tariffs required')
     weight=sum(w for s in stages for _,w in s.readers);remaining=[]
     for s in stages:
         remaining.append(weight);weight-=sum(w for _,w in s.readers)
-    x=sorted(set(remaining));bvals=sorted({s.cumulative-s.direct for s in stages if s.direct is not None and s.cumulative>s.direct})
-    tree=[None]*(len(bvals)+1);best=(0,0);parents=[0]*(len(stages)+1)
+    x=sorted(set(remaining));hull=Lines(x);best=(0,0);parents=[0]*(len(stages)+1)
     for j,s in enumerate(stages,1):
         if s.direct is None:continue
         b=s.cumulative-s.direct
         if b<=0:continue
-        i=bisect_left(bvals,b);t=bisect_left(x,remaining[j-1]);result=(0,0);k=i
-        while k:
-            if tree[k] is not None:result=max(result,tree[k].best(t))
-            k-=k&-k
+        t=bisect_left(x,remaining[j-1]);prior=hull.best(t);result=max((0,0),prior) if prior is not None else (0,0)
         score=result[0]+b*remaining[j-1]-s.publish;parents[j]=-result[1];best=max(best,(score,-j))
-        k=i+1
-        while k<len(tree):
-            if tree[k] is None:tree[k]=Lines(x)
-            tree[k].add((-b,score,j));k+=k&-k
+        hull.add((-b,score,j))
     ids=[];t=-best[1]
     while t:ids.append(t-1);t=parents[t]
-    p=evaluate(stages,tuple(reversed(ids)))
+    # An intermediate non-improving switch can be deleted: it cannot cheapen any date before the next switch.
+    picks=[];benefit=0
+    for i in reversed(ids):
+        new=stages[i].cumulative-stages[i].direct
+        if new>benefit:benefit=new;picks.append(i)
+    p=evaluate(stages,picks)
     require(p.raw_base-p.cost==best[0],'incorrect shared release benefit');return p
