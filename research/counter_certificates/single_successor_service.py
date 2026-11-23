@@ -18,6 +18,7 @@ import snapshot_window_service as windows
 import single_successor_index as index
 import single_successor_source as src
 import successor_global_batch as global_batch
+import rolling_window_proof as rolling
 from successor_rank_layout import Shape,link_read
 
 
@@ -34,7 +35,12 @@ def build(s,a,kind,q,mode):
     n,h,_=release(kind,native[end])
     normalized,pins=windows.parameters(kind,s.sources[kind],native,q,n,h)
     wire=bytearray();ranks._raw_packet(s.tree.at(n),ranks._params(n,pins),(),pins,wire)
-    body=a.key_batch(jobs(normalized),s.raw) if mode=='per-key' else global_batch.build(a,jobs(normalized),s.raw,optimized=mode=='optimal')
+    if mode in ('rolling', 'rolling-fixed'):
+        body=rolling.build(a,jobs(normalized),s.raw,widen=mode=='rolling')
+    elif mode=='per-key':
+        body=a.key_batch(jobs(normalized),s.raw)
+    else:
+        body=global_batch.build(a,jobs(normalized),s.raw,optimized=mode=='optimal')
     return [b'SCwindow',s.catalogues[kind].prove(ids),bytes(wire),body]
 
 
@@ -51,6 +57,8 @@ def read(approval,q,proof):
     r=Reader(raw);ranks._read_raw(n,ranks._params(n,pins),(),pins,{},r);r.done()
     if approval.name=='per-key':
         ans,work=index.read_key_batch(approval.n,approval.keys,approval.vector,approval.terminals,jobs(normalized),body,n)
+    elif approval.name=='global' and type(body) is list and body and body[0]==rolling.TAG:
+        ans,work=rolling.read(approval.n,approval.vector,jobs(normalized),body,n)
     else:
         ans,work=global_batch.read(approval.n,approval.vector,jobs(normalized),body,n,optimized=approval.name=='optimal')
     return tuple(ans[k,lo,hi,last] for k,lo,hi,last in normalized),work
