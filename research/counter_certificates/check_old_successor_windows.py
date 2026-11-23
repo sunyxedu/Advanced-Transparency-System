@@ -40,7 +40,8 @@ def workload(s,role):
 
 def run(case,n,dest):
     s,index,folder,_,_,parent = source.stage(case,n,'per-key')
-    material = flat.Material(s,Archive())
+    parent_index = Archive()
+    material = flat.Material(s,parent_index)
     cert = (folder/'receipt').read_bytes()
     independently = json.loads((folder.parent/'old-cuts/verified.json').read_bytes())
     base = dest/(case+str(n))
@@ -96,6 +97,16 @@ def run(case,n,dest):
                     checked = isolated(case,role,badq,badp)
                     assert checked.returncode!=0,name
                 records['rejected'] = [x[0] for x in changes]
+        proof = history.build(s,index,material,role,questions,0,0,parent_archive=parent_index)
+        value = [b'QXsucc01',cert,s.signature,[1,parent,oldclaim,proof]]
+        sw,br,_ = carriage(value)
+        target = base/(role+'-parent.wire')
+        target.write_bytes(min((sw,br),key=len))
+        checked = isolated(case,role,base/(role+'-b0.request'),target)
+        assert checked.returncode==0,checked.stderr[-800:]
+        assert checked.stdout==gold
+        records['existing-parent'] = dict(cold=target.stat().st_size,cover=proof[-1][1],
+                                          old_projection_bytes=len(caps.encode(proof[-2])))
         results[role] = dict(requests=len(questions),answer_sha256=sha256(gold).hexdigest(),results=records)
     (base/'verified.json').write_text(json.dumps(results,indent=2)+'\n')
     print(case,n,{r:(v['requests'],v['results']['b3-t1']) for r,v in results.items()},flush=True)

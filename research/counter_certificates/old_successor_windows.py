@@ -4,6 +4,8 @@ from bisect import bisect_left
 
 from ct_cold_disclosure import TreeHash
 import flat_sorted_source as flat
+import compact_snapshot_hash as compact
+import snapshot_hash_archive as flat_index
 from historical_successor_peaks import HistoricalPaths
 from monotone_graph import Reader
 from packed_digit_runs import require
@@ -153,17 +155,25 @@ def verify_window(approved,cut,old_root,key,lo,hi,last,proof,extra):
     return tuple(result)
 
 
-def build(data,index,material,kind,requests,extra,joins,history=None):
+def build(data,index,material,kind,requests,extra,joins,history=None,*,parent_archive=None,extra_epochs=()):
     last = material.cuts[-1]
-    ids = sorted({last.epoch,*(q[0] for q in requests)})
+    ids = sorted({last.epoch,*extra_epochs,*(q[0] for q in requests)})
     views = {i:data.views[kind][i] for i in ids}
     norm,pins = parameters(kind,data.sources[kind],views,requests,last.size,last.raw)
-    if history is None:
-        final = index.occ.at(index.occ.count)
-        history = HistoricalPaths([material.cuts[i].count for i in ids],extra,joins,final.subroot)
-    questions = [(q[0],*item) for q,item in zip(requests,norm)]
-    table = [_window(index,data.raw,material.cuts[i],history,k,lo,hi,flag)
-             for i,k,lo,hi,flag in sorted(set(questions))]
+    if parent_archive is None:
+        if history is None:
+            final = index.occ.at(index.occ.count)
+            history = HistoricalPaths([material.cuts[i].count for i in ids],extra,joins,final.subroot)
+        questions = [(q[0],*item) for q,item in zip(requests,norm)]
+        table = [_window(index,data.raw,material.cuts[i],history,k,lo,hi,flag)
+                 for i,k,lo,hi,flag in sorted(set(questions))]
+    else:
+        bound = max((hi for _,_,hi,_ in norm),default=0)
+        i = next(i for i in ids if material.cuts[i].size >= bound)
+        view = parent_archive.snapshot(i)
+        require((view.head.count,view.head.digest)==(material.cuts[i].count,material.cuts[i].digest),
+                'incorrect parent sorted source')
+        table = [b'BHasked01',i,compact.compact(view.head,norm,view.prove(norm,data.raw))]
     return [TAG,extra,data.catalogues[kind].prove(ids),contour(data.tree.at(last.size),pins),
             historical_bundle(material,index,ids),table]
 
@@ -175,11 +185,16 @@ def read(approved,requests,packet,*,held=None,extra_limit=None):
     require(uint(b) and (extra_limit is None or b<=extra_limit),'wrong original continuation budget')
     original = approved.native
     last = original.anchor.last
-    ids = sorted({last.epoch,*(q[0] for q in requests)})
+    ids = sorted({last.epoch,*(held or ()),*(q[0] for q in requests)})
     views,clocks = issued.verify_with_clocks(original.native,ids,history)
     norm,pins = parameters(original.kind,original.native,views,requests,last.size,last.raw)
     check_contour(last.size,pins,raw)
     cuts,roots = open_bundle(approved,ids,views,clocks,bundle,held)
+    if type(table) is list and len(table)==3 and table[0]==b'BHasked01':
+        i = table[1]
+        require(uint(i) and i in ids and all(hi<=cuts[i].size for _,_,hi,_ in norm),
+                'parent index does not cover all queried windows')
+        return flat_index.read(cuts[i],norm,table[2]),dict(epochs=len(ids),parent_cover=i)
     questions = [(q[0],*v) for q,v in zip(requests,norm)]
     unique = sorted(set(questions))
     require(type(table) is list and len(table)==len(unique),'incomplete historical keyed session')
