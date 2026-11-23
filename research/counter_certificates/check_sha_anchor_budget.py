@@ -31,7 +31,10 @@ def enumerate_costs(records):
         checks = []
         for j, i in tasks:
             end = min(q for q in endpoints[j] if q >= i)
-            checks.append(((1 << (end - i + 1)) - 1) << (states[j] + i - 1))
+            steps = ((1 << (end - i + 1)) - 1) << (states[j] + i - 1)
+            if records[j].length_on_access:
+                steps |= 1 << (states[j] + records[j].blocks - 1)
+            checks.append(steps)
         maxima = [0] * (len(tasks) + 1)
         for cohort in families:
             visited = base
@@ -48,6 +51,31 @@ def enumerate_costs(records):
     return checked
 
 
+def large_allocations():
+    rng = Random(2391)
+    trials = 0
+    for _ in range(250):
+        modes = [rng.randrange(3) for _ in range(3)]
+        records = [Record(64 * rng.randint(7, 48) + 10, mode == 1, mode == 2) for mode in modes]
+        w, q = rng.randint(1, 12), rng.randint(1, 24)
+        expected = inf = sum(r.blocks for r in records) + 1
+        for k1 in range(w + 1):
+            for k2 in range(w - k1 + 1):
+                use = k1, k2, w - k1 - k2
+                increments = []
+                for r, count in zip(records, use):
+                    parts = min(count + 1, r.effective)
+                    small, extra = divmod(r.effective, parts)
+                    gaps = [small + 1] * extra + [small] * (parts - extra)
+                    gaps[0] += int(r.length_on_access)
+                    increments.extend(gaps)
+                val = sum(r.prove_length for r in records) + sum(sorted(increments, reverse=True)[:q])
+                expected = min(expected, val)
+                trials += 1
+        assert expected < inf and optimize(records, w, q)[0] == expected
+    return trials
+
+
 def math():
     for n in range(1, 2049):
         rec = Record(n, False)
@@ -58,12 +86,13 @@ def math():
     comparisons = 0
     for r in (1, 2):
         for lens in combinations_with_replacement(lengths, r):
-            for flags in product((False, True), repeat=r):
-                comparisons += enumerate_costs([Record(n, flag) for n, flag in zip(lens, flags)])
+            for flags in product(range(3), repeat=r):
+                comparisons += enumerate_costs([Record(n, f == 1, f == 2) for n, f in zip(lens, flags)])
                 cases += 1
     rng = Random(2452)
     for _ in range(40):
-        records = [Record(rng.choice(lengths), bool(rng.randrange(2))) for _ in range(3)]
+        flags = [rng.randrange(3) for _ in range(3)]
+        records = [Record(rng.choice(lengths), f == 1, f == 2) for f in flags]
         comparisons += enumerate_costs(records)
         cases += 1
     paths = [Record(4 * 64 + 9, False), Record(11 * 64 + 9, False)]
@@ -71,6 +100,7 @@ def math():
     assert [x[0] for x in different] == [4, 11]
     assert [list(map(len, x[1])) for x in different] == [[1, 2], [0, 3]]
     return dict(native_padding_lengths=2048, instances=cases, brute_anchor_and_target_sets=comparisons,
+                larger_mixed_allocations=large_allocations(),
                 incompatible_optima=different)
 
 
@@ -83,14 +113,15 @@ def measured(case):
     assert final.size == n and s.tree.at(n).root == final.raw
     assert all(v == s.tree.at(n).subroot(i, 1) for i, v in enumerate(map(TreeHash.leaf, s.raw)))
     profile = {}
-    for flag in (False, True):
-        records = [Record(len(x), flag) for x in s.raw]
+    for policy in ("lengths_authenticated", "must_prove_every_length", "must_prove_each_accessed_length"):
+        records = [Record(len(x), policy == "must_prove_every_length", policy == "must_prove_each_accessed_length")
+                   for x in s.raw]
         qs = [1, 8, 32, n, sum(r.data_blocks for r in records)]
         curve = []
         for w in (0, n // 8, n // 2, n, 2 * n):
             curve.append(dict(available_internal_cvs=w, targets=qs,
                               worst_hash_calls=[optimize(records, w, q)[0] for q in qs]))
-        profile["lengths_authenticated" if not flag else "must_prove_every_length"] = curve
+        profile[policy] = curve
     return dict(raw_records=n, external_signed_tree_size=s.sources["ordinary"][2],
                 native_leaf_root=final.raw.hex(), total_raw_bytes=sum(map(len, s.raw)),
                 padded_compressions=sum(r.blocks for r in records),
