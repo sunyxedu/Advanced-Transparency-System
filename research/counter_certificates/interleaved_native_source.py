@@ -148,7 +148,8 @@ def prepare(rows, calendar, epochs, role, policy, capacity, *, method):
     return tapes,counts,reverse,plan_info
 
 
-def read(trust,role,calendar,requests,rawfile,reader,wasm,go,streams,counts,capacity,*,reverse=False,box_header=None):
+def read(trust,role,calendar,requests,rawfile,reader,wasm,go,streams,counts,capacity,*,reverse=False,
+         box_header=None,explicit_ids=False):
     require(role in ('ordinary','grouped'),'unknown native issuance')
     grouped=role=='grouped'
     pins,issued,n=public_request(calendar,requests)
@@ -162,8 +163,9 @@ def read(trust,role,calendar,requests,rawfile,reader,wasm,go,streams,counts,capa
     if box_header is None:
         main=Relay(streams[0],capacity,key,max_row=65535+42)
     else:
-        from historical_relay_boxes import BoxRelay
-        main=BoxRelay(box_header,streams[0],ordering(grouped,False),key,reverse,capacity)
+        from historical_relay_boxes import BoxRelay,IdRelay
+        checker=IdRelay if explicit_ids else BoxRelay
+        main=checker(box_header,streams[0],ordering(grouped,False),key,reverse,capacity)
     extra=Relay(streams[1],capacity,secondary_key,max_row=100,lane=lambda v:v[:1]) if grouped else None
     queries=Queries(requests)
     with TemporaryDirectory() as home, inflated(rawfile) as (layout,stream):

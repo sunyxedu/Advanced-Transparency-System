@@ -34,8 +34,9 @@ def handles(data,bits,count):
 
 
 class Catalogue:
-    def __init__(self):
+    def __init__(self,*,explicit=False):
         self.pages={}
+        self.ids={} if explicit else None
 
     def publish(self,rows,key):
         """Install one completed dyadic prefix. The source rows and serving index are separate."""
@@ -45,15 +46,34 @@ class Catalogue:
         ranks=[0]*m
         for j,i in enumerate(order):ranks[i]=j
         bits=m.bit_length()-1
-        computed={}
+        computed={};id_page={}
         for lg in range(bits+1):
             w=1<<lg
-            direction,_,boxes,_=chain(ranks,w)
+            direction,selected,boxes,_=chain(ranks,w)
             limit=4*(isqrt((m+w-1)//w)+1)
             boxes=boxes[:limit]
             entries=(i for a,b,c,d in boxes for i in (a,b,order[c],order[d]))
             computed[w]=(direction,len(boxes),packed(entries,bits))
+            if self.ids is not None:
+                subset=selected[:len(boxes)*w]
+                gaps=bytearray();previous=-1
+                for x in subset:
+                    gaps.extend(varint(x-previous-1));previous=x
+                id_page[w]=(direction,len(boxes),bytes(gaps))
         self.pages[m]=computed
+        if self.ids is not None:self.ids[m]=id_page
+
+    def id_message(self,n,capacity):
+        require(self.ids is not None,'catalogue has only geometric handles')
+        if not n:return False,b'ILids001'+bytes(3)
+        m,w=self._index(n,capacity)
+        flip,count,body=self.ids[m][w]
+        return flip,b'ILids001'+varint(m)+varint(w)+varint(count)+body
+
+    def id_archive(self):
+        require(self.ids is not None,'missing explicit pages')
+        pages=[self.id_message(m,w-1) for m,items in sorted(self.ids.items()) for w in sorted(items)]
+        return IndexFile.write(len(self.ids),pages)
 
     def dump(self):
         out=BytesIO();out.write(b'ILbook01');out.write(varint(len(self.pages)))
@@ -79,18 +99,53 @@ class Catalogue:
         require(not f.read(1),'trailing catalogue data')
         return book
 
-    def select(self,rows,capacity):
-        n=len(rows)
-        require(type(capacity) is int and capacity>=0,'negative relay capacity')
-        if n==0:return False,0,[]
+    def _index(self,n,capacity):
+        require(type(n) is int and n>0 and type(capacity) is int and capacity>=0,'invalid catalogue coordinates')
         m=1<<(n.bit_length()-1)
         if m not in self.pages:m//=2
         require(m in self.pages,'no ready historical relay publication')
         w=1<<(min(m,capacity+1).bit_length()-1)
+        return m,w
+
+    def select(self,rows,capacity):
+        if not rows:return False,0,[]
+        m,w=self._index(len(rows),capacity)
         flip,count,body=self.pages[m][w]
         ids=iter(handles(body,m.bit_length()-1,4*count))
         boxes=[(a,b,rows[c][:-32],rows[d][:-32]) for a,b,c,d in zip(ids,ids,ids,ids,strict=True)]
         return flip,w,boxes
+
+
+class IndexFile:
+    """Separate opaque source-ordinal certificates, addressable without the data or any later page."""
+    @staticmethod
+    def write(levels,pages):
+        require(levels<=63 and len(pages)==levels*(levels+1)//2,'wrong catalogue page count')
+        records=[bytes([int(flip)])+body for flip,body in pages]
+        directory=bytearray(b'ILindex1'+bytes([levels]))
+        start=len(directory)+8*(len(pages)+1)
+        for v in records:
+            directory.extend(start.to_bytes(8,'big'));start+=len(v)
+        directory.extend(start.to_bytes(8,'big'))
+        return bytes(directory)+b''.join(records)
+
+    @staticmethod
+    def get(stream,n,capacity):
+        require(type(n) is int and type(capacity) is int and n>=0 and capacity>=0,'invalid old relay request')
+        if not n:return False,b'ILids001'+bytes(3)
+        stream.seek(0)
+        require(take(stream,8)==b'ILindex1','unknown explicit catalogue')
+        levels=take(stream,1)[0]
+        j=min(n.bit_length()-1,levels-1)
+        require(0<=j<=62 and n<(4<<j),'historical catalogue has fallen behind')
+        k=min(j,(capacity+1).bit_length()-1)
+        slot=j*(j+1)//2+k
+        stream.seek(9+8*slot)
+        at=int.from_bytes(take(stream,8),'big');end=int.from_bytes(take(stream,8),'big')
+        require(0<end-at<=1<<30,'wrong catalogue page bounds')
+        stream.seek(at);orientation=take(stream,1)[0]
+        require(orientation<=1,'invalid original traversal')
+        return bool(orientation),take(stream,end-at-1)
 
 
 def rectangle_tapes(rows,order,base_key,width,boxes):
@@ -139,23 +194,24 @@ class BoxRelay:
             yield a,b,bottom,top
         require(not self.header.read(1),'trailing rectangle bounds')
 
+    def local_rows(self,source):
+        pos=0
+        for a,b,bottom,top in self.bounds():
+            slab=[]
+            while pos<=b:
+                value=next(source,None)
+                require(value is not None,'rectangle beyond original emission stream')
+                if pos>=a and len(slab)<self.width and bottom<=self.base_key(value)<=top:slab.append(value)
+                else:self.seen.add(value)
+                pos+=1
+            require(len(slab)==self.width,'rectangle has too few actual source emissions')
+            slab.sort(key=self.key)
+            self.local+=len(slab);self.high=max(self.high,len(slab))
+            yield from slab
+        for value in source:self.seen.add(value)
+
     def ordered(self,source):
         source=iter(source)
-        def local():
-            pos=0
-            for a,b,bottom,top in self.bounds():
-                slab=[]
-                while pos<=b:
-                    value=next(source,None)
-                    require(value is not None,'rectangle beyond original emission stream')
-                    if pos>=a and len(slab)<self.width and bottom<=self.base_key(value)<=top:slab.append(value)
-                    else:self.seen.add(value)
-                    pos+=1
-                require(len(slab)==self.width,'rectangle has too few actual source emissions')
-                slab.sort(key=self.key)
-                self.local+=len(slab);self.high=max(self.high,len(slab))
-                yield from slab
-            for value in source:self.seen.add(value)
         def literals():
             for _ in range(natural(self.remote)):
                 length=natural(self.remote)
@@ -164,7 +220,7 @@ class BoxRelay:
                 self.replayed.add(value);yield value
             require(not self.remote.read(1),'extra literal occurrences')
         last=None
-        for value in merge(local(),literals(),key=self.key):
+        for value in merge(self.local_rows(source),literals(),key=self.key):
             k=self.key(value)
             require(last is None or last<k,'unordered combined source rows')
             last=k
@@ -176,3 +232,32 @@ class BoxRelay:
         require(self.complete,'incomplete rectangle audit')
         return dict(boxes=self.count,width=self.width,relayed=self.local,resupplied=self.replayed.count,
                     peak_slab_rows=self.high)
+
+class IdRelay(BoxRelay):
+    def __init__(self,header,remote,base_key,target_key,reverse,capacity):
+        self.header,self.remote,self.key=header,remote,target_key
+        require(take(header,8)==b'ILids001','incorrect ordinal certificate')
+        self.horizon=natural(header);self.width=natural(header);self.count=natural(header)
+        require(self.width<=capacity+1 and self.width*self.count<=self.horizon and
+                (self.width>0 or self.count==0),'wrong explicit forwarding extent')
+        coin=randbelow(FIELD)
+        self.seen,self.replayed=Product(coin),Product(coin)
+        self.local=self.high=0;self.complete=False
+
+    def local_rows(self,source):
+        pos=0;previous=-1
+        for _ in range(self.count):
+            slab=[]
+            for _ in range(self.width):
+                target=previous+1+natural(self.header)
+                require(target<self.horizon,'emission index exceeds stored horizon')
+                while pos<target:
+                    value=next(source,None);require(value is not None,'missing skipped source row')
+                    self.seen.add(value);pos+=1
+                value=next(source,None);require(value is not None,'missing selected source row')
+                slab.append(value);previous=target;pos+=1
+            slab.sort(key=self.key)
+            self.local+=len(slab);self.high=max(self.high,len(slab))
+            yield from slab
+        require(not self.header.read(1),'extra relay ordinals')
+        for value in source:self.seen.add(value)
