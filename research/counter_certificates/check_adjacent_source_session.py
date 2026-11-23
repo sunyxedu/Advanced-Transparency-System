@@ -18,6 +18,7 @@ from check_cochange_resume import windows,wire_digest
 from check_cochange_source import data
 from check_shared_window_service import wanted
 import cochange_checkpoint as stock
+import cochange_archive_storage as storage
 from cochange_merkle_map import Session
 from cochange_posting_index import Archive, posting_updates, source_step
 from cochange_resume_session import body
@@ -25,6 +26,7 @@ from ct_cold_disclosure import TreeHash
 from ct_semantic_index import verified_journal
 from detached_graph_read import Trust
 import external_prefix_caps as caps
+import ownerless_cochange
 from multihead_repair_receiver import best_transport, transport
 from packed_digit_runs import require
 from rank_page_cover import Directory
@@ -101,8 +103,7 @@ def seed(trust,notes):
     original=[b"CHseed01",(base/"cohort.receipt").read_bytes(),small,signed,body(old),
               inclusion_path(hist.at(hist.count),old.epoch-1)]
     reader=Session(store=legacy.nodes)
-    from ownerless_cochange import State
-    entries=service.complete_groups(State.seed(old),reader)
+    entries=service.complete_groups(ownerless_cochange.State.seed(old),reader)
     new,work=service.convert(entries,old.groups.count,retain=True)
     return legacy,new,[b"CAseed01",original,reader.emitted],opened,work
 
@@ -128,14 +129,19 @@ def run():
     first=service.clock(trust,2,20,seed_endpoint.state.raw,seed_endpoint.vm)
     clocks=[first]; frontier=[h for _,h in legacy.peaks]
     seed_peaks=frontier.copy(); phases=[]; operations=[]
+    full_keys=ownerless_cochange.Archive(legacy.states[-1],legacy.nodes,legacy.membership,legacy.peaks)
     for m in manifests[2:]:
         changes=posting_updates(legacy.postings,m.rows)
+        _,baseline=full_keys.append(m,changes)
         rows,n,peaks,continuation=source_step(clocks[-1],m,changes,frontier)
         proof,stats=archive.append(rows,1)
         frontier=[h for _,h in peaks]
         clocks.append(service.clock(trust,len(clocks)+2,n,raw.fold(frontier),continuation))
         phases.append([carry.encode([m]),changes,proof])
-        operations.append(stats)
+        operations.append(dict(stats,aligned_long_key_created=baseline["created"],
+                               aligned_long_key_opened=baseline["opened"],
+                               publisher_structural_and_row_blocks=stats["structural_blocks"]+2*stats["row_hashes"],
+                               aligned_long_key_publisher_blocks=3*baseline["created"]))
     payload,retained=packed.dump(archive)
     restored=packed.load(payload)
     require(restored.states==archive.states,"pending CA roots differ after packing")
@@ -145,7 +151,10 @@ def run():
                 terminal_carry_sha256=sha256(carry_file.read_bytes()).hexdigest(),
                 new_original_sha256=sha256(s.receipts["ordinary"].read_bytes()).hexdigest(),
                 earlier_operator_size=saved[1],later_operator_size=s.sources["ordinary"][2],
-                retained=dict(retained,sha256=sha256(payload).hexdigest()),updates=operations,roles={})
+                retained=dict(retained,sha256=sha256(payload).hexdigest()),updates=operations,roles={},
+                aligned_long_key_directory=storage.directory(full_keys.states.values(),full_keys.nodes,grouped=True),
+                aligned_long_key_locator=storage.locator(full_keys.locator,endpoint.index),
+                common_original_read_archive=storage.shared_original(s))
     for label,target in (("early",2),("middle",3),("late",4),("all",4)):
         qs=s.requests["ordinary"] if label=="all" else windows(s,target)
         ids=sorted({q[0] for q in qs}|{2,target})
@@ -192,12 +201,18 @@ def run():
             bad=deepcopy(prior);bad[2].pop();reject("missing genuine early member",lambda:begin_test(bad))
             bad=caps.decode(caps.encode(prior));bad[2][0][2]=b"tampered"
             reject("substituted old group",lambda:begin_test(bad))
+            bad=deepcopy(prior)
+            bad[1][1]=(stock.AREA/"go20/cohort.receipt").read_bytes()
+            bad[1][2]=verified_journal(HOST,image(NATIVE),s.receipts["ordinary"])
+            bad[1][3]=s.signature
+            reject("genuine retrospective Go20 under a Go144-only authority",lambda:begin_test(bad))
             bad=deepcopy(answer);bad[6][0][2][0]=0;reject("different clustering policy",lambda:later_test(bad))
             bad=deepcopy(answer);bad[6][0][2][1][0][1]=999;reject("wrong old slot",lambda:later_test(bad))
             bad=deepcopy(answer);bad[6][0][2][1][0][3]=None;bad[6][0][2][1][0][4]=bytes(32)
             reject("forged gap metadata",lambda:later_test(bad))
             bad=deepcopy(answer);bad[6][0][0]=bad[6][0][0][:-1];reject("omitted normalized source",lambda:later_test(bad))
-            bad=deepcopy(answer);bad[3][0][0]=bytes(32);reject("different external signed history",lambda:later_test(bad))
+            for i,label in enumerate(("different external signed history","false native issuance overlap","false raw prefix")):
+                bad=caps.decode(caps.encode(answer));bad[3][i][0]=bytes(32);reject(label,lambda:later_test(bad))
             bad=deepcopy(answer);bad[7][1]=[None]*len(bad[7][1]);reject("false nonmember",lambda:later_test(bad))
             q=deepcopy(qs);q[-1][-1]=bytes(32);reject("wrong original mapping pin",lambda:later_test(answer,q))
             report["rejected"]=tests

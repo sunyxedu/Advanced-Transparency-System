@@ -15,6 +15,7 @@ import compact_history_read as history
 from ct_balance_log import route
 import external_prefix_caps as caps
 from monotone_graph import Reader
+import nested_terminal as terminal
 from ownerless_cochange import Locator
 from packed_digit_runs import require
 import rank_batch_service as native
@@ -114,44 +115,78 @@ def query(source,archive,local_cut,stamp,views,requests):
     pins, qs = native.requests_at(requests,views,stamp)
     state = archive.states[local_cut]
     session = adjacent.SmallSession(store=archive.store)
-    heads, desc, forests, claimed = [], [], {}, {}
+    items, desc, forests, claimed = [], [], {}, {}
     for key in sorted(qs):
         k = route(key)
         proof,_ = archive.opening(k,local_cut)
-        desc.append(proof)
         value = adjacent.lookup(session,state,k,proof)
+        # A positive locator's key is already requested. Its head can be derived from the native posting proof.
+        desc.append(proof[1:4] if value is not None else proof)
         dates, versions = source.ordinary.versions.get(k,((),()))
         index = bisect_right(dates,stamp.size)-1
         item = versions[index].item if index>=0 else None
         require(key_head(item)==value,"original occurrence head differs from the verified adjacent row")
         if item is not None:
-            heads.append(history.item_wire(item))
+            items.append(item)
         _, forests[key] = source.postings(key,stamp.epoch)
         claimed[key] = envelope.batch_positions(forests[key],qs[key])
-    body,_ = ranked.encode(source.tree.at(stamp.size),forests,qs,claimed,pins,source.raw,bulk=True)
-    return [b"CAquery1",desc,session.emitted,heads,body]
+    choices=[]
+    for derived in (False,True):
+        heads=[(None if v.inputs==1 else [v.inputs,v.height,v.root]) if derived else history.item_wire(v) for v in items]
+        body,_ = ranked.encode(source.tree.at(stamp.size),forests,qs,claimed,pins,source.raw,
+                               derive_roots=derived,bulk=True)
+        choices.append([b"CAquery3" if derived else b"CAquery2",desc,session.emitted,heads,body])
+    return min(choices,key=lambda p:len(caps.encode(p)))
 
 
 def answer(state,stamp,views,requests,packet):
     pins, qs = native.requests_at(requests,views,stamp)
-    require(type(packet) is list and len(packet)==5 and packet[0]==b"CAquery1" and len(packet[1])==len(qs),
+    require(type(packet) is list and len(packet)==5 and packet[0] in (b"CAquery1",b"CAquery2",b"CAquery3")
+            and len(packet[1])==len(qs),
             "wrong adjacent historical proof")
-    _, descriptors, nodes, heads, body = packet
+    tag, descriptors, nodes, heads, body = packet
+    derived = tag==b"CAquery3"
+    legacy = tag==b"CAquery1"
     parts = iter(heads)
-    refs = {}
-    session = adjacent.SmallSession(proof=nodes)
+    refs,terms = {},{}
+    stop = object()
     for key,metadata in zip(sorted(qs),descriptors,strict=True):
-        head = adjacent.lookup(session,state,route(key),metadata)
-        if head is None:
+        is_positive = (metadata is not None and metadata[0]==route(key)) if legacy else (
+            type(metadata) is list and len(metadata)==3)
+        if not is_positive:
             refs[key] = ()
         else:
-            typed = history.item_from(next(parts,None))
-            require(typed is not None and key_head(typed)==head,"substituted original posting head")
-            refs[key] = (typed.ref,)
-    stop = object()
+            field = next(parts,stop)
+            require(field is not stop,"missing positive posting")
+            if derived:
+                require(field is None or type(field) is list and len(field)==3 and type(field[0]) is int and field[0]>1,
+                        "invalid inferred posting header")
+                terms[key]=field
+                refs[key]=(None,)
+            else:
+                typed=history.item_from(field)
+                require(typed is not None,"missing licensed posting")
+                terms[key]=typed
+                refs[key]=(typed.ref,)
     require(next(parts,stop) is stop,"unneeded original posting")
-    session.finish()
-    answers,_ = ranked.read(stamp.size,refs,qs,pins,body)
+    def bind(actual):
+        session=adjacent.SmallSession(proof=nodes)
+        for key,metadata in zip(sorted(qs),descriptors,strict=True):
+            k=route(key)
+            if key in terms:
+                value=terms[key]
+                if derived:
+                    piece,=actual[key]
+                    value=terminal.one(piece) if value is None else terminal.Item(value[0],value[1],piece,value[2])
+                head=key_head(value)
+                fact=metadata if legacy else [k,*metadata,head]
+                require(adjacent.lookup(session,state,k,fact)==head,"substituted original posting head")
+            else:
+                require(adjacent.lookup(session,state,k,metadata) is None,"registered key reported absent")
+        session.finish()
+    if not derived:
+        bind(None)
+    answers,_ = ranked.read(stamp.size,refs,qs,pins,body,bind_roots=bind if derived else None)
     return tuple(answers[k,n,lo,hi,last] for _,n,_,k,lo,hi,last,_ in requests)
 
 
@@ -196,6 +231,8 @@ def resume(trust,native_id,host,notes,pin,held,requests,packet):
         checked=adjacent.SmallSession(proof=nodes)
         state,_,_=adjacent.update(checked,state,edits,split,desc,preds);checked.finish()
         sizes.append(dict(epoch=stamp.epoch,changes=len(edits),opened=len(nodes),keys=state.count,
+                          receiver_created=checked.creations,receiver_structural_sha_blocks=checked.blocks,
+                          receiver_row_sha=checked.row_hashes,receiver_row_sha_blocks=2*checked.row_hashes,
                           native=state.root().hex(),covered=contextual(stamp,state).hex()))
     return answer(state,stamp,views,requests,query_proof),dict(work,steps=sizes,covered=stamp.size,
                                                               root=contextual(stamp,state).hex())
