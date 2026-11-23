@@ -135,6 +135,32 @@ def price(choices,left,right,*,fees=None,switch=0):
             +(sum(f[c] for f,c in zip(fees,choices,strict=True)) if fees is not None else 0))
 
 
+def dag_intervals(roots,nodes):
+    E=len(roots);N=len(nodes)
+    first,last,hits=[E]*N,[-1]*N,[0]*N
+    for e,r in enumerate(roots):
+        if r:
+            first[r]=min(first[r],e);last[r]=e;hits[r]+=1
+    merged={}
+    for i in range(N-1,0,-1):
+        if not hits[i]:continue
+        a,b,h=nodes[i]
+        if h is None:continue
+        if h in merged:
+            lo,hi,count=merged[h]
+            merged[h]=min(lo,first[i]),max(hi,last[i]),count+hits[i]
+        else:
+            merged[h]=first[i],last[i],hits[i]
+        if not (0<a<i and 0<b<i):raise ValueError("native output lacks actual prior operands")
+        for child in (a,b):
+            first[child]=min(first[child],first[i])
+            last[child]=max(last[child],last[i])
+            hits[child]+=hits[i]
+    if any(hi-lo+1!=count for lo,hi,count in merged.values()):
+        raise ValueError('history violates the contiguous native-term contract')
+    return {h:Period(a,b) for h,(a,b,_) in merged.items()}
+
+
 if __name__ == '__main__':
     from itertools import product
     from random import Random
