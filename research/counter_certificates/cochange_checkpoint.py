@@ -24,24 +24,29 @@ from rfc_catalog_query import inclusion_path, verify_inclusion
 from single_posting_merkle import Leaf
 
 
-def build():
-    pkg = AREA / "guest"
+def build_guest(package, directory, output, sources):
+    pkg = AREA / directory
     (pkg / "src").mkdir(exist_ok=True, parents=True)
-    (pkg / "Cargo.toml").write_text('[package]\nname="cochange-issuance"\nversion="0.1.0"\nedition="2021"\n'
+    (pkg / "Cargo.toml").write_text(f'[package]\nname="{package}"\nversion="0.1.0"\nedition="2021"\n'
         '[dependencies]\nrisc0-zkvm={version="=3.1.0",default-features=false,features=["std"]}\n'
         '[workspace]\n[profile.release]\nopt-level=3\npanic="abort"\n')
     shutil.copyfile(VM / "Cargo.lock", pkg / "Cargo.lock")
-    shutil.copyfile(VM / "diagnostics/cochange_certificate.rs", pkg / "src/main.rs")
+    for source, name in sources:
+        shutil.copyfile(VM / source, pkg / "src" / name)
     target = (AREA / "rv-target").resolve()
     env = {**os.environ, "RUSTC": str(PINNED_RUSTC), "CARGO_TARGET_DIR": str(target), "CARGO_BUILD_JOBS": "4",
            "CARGO_TARGET_RISCV32IM_RISC0_ZKVM_ELF_RUSTFLAGS": "-C passes=lower-atomic -C link-arg=-Ttext=0x00200800 -C panic=abort --cfg getrandom_backend=\"custom\""}
     machine = "riscv32im-risc0-zkvm-elf"
     subprocess.run(["cargo", "build", "--offline", "--release", "--target", machine, "--manifest-path", pkg / "Cargo.toml"],
                    check=True, env=env)
-    image = subprocess.check_output([HOST, "pack", target / machine / "release/cochange-issuance", AREA / "approved.bin"],
+    image = subprocess.check_output([HOST, "pack", target / machine / "release" / package, AREA / (output + ".bin")],
                                     text=True).strip()
-    (AREA / "approved.id").write_text(image + "\n")
+    (AREA / (output + ".id")).write_text(image + "\n")
     print(image)
+
+
+def build():
+    build_guest("cochange-issuance", "guest", "approved", [("diagnostics/cochange_certificate.rs", "main.rs")])
 
 
 def native_map(node):
