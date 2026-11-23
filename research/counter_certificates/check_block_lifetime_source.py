@@ -2,11 +2,12 @@
 
 import argparse
 from hashlib import sha256
+from dataclasses import replace
 import json
 from pathlib import Path
 
 from block_lifetime_archive import Reader, pack_archive
-from block_lifetime_source import Releases, read, respond
+from block_lifetime_source import Releases, read, read_registered, respond
 from check_extended_source_queries import questions
 from check_original_anchor_source import actual
 from check_shared_window_service import wanted
@@ -69,7 +70,14 @@ def check(case, covering=False):
             expected = wanted(data, qs)
             require(all(not a for a in wanted(data,before_birth)), 'expected a historical absence')
             packets = [respond(arc,data,q,kind,covering_epoch=old[q[0]].cover_epoch) for q in qs]
-            got = [read(old[q[0]],q,p,kind) for q,p in zip(qs,packets,strict=True)]
+            got = [read_registered(old[q[0]].commitment(),old[q[0]],q,p,kind) for q,p in zip(qs,packets,strict=True)]
+            held = old[qs[-1][0]]
+            try:
+                read_registered(held.commitment(), replace(held,schedule=bytes(32)), qs[-1],packets[-1],kind)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError('accepted a root presented under another release schedule')
             require(got == expected, 'different original raw answer')
             q = list(qs[-1])
             q[-1] = bytes(32)

@@ -2,6 +2,7 @@
 
 from bisect import bisect_right
 from dataclasses import dataclass
+from hashlib import sha256
 
 from block_lifetime_directory import Publisher, Row, answer
 import bulk_patricia_source as original_reader
@@ -24,6 +25,15 @@ class Pin:
     cover_epoch: int
     cover_view: object
     root: Ref
+    schedule: bytes | None = None
+
+    def commitment(self):
+        require(type(self.schedule) is bytes and len(self.schedule) == 32 and self.grouped is not None,
+                'a registered release schedule and original auxiliary identity are required')
+        g = self.grouped
+        fields = [b'BLpin001', self.schedule, self.epoch, self.view.encode(), g.index, g.root,
+                  g.cut.wire(), g.row_root, g.birth_root, self.cover_epoch, self.cover_view.encode(), self.root.wire()]
+        return sha256(wire.encode(fields)).digest()
 
 
 class Releases:
@@ -35,6 +45,7 @@ class Releases:
         self.grouped = ()
         self.statements = ()
         self.scope = None
+        self.schedules = []
 
     def accept(self, trust, host, notes, receipt, signed, opened):
         scope = trust.rules().scope
@@ -59,12 +70,18 @@ class Releases:
         self.views = source.binary_views
         self.grouped = source.grouped_views
         self.scope = scope
+        if not self.schedules:
+            profile = [b'BLsched1',scope,self.publisher.window,'cover' if self.covering else 'native-sqrt']
+            self.schedules.append(sha256(wire.encode(profile)).digest())
+        flush = [b'BLflush1',self.schedules[-1],known,len(statements),
+                 self.views[-1].encode(),self.grouped[-1].root,self.grouped[-1].cut.wire()]
+        self.schedules.extend([sha256(wire.encode(flush)).digest()] * (len(statements) - known))
         return tuple(self.pin(e) for e in range(known + 1, len(self.views)))
 
     def pin(self, e):
         require(type(e) is int and 0 <= e < len(self.views), 'release has not been authenticated')
         u = self.publisher.covered_at(e) if self.covering else e
-        return Pin(e, self.views[e], self.grouped[e], u, self.views[u], self.publisher.roots[u])
+        return Pin(e, self.views[e], self.grouped[e], u, self.views[u], self.publisher.roots[u], self.schedules[e])
 
 
 class Points:
@@ -96,6 +113,11 @@ def respond(reader, original, query, kind, *, covering_epoch=None):
             part = roots[i]
     return named_patricia_source.response(Points(reader), u, (name,n,raw,lo,hi,latest), part,
                                           original.tree.at(view.size), original.raw)
+
+
+def read_registered(identifier, held, query, packet, kind):
+    require(held.commitment() == identifier, 'different registered source, deadline or directory profile')
+    return read(held, query, packet, kind)
 
 
 def read(held, query, packet, kind):
