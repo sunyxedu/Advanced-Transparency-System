@@ -6,12 +6,15 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
+from check_extended_source_queries import native as indexed_packet
 from check_extension_crossover import brotli_bytes
 from check_shared_native_histories import ROOT as CONTROL, obtain, querysets
+from check_shared_window_service import wanted
 import external_prefix_caps as caps
 from native_crossover_reader import carriage
 import rank_batch_service as indexed
-from semantic_cut_schedule import optimum
+from semantic_cut_replay import positions
+from semantic_cut_schedule import frontier
 import semantic_cut_service as service
 import shared_native_histories as full
 import shared_window_codec as codec
@@ -69,6 +72,15 @@ def check_negative(s, qs, packet):
 
 
 def controls(s, folder, cohort, reqs, gold):
+    if cohort == "crossing-doubletons":
+        claim = indexed_packet(s, "ordinary", reqs)
+        z, b, _ = carriage(claim)
+        wire = min(z, b, key=len)
+        tag, cert, signed, body = decode(wire)
+        answers, _ = indexed.cold(s.trust, s.images["ordinary"], s.host, s.notes, reqs,
+                                  caps.encode([tag, cert, caps.decode(signed), body]))
+        assert digest(answers) == gold
+        return dict(indexed_directory_bytes=len(wire))
     summary = json.loads((folder / "native/checked.json").read_text())[cohort]
     size, mode = min((values["cold"], mode) for mode, values in summary.items() if "cold" in values)
     path = folder / "native" / (cohort + "-" + mode)
@@ -96,6 +108,24 @@ def controls(s, folder, cohort, reqs, gold):
     return out
 
 
+def crossing(s, dates):
+    all_names = {k for row in s.labels for k in row}
+    truth = service.occurrences(s.labels, all_names)
+    selected = []
+    for k, bits in truth.items():
+        if bits.bit_count() == 2:
+            first, last = positions(bits)
+            if any(first < d <= last for d in dates[:-1]):
+                selected.append(k)
+    qs = []
+    for k in sorted(selected):
+        for i, view in enumerate(s.views["ordinary"]):
+            for latest in (False, True):
+                qs.append([i, view.size, view.raw, k, 0, view.size, latest, view.mapping])
+    assert qs
+    return qs, digest(wanted(s, qs))
+
+
 def run(case, n, first):
     s = obtain(case, n)
     folder = CONTROL / (case + str(n))
@@ -104,15 +134,18 @@ def run(case, n, first):
     dates = [v.size for v in s.views["ordinary"][1:]]
     indices = {d: i for i, d in enumerate(dates, 1)}
     result = {}
-    for label, (qs, gold) in querysets(s, case, n).items():
+    cohorts = querysets(s, case, n)
+    cohorts["crossing-doubletons"] = crossing(s, dates)
+    for label, (qs, gold) in cohorts.items():
         windows = {}
         for _, _, _, key, lo, hi, last, _ in qs:
             windows.setdefault(key, []).append((lo, hi, last))
         truth = service.occurrences(s.labels, windows)
+        choices = frontier(n, dates[:-1], {k: tuple(positions(v)) for k, v in truth.items()}, windows, first=first)
         plans = {}
         schedules = []
         for w in range(len(dates)):
-            t, chosen = optimum(n, dates[:-1], w, truth, windows, first=first)
+            t, chosen = choices.plan(w)
             epochs = tuple(indices[d] for d in [*chosen, n])
             schedules.append(dict(extra_budget=w, chosen_dates=chosen, first_stop=t))
             if epochs in plans:
