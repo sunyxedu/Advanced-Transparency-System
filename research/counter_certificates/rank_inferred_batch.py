@@ -11,7 +11,7 @@ import rank_envelope_batch as joint
 from vindex_history import uint
 
 
-def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,strategy="best",derive_roots=False,extra_cuts=(),bulk=False,rounded=False,alternate_heads=(),closure=joint.Closure,known_raw=None):
+def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,strategy="best",derive_roots=False,extra_cuts=(),bulk=False,rounded=False,alternate_heads=(),closure=joint.Closure,known_raw=None,external_bodies=False,wanted_out=None):
     alternate_heads=tuple(alternate_heads)
     extra_hashes=joint.layout_hashes(pins,alternate_heads)
     extra_cuts=(*extra_cuts,*joint.layout_splits(cut.n,alternate_heads))
@@ -38,9 +38,14 @@ def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,str
                   (b"RBroots1" if derive_roots else b"RBinfer1"))
     joint._post_packet(forests,keys,opened,out,derive_roots=derive_roots,bulk_width=codec.size(cut.n) if bulk else 0)
     start=len(out)
-    for p in wanted:
-        data=records[p]
-        out.extend(pack(">I",len(data))+data)
+    if external_bodies:
+        out[:8]=b"RBext"+bytes([ord('D') if derive_roots else ord('F')])+out[6:8]
+    else:
+        for p in wanted:
+            data=records[p]
+            out.extend(pack(">I",len(data))+data)
+    if wanted_out is not None:
+        wanted_out.update(wanted)
     table_bytes=len(out)-start
     if not selected:
         out.append(0)
@@ -63,7 +68,7 @@ def encode(cut,forests,requests,claimed,pins,records,tariff=joint.Tariff(),*,str
     return bytes(out),stats
 
 
-def _sketch(reader,expected,n,certain,ambiguous,bulk_width):
+def _sketch(reader,expected,n,certain,ambiguous,bulk_width,payload_limit=None):
     # Record a postfix reconstruction; digest comparisons are deferred until the payload pool is known.
     postfix = []
     geometry = []
@@ -82,7 +87,7 @@ def _sketch(reader,expected,n,certain,ambiguous,bulk_width):
             todo.extend((None,False,False))
             continue
         if bulk_width and tag in (4,5,6):
-            positions=codec.full_positions(reader,tag,bulk_width,expected if top else None,n)
+            positions=codec.full_positions(reader,tag,bulk_width,expected if top else None,n,payload_limit=payload_limit)
             if tag==4:
                 certain.append((positions[0],positions[-1]+1))
             else:
@@ -148,7 +153,7 @@ def _requirements(qs,pins,certain,ambiguous):
     return joint.Windows(latest)
 
 
-def read(n,forests,requests,pins,packet,*,bind_roots=None,extra_cuts=(),observe_raw=None,alternate_heads=(),known_raw=None):
+def read(n,forests,requests,pins,packet,*,bind_roots=None,extra_cuts=(),observe_raw=None,alternate_heads=(),known_raw=None,supplied_rows=None):
     alternate_heads=tuple(alternate_heads)
     extra_cuts=(*extra_cuts,*joint.layout_splits(n,alternate_heads))
     cuts=joint._params(n,pins)
@@ -158,8 +163,11 @@ def read(n,forests,requests,pins,packet,*,bind_roots=None,extra_cuts=(),observe_
     require(set(keys)==set(forests) and all(type(k) is bytes for k in keys),"different authenticated keys")
     r=Reader(packet)
     tag=r.take(8)
-    require(tag in ((b"RBroots1",b"RBroots2") if bind_roots is not None else (b"RBinfer1",b"RBinfer2")),
-            "wrong inferred historical batch")
+    allowed=(b"RBroots1",b"RBroots2") if bind_roots is not None else (b"RBinfer1",b"RBinfer2")
+    if supplied_rows is not None:
+        kind=b"D" if bind_roots is not None else b"F"
+        allowed=tuple(b"RBext"+kind+v[6:8] for v in allowed)
+    require(tag in allowed,"wrong inferred historical batch")
     width=codec.size(n) if tag[-1:]==b"2" else 0
     all_spans=[]
     programs=[]
@@ -172,7 +180,7 @@ def read(n,forests,requests,pins,packet,*,bind_roots=None,extra_cuts=(),observe_
                 root.encode()
             else:
                 require(root is None,"unexpected fixed posting root in derived-root packet")
-            prog,(first,last,_)=_sketch(r,root,n,certain,ambiguous,width)
+            prog,(first,last,_)=_sketch(r,root,n,certain,ambiguous,width,len(supplied_rows) if supplied_rows is not None else None)
             require(previous<first and last<n,"overlapping or unissued posting roots")
             previous=last
             programs.append((key,root,prog))
@@ -180,10 +188,16 @@ def read(n,forests,requests,pins,packet,*,bind_roots=None,extra_cuts=(),observe_
         all_spans.extend(zip(spans.starts,spans.ends))
         by_key[key]=spans
     merged=joint.Windows(all_spans)
-    require(merged.prefix[-1]<=(len(packet)-r.at)//4,"missing inferred payloads")
+    limit=(len(packet)-r.at)//4 if supplied_rows is None else len(supplied_rows)
+    require(merged.prefix[-1]<=limit,"missing inferred payloads")
     wanted=tuple(p for a,b in zip(merged.starts,merged.ends) for p in range(a,b))
     start=r.at
-    raw={p:r.take(r.number(4)) for p in wanted}
+    if supplied_rows is None:
+        raw={p:r.take(r.number(4)) for p in wanted}
+    else:
+        require(all(p in supplied_rows and type(supplied_rows[p]) is bytes for p in wanted),
+                "external raw catalogue omits an inferred position")
+        raw={p:supplied_rows[p] for p in wanted}
     table_bytes=r.at-start
     leaves={p:TreeHash.leaf(data) for p,data in raw.items()}
     kind=r.number(1)

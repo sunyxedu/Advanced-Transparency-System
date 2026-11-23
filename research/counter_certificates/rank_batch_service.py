@@ -122,7 +122,7 @@ def requests_at(requests,views,final):
     return pins,qs
 
 
-def build(s,requests,tariff=joint.Tariff(),*,strategy="best",derived=True,bulk=True,alternate_heads=()):
+def build(s,requests,tariff=joint.Tariff(),*,strategy="best",derived=True,bulk=True,alternate_heads=(),external_bodies=False,wanted_out=None):
     source=s.sources["ordinary"]
     final=source[1].state
     ids=sorted({req[0] for req in requests})
@@ -139,11 +139,12 @@ def build(s,requests,tariff=joint.Tariff(),*,strategy="best",derived=True,bulk=T
         nodes[k]=forest
         claimed[k]=joint.batch_positions(forest,rows)
     body,stats=inferred.encode(s.tree.at(final.size),nodes,qs,claimed,pins,s.raw,tariff,
-                               strategy=strategy,derive_roots=derived,bulk=bulk,alternate_heads=alternate_heads)
+                               strategy=strategy,derive_roots=derived,bulk=bulk,alternate_heads=alternate_heads,
+                               external_bodies=external_bodies,wanted_out=wanted_out)
     return caps.encode([b"RBviews2" if derived else b"RBviews1",issued,paths,body]),dict(stats,issuances=len(issued),directory=len(paths))
 
 
-def read(source,requests,packet,*,alternate_heads=()):
+def read(source,requests,packet,*,alternate_heads=(),supplied_rows=None):
     value=caps.decode(packet)
     require(type(value) is list and len(value)==4 and value[0] in (b"RBviews1",b"RBviews2"),"invalid original batch envelope")
     tag,issued,paths,body=value
@@ -151,12 +152,16 @@ def read(source,requests,packet,*,alternate_heads=()):
     views=catalogue.verify(source,ids,issued)
     final=source[1].state
     pins,qs=requests_at(requests,views,final)
-    derived=tag==b"RBviews2"
+    return read_program(final,requests,pins,qs,paths,body,derived=tag==b"RBviews2",
+                        alternate_heads=alternate_heads,supplied_rows=supplied_rows)
+
+
+def read_program(final,requests,pins,qs,paths,body,*,derived=True,alternate_heads=(),supplied_rows=None):
     refs=directory_read(final.mapping,qs,paths,derived=derived)
     def bind(actual):
         directory_read(final.mapping,qs,paths,derived=True,values=actual)
     answers,stats=inferred.read(final.size,refs,qs,pins,body,bind_roots=bind if derived else None,
-                                alternate_heads=alternate_heads)
+                                alternate_heads=alternate_heads,supplied_rows=supplied_rows)
     return tuple(answers[k,n,lo,hi,last] for _,n,_,k,lo,hi,last,_ in requests),stats
 
 

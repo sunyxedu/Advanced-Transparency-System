@@ -82,9 +82,10 @@ def bulk_wire(node,w,top):
     return bytes(out)
 
 
-def full_positions(reader,tag,w,expected,n):
+def full_positions(reader,tag,w,expected,n,*,payload_limit=None):
     a,b,c=(expected.first,expected.last,expected.count) if expected else numbers(reader,w,tag)
-    require(a<b<n and 2<=c<=b-a+1 and c<=len(reader.data)//4,
+    available=len(reader.data)//4 if payload_limit is None else payload_limit
+    require(a<b<n and 2<=c<=b-a+1 and c<=available,
             "impossible number of original payloads in bulk posting")
     require(tag==(4 if c==b-a+1 else 5 if c==2 else 6),"noncanonical bulk posting class")
     if tag==4:
