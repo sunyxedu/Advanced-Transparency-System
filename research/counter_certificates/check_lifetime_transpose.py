@@ -50,7 +50,7 @@ def bounds(rows,query_all=True):
     lives=lifetimes(rows);keys=sorted({x[2] for x in lives})
     if not keys:keys=[token('unseen')]
     native,roots=stable(rows);stats={}
-    for method in ('dyadic','sqrt'):
+    for method in ('dyadic','sqrt','alon'):
         h=History(len(rows),lives,method=method);expected={};count=0;steps=0;has_changed=False
         for t,frame in enumerate(rows):
             expected.update(frame)

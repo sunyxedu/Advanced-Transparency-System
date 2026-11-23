@@ -191,7 +191,7 @@ def birth_leaf(key,t):return TreeHash.leaf(b'LTbirth1'+key+pack('>Q',t))
 class History:
     """Every key lives continuously from its declared birth and each new head takes effect at one release."""
     def __init__(self,epochs,lifetimes,*,method='sqrt',native=None,build_births=True):
-        require(type(epochs)is int and 0<epochs<1<<64 and method in ('sqrt','dyadic'),'invalid release horizon or circuit')
+        require(type(epochs)is int and 0<epochs<1<<64 and method in ('sqrt','dyadic','alon'),'invalid release horizon or circuit')
         self.epochs=epochs;self.native=Native() if native is None else native;f=self.forward=Forward(epochs)
         self.lives=tuple(lifetimes);self.by=defaultdict(list);spans=set()
         for i,(a,b,key,head) in enumerate(self.lives):
@@ -202,7 +202,11 @@ class History:
             row=self.by[k];row.sort()
             require(row[-1][1]==epochs and all(x[1]==y[0] for x,y in zip(row,row[1:])),'key lost, duplicated or interrupted')
             if build_births:self.births.append_leaf(birth_leaf(k,row[0][0]))
-        outputs=f.sqrt(sorted(spans)) if method=='sqrt' else f.dyadic(sorted(spans))
+        if method=='alon':
+            from ordered_lifetime_ranges import compile_ranges
+            outputs=compile_ranges(f,spans)
+        else:
+            outputs=f.sqrt(sorted(spans)) if method=='sqrt' else f.dyadic(sorted(spans))
         self.entry=[];self.offset=[0]*len(self.lives);self.edge={}
         for i,(a,b,k,h) in enumerate(self.lives):self.entry.append(outputs[a,b])
         lists=[[] for _ in f.children]
