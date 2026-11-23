@@ -103,6 +103,7 @@ class Publisher:
         self.clock = 0
         self.birth_index = None
         self.slot = {b'': 0}
+        self.by_label = {label(b''): b''}
         sentinel = Row(b'', b'', b'')
         self.observations = {b'': [(0, sentinel)]}
         self.sealed = {b'': sentinel}
@@ -129,6 +130,7 @@ class Publisher:
                 following = old.following
                 self.birth_index = birth_predecessors.insert(self.birth_index, key, now)
                 self.slot[key] = len(self.slot)
+                self.by_label[label(key)] = key
                 self.observations[key] = []
             else:
                 following = (changed.get(key) or self.observations[key][-1][1]).following

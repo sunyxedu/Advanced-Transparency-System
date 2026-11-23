@@ -5,6 +5,7 @@ from hashlib import sha256
 from itertools import product
 
 from block_lifetime_directory import Publisher, answer
+from block_lifetime_archive import Reader, pack_archive
 
 
 def key(i):
@@ -56,6 +57,16 @@ def check():
     pub.append({})
     pub.flush()
     assert answer(held, key(0), pub.open(1, key(0))) is None
+    for width in (1, 2, 3, 12):
+        pub = Publisher(width)
+        for t in range(16):
+            pub.append({key(i): head(t, i) for i in range(0, t, 3 if t % 2 else 2)})
+        pub.flush()
+        reader = Reader(pack_archive(pub))
+        for t, root in enumerate(pub.roots):
+            assert reader.root(t) == root
+            for i in range(18):
+                assert reader.open(t, key(i)) == pub.open(t, key(i))
     print(checked, 'historical answers plus deadline, early flush, pending and altered-gap checks')
 
 
