@@ -107,6 +107,13 @@ def bind(trust, image, prior, journal, signature, notes):
             and r.take(32) == trust.policy and r.take(32) == trust.rules().scope, "incorrect genuine cohort authority")
     end, root = r.number(8), r.take(32)
     r.done()
+    source = bind_original(trust, prior, signature, notes)
+    require(0 < end <= source[1].index, "unknown old source depth")
+    return source, (end, root)
+
+
+def bind_original(trust, prior, signature, notes):
+    """Interpret an original BI journal that the caller has already authenticated to the approved image."""
     j = Reader(prior)
     p = trust.rules()
     require(j.take(8) == b"BIclaim1" and j.number(1) == 2 and j.number(1) == p.bits and j.take(32) == p.scope
@@ -114,9 +121,9 @@ def bind(trust, image, prior, journal, signature, notes):
             "unapproved original BI genesis or mapper")
     final = binary.Endpoint.parse(j)
     j.done()
-    require(0 < end <= final.index < p.stride, "unknown old source depth")
+    require(0 < final.index < p.stride, "unknown original source depth")
     size, actual = signed_link(trust.origin, signature, final.state, notes)
-    return (p, final, size, actual), (end, root)
+    return p, final, size, actual
 
 
 def check_state(binding, state, opening):

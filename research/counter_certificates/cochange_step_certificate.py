@@ -12,7 +12,7 @@ from build_raw_gap_guest import HOST, SDK
 from checkpoint_buffer import compact_ref
 from checkpoint_wire import compact_update
 from cochange_checkpoint import AREA, build_guest, produce
-from cochange_posting_index import posting_updates
+from cochange_posting_index import State as OwnedState, posting_updates
 from compact_history_read import item_from
 from ct_cold_disclosure import TreeHash
 from ct_semantic_index import verified_journal
@@ -20,7 +20,7 @@ import nested_terminal
 import ownerless_cochange
 from packed_digit_runs import require
 from rank_page_cover import Directory
-from rfc_catalog_query import inclusion_path
+from rfc_catalog_query import inclusion_path, verify_inclusion
 
 
 def build():
@@ -82,7 +82,7 @@ def material(target):
 
 
 def run(target, mode):
-    source, archive, _, prior, claim, job, parent, steps = material(target)
+    source, archive, tail, prior, claim, job, parent, steps = material(target)
     d = AREA / ("go20-" + str(archive.latest.size))
     d.mkdir(exist_ok=True)
     prefix = d / "continued"
@@ -105,6 +105,32 @@ def run(target, mode):
         raise RuntimeError(check.stdout + check.stderr)
     if mode != "prove":
         require(out.read_bytes() == claim, "sparse guest has a different native checkpoint")
+    if mode == "verify":
+        states = []
+        for epoch in sorted(archive.states):
+            item = archive.states[epoch]
+            issued = source.ordinary.states[epoch]
+            require((item.size, item.raw, item.chain) == (issued.state.size, issued.state.raw, issued.vm),
+                    "original source context mismatch")
+            if epoch == min(archive.states):
+                old = OwnedState(item.policy, item.scope, epoch, item.size, item.chain, item.raw, item.births, item.groups)
+                extra = {"seeded_from_owned": old.root().hex()}
+            else:
+                i = epoch - min(archive.states) - 1
+                opening = inclusion_path(tail.at(tail.count), i)
+                verify_inclusion(tail.count, i, tail_leaf(item), claim[-32:], tuple(opening))
+                extra = {"history_path": [v.hex() for v in opening]}
+            states.append(dict(epoch=epoch, raw_size=item.size, raw_root=item.raw.hex(), aux=issued.state.mapping.hex(),
+                               continuation=item.chain.hex(), learned_root=item.root().hex(),
+                               births=item.births.wire().hex(), groups=item.groups.wire().hex(), **extra))
+        payload = dict(program=(AREA / "continuation.id").read_text().strip(),
+                       parent_program=(AREA / "approved.id").read_text().strip(), original_program=source.images["ordinary"],
+                       receipt_sha256=sha256(prefix.with_suffix(".receipt").read_bytes()).hexdigest(),
+                       parent_receipt_sha256=sha256(parent.read_bytes()).hexdigest(), job_sha256=sha256(job).hexdigest(),
+                       policy=archive.latest.policy.hex(), scope=archive.latest.scope.hex(),
+                       original_journal_sha256=sha256(prior).hexdigest(), signed_size=source.sources["ordinary"][2],
+                       signed_root=source.sources["ordinary"][3].hex(), checked_journal=claim.hex(), states=states)
+        (d / "provenance.json").write_text(json.dumps(payload, indent=2) + "\n")
     result = dict(mode=mode, stdout=check.stdout.strip(), stderr=check.stderr.strip(), elapsed=monotonic()-first,
                   file_bytes=out.stat().st_size, sha256=sha256(out.read_bytes()).hexdigest(), job_bytes=len(job),
                   original_journal_sha256=sha256(prior).hexdigest(), original_signed_size=source.sources["ordinary"][2],
