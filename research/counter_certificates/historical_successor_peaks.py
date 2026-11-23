@@ -2,6 +2,7 @@
 
 from bisect import bisect_right
 from dataclasses import dataclass
+from functools import lru_cache
 from itertools import accumulate
 
 from ct_cold_disclosure import TreeHash
@@ -17,7 +18,7 @@ class Schedule:
     licensed: tuple
 
     def allows(self, rank):
-        if not 0 <= rank < sum(self.widths):
+        if not self.starts or not 0 <= rank < self.starts[-1]+self.widths[-1]:
             raise ValueError('rank outside historical occurrence window')
         return self.licensed[bisect_right(self.starts,rank)-1]
 
@@ -52,12 +53,26 @@ def schedule(n, extra, joins):
 
 class HistoricalPaths:
     """The callback exposes aligned perfect nodes only; all other values come from the retained suffix list."""
-    def __init__(self, calendar, extra, joins, perfect):
+    def __init__(self, calendar, extra, joins, perfect, *, saved=None, planner=schedule):
         self.perfect = perfect
-        self.schedules = {n:schedule(n,extra,joins) for n in sorted(set(calendar))}
+        self.calendar = frozenset(calendar)
+        self._schedule = lru_cache(maxsize=8)(lambda n:planner(n,extra,joins))
         self.saved = {}
-        for n, state in self.schedules.items():
+        self.joins = joins
+        at = 0
+        if saved is not None and type(saved) is not bytes:
+            raise ValueError('invalid historical suffix store')
+        for n in sorted(self.calendar):
+            state = self.plan(n)
             if not state.sites:
+                continue
+            if saved is not None:
+                for d in state.sites:
+                    h = saved[at:at+32]
+                    if len(h)!=32:
+                        raise ValueError('truncated historical suffix store')
+                    self.saved[n,d] = h
+                    at += 32
                 continue
             v = perfect(state.starts[-1],state.widths[-1])
             for depth in range(1,max(state.sites)+1):
@@ -65,10 +80,19 @@ class HistoricalPaths:
                 v = TreeHash.join(perfect(state.starts[j],state.widths[j]),v)
                 if depth in state.sites:
                     self.saved[n,depth] = v
-        self.joins = joins
+        if saved is not None and at != len(saved):
+            raise ValueError('unused historical suffix bytes')
+
+    def dump(self):
+        return b''.join(self.saved[k] for k in sorted(self.saved))
+
+    def plan(self,n):
+        if n not in self.calendar:
+            raise ValueError('unknown historical occurrence count')
+        return self._schedule(n)
 
     def at(self,n,pos):
-        s = self.schedules[n]
+        s = self.plan(n)
         if not s.allows(pos):
             raise ValueError('this stop has no historical path within the join budget')
         output = []

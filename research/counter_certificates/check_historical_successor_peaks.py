@@ -45,8 +45,10 @@ def main():
     checked = 0
     for extra,t in product((0,1,2,4,7,13,37),(0,1,3)):
         archive = HistoricalPaths(range(131),extra,t,perfect)
-        assert len(archive.saved) == sum(len(s.sites) for s in archive.schedules.values())
-        for n,state in archive.schedules.items():
+        assert len(archive.saved) == sum(len(archive.plan(n).sites) for n in archive.calendar)
+        archive = HistoricalPaths(range(131),extra,t,perfect,saved=archive.dump())
+        for n in archive.calendar:
+            state = archive.plan(n)
             old = tree.at(n)
             for p in range(n):
                 if not state.allows(p):
