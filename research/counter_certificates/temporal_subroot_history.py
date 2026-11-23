@@ -41,6 +41,34 @@ def history_read(wire_item, lo, hi, last, wire):
     return posting.read(refs, lo, hi, last, tape)
 
 
+def leaf_query(row, names, key, at, lo, hi, last):
+    if row.key == key:
+        return [history_packet(row.post, lo, hi, last), None]
+    proof = history_packet(row.gaps, 0, at + 1, True)
+    chosen, = history_read(row.gaps.item.encode(), 0, at + 1, True, proof)
+    return [proof, names[chosen[1]]]
+
+
+def read_slot(width, row, key, at, lo, hi, last, tape, successor):
+    require(type(key) is int and 0 <= key < 1 << 256 and type(last) is bool and 0 <= lo <= hi <= at,
+            "invalid query coordinates")
+    index, name, birth, post, gaps = row
+    who = value(name)
+    require(type(index) is int and 0 <= index < width and type(birth) is int and 0 <= birth <= at
+            and (index == 0) == (who is None) == (post is None) == (birth == 0),
+            "wrong key birth or sentinel")
+    if who == key:
+        require(successor is None, "unused gap data")
+        return history_read(post, lo, hi, last, tape)
+    require(who is None or who < key, "not a preceding key")
+    above = value(successor)
+    require(above is None or key < above, "key outside authenticated gap")
+    chosen = history_read(gaps, 0, at + 1, True, tape)
+    require(len(chosen) == 1 and chosen[0][1] == hashed(b"TSHsucc1", successor),
+            "wrong historical successor")
+    return ()
+
+
 @dataclass(frozen=True, slots=True)
 class Slot:
     index: int
@@ -176,11 +204,7 @@ class Catalogue:
         lease = start + shard
         head = self.ledger_heads[date if held_date is None else held_date]
         header = [lease, self.bodies[lease], history_packet(head, lease, lease + 1, False), row.wire(), side]
-        if pred == key:
-            return [header, history_packet(row.post, lo, hi, last), None]
-        proof = history_packet(row.gaps, 0, at + 1, True)
-        chosen, = history_read(row.gaps.item.encode(), 0, at + 1, True, proof)
-        return [header, proof, self.body_by_gap[chosen[1]]]
+        return [header, *leaf_query(row, self.body_by_gap, key, at, lo, hi, last)]
 
 
 def read(pin, date, snapshot_size, key, at, lo, hi, last, wire):
@@ -192,11 +216,8 @@ def read(pin, date, snapshot_size, key, at, lo, hi, last, wire):
     require(type(lease) is int and 0 <= lease < pin.licences
             and history_read(pin.root, lease, lease + 1, False, path) == ((lease, TreeHash.leaf(raw)),),
             "unbound dated licence")
-    index, name, birth, post, gaps = row
-    who = value(name)
-    require(type(index) is int and 0 <= index < pin.width and type(birth) is int and 0 <= birth <= at
-            and (index == 0) == (who is None) == (post is None) == (birth == 0),
-            "wrong key birth or sentinel")
+    index = row[0]
+    require(type(index) is int and 0 <= index < pin.width, "incorrect stable slot")
     width = pin.width // pin.shards
     shard, local = divmod(index, width)
     require(len(side) == width.bit_length() - 1 and all(map(digest, side)), "wrong shard path")
@@ -206,13 +227,4 @@ def read(pin, date, snapshot_size, key, at, lo, hi, last, wire):
         local //= 2
     require(raw == caps.encode([b"TSHlic01", pin.context, pin.width, pin.shards, date, snapshot_size,
                                 shard, result]), "wrong dated subroot")
-    if who == key:
-        require(successor is None, "unused gap data")
-        return history_read(post, lo, hi, last, tape)
-    require(who is None or who < key, "not a preceding key")
-    above = value(successor)
-    require(above is None or key < above, "key outside authenticated gap")
-    chosen = history_read(gaps, 0, at + 1, True, tape)
-    require(len(chosen) == 1 and chosen[0][1] == hashed(b"TSHsucc1", successor),
-            "wrong historical successor")
-    return ()
+    return read_slot(pin.width, row, key, at, lo, hi, last, tape, successor)

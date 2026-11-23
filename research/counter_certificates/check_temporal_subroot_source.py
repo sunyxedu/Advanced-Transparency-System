@@ -1,10 +1,12 @@
 """Register dated shards from original CARRY issuances, then check old native pins and reversible gap windows."""
 
 import argparse
+from bisect import bisect_left
 from copy import deepcopy
 from hashlib import sha256
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from check_cochange_source import data
 from check_extended_source_queries import questions
@@ -15,31 +17,57 @@ import external_prefix_caps as caps
 from monotone_graph import Reader
 import nested_postings as posting
 import nested_terminal as terminal
+from multihead_repair_receiver import best_transport
 from packed_digit_runs import require
 import rank_batch_service as original
 import rank_envelope_batch as rfc
+from rank_page_cover import Directory
 import shared_issuance_cover as issued
+import shared_manifest_source as carry
 from shared_order_source import records
 from temporal_subroot_catalogue import snapshots
-from temporal_subroot_history import Catalogue, hashed, history_packet, history_read, omega, read
+from temporal_subroot_history import Catalogue, hashed, history_packet, history_read, omega, value
+import temporal_subroot_batch as joint
 
 
 OUT = Path("tmp/temporal-subroot-catalogue-2026-11-23")
 
 
-def source_projection(source, manifests, evidence, capacity, shards, replay, delay):
-    labelled = []
+def enrollment(source, manifests, evidence):
     allrows = []
-    for i, (raw, names) in enumerate(zip(source.raw, source.labels, strict=True)):
-        h = TreeHash.leaf(raw)
+    for raw, names in zip(source.raw, source.labels, strict=True):
         keys = sorted({route(v) for v in names})
-        allrows.append([h, [omega(k) for k in keys]])
+        allrows.append([TreeHash.leaf(raw), [omega(k) for k in keys]])
+    return [b"TSHsrc01", evidence.read_bytes(), source.signature, carry.encode(manifests), allrows]
+
+
+def original_rows(trust, host, notes, setup):
+    tag, certificate, signature, openings, allrows = setup
+    require(tag == b"TSHsrc01", "wrong cumulative source registration")
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / "original.receipt"
+        path.write_bytes(certificate)
+        verified = carry.verify(trust, path, host, signature, openings, notes)
+    source, manifests = verified.binary, verified.manifests
+    require(type(allrows) is list and len(allrows) == source[1].state.size, "incomplete original raw horizon")
+    chronological = Directory(TreeHash, False)
+    labelled = []
+    for i, (h, names) in enumerate(allrows):
+        require(type(h) is bytes and len(h) == 32 and type(names) is list, "wrong normalized original row")
+        keys = [value(name) for name in names]
+        require(all(k is not None for k in keys) and keys == sorted(set(keys)), "incorrect original routed set")
+        chronological.append_leaf(h)
         if keys:
             labelled.append([i, h, keys])
-    # Each original committed group is independently reconstructed, including positions and original raw hashes.
+    require(chronological.root() == source[1].state.raw, "different signed original raw root")
     facts = records(manifests, labelled)
-    ctx = hashed(b"TSHreg01", [source.trust.policy, source.trust.rules().scope, sha256(evidence.read_bytes()).digest(),
-                               source.sources["ordinary"][1].wire(), replay, delay])
+    return source, manifests, allrows, len(facts)
+
+
+def source_projection(trust, host, notes, setup, capacity, shards, replay, delay):
+    source, manifests, allrows, count = original_rows(trust, host, notes, setup)
+    ctx = hashed(b"TSHreg01", [trust.policy, trust.rules().scope, sha256(setup[1]).digest(),
+                               source[1].wire(), replay, delay])
     out = Catalogue(capacity, shards, ctx)
     rel = [0] + [m.base + m.count for m in manifests]
     grant_dates = set(snapshots(len(manifests), replay, delay))
@@ -54,7 +82,7 @@ def source_projection(source, manifests, evidence, capacity, shards, replay, del
         if i in grant_dates:
             out.publish(i)
         progress.append(deltas.top)
-    return out, rel, progress, allrows, len(facts)
+    return source, out, rel, progress, allrows, count
 
 
 def date_for(dates, t, replay, delay):
@@ -82,24 +110,41 @@ def context(s, qs):
 def tails(qs, chosen, sizes):
     ends = {}
     for q in qs:
-        i, n, _, _, lo, hi, _, _ = q
+        i, _, _, _, _, hi, _, _ = q
         start = sizes[chosen[i]]
         if start < hi:
             ends[i] = max(ends.get(i, start), hi)
     return [(i, sizes[chosen[i]], end) for i, end in sorted(ends.items())]
 
 
+def publication_controls(context, width, sizes, rows, windows):
+    controls = []
+    for replay, delay, shards in windows:
+        directory = Catalogue(width, shards, context)
+        grants = set(snapshots(len(sizes) - 1, replay, delay))
+        directory.publish(0)
+        for i, (start, end) in enumerate(zip(sizes, sizes[1:]), 1):
+            for pos in range(start, end):
+                h, names = rows[pos]
+                directory.ingest(pos, h, [value(v) for v in names])
+            if i in grants:
+                directory.publish(i)
+        controls.append(dict(replay=replay, delay=delay, shards=shards, shard_joins=directory.joins,
+                             slot_hashes=directory.slot_hashes, licences=len(directory.bodies),
+                             licence_ledger_nodes=len(directory.ledger.nodes) - 1))
+    return controls
+
+
 def publish_response(s, c, sizes, progress, rows, replay, delay, qs):
     chosen = {q[0]: date_for(c.snapshots, q[0], replay, delay) for q in qs}
     query_keys = sorted({descriptor(q, chosen, sizes) for q in qs})
-    baselines = [c.prove(*desc) for desc in query_keys]
+    baselines = joint.build(c, sizes, query_keys)
     disclosed = [[rows[a:b], history_packet(progress[i], a, b, False)] for i, a, b in tails(qs, chosen, sizes)]
     positions = sorted({p for hits in wanted(s, qs) for p, _ in hits})
     return [*context(s, qs), baselines, disclosed, [[p, s.raw[p]] for p in positions]]
 
 
-def receive(source, pins, sizes, progress, replay, delay, qs, answer):
-    frames, rawpath, baselines, disclosed, bodies = answer
+def bind_views(source, qs, frames, rawpath):
     require(qs, "empty query workload")
     ids = sorted({q[0] for q in qs})
     # These are the genuine BI/CARRY-issued old auxiliary mappings, including the client's held old raw pins.
@@ -109,15 +154,15 @@ def receive(source, pins, sizes, progress, replay, delay, qs, answer):
     reader = Reader(rawpath)
     rfc._read_raw(end.size, rfc._params(end.size, rawpins), (), rawpins, {}, reader)
     reader.done()
+    return ids, rawpins
+
+
+def receive(source, pins, sizes, progress, replay, delay, qs, answer):
+    frames, rawpath, baselines, disclosed, bodies = answer
+    ids, rawpins = bind_views(source, qs, frames, rawpath)
     chosen = {i: date_for(pins, i, replay, delay) for i in ids}
     descriptors = sorted({descriptor(q, chosen, sizes) for q in qs})
-    require(len(descriptors) == len(baselines), "missing historical directory opening")
-    base = {}
-    gaps = 0
-    for desc, evidence in zip(descriptors, baselines, strict=True):
-        s, key, at, lo, hi, last = desc
-        base[desc] = read(pins[s], s, sizes[s], key, at, lo, hi, last, evidence)
-        gaps += evidence[0][3][1] != omega(key)
+    base, stats = joint.read(pins, sizes, descriptors, baselines)
     suffix = {}
     extents = tails(qs, chosen, sizes)
     require(len(extents) == len(disclosed), "incomplete normalized source tail")
@@ -147,9 +192,36 @@ def receive(source, pins, sizes, progress, replay, delay, qs, answer):
             used.add(p)
         answers.append(tuple(receipt))
     require(set(raw) == used, "surplus original payload")
-    return answers, dict(distinct_baselines=len(base), historical_gap_openings=gaps,
+    return answers, dict(distinct_baselines=len(base), **stats,
                          tail_normalized_rows=sum(b - a for _, a, b in extents), genuine_aux_views=len(ids),
                          old_raw_pins=len(rawpins), returned_bodies=len(used), chosen=chosen)
+
+
+def disclosure_control(trust, host, notes, qs, packet):
+    setup, frames, rawpath, bodies = packet
+    source, _, allrows, _ = original_rows(trust, host, notes, setup)
+    bind_views(source, qs, frames, rawpath)
+    positions = {}
+    for p, (_, names) in enumerate(allrows):
+        for name in names:
+            positions.setdefault(name, []).append(p)
+    raw = dict(bodies)
+    require(len(raw) == len(bodies) and all(type(p) is int and 0 <= p < len(allrows)
+                and TreeHash.leaf(data) == allrows[p][0] for p, data in bodies), "wrong disclosed originals")
+    used, answers = set(), []
+    for _, _, _, name, lo, hi, latest, _ in qs:
+        items = positions.get(omega(route(name)), ())
+        a, b = bisect_left(items, lo), bisect_left(items, hi)
+        if latest:
+            a = max(a, b - 1)
+        hits = []
+        for p in items[a:b]:
+            require(p in raw, "missing disclosed original")
+            used.add(p)
+            hits.append((p, raw[p]))
+        answers.append(tuple(hits))
+    require(used == set(raw), "surplus disclosed original")
+    return answers
 
 
 def exercise(case, replay, delay, shards, exhaustive):
@@ -157,13 +229,15 @@ def exercise(case, replay, delay, shards, exhaustive):
     s, manifests, evidence = data(case, n)
     # Public capacity chosen for this run. New key names, ordering and counts are learned only as rows arrive.
     capacity = 128 if case == "go" else 512
-    catalogue, sizes, progress, rows, nfacts = source_projection(s, manifests, evidence, capacity, shards, replay, delay)
+    setup = enrollment(s, manifests, evidence)
+    source, catalogue, sizes, progress, rows, nfacts = source_projection(
+        s.trust, s.host, s.notes, caps.decode(caps.encode(setup)), capacity, shards, replay, delay)
+    assert source[0].scope == s.sources["ordinary"][0].scope and source[1:] == s.sources["ordinary"][1:]
     held = {d: catalogue.seal(d) for d in catalogue.snapshots}
     rawpins = [p.item.encode() if p else None for p in progress]
     full = s.requests["ordinary"]
     sample = full if exhaustive else [*full[::61], *questions(s, "ordinary", False), *questions(s, "ordinary", True)]
     packet = publish_response(s, catalogue, sizes, progress, rows, replay, delay, sample)
-    source = s.sources["ordinary"]
     def check(p):
         return receive(source, held, sizes, rawpins, replay, delay, sample, p)
     # Round-trip bytes and check every result against direct original answer semantics.
@@ -172,6 +246,10 @@ def exercise(case, replay, delay, shards, exhaustive):
     assert ans == wanted(s, sample)
     standard = original.build(s, sample)[0]
     assert list(original.read(source, sample, standard)[0]) == ans
+    raw_original = [b"RBcold01", s.receipts["ordinary"].read_bytes(), s.signature, standard]
+    assert list(original.cold(s.trust, s.images["ordinary"], s.host, s.notes, sample, caps.encode(raw_original))[0]) == ans
+    direct_disclosure = [setup, packet[0], packet[1], packet[4]]
+    assert disclosure_control(s.trust, s.host, s.notes, sample, caps.decode(caps.encode(direct_disclosure))) == ans
     rejected = []
     def reject(name, update):
         bad = deepcopy(packet)
@@ -182,15 +260,16 @@ def exercise(case, replay, delay, shards, exhaustive):
             rejected.append(name)
         else:
             raise AssertionError(name)
-    reject("different registered shard", lambda p: p[2][0][0].__setitem__(1, b"x"))
+    reject("different registered shard", lambda p: p[2][1][0][2][0].__setitem__(1, bytes(32)))
     if packet[3]:
         reject("missing normalized suffix row", lambda p: p[3][0][0].pop())
     if packet[4]:
         reject("changed returned original", lambda p: p[4][0].__setitem__(1, b"x"))
-    gap = next((j for j, base in enumerate(packet[2]) if base[0][3][1] is None or base[1] and
-                any(type(v) is bytes and v in catalogue.body_by_gap for v in base[1])), None)
+    gap = next((j for j, item in enumerate(packet[2][2]) if
+                any(type(v) is bytes and v in catalogue.body_by_gap for v in item[0])), None)
     if gap is not None:
-        reject("forged historical adjacency", lambda p: p[2][gap].__setitem__(2, bytes(32)))
+        reject("forged historical adjacency", lambda p: p[2][2][gap].__setitem__(1, bytes(32)))
+    reject("trailing statement", lambda p: p[2][2].append(None))
     result = dict(case=case, raw_rows=n, distinct_occurrences=nfacts, named_keys=len(catalogue.slot) - 1,
                   replay=replay, delay=delay, shards=shards, original_releases=sizes, actual_shard_dates=sorted(held),
                   shard_hashes=catalogue.joins, slot_row_hashes=catalogue.slot_hashes,
@@ -201,6 +280,12 @@ def exercise(case, replay, delay, shards, exhaustive):
                   original_carry_bytes=evidence.stat().st_size, original_carry_sha256=sha256(evidence.read_bytes()).hexdigest(),
                   original_native_receipt_bytes=s.receipts["ordinary"].stat().st_size, signed_tree_size=source[2],
                   received_questions=len(sample), prototype_response_bytes=len(wire), original_response_bytes=len(standard),
+                  same_transport_batch_bytes=len(best_transport(packet)[0]),
+                  same_transport_original_bytes=len(best_transport(caps.decode(standard))[0]),
+                  complete_reenrollment_bytes=len(best_transport([setup, packet])[0]),
+                  complete_original_bytes=len(best_transport(raw_original)[0]),
+                  direct_full_disclosure_bytes=len(best_transport(direct_disclosure)[0]),
+                  registration_bytes_alone=len(best_transport(setup)[0]),
                   matched_answers_sha256=sha256(caps.encode(ans)).hexdigest(), denied=rejected, **stats)
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / (case + ("-all" if exhaustive else "-sample") + ".json")).write_text(json.dumps(result, indent=2) + "\n")
@@ -214,5 +299,19 @@ if __name__ == "__main__":
     ap.add_argument("--delay", type=int, default=1)
     ap.add_argument("--shards", type=int, default=4)
     ap.add_argument("--all", action="store_true")
+    ap.add_argument("--profiles-only", action="store_true")
     args = ap.parse_args()
-    exercise(args.case, args.replay, args.delay, args.shards, args.all)
+    if args.profiles_only:
+        n = 144 if args.case == "go" else 464
+        width = 128 if args.case == "go" else 512
+        src, m, evidence = data(args.case, n)
+        dataset = enrollment(src, m, evidence)
+        _, registered, sizes, _, rows, _ = source_projection(
+            src.trust, src.host, src.notes, dataset, width, args.shards, args.replay, args.delay)
+        modes = [(r, l, j) for r, l in ((0, 0), (args.replay, args.delay)) for j in (1, 4, 16, width)]
+        result = publication_controls(registered.context, width, sizes, rows, modes)
+        OUT.mkdir(parents=True, exist_ok=True)
+        (OUT / (args.case + "-publication.json")).write_text(json.dumps(result, indent=2) + "\n")
+        print(json.dumps(result))
+    else:
+        exercise(args.case, args.replay, args.delay, args.shards, args.all)
