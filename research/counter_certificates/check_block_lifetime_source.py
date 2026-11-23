@@ -111,6 +111,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('case', choices=('go','sabre'))
     parser.add_argument('--cover', action='store_true')
-    parser.add_argument('--method', choices=('alon','sqrt','dyadic'), default='sqrt')
+    parser.add_argument('--method', choices=('alon','sqrt','dyadic','linear'), default='sqrt')
     args = parser.parse_args()
     check(args.case, args.cover, args.method)

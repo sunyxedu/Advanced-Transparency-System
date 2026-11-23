@@ -78,7 +78,7 @@ def main():
     parser.add_argument('case', choices=('go', 'sabre', 'argon'))
     parser.add_argument('--repeats', type=int, default=3)
     parser.add_argument('--insured', action='store_true')
-    parser.add_argument('--method', choices=('sqrt','alon','dyadic'), default='sqrt')
+    parser.add_argument('--method', choices=('sqrt','alon','dyadic','linear'), default='sqrt')
     args = parser.parse_args()
     dates, edits, _, origin = load(args.case, 0 if args.case == 'go' else 32)
     frames = [{k.to_bytes(32, 'big'): h.posting for _, k, h in f} for f in edits]

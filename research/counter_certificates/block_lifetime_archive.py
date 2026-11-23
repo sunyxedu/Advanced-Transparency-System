@@ -6,6 +6,7 @@ import birth_predecessors
 from block_lifetime_directory import Row, handle, label
 import external_prefix_caps as wire
 from lifetime_transpose import EMPTY, Ref, word
+from linear_lifetime_archive import LinearHistory, ref_of
 from packed_digit_runs import require
 
 
@@ -42,6 +43,11 @@ def pack_archive(publisher):
             blocks.append([block.first, nodes[outside][2], [], []])
             roots.extend([outside] * (end - block.first))
             continue
+        if isinstance(local, LinearHistory):
+            slots = sorted(publisher.slot[publisher.by_label[k]] for k in local.keys)
+            blocks.append([block.first, outside, local.pack(), slots])
+            roots.extend(publisher.roots[t].wire() for t in range(block.first,end))
+            continue
         # Only edges reached by a genuine version need archival routing words.
         forward = local.forward
         rules = []
@@ -66,26 +72,35 @@ def pack_archive(publisher):
         for t, node in enumerate(local.current, block.first):
             inside = copy(local.native, node)
             roots.append(store(publisher.roots[t], outside, inside) if outside and inside else outside or inside)
-    return wire.encode([b'BLfile01', keys, history, nodes, blocks, roots])
+    tag = b'BLfile02' if publisher.method=='linear' else b'BLfile01'
+    return wire.encode([tag, keys, history, nodes, blocks, roots])
 
 
 class Reader:
     def __init__(self, blob):
         tag, self.keys, self.history, self.nodes, blocks, self.roots = wire.decode(blob)
-        require(tag == b'BLfile01' and self.keys[0] == b'', 'wrong bounded-delay archive')
+        require(tag in (b'BLfile01',b'BLfile02') and self.keys[0] == b'', 'wrong bounded-delay archive')
         self.by_key = {key: i for i, key in enumerate(self.keys)}
         self.births = None
         for i, key in enumerate(self.keys[1:], 1):
             self.births = birth_predecessors.insert(self.births, key, self.history[i][0][0])
         self.starts = [b[0] for b in blocks]
-        self.blocks = [(outside, rules, [i for i, _ in routes], dict(routes)) for _, outside, rules, routes in blocks]
+        self.blocks = []
+        self.composite = {}
+        for _,outside,rules,routes in blocks:
+            if isinstance(rules,bytes):
+                self.composite[len(self.blocks)] = LinearHistory.unpack(rules)
+                self.blocks.append((outside,None,routes,None))
+            else:
+                self.blocks.append((outside,rules,[i for i,_ in routes],dict(routes)))
 
     def ref(self, i):
         _, _, count, digest = self.nodes[i]
         return Ref(count, digest)
 
     def root(self, t):
-        return self.ref(self.roots[t])
+        root = self.roots[t]
+        return ref_of(root) if type(root) is bytes else self.ref(root)
 
     def open(self, t, query):
         require(type(t) is int and 0 <= t < len(self.roots) and word(query), 'unknown date or key')
@@ -97,6 +112,35 @@ class Reader:
         block = bisect_right(self.starts, t) - 1
         local_date = t - self.starts[block]
         outside, rules, touched, routes = self.blocks[block]
+        if block in self.composite:
+            local = self.composite[block]
+            point = local.open(local_date,label(k))
+            if point:
+                extra = ((True,self.ref(outside)),) if outside else ()
+                return Row(k,head,self.keys[following]), point[2]+extra
+            node = outside
+            rank = slot - bisect_left(touched,slot)
+            inside = local.roots[local_date]
+            extra = ((False,inside),) if inside.count else ()
+        else:
+            node = self.roots[t]
+            extra = ()
+            rank = self.rank(slot,local_date,outside,rules,touched,routes)
+        path = []
+        while self.nodes[node][0]:
+            left, right, _, _ = self.nodes[node]
+            size = self.nodes[left][2]
+            if rank < size:
+                path.append((False, self.ref(right)))
+                node = left
+            else:
+                path.append((True, self.ref(left)))
+                rank -= size
+                node = right
+        return Row(k, head, self.keys[following]), tuple(reversed(path))+extra
+
+    @staticmethod
+    def rank(slot,local_date,outside,rules,touched,routes):
         if slot in routes:
             lives = routes[slot]
             i = bisect_right(lives, local_date, key=lambda row: row[0]) - 1
@@ -112,16 +156,4 @@ class Reader:
             rank += outside
         else:
             rank = slot - bisect_left(touched, slot)
-        path = []
-        node = self.roots[t]
-        while self.nodes[node][0]:
-            left, right, _, _ = self.nodes[node]
-            size = self.nodes[left][2]
-            if rank < size:
-                path.append((False, self.ref(right)))
-                node = left
-            else:
-                path.append((True, self.ref(left)))
-                rank -= size
-                node = right
-        return Row(k, head, self.keys[following]), tuple(reversed(path))
+        return rank

@@ -81,6 +81,7 @@ class PlannedNative(Native):
 
 class Insured(Publisher):
     def __init__(self, window, *, method="sqrt"):
+        require(method in ("sqrt","alon","dyadic"), "the admission budget requires a symbolic native compiler")
         native = PlannedNative()
         native.leaf(label(b''), Row(b'', b'', b'').digest())
         native.seal(1)

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 
 import birth_predecessors
-from lifetime_transpose import EMPTY, History, Native, verify, word
+from lifetime_transpose import EMPTY, History, Native, Ref, verify, word
 from packed_digit_runs import require
 
 
@@ -106,7 +106,7 @@ class Block:
 class Publisher:
     def __init__(self, window, *, stable=False, eager=False, native=None, method="sqrt"):
         require(type(window) is int and window > 0, 'invalid release window')
-        require(method in ("sqrt", "dyadic", "alon"), "unknown lifetime compiler")
+        require(method in ("sqrt", "dyadic", "alon", "linear"), "unknown lifetime compiler")
         self.method = method
         self.window = window
         self.stable = stable
@@ -176,20 +176,28 @@ class Publisher:
                     end = versions[i + 1][0] if i + 1 < len(versions) else size
                     spans.append((start, end, label(key), row.digest()))
             native = self.slots.native
-            before = len(native.pairs)
-            local = History(size, spans, method=self.method, native=native, build_births=False)
-            self.local_joins += len(native.pairs) - before
-            complement = self.slots.materialize(outer)
-            before = len(native.pairs)
-            next_roots = [native.merge(complement, node) for node in local.current]
-            self.top_joins += len(native.pairs) - before
+            if self.method == 'linear':
+                from linear_lifetime_archive import LinearHistory, paired
+                local = LinearHistory(size, spans)
+                self.local_joins += local.joins
+                outside = native.refs[self.slots.materialize(outer)]
+                next_roots = [paired(outside, inside) for inside in local.roots]
+                self.top_joins += sum(bool(outside.count and inside.count) for inside in local.roots)
+            else:
+                before = len(native.pairs)
+                local = History(size, spans, method=self.method, native=native, build_births=False)
+                self.local_joins += len(native.pairs) - before
+                complement = self.slots.materialize(outer)
+                before = len(native.pairs)
+                next_roots = [native.merge(complement, node) for node in local.current]
+                self.top_joins += len(native.pairs) - before
         return full, outer, local, next_roots
 
     def install(self, plan):
         full, outer, local, ids = plan
         self.by_date.extend([len(self.blocks)] * len(ids))
         self.blocks.append(Block(len(self.roots), self.slots.capacity, outer, local))
-        self.roots.extend(self.slots.native.refs[i] for i in ids)
+        self.roots.extend(i if isinstance(i, Ref) else self.slots.native.refs[i] for i in ids)
         self.slots.full = full
 
     def flush(self):
@@ -223,7 +231,8 @@ class Publisher:
 
     @property
     def joins(self):
-        return len(self.slots.native.pairs)
+        extra = self.local_joins + self.top_joins if self.method == "linear" else 0
+        return len(self.slots.native.pairs) + extra
 
 
 def answer(root, query, evidence):

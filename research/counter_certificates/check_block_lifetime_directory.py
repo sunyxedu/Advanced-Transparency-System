@@ -57,9 +57,9 @@ def check():
     pub.append({})
     pub.flush()
     assert answer(held, key(0), pub.open(1, key(0))) is None
-    for width in (1, 2, 3, 12):
-        pub = Publisher(width)
-        eager = Publisher(width, eager=True)
+    for width, method in product((1, 2, 3, 12), ('sqrt', 'linear')):
+        pub = Publisher(width, method=method)
+        eager = Publisher(width, eager=True, method=method)
         for t in range(16):
             frame = {key(i): head(t, i) for i in range(0, t, 3 if t % 2 else 2)}
             pub.append(frame)
