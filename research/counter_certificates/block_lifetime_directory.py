@@ -28,9 +28,9 @@ class Row:
         return sha256(b'BLrow001' + bytes([len(self.head)]) + self.head + self.following).digest()
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True, eq=False)
 class Slot:
-    node: int
+    node: int | None
     left: object = None
     right: object = None
 
@@ -44,6 +44,15 @@ class Slots:
         self.native = Native()
         self.capacity = 1
         self.full = None
+
+    def materialize(self, slot):
+        if slot is None:
+            return 0
+        if slot.node is None:
+            left = self.materialize(slot.left)
+            right = self.materialize(slot.right)
+            slot.node = self.native.merge(left, right)
+        return slot.node
 
     def grow(self, count):
         while self.capacity < count:
@@ -63,8 +72,7 @@ class Slots:
             mid = bisect_left(ids, split, lo, hi)
             left = edit(slot.left if slot else None, start, width // 2, lo, mid)
             right = edit(slot.right if slot else None, split, width // 2, mid, hi)
-            node = self.native.merge(handle(left), handle(right))
-            return Slot(node, left, right) if node else None
+            return Slot(None, left, right) if left or right else None
 
         return edit(root, 0, self.capacity, 0, len(ids))
 
@@ -96,10 +104,11 @@ class Block:
 
 
 class Publisher:
-    def __init__(self, window, *, stable=False):
+    def __init__(self, window, *, stable=False, eager=False):
         require(type(window) is int and window > 0, 'invalid release window')
         self.window = window
         self.stable = stable
+        self.eager = eager
         self.clock = 0
         self.birth_index = None
         self.slot = {b'': 0}
@@ -153,9 +162,11 @@ class Publisher:
                 changes[key].append((t, row))
         updated = {self.slot[k]: self.slots.leaf(versions[-1][1]) for k, versions in changes.items()}
         full = self.slots.replace(self.slots.full, updated)
+        if self.eager:
+            self.slots.materialize(full)
         if size == 1 or not updated:
             outer, local = full, None
-            next_roots = [self.slots.native.refs[handle(full)]] * size
+            next_roots = [self.slots.native.refs[self.slots.materialize(full)]] * size
         else:
             outer = self.slots.replace(self.slots.full, dict.fromkeys(updated))
             spans = []
@@ -167,7 +178,7 @@ class Publisher:
                     spans.append((start, end, label(key), row.digest()))
             local = History(size, spans)
             self.local_joins += len(local.native.pairs)
-            complement = self.slots.native.refs[handle(outer)]
+            complement = self.slots.native.refs[self.slots.materialize(outer)]
             next_roots = []
             top = {}
             for affected in local.roots:

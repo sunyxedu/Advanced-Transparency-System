@@ -59,9 +59,14 @@ def check():
     assert answer(held, key(0), pub.open(1, key(0))) is None
     for width in (1, 2, 3, 12):
         pub = Publisher(width)
+        eager = Publisher(width, eager=True)
         for t in range(16):
-            pub.append({key(i): head(t, i) for i in range(0, t, 3 if t % 2 else 2)})
+            frame = {key(i): head(t, i) for i in range(0, t, 3 if t % 2 else 2)}
+            pub.append(frame)
+            eager.append(frame)
         pub.flush()
+        eager.flush()
+        assert pack_archive(pub) == pack_archive(eager) and pub.joins <= eager.joins
         reader = Reader(pack_archive(pub))
         for t, root in enumerate(pub.roots):
             assert reader.root(t) == root
