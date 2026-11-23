@@ -11,7 +11,7 @@ import subprocess
 import sys
 from struct import pack,unpack_from
 from tempfile import TemporaryDirectory
-from time import perf_counter_ns
+from time import perf_counter_ns,sleep
 
 from build_byte_row_projection import ROOT,HOST,ID
 import byte_row_projection as byte
@@ -130,10 +130,10 @@ def child(method):
     sys.stdout.buffer.write(caps.encode([sha256(caps.encode(v)).digest() for v in ans]));print(json.dumps(stats),file=sys.stderr)
 
 
-def check(k,rounds,core):
+def check(k,rounds,core,*,memory=False):
     out=ROOT/'go49152/budget'/(str(k)+'-service');store,_,_,wasm,vm,notes=config('go');guard,_=guards('go',True)
     modes=['byte','literal-gcc','literal-wasm'];report={}
-    for name in JOBS:
+    for name in JOBS[:1] if memory else JOBS:
         folder=out/name;gold=(folder/'expected').read_bytes();stats={m:[] for m in modes}
         for r in range(rounds):
             for mode in modes[r%len(modes):]+modes[:r%len(modes)]:
@@ -148,14 +148,26 @@ def check(k,rounds,core):
                     (public/'wire').symlink_to((out/('wire' if mode=='byte' else 'literal-strong')).resolve())
                     env=dict(os.environ,RAYON_NUM_THREADS='1',GOMAXPROCS='1',OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1',PYTHONDONTWRITEBYTECODE='1')
                     env.pop('RISC0_DEV_MODE',None)
-                    p=subprocess.run(['taskset','-c',str(core),sys.executable,ENTRY,'child',str(k),'--method',mode],cwd=wd,env=env,capture_output=True)
-                    if p.returncode:raise RuntimeError(p.stderr.decode())
-                    require(p.stdout==gold,'true original answer changed');stats[mode].append(json.loads(p.stderr))
+                    command=['taskset','-c',str(core),sys.executable,ENTRY,'child',str(k),'--method',mode]
+                    if memory:
+                        from bench_temporal_native_source import process_tree_memory
+                        high=0;count=0;stdout=wd/'stdout';stderr=wd/'stderr'
+                        with stdout.open('wb') as so,stderr.open('wb') as se:
+                            worker=subprocess.Popen(command,cwd=wd,env=env,stdout=so,stderr=se)
+                            while worker.poll() is None:
+                                high=max(high,process_tree_memory(worker.pid));count+=1;sleep(.02)
+                        if worker.returncode:raise RuntimeError(stderr.read_text())
+                        require(stdout.read_bytes()==gold,'different original result when measuring memory')
+                        stats[mode].append(dict(json.loads(stderr.read_bytes()),scope_pss_kib=high,samples=count))
+                    else:
+                        p=subprocess.run(command,cwd=wd,env=env,capture_output=True)
+                        if p.returncode:raise RuntimeError(p.stderr.decode())
+                        require(p.stdout==gold,'true original answer changed');stats[mode].append(json.loads(p.stderr))
         report[name]={m:dict(median_seconds=median(v['verify_ns'] for v in vs)*1e-9,median_cpu=median(v['verify_cpu'] for v in vs),
                            all_seconds=[v['verify_ns']*1e-9 for v in vs],work=vs[0]) for m,vs in stats.items()}
         print(name,{m:round(v['median_seconds'],3) for m,v in report[name].items()},flush=True)
-        (out/'checked.json').write_text(json.dumps(dict(core=core,rounds=rounds,applications=report),indent=2)+'\n')
-    negative(k)
+        (out/('memory.json' if memory else 'checked.json')).write_text(json.dumps(dict(core=core,rounds=rounds,applications=report),indent=2)+'\n')
+    if not memory:negative(k)
 
 
 def negative(k):
@@ -214,9 +226,9 @@ def first_stock(k,core):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=('prepare','pack','check','child','first-stock'));p.add_argument('budget',type=int)
-    p.add_argument('--method',choices=('byte','literal-gcc','literal-wasm'));p.add_argument('--rounds',type=int,default=3);p.add_argument('--core',type=int,default=75)
+    p.add_argument('--method',choices=('byte','literal-gcc','literal-wasm'));p.add_argument('--rounds',type=int,default=3);p.add_argument('--core',type=int,default=75);p.add_argument('--memory',action='store_true')
     a=p.parse_args()
     if a.action=='child':child(a.method)
-    elif a.action=='check':check(a.budget,a.rounds,a.core)
+    elif a.action=='check':check(a.budget,a.rounds,a.core,memory=a.memory)
     elif a.action=='first-stock':first_stock(a.budget,a.core)
     else:setup(a.budget,a.action=='pack')
