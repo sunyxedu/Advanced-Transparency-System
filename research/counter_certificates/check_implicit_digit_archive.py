@@ -161,14 +161,85 @@ def genuine(case,width,axis,policies):
     (path/'results.json').write_text(json.dumps(dict(origin=origin,results=models),indent=2)+'\n')
 
 
+def stock(case,axis,policies):
+    from check_extended_source_queries import questions
+    from check_four_slot_authority import served
+    from check_four_slot_workloads import OUT as controls
+    from check_named_prefix_patricia import calendar, inputs, trace
+    from check_shared_window_service import wanted
+    from multihead_repair_receiver import best_transport, transport
+    from original_extension_indexes import build_case
+
+    def materialize(base,policy):
+        recorder = HotDigit(base,'record')
+        plan = {}
+        if policy == 'sha-opt':
+            for root in base.roots[1:]:
+                recorder.emit(root)
+            for events in recorder.events.values():
+                plan.update(sha_optimal_runs(events)[1])
+        publisher = HotDigit(base,policy,plan=plan)
+        for root in base.roots[1:]:
+            publisher.store.roots.append(publisher.emit(root))
+        blob,_ = pack_projection(publisher)
+        return Directory(blob)
+
+    size = {'go':144,'sabre':464}[case]
+    label = case+str(size)
+    control = controls/(label+'-certified')/(axis+'-radix4.cold')
+    source,_ = transport(control.read_bytes())
+    raw,labels,leaves,sample,trust,_ = inputs(case,size)
+    _,_,expected,parts,_ = trace(labels,leaves,sample,trust,calendar(case,size,0))
+    genuine_log = build_case(case,size)
+    prefix = 0 if axis == 'hash' else LEXICAL
+    base,views = src.authorize(Layout(prefix),trust,genuine_log.host,genuine_log.notes,source)
+    assert list(views) == expected
+    area = OUT/(label+'-stock-'+axis)
+    area.mkdir(parents=True,exist_ok=True)
+    outcomes = {}
+    for policy in ('flat',*policies):
+        reader = materialize(base,policy);measured = {}
+        for cohort,popular in (('sparse',False),('popular',True)):
+            requests = questions(genuine_log,'ordinary',popular)
+            packets = []
+            for epoch,pin,raw_root,key,lo,hi,last,_ in requests:
+                history = parts.get(key,())
+                index = bisect_right(history,epoch,key=lambda value:value[0])
+                head = history[index-1][1] if index else None
+                query = key,pin,raw_root,lo,hi,last
+                packets.append(src.response(reader,epoch,query,head,sample.tree.at(views[epoch].size),raw))
+            full,_ = best_transport([source,packets]);warm,_ = best_transport(packets)
+            verifier = dict(materialize=materialize, verify_point=verify)
+            verified,roots,result = served(trust,genuine_log.host,genuine_log.notes,prefix,policy,
+                                          requests,full,**verifier)
+            assert list(verified) == expected and result == wanted(genuine_log,requests)
+            assert roots == [reader.root(e) for e in range(len(views))]
+            if policy == 'insured' and cohort == 'sparse':
+                altered = [list(req) for req in requests];altered[-1][-1] = bytes(32)
+                try:
+                    served(trust,genuine_log.host,genuine_log.notes,prefix,policy,altered,full,**verifier)
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError('accepted a different original checkpoint')
+            (area/(policy+'-'+cohort+'.cold')).write_bytes(full)
+            measured[cohort] = dict(queries=len(requests),warm=len(warm),cold=len(full))
+        outcomes[policy] = measured
+        print(label,policy,measured,flush=True)
+    (area/'results.json').write_text(json.dumps(outcomes,indent=2)+'\n')
+
+
 if __name__ == '__main__':
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument('case',choices=('synthetic','go','sabre','argon'))
     args.add_argument('--axis',choices=('hash','lex'),default='hash')
     args.add_argument('--width',type=int,default=0)
+    args.add_argument('--stock',action='store_true')
     args.add_argument('--policies',nargs='+',default=['insured','insured-repeat','sha-opt'])
     opts = args.parse_args()
     if opts.case == 'synthetic':
         synthetic()
+    elif opts.stock:
+        stock(opts.case,opts.axis,opts.policies)
     else:
         genuine(opts.case,opts.width,opts.axis,opts.policies)

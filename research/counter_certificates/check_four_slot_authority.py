@@ -26,14 +26,14 @@ def transform(base,kind):
     return index.store
 
 
-def served(trust,host,notes,axis,mode,requests,wire,*,materialize=transform):
+def served(trust,host,notes,axis,mode,requests,wire,*,materialize=transform,verify_point=verify):
     source,packets=transport(wire);base,views=src.authorize(Layout(axis),trust,host,notes,source)
     require(len(packets)==len(requests),'different native historical request count')
     archive=materialize(base,mode);result=[]
     for req,packet in zip(requests,packets,strict=True):
         epoch,pin,raw,key,lo,hi,last,held=req
         require(type(epoch) is int and 0<=epoch<len(views) and held==views[epoch].mapping,'unverified held original BI root')
-        result.append(src.read(archive.layout,archive.root(epoch),views[epoch],(key,pin,raw,lo,hi,last),packet,verify_point=verify))
+        result.append(src.read(archive.layout,archive.root(epoch),views[epoch],(key,pin,raw,lo,hi,last),packet,verify_point=verify_point))
     return views,[archive.root(e) for e in range(len(views))],result
 
 
