@@ -285,6 +285,11 @@ def aggregate():
         follow=json.loads((area/'cap64-schedules/summary.json').read_bytes())
         require(report['verified_raw_output_sha256']==follow['verified_raw_output_sha256'] and
                 report['actual_result_bytes']==follow['actual_result_bytes'],'different cross-suite raw outputs')
+        inputs=json.loads((area/'inputs.json').read_bytes())
+        paired=json.loads((area/'cap64-schedules/inputs.json').read_bytes())
+        require(all(inputs[f]==paired[f] for f in inputs.keys()&paired.keys()),'benchmark inputs changed across suites')
+        for f,pin in (inputs|paired).items():
+            require(sha256(Path(f).read_bytes()).hexdigest()==pin,'benchmarked input differs from recorded file')
         report['cap64_matched_supplement']=follow['modes']
         book=json.loads((ARCHIVE/case/role/'catalogue.json').read_bytes())
         require(book['bytes']==(ARCHIVE/case/role/'geometry.archive').stat().st_size,'different archived catalogue')
@@ -316,6 +321,10 @@ if __name__=='__main__':
     cli.add_argument('--rounds',type=int,default=3)
     args=cli.parse_args()
     require(args.rounds>0,'positive trial count required')
+    if args.action!='aggregate' and (args.case is None or args.role is None):
+        cli.error('run and worker require a source and an issuer role')
+    if args.action=='worker' and args.mode is None:
+        cli.error('worker requires a verifier mode')
     if args.action=='aggregate':
         aggregate()
     elif args.action=='worker':
