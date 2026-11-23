@@ -64,6 +64,7 @@ static u32 ct_licensed_word(wasm_rt_memory_t *mem, u64 a, u32 needle) {
   return ct_sparse_fallback(mem->data, a, 4, needle);
 }
 """
+    (folder / "audited-function.inc").write_text(helpers + wrapped)
     spec = spec_from_file_location("sparse_cmp_map_build", TOOLS / "build.py")
     module = module_from_spec(spec)
     spec.loader.exec_module(module)
