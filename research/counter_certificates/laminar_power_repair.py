@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from math import comb
 
-from laminar_window_repair import Codec, Plan, RankDefect, _field_word, _prime
+from laminar_window_repair import Codec, Plan, _field_word, _prime
 
 
 @dataclass(frozen=True)
@@ -116,3 +116,231 @@ def greedy_minor(rows, positions):
             return None
         answer[i] = available.pop(chosen)
     return tuple(answer)
+
+
+class _Residues:
+    def __init__(self, prime):
+        if not _prime(prime):
+            raise ValueError('invalid prime modulus')
+        self.size = prime
+
+    def add(self, a, b):
+        return (a + b) % self.size
+
+    def mul(self, a, b):
+        return a * b % self.size
+
+    def power(self, a, exponent):
+        return pow(a, exponent, self.size)
+
+
+class _GeometricRow:
+    def __init__(self, spec, field, point):
+        self.lo, self.hi = spec.lo, spec.hi
+        self.field = field
+        self.ratio = field.power(point, spec.weight)
+
+    def at(self, position):
+        if not self.lo <= position < self.hi:
+            return 0
+        return self.field.power(self.ratio, position - self.lo)
+
+    @property
+    def coeff(self):
+        a = 1
+        for _ in range(self.hi - self.lo):
+            yield a
+            a = self.field.mul(a, self.ratio)
+
+
+class _Wire:
+    _indices = Codec._indices
+    local_packet = Codec.local_packet
+    decode = Codec.decode
+
+    def _configure(self, layout, field, point):
+        if not _field_word(point, field.size) or not point:
+            raise ValueError('a nonzero field parameter is required')
+        self.layout = layout
+        self.plan = layout.plan
+        self.field = field
+        self.point = point
+        self.word_bytes = ((field.size - 1).bit_length() + 7) // 8
+        self.rows = tuple(_GeometricRow(r, field, point) for r in layout.rows)
+
+    def encode(self, source):
+        """Read each source symbol once; disjoint rows of equal priority never overlap."""
+        begins, ends = {}, {}
+        for i, row in enumerate(self.rows):
+            begins.setdefault(row.lo, []).append(i)
+            ends.setdefault(row.hi, []).append(i)
+        accum = [0] * len(self.rows)
+        next_coefficient = {}
+        count = 0
+        for value in source:
+            if count >= self.plan.size or not _field_word(value, self.field.size):
+                raise ValueError('extra or noncanonical source element')
+            for i in ends.get(count, ()):
+                del next_coefficient[i]
+            for i in begins.get(count, ()):
+                next_coefficient[i] = 1
+            for i, phase in next_coefficient.items():
+                accum[i] = self.field.add(accum[i], self.field.mul(value, phase))
+                next_coefficient[i] = self.field.mul(phase, self.rows[i].ratio)
+            count += 1
+        if count != self.plan.size:
+            raise ValueError('incomplete source')
+        return b''.join(v.to_bytes(self.word_bytes, 'big') for v in accum)
+
+
+class PrimePowers(_Wire):
+    decode_local = Codec.decode_local
+
+    def __init__(self, layout, prime, point=2, *, certificate='ranks'):
+        self.prime = prime
+        self._configure(layout, _Residues(prime), point)
+        if certificate == 'integer':
+            if point != 2 or layout.integer_bound(prime) >= prime:
+                raise ValueError('integer determinant bound does not certify this modulus and base')
+        elif certificate == 'ranks':
+            Codec._verify_ranks(self)
+        else:
+            raise ValueError('unknown exact certificate')
+        self.failure_probability = Fraction(0)
+        self.certificate = certificate
+
+    @classmethod
+    def sample(cls, layout, prime):
+        """One uniform nonzero draw, with explicit failure bound and no enumeration of minors."""
+        from secrets import randbelow
+
+        field = _Residues(prime)
+        bound = layout.failure_bound(prime)
+        if bound >= 1:
+            raise ValueError('no informative sampling bound for this field and demand family')
+        result = cls.__new__(cls)
+        result.prime = prime
+        result._configure(layout, field, randbelow(prime - 1) + 1)
+        result.failure_probability = bound
+        result.certificate = 'sampled'
+        return result
+
+
+def _binary_field(modulus):
+    from pathlib import Path
+    import sys
+    repository_research = str(Path(__file__).resolve().parents[1])
+    if repository_research not in sys.path:
+        sys.path.insert(0, repository_research)
+    from geometric_history.binary_field import BinaryField, remainder
+
+    class Arithmetic(BinaryField):
+        @staticmethod
+        def add(a, b):
+            return a ^ b
+
+        def power(self, a, exponent):
+            result = 1
+            while exponent:
+                if exponent & 1:
+                    result = self.mul(result, a)
+                a = self.mul(a, a)
+                exponent >>= 1
+            return result
+
+        def inverse(self, a):
+            # Polynomial extended Euclid keeps inversions inexpensive for a long extension.
+            if not _field_word(a, self.size) or not a:
+                raise ValueError('expected a nonzero field element')
+            u, v = a, self.modulus
+            x, y = 1, 0
+            while u != 1:
+                shift = u.bit_length() - v.bit_length()
+                if shift < 0:
+                    u, v = v, u
+                    x, y = y, x
+                    shift = -shift
+                u ^= v << shift
+                x ^= y << shift
+            return remainder(x, self.modulus)
+
+    return Arithmetic(modulus)
+
+
+def _binary_solve(field, system, n):
+    for j in range(n):
+        pivot = next((i for i in range(j, len(system)) if system[i][j]), None)
+        if pivot is None:
+            return None
+        system[j], system[pivot] = system[pivot], system[j]
+        factor = field.inverse(system[j][j])
+        row = [field.mul(v, factor) for v in system[j]]
+        system[j] = row
+        for i, other in enumerate(system):
+            if i != j and other[j]:
+                x = other[j]
+                system[i] = [a ^ field.mul(b, x) for a, b in zip(other, row)]
+    if any(row[-1] for row in system[n:]):
+        return None
+    return [row[-1] for row in system[:n]]
+
+
+class BinaryPowers(_Wire):
+    def __init__(self, layout, modulus):
+        field = _binary_field(modulus)
+        if field.bits <= layout.degree_bounds()[0]:
+            raise ValueError('extension degree does not exceed the normalized minor degree')
+        # x mod an irreducible polynomial of degree m has minimal polynomial of degree m.
+        point = 1 if field.bits == 1 else 2
+        self._configure(layout, field, point)
+        self.failure_probability = Fraction(0)
+        self.certificate = 'extension'
+
+    def decode_local(self, demand, cache, packet):
+        from itertools import combinations
+
+        if demand not in self.plan.demands or len(cache) != demand.hi - demand.lo:
+            raise ValueError('unknown demand or invalid cache width')
+        local = [self.rows[j] for j in self._indices(demand.interval)]
+        if len(packet) != len(local) * self.word_bytes:
+            raise ValueError('invalid local parity length')
+        erasures, retained = [], []
+        values = []
+        for j, v in enumerate(cache):
+            if v is None:
+                erasures.append(j)
+                values.append(0)
+            elif _field_word(v, self.field.size):
+                retained.append(j)
+                values.append(v)
+            else:
+                raise ValueError('invalid cached element')
+        if len(erasures) > demand.erasures:
+            raise ValueError('too many erasures')
+        syndrome = []
+        for i, row in enumerate(local):
+            start = i * self.word_bytes
+            value = int.from_bytes(packet[start:start+self.word_bytes], 'big')
+            if value >= self.field.size:
+                raise ValueError('out-of-field parity')
+            for j, a in enumerate(row.coeff):
+                value ^= self.field.mul(a, values[row.lo - demand.lo + j])
+            syndrome.append(value)
+        full = self.plan.radii.get(demand.interval, 0) == len(cache)
+        if full:
+            supports = [retained]
+        else:
+            supports = (changed for k in range(min(len(retained), demand.errors) + 1)
+                        for changed in combinations(retained, k))
+        for changed in supports:
+            missing = (*erasures, *changed)
+            system = [[row.at(demand.lo + j) for j in missing] + [s] for row, s in zip(local, syndrome)]
+            delta = _binary_solve(self.field, system, len(missing))
+            if delta is not None:
+                if full and sum(x != 0 for x in delta[len(erasures):]) > demand.errors:
+                    break
+                result = values.copy()
+                for j, x in zip(missing, delta):
+                    result[j] ^= x
+                return tuple(result)
+        raise ValueError('no recovery within the supplied budgets')

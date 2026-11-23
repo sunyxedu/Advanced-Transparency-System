@@ -1,11 +1,12 @@
 """Check greedy determinant isolation against every feasible term of tiny laminar minors."""
 
+from fractions import Fraction
 from itertools import combinations, permutations
 from random import Random
 
 from check_laminar_window_repair import example
-from laminar_power_repair import Powers, greedy_minor
-from laminar_window_repair import Demand
+from laminar_power_repair import BinaryPowers, Powers, PrimePowers, greedy_minor
+from laminar_window_repair import Codec, Demand
 
 
 def check_minors():
@@ -63,11 +64,92 @@ def check_minors():
     return total, infeasible
 
 
-if __name__ == '__main__':
-    p = Powers(16, example())
-    p64 = 0xffffffff00000001
-    assert p.integer_bound(p64) == 13 << 60 < p64
+def rejected(fn, *args, **kwargs):
+    try:
+        fn(*args, **kwargs)
+    except ValueError:
+        return
+    raise AssertionError('unexpected success')
+
+
+def exercise(codec, iterations):
+    rng = Random(654)
+    field = codec.field
+    queries = 0
+    for _ in range(iterations):
+        original = [rng.randrange(field.size) for _ in range(codec.plan.size)]
+        if original:
+            original[0] = field.size - 1
+        broadcast = codec.encode(iter(original))
+        for d in codec.plan.demands:
+            exact = tuple(original[d.lo:d.hi])
+            packet = codec.local_packet(d, broadcast)
+            for e in range(min(d.erasures, len(exact)) + 1):
+                for s in range(min(d.errors, len(exact) - e) + 1):
+                    chosen = rng.sample(range(len(exact)), e + s)
+                    cache = list(exact)
+                    for j in chosen[:e]:
+                        cache[j] = None
+                    for j in chosen[e:]:
+                        cache[j] = (cache[j] + rng.randrange(1, field.size)) % field.size
+                    assert codec.decode_local(d, cache, packet) == exact
+                    queries += 1
+            rejected(codec.decode_local, d, list(exact), packet + b'\0')
+    return queries
+
+
+def check_codes():
+    from unittest.mock import patch
+
+    ds = example()
+    layout = Powers(16, ds)
+    prime = 0xffffffff00000001
+    assert layout.integer_bound(prime) == 13 << 60 < prime
+    assert layout.degree_bounds() == (61, 61485)
     stronger = Powers(4, [Demand(0, 4, 2), Demand(0, 3, 1), Demand(0, 2, 2), Demand(3, 4, 1)])
     assert stronger.plan.installed[0, 4] == 0 and stronger.requirements[0, 3] == 2
-    print('minor checks', check_minors(), 'strict 16-word degree bounds', p.degree_bounds(),
-          'integer bound', p.integer_bound(p64))
+    binary_modulus = (1 << 64) | 0x1b
+    configurations = [
+        PrimePowers(layout, 251, 2),
+        PrimePowers(layout, prime, 2, certificate='integer'),
+        BinaryPowers(layout, binary_modulus),
+    ]
+    results = {}
+    for c in configurations:
+        count = exercise(c, 5)
+        values = [37 + j for j in range(16)]
+        payload = c.encode(values)
+        if isinstance(c, PrimePowers):
+            coefficients = [tuple(pow(c.point, spec.weight * j, c.prime)
+                                  for j in range(spec.hi - spec.lo)) for spec in layout.rows]
+            reference = Codec(layout.plan, c.prime, coefficients)
+            assert reference.encode(values) == payload
+        else:
+            expected = []
+            for spec in layout.rows:
+                z = 0
+                for col in range(spec.lo, spec.hi):
+                    z ^= c.field.mul(values[col], c.field.power(2, spec.weight * (col - spec.lo)))
+                expected.append(z)
+            assert payload == b''.join(x.to_bytes(8, 'big') for x in expected)
+            for x in [1, 2, 0x123467891234567, (1 << 64) - 1]:
+                assert c.field.inverse(x) == c.field.inv(x)
+            rejected(c.field.inverse, 0)
+        results[c.certificate] = dict(queries=count, bytes=len(payload))
+    rejected(PrimePowers, layout, 251, 1)
+    rejected(PrimePowers, layout, 251, 2, certificate='integer')
+    rejected(BinaryPowers, layout, 0x11b)
+    rejected(BinaryPowers, layout, (1 << 64) | 1)
+    with patch('secrets.randbelow', return_value=0):
+        c = PrimePowers.sample(layout, prime)
+        assert c.point == 1 and c.failure_probability == Fraction(61485, prime - 1)
+    # The probabilistic draw can be bad, while a verified matrix rejects it.
+    rejected(PrimePowers, layout, prime, c.point)
+    mixed = Powers(7, [Demand(0, 7, 1, 1), Demand(0, 4, 1), Demand(4, 7, 0, 1)])
+    results['mixed_extension'] = exercise(BinaryPowers(mixed, binary_modulus), 5)
+    return results
+
+
+if __name__ == '__main__':
+    import json
+    print(json.dumps(dict(minors=check_minors(), codes=check_codes()), sort_keys=True))
