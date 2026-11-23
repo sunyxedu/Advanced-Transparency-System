@@ -9,6 +9,7 @@ from monotone_graph import Reader
 from packed_digit_runs import require
 from rank_page_cover import split_size
 import shared_window_genesis as genesis
+import reader_record_prices as record_prices
 
 
 @dataclass(slots=True)
@@ -29,21 +30,24 @@ class Node:
 
 
 class RawCover:
-    def __init__(self, rows, needed):
+    def __init__(self, rows, needed, *, record_model=None):
         require(len(rows)>0 and all(type(p) is int and 0<=p<len(rows) for p in needed),'invalid selected positions')
         self.rows=rows
+        self.record_model=record_model
         self.compressor=zstandard.ZstdCompressor(level=7)
         self.leaves={}
         self.root=self._build(0,len(rows),needed)
 
     def _full(self,a,b):
+        if self.record_model is not None:
+            return self.record_model.encode(a,b)
         body=genesis.record_tape(self.rows[a:b],1)
         compressed=self.compressor.compress(body)
         op,data=(b'Z',compressed) if len(compressed)<len(body) else (b'B',body)
         return op+pack('>I',len(data))+data
 
     def _build(self,a,b,needed):
-        full=len(self._full(a,b))
+        full=self.record_model.cost(a,b) if self.record_model is not None else len(self._full(a,b))
         if b==a+1:
             digest=TreeHash.leaf(self.rows[a])
             v=Node(a,b,digest,None,None,full,a in needed)
@@ -132,11 +136,14 @@ def read_cover(n,h,expected,packet):
             mid=a+split_size(b-a)
             l,rh=visit(a,mid,mode),visit(mid,b,mode)
             return TreeHash.join(l,rh) if mode!='body' else None
-        require(op in (b'Z',b'B'),'invalid original block opcode')
-        data=r.take(r.number(4))
-        if op==b'Z':
-            data=zstandard.ZstdDecompressor().decompress(data,allow_extra_data=False)
-        rows=genesis.records(data,1,b-a)
+        if op==b'I':
+            rows=record_prices.decode(r,b-a)
+        else:
+            require(op in (b'Z',b'B'),'invalid original block opcode')
+            data=r.take(r.number(4))
+            if op==b'Z':
+                data=zstandard.ZstdDecompressor().decompress(data,allow_extra_data=False)
+            rows=genesis.records(data,1,b-a)
         values.update((a+j,raw) for j,raw in enumerate(rows))
         if mode=='body':
             return None
