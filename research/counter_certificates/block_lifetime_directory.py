@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 
 import birth_predecessors
-from lifetime_transpose import EMPTY, History, Native, join, verify, word
+from lifetime_transpose import EMPTY, History, Native, verify, word
 from packed_digit_runs import require
 
 
@@ -176,20 +176,14 @@ class Publisher:
                 for i, (start, row) in enumerate(versions):
                     end = versions[i + 1][0] if i + 1 < len(versions) else size
                     spans.append((start, end, label(key), row.digest()))
-            local = History(size, spans)
-            self.local_joins += len(local.native.pairs)
-            complement = self.slots.native.refs[self.slots.materialize(outer)]
-            next_roots = []
-            top = {}
-            for affected in local.roots:
-                if not complement.count or not affected.count:
-                    root = complement if complement.count else affected
-                else:
-                    if affected not in top:
-                        top[affected] = join(complement, affected)
-                    root = top[affected]
-                next_roots.append(root)
-            self.top_joins += len(top)
+            native = self.slots.native
+            before = len(native.pairs)
+            local = History(size, spans, native=native, build_births=False)
+            self.local_joins += len(native.pairs) - before
+            complement = self.slots.materialize(outer)
+            before = len(native.pairs)
+            next_roots = [native.refs[native.merge(complement, node)] for node in local.current]
+            self.top_joins += len(native.pairs) - before
         self.by_date.extend([len(self.blocks)] * size)
         self.blocks.append(Block(first, self.slots.capacity, outer, local))
         self.roots.extend(next_roots)
@@ -220,7 +214,7 @@ class Publisher:
 
     @property
     def joins(self):
-        return len(self.slots.native.pairs) + self.top_joins + self.local_joins
+        return len(self.slots.native.pairs)
 
 
 def answer(root, query, evidence):

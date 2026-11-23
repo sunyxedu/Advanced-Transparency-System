@@ -64,7 +64,7 @@ def run(frames, points, width):
             path_lengths.append(len(proof[1]))
             sizes.append(len(packet(proof)))
     elapsed = process_time() - start
-    return dict(joins=pub.joins, boundary_joins=len(pub.slots.native.pairs), inside_joins=pub.local_joins,
+    return dict(joins=pub.joins, boundary_joins=pub.joins - pub.top_joins - pub.local_joins, inside_joins=pub.local_joins,
                 top_joins=pub.top_joins, archive_bytes=len(archive), checked=len(sizes),
                 bytes_per_proof=sum(sizes)/len(sizes), max_siblings=max(path_lengths),
                 archive_sha256=sha256(archive).hexdigest(), publish_seconds=build,
