@@ -4,16 +4,7 @@ from collections import Counter
 from random import Random
 from anonymous_margin_index import Anonymous
 from check_margin_inference import fixture,candidates
-from packed_digit_runs import require
-
-
-def compressed(values):
-    runs=[]
-    for i,q in enumerate(values):
-        if not q:continue
-        if runs and runs[-1][1:]==(i,q):runs[-1]=(runs[-1][0],i+1,q)
-        else:runs.append((i,i+1,q))
-    return runs
+from margin_sparse_cut import nonzero_runs
 
 
 def main():
@@ -24,7 +15,7 @@ def main():
         for ext in (True,False):
             scope,actual=fixture(data,n,ext);possible=list(candidates(scope))
             kinds=sorted((*h,m) for h,m in Counter(scope.unknown.values()).items())
-            solver=Anonymous(n,compressed(scope.cols),kinds);labels,stats=solver.solve()
+            solver=Anonymous(n,nonzero_runs(scope.cols),kinds);labels,stats=solver.solve()
             solver.install(*labels)
             for k,patt in scope.unknown.items():
                 for l in range(n+1):

@@ -1,7 +1,7 @@
 """Native empty-window contours selected on real emitter histories, including already-deducible and unresolved source cells."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter,defaultdict
 import json
 from pathlib import Path
 from check_four_slot_workloads import SAMPLES
@@ -11,6 +11,7 @@ from margin_inference import Margins
 from margin_native_cut import ProofTree
 from margin_native_frontier import optimal,verify,wire_optimum,decode_hint
 from margin_tie_opening import prove
+from margin_sparse_cut import check as sparse_check,hint_intervals,nonzero_runs
 from ferrers_profile import RMQ
 import nested_postings as np
 from packed_digit_runs import require
@@ -56,6 +57,10 @@ def run(case):
             all_bytes=wire_optimum(scope,trees,k,lo,hi,base=base)
             J=decode_hint(scope.n,lo,hi,all_bytes.hint)
             verify(scope.fanout,root,k,lo,hi,J,all_bytes.packets,base=base)
+            kinds=sorted((*s,m) for s,m in Counter(scope.unknown.values()).items())
+            sparse_check(scope.n,nonzero_runs(scope.cols),kinds,{q:scope.meta[q] for q in {k,*all_bytes.packets}},
+                         {q:root[q] for q in all_bytes.packets},all_bytes.packets,[k],lo,hi,
+                         hint_intervals(scope.n,lo,hi,all_bytes.hint),base=base)
             require(len(prove(trees[k].root,{base+p:False for p in range(lo,hi)}))==complete.direct,
                     'ordinary direct original query price differs')
             result[name+'-'+narrow]=dict(key=k.hex(),frame=[base,end],raw_window=[base+lo,base+hi],
