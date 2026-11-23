@@ -112,10 +112,13 @@ class Archive:
                 if row.key==k and lo<=row.pos<hi and (not last or j==b-1):
                     out.add(row.pos)
         inner=self.program(chosen)
+        for row in inner[2]:
+            if row[3] in out:
+                row.pop()  # Recover the original hash from the once-delivered raw body.
         return caps.encode([b"SOproof1",claims,inner,[[p,raw[p]] for p in sorted(out)]])
 
 
-def restore(expected,program):
+def restore(expected,program,*,root_binding=None,raw_hashes=None):
     code,hidden,data=program
     require(type(code) is bytes and type(hidden) is list and type(data) is list,"malformed native proof")
     hs=iter(hidden);rs=iter(data);stack=[];by_x={};by_y={}
@@ -126,7 +129,10 @@ def restore(expected,program):
             stack.append((n,h))
         elif op==1:
             fields=next(rs,None)
-            require(type(fields) is list and len(fields)==5,"missing disclosed identity")
+            require(type(fields) is list and len(fields) in (4,5),"missing disclosed identity")
+            if len(fields)==4:
+                require(raw_hashes is not None and fields[3] in raw_hashes,"missing original raw digest source")
+                fields=[*fields,raw_hashes[fields[3]]]
             row=Row(*fields);stack.append(row.digest())
             require(row.x<expected[0] and row.y<expected[0] and row.x not in by_x and row.y not in by_y,
                     "unissued or repeated rank")
@@ -135,18 +141,22 @@ def restore(expected,program):
             require(op==2 and len(stack)>=2,"malformed native join")
             b=stack.pop();a=stack.pop();stack.append(join(a,b))
     end=object()
-    require(next(rs,end) is end and next(hs,end) is end and
-            (stack==[expected] if expected[0] else not stack and expected==EMPTY),"wrong registered two-rank root")
+    require(next(rs,end) is end and next(hs,end) is end and len(stack)==int(bool(expected[0])),
+            "wrong number of roots or unused proof records")
+    actual=stack[0] if stack else EMPTY
+    require(actual[0]==expected[0] and (root_binding(actual) if root_binding else actual)==expected,
+            "wrong registered two-rank root")
     return by_x,by_y
 
 
-def read(expected,queries,packet):
+def read(expected,queries,packet,*,root_binding=None):
     tag,claims,program,raw=caps.decode(packet)
     require(tag==b"SOproof1" and len(queries)==len(claims),"wrong query session")
-    x,y=restore(expected,program);count=expected[0];used=set();entries={};result=[]
+    count=expected[0];used=set();entries={};result=[]
     for p,v in raw:
         require(type(p) is int and type(v) is bytes and p not in entries,"invalid shared output body")
         entries[p]=(v,TreeHash.leaf(v))
+    x,y=restore(expected,program,root_binding=root_binding,raw_hashes={p:v[1] for p,v in entries.items()})
     outputs=set()
     def at(table,i):
         require(i in table,"missing selected occurrence or guard")
