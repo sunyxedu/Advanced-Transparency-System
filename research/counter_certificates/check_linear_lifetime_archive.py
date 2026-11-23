@@ -2,6 +2,9 @@
 
 from itertools import product
 from random import Random
+from tempfile import TemporaryFile
+
+from linear_lifetime_disk import Disk, pack_seekable
 
 from check_lifetime_transpose import lifetimes, token
 from lifetime_transpose import check_birth, verify
@@ -31,6 +34,15 @@ def check():
         old = tuple(hist.roots)
         archived = LinearHistory.unpack(hist.pack())
         assert tuple(archived.roots) == old
+        with TemporaryFile() as file:
+            file.write(pack_seekable(hist))
+            file.flush()
+            disk = Disk(file)
+            for t,root in enumerate(old):
+                assert disk.root(t) == root
+                for k in keys:
+                    assert disk.open(t,k) == archived.open(t,k)
+                    assert disk.birth_open(k) == archived.birth_open(k)
         state = {}
         for block in archived.blocks:
             dense += bool(block.retained)
