@@ -1,6 +1,7 @@
 """Verified cold history batches at the original binary directory and the pinned RFC checkpoints."""
 
 from pathlib import Path
+from bisect import bisect_right
 from struct import pack
 from tempfile import TemporaryDirectory
 
@@ -25,7 +26,7 @@ def _routes(keys):
     return names,tuple(sorted(names))
 
 
-def directory(archive, keys, *, derived=False):
+def directory(archive, keys, *, derived=False, epoch=None):
     _,routes=_routes(keys)
     out=bytearray(b"RBdir002" if derived else b"RBdir001")
     def visit(node,queries):
@@ -38,7 +39,13 @@ def directory(archive, keys, *, derived=False):
                 out.append(2)
                 width=((len(queries)-1).bit_length()+7)//8
                 out.extend(queries.index(node.key).to_bytes(width,"big"))
-                item=archive.base.index.ends[node.key].top.item
+                if epoch is None:
+                    item=archive.base.index.ends[node.key].top.item
+                else:
+                    dates,versions=archive.versions[node.key]
+                    at=bisect_right(dates,archive.states[epoch].state.size)-1
+                    require(at>=0,'key has no native head at requested issuance')
+                    item=versions[at].item
                 require(typed.head(item)==node.head,"different native terminal")
                 if derived:
                     out.append(item.inputs!=1)
@@ -53,7 +60,7 @@ def directory(archive, keys, *, derived=False):
             visit(node.left,tuple(k for k in queries if not pat.direction(k,node.bit)))
             visit(node.right,tuple(k for k in queries if pat.direction(k,node.bit)))
     if routes:
-        visit(archive.native[-1],routes)
+        visit(archive.native[-1 if epoch is None else epoch],routes)
     return bytes(out)
 
 
