@@ -26,14 +26,15 @@ class Store:
             self.hashes.append(known_digest if known_digest is not None else native.leaf(key,head).digest)
         return self.leaves[x]
 
-    def fork(self,spec,ids):
+    def fork(self,spec,ids,*,known_digest=None):
         nonzero=[v for v in ids if v]
         if len(nonzero)<2:return nonzero[0] if nonzero else 0
         require(len(nonzero)==len(ids)==spec.arity,'uncanonical empty child')
         expr=spec,tuple(ids);self.calls[len(ids)]+=1
         if expr not in self.forks:
             self.forks[expr]=len(self.nodes);self.nodes.append(expr)
-            self.hashes.append(spec.digest(self.layout,[self.hashes[v] for v in ids]))
+            self.hashes.append(known_digest if known_digest is not None else
+                               spec.digest(self.layout,[self.hashes[v] for v in ids]))
         return self.forks[expr]
 
     def local(self,rule,children):
@@ -122,8 +123,9 @@ def verify(layout,root,name,wire,*,statistics=None):
     return result
 
 
-def reload(data):
-    r=BytesIO(data);require(take(r,8)==b'QFstore1','wrong native tile archive');num=lambda n:int.from_bytes(take(r,n),'big')
+def read_geometry(data,magic):
+    """Parse the archive tables. The caller supplies its format's branch commitment checks."""
+    r=BytesIO(data);require(take(r,8)==magic,'wrong native tile archive');num=lambda n:int.from_bytes(take(r,n),'big')
     layout=Layout(num(2));nk,nl,n2,n3,n4,ne=(num(8) for _ in range(6));w,kw,mw,fw=(num(1) for _ in range(4))
     require(0<w<=8 and 0<kw<=8 and 0<mw<=8 and fw in (1,2) and nk+nl+n2+n3+n4<=len(data)//32,'invalid table extents')
     keys=[num(32) for _ in range(nk)];require(keys==sorted(set(keys)),'incorrect original key dictionary');banks={}
@@ -143,7 +145,13 @@ def reload(data):
             j=num(sw);require(j<len(bank),'invalid local selector ID')
             refs=tuple(num(w) for _ in range(m));require(all(0<i<=nl+n2+n3+n4 for i in refs),'unknown native subtree')
             nodes.append((bank[j],refs));hashes.append(take(r,32))
-    for i in range(nl+1,len(nodes)):
-        s,refs=nodes[i];require(s.digest(layout,[hashes[j] for j in refs])==hashes[i],'wrong historical tile hash')
     roots=[num(w) for _ in range(ne)];require(all(i<len(nodes) for i in roots) and not r.read(1),'wrong native dates')
     out=Store(layout);out.nodes,out.hashes,out.roots=nodes,hashes,roots;return out
+
+
+def reload(data):
+    out=read_geometry(data,b'QFstore1')
+    for i,(s,refs) in enumerate(out.nodes[1:],1):
+        if s is not None:
+            require(s.digest(out.layout,[out.hashes[j] for j in refs])==out.hashes[i],'wrong historical tile hash')
+    return out
