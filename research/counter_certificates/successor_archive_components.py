@@ -120,15 +120,104 @@ def _prune(block,chosen,backward):
 
 
 def relaxation(block):
+    return _priced_half(block,block.weights)
+
+
+def _priced_half(block,prices):
     n=len(block.weights);graph=SparseClosure()
-    for w in block.weights:graph.node(w)
-    for w in block.weights:graph.node(-w)
+    for w in prices:graph.node(w)
+    for w in prices:graph.node(-w)
     for v,p in enumerate(block.parents):
         if p>=0:graph.arcs.extend(((v,p),(n+p,n+v)))
     for a,b in block.edges:graph.arcs.extend(((n+a,b),(n+b,a)))
     v,cut=graph.solve(())
     rounded={i for i in block.points if cut[i] or not cut[n+i]}
-    return sum(block.weights)+v,rounded
+    return sum(prices)+v,rounded
+
+
+def odd_cycles(block,limit):
+    """Lift each real pair to two ancestor nodes. Every odd cycle requires a majority of its nodes."""
+    from random import Random
+    height=[]
+    for p in block.parents:height.append(0 if p<0 else height[p]+1)
+    inequalities={}
+    rng=Random(73021)
+    for level in range(min(max(height)+1,6)):
+        representative=[]
+        for v,p in enumerate(block.parents):
+            representative.append(v if height[v]<=level else representative[p])
+        adjacency=defaultdict(set)
+        for x,y in block.edges:
+            u,v=representative[x],representative[y]
+            if u==v:raise AssertionError('overlapping paid path contraction')
+            adjacency[u].add(v);adjacency[v].add(u)
+        def add(path):
+            key=tuple(sorted(path))
+            if len(key)%2!=1 or len(set(key))!=len(key):raise AssertionError('invalid lifted odd cycle')
+            if key not in inequalities:
+                assert all(b in adjacency[a] for a,b in zip(path,path[1:]+path[:1]))
+                inequalities[key]=tuple(path)
+        for u,ns in adjacency.items():
+            for v in ns:
+                if u<v:
+                    for z in ns.intersection(adjacency[v]):
+                        if v<z:add([u,v,z])
+        nodes=sorted(adjacency,key=lambda v:(-len(adjacency[v]),v))
+        for pass_id in range(5):
+            if pass_id:rng.shuffle(nodes)
+            tree={};depth={}
+            for first in nodes:
+                if first in tree:continue
+                tree[first]=-1;depth[first]=0;queue=deque([first])
+                while queue:
+                    u=queue.popleft()
+                    for v in adjacency[u]:
+                        if v not in tree:
+                            tree[v]=u;depth[v]=depth[u]+1;queue.append(v)
+                        elif u<v and not (depth[u]-depth[v])%2:
+                            # A BFS same-parity edge joins vertices of equal depth.
+                            a,b=u,v;left=[];right=[]
+                            while a!=b and len(left)<8:
+                                left.append(a);right.append(b);a=tree[a];b=tree[b]
+                            if a==b:add([*left,a,*reversed(right)])
+    return [inequalities[k] for k in sorted(inequalities,key=lambda k:(len(k),k))[:limit]]
+
+
+def _cycle_rows(block,cycles):
+    import numpy as np
+    from scipy.sparse import coo_matrix
+    rows=[];cols=[];values=[];limits=[]
+    def row(ids,weights,bound):
+        rows.extend([len(limits)]*len(ids));cols.extend(ids);values.extend(weights);limits.append(bound)
+    for v,p in enumerate(block.parents):
+        if p>=0:row((v,p),(1,-1),0)
+    for a,b in block.edges:row((a,b),(-1,-1),-1)
+    for cycle in cycles:row(cycle,[-1]*len(cycle),-((len(cycle)+1)//2))
+    return (coo_matrix((values,(rows,cols)),shape=(len(limits),len(block.weights))).tocsr(),np.asarray(limits))
+
+
+def cycle_bound(block,cycles,seconds=30):
+    """Use numerical duals only to find multipliers; a separate integral mincut checks the bound."""
+    if not cycles:return 0,[],{}
+    from scipy.optimize import linprog
+    a,b=_cycle_rows(block,cycles)
+    ans=linprog(block.weights,A_ub=a,b_ub=b,bounds=(0,1),method='highs-ipm',options={'time_limit':seconds})
+    if not ans.success:return 0,[],dict(cycles=len(cycles),lp_status=int(ans.status))
+    scale=1024
+    weights=[scale*w for w in block.weights];offset=0;cert=[]
+    for terms,dual in zip(cycles,ans.ineqlin.marginals[-len(cycles):],strict=True):
+        mu=max(0,round(-float(dual)*scale))
+        if not mu:continue
+        offset+=mu*((len(terms)+1)//2)
+        for v in terms:weights[v]-=mu
+        cert.append([mu,terms])
+    numerator,_=_priced_half(block,weights);numerator+=2*offset
+    bound=-((-numerator)//(2*scale))
+    candidate={v for v in block.points if ans.x[v]>=0.5-1e-8}
+    for x,y in block.edges:
+        if x not in candidate and y not in candidate:candidate.add(x)
+    return bound,candidate,dict(cycles=len(cycles),lp_status=0,dual_scale=scale,
+        certified_numerator=numerator,certified_denominator=2*scale,multipliers=cert)
 
 
 def _flipped(block):
@@ -209,8 +298,105 @@ def _polish(block,initial,chains,reverse=False,sweeps=8):
     return selected
 
 
-def solve_block(block,seeds=(),*,exact_conflicts=8,branch_limit=16):
-    graph,base,conflicts=_flipped(block);n=len(block.weights)
+def _joint_response(block,paths,counts,cohort):
+    """Exact conditional sweep on live tracks in native order. State records last unselected endpoints."""
+    events=defaultdict(list);ends=defaultdict(int);factor=1+sum(map(len,cohort))
+    busy=[];free=[];next_slot=0
+    for seq in sorted(cohort,key=lambda s:block.owners[s[0]]):
+        first,last=block.owners[seq[0]],block.owners[seq[-1]]
+        while busy and busy[0][0]<first:heappush(free,heappop(busy)[1])
+        if free:slot=heappop(free)
+        else:slot=next_slot;next_slot+=1
+        bit=1<<slot;heappush(busy,(last,slot))
+        for v in seq:events[block.owners[v]].append((bit,v))
+        ends[last]|=bit
+    ordered=sorted(events);best={0:0};back=[]
+    for owner in ordered:
+        terms=events[owner];used=sum(b for b,_ in terms);choices=[]
+        for flags in range(1<<len(terms)):
+            active=0;edges=set()
+            for i,(mask,v) in enumerate(terms):
+                if flags>>i&1:active|=mask;edges.update(paths[v])
+            cost=factor*sum(block.weights[p] for p in edges if not counts[p])+active.bit_count()
+            choices.append((active,used^active,cost))
+        new={};previous={}
+        for old,prior in best.items():
+            for active,missed,cost in choices:
+                if old&missed:continue
+                q=(old&~used)|(missed&~ends[owner]);v=prior+cost
+                if q not in new or v<new[q]:new[q]=v;previous[q]=(old,active)
+        best=new;back.append(previous)
+    state=0;score=best[0];selected=set()
+    for owner,previous in zip(reversed(ordered),reversed(back),strict=True):
+        state,active=previous[state]
+        selected.update(v for mask,v in events[owner] if active&mask)
+    return selected,score//factor
+
+
+def _ordered(block,chains):
+    seqs=[]
+    for seq in chains:
+        owners=[block.owners[v] for v in seq]
+        if owners==sorted(owners):seqs.append(seq)
+        elif owners==sorted(owners,reverse=True):seqs.append(seq[::-1])
+    return seqs
+
+
+def live_width(block,seqs):
+    starts=defaultdict(int);ends=defaultdict(int)
+    for seq in seqs:
+        starts[block.owners[seq[0]]]+=1;ends[block.owners[seq[-1]]]+=1
+    active=peak=0
+    for i in sorted(set(starts)|set(ends)):
+        active+=starts[i];peak=max(active,peak);active-=ends[i]
+    return peak
+
+
+def _paths(block):
+    paths={}
+    for v in block.points:
+        p=v;route=[]
+        while p>=0:route.append(p);p=block.parents[p]
+        paths[v]=tuple(route)
+    return paths
+
+
+def _pair_polish(block,initial,seqs,sweeps):
+    from random import Random
+    if len(seqs)<2:return set(initial)
+    parts=defaultdict(list)
+    for j,seq in enumerate(seqs):
+        for v in seq:parts[block.owners[v]].append(j)
+    contacts=defaultdict(int)
+    for owners in parts.values():
+        for i,a in enumerate(owners):
+            for b in owners[:i]:contacts[min(a,b),max(a,b)]+=1
+    paths=_paths(block);counts=[0]*len(block.weights);selected=set(initial)
+    for v in selected:
+        for p in paths[v]:counts[p]+=1
+    rng=Random(80139);attempts=defaultdict(int)
+    for _ in range(sweeps):
+        taken=set()
+        options=sorted((attempts[a,b],-w,rng.random(),a,b) for (a,b),w in contacts.items())
+        for _,_,_,a,b in options:
+            if a in taken or b in taken:continue
+            taken.update((a,b));attempts[a,b]+=1
+            cohort=(seqs[a],seqs[b]);old=selected.intersection(seqs[a]+seqs[b])
+            old_edges=set()
+            for v in old:
+                for p in paths[v]:counts[p]-=1;old_edges.add(p)
+            old_cost=sum(block.weights[p] for p in old_edges if not counts[p])
+            proposal,cost=_joint_response(block,paths,counts,cohort)
+            if (cost,len(proposal))<(old_cost,len(old)):
+                selected.difference_update(old);selected.update(proposal)
+            else:proposal=old
+            for v in proposal:
+                for p in paths[v]:counts[p]+=1
+    return selected
+
+
+def solve_block(block,seeds=(),*,exact_conflicts=8,branch_limit=16,cycle_limit=0,pair_sweeps=0):
+    graph,base,conflicts=_flipped(block)
     def cut(fixed):
         graph.fixed=[(v,not block.colors[v]) for v in fixed]
         paid,side=graph.solve(())
@@ -220,13 +406,24 @@ def solve_block(block,seeds=(),*,exact_conflicts=8,branch_limit=16):
         assert value(block,points)==best
         return points,best,2*best,dict(bipartite=True,flow_calls=1,conflicts=0,lp_twice=2*best,chains=0)
     twice,rounded=relaxation(block)
+    chains=_chains(block);ordered_chains=_ordered(block,chains);width=live_width(block,ordered_chains)
+    complete=sum(map(len,ordered_chains))==len(block.points)
+    if complete and width<=6:
+        winners,cost=_joint_response(block,_paths(block),[0]*len(block.weights),ordered_chains)
+        assert value(block,winners)==cost and all(x in winners or y in winners for x,y in block.edges)
+        return winners,cost,2*cost,dict(bipartite=False,flow_calls=1,conflicts=len(conflicts),lp_twice=twice,
+                                       chains=len(chains),live_width=width,exact_sweep=True)
     choices=[_prune(block,rounded,False),_prune(block,rounded,True),
              {a for a,_ in block.edges},{b for _,b in block.edges}]
+    lifted=0;cut_report={}
+    if cycle_limit and len(conflicts)>exact_conflicts:
+        lifted,vertices,cut_report=cycle_bound(block,odd_cycles(block,cycle_limit))
+        if vertices:choices.extend((_prune(block,vertices,False),_prune(block,vertices,True)))
     for seed in seeds:
         local={v for v,p in block.points.items() if p in seed}
         if all(a in local or b in local for a,b in block.edges):choices.append(local)
     def priority(s):return value(block,s),len(s),tuple(sorted(s))
-    chains=_chains(block);ordered=sorted(choices,key=priority)
+    ordered=sorted(choices,key=priority)
     best=ordered[0];best_cost=value(block,best)
     seen=set()
     for i,x in enumerate(ordered):
@@ -235,7 +432,11 @@ def solve_block(block,seeds=(),*,exact_conflicts=8,branch_limit=16):
         seen.add(identity)
         candidate=_polish(block,x,chains,reverse=i%2==1) if chains else x
         if priority(candidate)<priority(best):best=candidate;best_cost=value(block,best)
-    root_lower=(twice+1)//2;queue=[(root_lower,(),0)];calls=1
+    if pair_sweeps and len(chains)>1:
+        candidate=_pair_polish(block,best,ordered_chains,pair_sweeps)
+        candidate=_polish(block,candidate,chains)
+        if priority(candidate)<priority(best):best=candidate;best_cost=value(block,best)
+    root_lower=max((twice+1)//2,lifted);queue=[(root_lower,(),0)];calls=1
     # Each branch permanently hits a violated monochromatic pair. Bounding
     # the number of such pairs gives a finite exact search parameter.
     limit=2**(len(conflicts)+1) if len(conflicts)<=exact_conflicts else max(1,branch_limit)
@@ -253,14 +454,16 @@ def solve_block(block,seeds=(),*,exact_conflicts=8,branch_limit=16):
     lower=min(best_cost,queue[0][0]) if queue else best_cost
     assert all(a in best or b in best for a,b in block.edges) and lower<=best_cost
     return best,best_cost,2*lower,dict(bipartite=False,flow_calls=calls,conflicts=len(conflicts),
-                                     lp_twice=twice,chains=len(chains))
+                                     lp_twice=twice,chains=len(chains),live_width=width if complete else None,
+                                     cycle_bound=cut_report)
 
 
-def solve(model,*,seeds=(),exact_conflicts=8,branch_limit=16):
+def solve(model,*,seeds=(),exact_conflicts=8,branch_limit=16,cycle_limit=0,pair_sweeps=0):
     decomposition=separate(model);points=set(decomposition.fixed_points)
     total=decomposition.fixed_words;twice=2*total;reports=[]
     for block in decomposition.blocks:
-        winners,cost,lb,stats=solve_block(block,seeds,exact_conflicts=exact_conflicts,branch_limit=branch_limit)
+        winners,cost,lb,stats=solve_block(block,seeds,exact_conflicts=exact_conflicts,branch_limit=branch_limit,
+                                         cycle_limit=cycle_limit,pair_sweeps=pair_sweeps)
         points.update(block.points[i] for i in winners)
         total+=cost;twice+=lb
         reports.append(dict(nodes=len(block.weights),subtrees=len(set(block.owners)),demands=len(block.edges),
