@@ -82,5 +82,28 @@ def quantiles(prices):
     return set(sorted(prices)[min(len(prices)-1,k)] for k in (0,len(prices)//6,len(prices)//2,len(prices)-1))
 
 
+def short_selectors():
+    # Powers in F_16 paired with the ordinary nondegenerate four-bit dot product.
+    def mul(x,y):
+        z=0
+        while y:
+            if y&1:z^=x
+            x<<=1;y>>=1
+            if x&16:x^=0b10011
+        return z
+    tested=0
+    for m in range(1,9):
+        masks=[]
+        for u in range(16):
+            powers=[1]
+            for _ in range(1,m):powers.append(mul(powers[-1],u))
+            masks.extend(sum(((v&w).bit_count()%2)<<i for i,w in enumerate(powers)) for v in range(16))
+        for d in range(1,1<<m):
+            bias=sum((-1)**((d&q).bit_count()%2) for q in masks)
+            assert 0<=bias<=16*(m-1);tested+=1
+    return tested
+
+
 if __name__=='__main__':
-    out=test();AREA.mkdir(exist_ok=True,parents=True);(AREA/'oracle.json').write_text(json.dumps(out,indent=2)+'\n');print(out)
+    out=test();out['small_bias_nontrivial_forms']=short_selectors()
+    AREA.mkdir(exist_ok=True,parents=True);(AREA/'oracle.json').write_text(json.dumps(out,indent=2)+'\n');print(out)

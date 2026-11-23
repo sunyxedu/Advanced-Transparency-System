@@ -139,14 +139,14 @@ class Code:
         return ((coeff&advice).bit_count()+(chosen&raw_values).bit_count())%2
 
 
-def choices(m,weights,price,target):
+def bases(m,weights,price,target):
     required=[p<=target for p in price];best=cover(required);d=len(best)
     top=sorted(range(m),key=lambda i:(-weights[i],i));coordinates=[1<<j for j in top[:d]]
     global_plus=[1<<j for j in top[:max(0,d-1)]]
     if d:global_plus+=[(1<<m)-1]
     choices={'native-cover':best,'expensive-coordinates':coordinates,'global-parity':global_plus,'no-advice':[],'all-bits':[1<<j for j in range(m)]}
     choices['one-coordinate']=hamming_basis(m)
-    return {k:Code(m,g,price) for k,g in choices.items()}
+    return {k:tuple(v) for k,v in choices.items()}
 
 
 def raw_bit(data):return sum(v.bit_count() for v in data)%2
