@@ -24,7 +24,7 @@ from check_shared_window_service import wanted
 from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as wire
-from finger_cover_source import FingerGroups, FingerReleases
+from finger_cover_source import FingerGroups, FingerReleases, KraftReleases
 from later_cover_directory import Boundary
 from margin_source import AREA as MARGIN
 from multihead_repair_receiver import best_transport
@@ -89,9 +89,67 @@ def paired(modes, qs, expected, role, *, registered):
     return result, packets
 
 
-def reread(trust, host, notes, qs, role, recorded, packets, name, expected_pins):
+def same_old(modes, labels, *, registrations=None):
+    """Keep the original raw hash, auxiliary root and name/window identical while advancing only an authorized cover."""
+    _, first, old_pins, _ = next(iter(modes.values()))
+    positions = defaultdict(list)
+    for i, row in enumerate(labels):
+        for name in set(row):
+            positions[name].append(i)
+    hot, hits = max(positions.items(), key=lambda item:len(item[1]))
+    dates = sorted({pin.cover_epoch for pin in old_pins})
+    early = sorted({next(e for e, pin in enumerate(old_pins)
+                         if bisect_left(hits, pin.view.size) >= need)
+                    for need in (1, min(16, len(hits)))})
+    results = []
+    for e in early:
+        old = old_pins[e].view
+        before = bisect_left(hits, old.size)
+        ranges = [("first", hits[0], hits[0] + 1, False), ("old-tip", 0, old.size, True),
+                  ("last-three", hits[max(0, before - 3)], old.size, False)]
+        for role in (("ordinary", "grouped") if registrations is not None else ("ordinary",)):
+            aux = old.mapping if role == "ordinary" else old_pins[e].grouped.root
+            for label, lo, hi, last in ranges:
+                ask = [e, old.size, old.raw, hot, lo, hi, last, aux]
+                result = hits[bisect_left(hits, lo):bisect_left(hits, hi)]
+                answer = tuple((p, first.raw[p]) for p in (result[-1:] if last else result))
+                costs = []
+                for u in dates:
+                    if u < e:
+                        continue
+                    methods = {}
+                    for name, (_, source, pins, archive) in modes.items():
+                        if registrations is None:
+                            oldpin, late = pins[e], pins[u]
+                        else:
+                            independent = registrations[name]
+                            oldpin, late = independent.pin(e), independent.pin(u)
+                            require((oldpin.commitment(), late.commitment()) == (pins[e].commitment(), pins[u].commitment()),
+                                    "different independently enrolled old/later issuer")
+                        require(late.cover_epoch == u, "expected an actually issued covering endpoint")
+                        schedule = None
+                        if registrations is not None:
+                            schedule = sha256(wire.encode([b"FPoldcut", oldpin.commitment(), late.commitment()])).digest()
+                        chosen = Pin(e, oldpin.view, oldpin.grouped, u, late.cover_view, late.root, schedule)
+                        proof = respond(archive, source, ask, role, covering_epoch=u)
+                        got = (read_registered(chosen.commitment(), chosen, ask, proof, role) if registrations is not None
+                               else read(chosen, ask, proof, role))
+                        require(got == answer, "a fixed old original query changed with its covering root")
+                        methods[name] = dict(forks=len(wire.decode(proof)[2]) // 112, packet_bytes=len(proof))
+                    n = old_pins[u].cover_view.size
+                    count = bisect_left(hits, n)
+                    costs.append(dict(cover=u, raw=n, after_old=count - before,
+                                      after_hi=count - bisect_left(hits, hi), methods=methods))
+                results.append(dict(role=role, case=label, old=e, old_raw=old.size, raw_hash=old.raw.hex(),
+                                    mapping=aux.hex(), key=hot.hex(), lo=lo, hi=hi, latest=last,
+                                    p=before, p_at_hi=bisect_left(hits, hi), k=len(answer),
+                                    answers_sha256=sha256(wire.encode(answer)).hexdigest(), costs=costs))
+    return results
+
+
+def reenroll(trust, host, notes, recorded, name, occurrence_type):
     """First reader needs only the original profile, real receipts/openings, public questions and received bytes."""
-    issuer = {"native": lambda: Releases(2, covering=True), "finger": lambda: FingerReleases(2),
+    issuer = {"native": lambda: Releases(2, covering=True), "finger": lambda: occurrence_type(2),
               "keep-groups": lambda: FingerGroups(2)}[name]()
     with TemporaryDirectory() as scratch:
         path = Path(scratch) / "original.receipt"
@@ -99,6 +157,11 @@ def reread(trust, host, notes, qs, role, recorded, packets, name, expected_pins)
             certificate, signed, opened, *facts = stage
             path.write_bytes(certificate)
             issuer.accept(trust, host, notes, path, signed, opened, *facts)
+    return issuer
+
+
+def reread(trust, host, notes, qs, role, recorded, packets, name, expected_pins, *, occurrence_type=FingerReleases):
+    issuer = reenroll(trust, host, notes, recorded, name, occurrence_type)
     output = []
     for q, pkt in zip(qs, packets, strict=True):
         pin = issuer.pin(q[0])
@@ -113,9 +176,9 @@ def disclosed_packet(s, pins, qs, gold):
     return [bridges, [s.raw[p] for p in used]]
 
 
-def read_disclosed(trust, host, notes, qs, role, recorded, payload, expected_pins):
+def read_disclosed(trust, host, notes, qs, role, recorded, payload, expected_pins, *, occurrence_type=FingerReleases):
     """Receiving all authenticated groups already permits direct answers and sharing returned raw bodies."""
-    issuer = FingerReleases(2)
+    issuer = occurrence_type(2)
     postings = defaultdict(list)
     with TemporaryDirectory() as scratch:
         path = Path(scratch) / "genuine.receipt"
@@ -150,9 +213,9 @@ def read_disclosed(trust, host, notes, qs, role, recorded, payload, expected_pin
     return [tuple((p, raw[p]) for p, _ in row) for row in slices]
 
 
-def small(case):
+def small(case, occurrence_type=FingerReleases, *, only_ladder=False):
     cuts = [20, 144, 189] if case == "go" else [16, 128, 464]
-    native, finger, intact = Releases(2, covering=True), FingerReleases(2), FingerGroups(2)
+    native, finger, intact = Releases(2, covering=True), occurrence_type(2), FingerGroups(2)
     stores = {"native": [], "finger": [], "keep-groups": []}
     stages, old, old_raw = [], [], 0
     for n in cuts:
@@ -193,6 +256,11 @@ def small(case):
         modes = {"native": (native, s, original_pins, Reader(archives["native"])),
                  "finger": (finger, finger.serving_data(s), alternate, Reader(archives["finger"])),
                  "keep-groups": (intact, intact.serving_data(s), group_pins, Reader(archives["keep-groups"]))}
+        if only_ladder:
+            if n == cuts[-1]:
+                registrations = {name: reenroll(s.trust, s.host, s.notes, stores[name], name, occurrence_type) for name in modes}
+                return same_old(modes, s.labels[:n], registrations=registrations)
+            continue
         roles = {}
         for kind in ("ordinary", "grouped"):
             qs = original_queries(s, native, kind)
@@ -201,14 +269,16 @@ def small(case):
             for name in modes:
                 ids = [p.commitment() for p in modes[name][2]]
                 start = process_time()
-                restored = reread(s.trust, s.host, s.notes, qs, kind, stores[name], packets[name], name, ids)
+                restored = reread(s.trust, s.host, s.notes, qs, kind, stores[name], packets[name], name, ids,
+                                  occurrence_type=occurrence_type)
                 require(restored == required, "unregistered cold reader output")
                 values[name]["cold_reenrollment_and_read_cpu"] = process_time() - start
                 values[name]["complete_cold_bytes"] = len(best_transport([stores[name], packets[name]])[0])
             explicit = disclosed_packet(s, alternate, qs, required)
             start = process_time()
             require(read_disclosed(s.trust, s.host, s.notes, qs, kind, stores["finger"], explicit,
-                                   [p.commitment() for p in alternate]) == required, "direct complete enrollment differs")
+                                   [p.commitment() for p in alternate], occurrence_type=occurrence_type) == required,
+                    "direct complete enrollment differs")
             elapsed = process_time() - start
             disclosure = dict(complete_cold_bytes=len(best_transport([stores["finger"], explicit])[0]),
                               cold_cpu=elapsed)
@@ -239,7 +309,7 @@ def small(case):
             altered = deepcopy(stores["finger"])
             altered[-1][-1][0][1] = bytes(32)
             try:
-                reread(s.trust, s.host, s.notes, [], "ordinary", altered, [], "finger", [])
+                reread(s.trust, s.host, s.notes, [], "ordinary", altered, [], "finger", [], occurrence_type=occurrence_type)
             except ValueError:
                 denied.append("substituted original occurrence leaf")
             else:
@@ -260,7 +330,7 @@ def small(case):
     return stages
 
 
-def large(case, count, width):
+def large(case, count, width, occurrence_type=FingerReleases, *, only_ladder=False):
     from check_four_slot_workloads import load
     from check_named_prefix_patricia import inputs, calendar, trace
     import checkpoint_manifest as manifest
@@ -293,7 +363,7 @@ def large(case, count, width):
         native.append({k.to_bytes(32, "big"): head.posting for _, k, head in frame})
     native.flush()
     boundary_seconds = process_time() - start
-    finger = FingerReleases(width)
+    finger = occurrence_type(width)
     start = process_time()
     finger.install_frames(manifests, detailed(rows, labels, 0, count))
     finger.views = views
@@ -346,6 +416,8 @@ def large(case, count, width):
         blob = pack_archive(directory)
         archives[tag] = len(blob)
         modes[tag] = (directory, archive, held, Reader(blob))
+    if only_ladder:
+        return same_old(modes, labels)
     report = {}
     for group, (qs, truth) in cohorts.items():
         compare, _ = paired(modes, qs, truth, "ordinary", registered=False)
@@ -369,18 +441,25 @@ if __name__ == "__main__":
     op = argparse.ArgumentParser(description=__doc__)
     op.add_argument("case", choices=("go", "sabre", "argon"))
     op.add_argument("--large", action="store_true")
+    op.add_argument("--kraft", action="store_true")
+    op.add_argument("--only-ladder", action="store_true")
     op.add_argument("--width", type=int, default=64)
     args = op.parse_args()
     allowed = sorted(os.sched_getaffinity(0))
     cpu = allowed[({"go":0, "sabre":1, "argon":2}[args.case] + 3 * args.large) % len(allowed)]
     os.sched_setaffinity(0, {cpu})
+    occurrence_type = KraftReleases if args.kraft else FingerReleases
     if args.large:
-        output = large(args.case, {"go":49152, "sabre":8192, "argon":24576}[args.case], args.width)
+        output = large(args.case, {"go":49152, "sabre":8192, "argon":24576}[args.case], args.width, occurrence_type,
+                       only_ladder=args.only_ladder)
     else:
         if args.case == "argon":
             op.error("no approved Argon CARRY fixture")
-        output = small(args.case)
+        output = small(args.case, occurrence_type, only_ladder=args.only_ladder)
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / (args.case + ("-replay" if args.large else "-stock") + ".json")).write_text(
-        json.dumps(dict(cpu=cpu, result=output), indent=2) + "\n")
+    name = ("kraft-" if args.kraft else "") + args.case + ("-replay" if args.large else "-stock")
+    if args.only_ladder:
+        name += "-same-old"
+    (OUT / (name + ".json")).write_text(json.dumps(dict(cpu=cpu, occurrence_layout=occurrence_type.domain.decode(),
+                                                       result=output), indent=2) + "\n")
     print(args.case, "complete", flush=True)

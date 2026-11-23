@@ -12,10 +12,12 @@ import nested_postings
 from packed_digit_runs import require
 import shared_manifest_source as carry
 from shared_order_source import records
+from two_end_kraft_posting import Archive as KraftPosting
 
 
 class FingerReleases(Releases):
     domain = b"FPsched1"
+    archive_type = Archive
     def __init__(self, width):
         super().__init__(width, covering=True)
         self.logs, self.versions = {}, {}
@@ -67,7 +69,7 @@ class FingerReleases(Releases):
             while index < len(facts) and facts[index][0] < through:
                 p, key, h = facts[index]
                 if key not in self.logs:
-                    self.logs[key] = Archive()
+                    self.logs[key] = self.archive_type()
                 self.logs[key].append(p, h)
                 index += 1
             edits = {}
@@ -102,7 +104,7 @@ class FingerGroups(FingerReleases):
             edits = {}
             for key, ref in m.rows:
                 if key not in self.logs:
-                    self.logs[key] = Archive()
+                    self.logs[key] = self.archive_type()
                 node = material[key, ref.first] if material is not None else nested_postings.Node(ref)
                 require(node.ref == ref, "wrong original group root")
                 self.logs[key].append_node(node)
@@ -120,3 +122,8 @@ class FingerGroups(FingerReleases):
         start = process_time()
         self.publisher.flush()
         self.outer_cpu += process_time() - start
+
+
+class KraftReleases(FingerReleases):
+    domain = b"KFomega1"
+    archive_type = KraftPosting
