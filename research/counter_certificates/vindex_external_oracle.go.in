@@ -1,0 +1,137 @@
+// Build beneath vindex/ at transparency-dev/incubator bea9f0219d7990674cb659a213d26a5347585e53.
+// The harness uses both the actual approved guest and the unmodified production disk-backed KV and MPT.
+package main
+
+import (
+	"bufio"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+
+	"github.com/transparency-dev/incubator/vindex/internal/kvstore"
+	"github.com/transparency-dev/incubator/vindex/internal/mpt"
+	"github.com/transparency-dev/incubator/vindex/internal/wasmhost"
+)
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+func check(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+
+type sum = [32]byte
+type input struct {
+	Rows    [][]byte
+	Queries []string
+}
+type lookup struct {
+	Key   string
+	Found bool
+	Value string
+	Proof []byte
+}
+type output struct {
+	End         uint64
+	Raw, Map    string
+	Queries     []lookup
+	Occurrences int
+}
+
+func join(a, b sum) sum {
+	var x [65]byte
+	x[0] = 1
+	copy(x[1:33], a[:])
+	copy(x[33:], b[:])
+	return sha256.Sum256(x[:])
+}
+func hx(a sum) string { return hex.EncodeToString(a[:]) }
+
+func main() {
+	if len(os.Args) != 3 {
+		panic("usage: oracle wasm empty-data-directory")
+	}
+	ctx := context.Background()
+	wasm := must(os.ReadFile(os.Args[1]))
+	guest := must(wasmhost.NewWASMHost(ctx, wasm, 1))
+	defer guest.Close(ctx)
+	indexed := must(kvstore.Open(filepath.Join(os.Args[2], "kv"), nil))
+	defer indexed.Close()
+	indexer := kvstore.NewKVIndexer(indexed)
+	tree := must(mpt.Open(filepath.Join(os.Args[2], "mpt")))
+	defer tree.Close()
+	in := json.NewDecoder(bufio.NewReader(os.Stdin))
+	out := json.NewEncoder(os.Stdout)
+	var size uint64
+	var peaks []sum
+	for {
+		var job input
+		err := in.Decode(&job)
+		if err == io.EOF {
+			return
+		}
+		check(err)
+		start := size
+		groups := map[string][]uint64{}
+		count := 0
+		for i := 0; i < len(job.Rows); i += 64 {
+			z := min(len(job.Rows), i+64)
+			mapped := must(guest.MapBundle(ctx, job.Rows[i:z]))
+			for j, names := range mapped {
+				seen := map[string]bool{}
+				for _, entry := range names {
+					if !seen[entry.Key] {
+						groups[entry.Key] = append(groups[entry.Key], size)
+						seen[entry.Key] = true
+						count++
+					}
+				}
+				h := sha256.New()
+				h.Write([]byte{0})
+				h.Write(job.Rows[i+j])
+				var d sum
+				copy(d[:], h.Sum(nil))
+				carry := size
+				for carry&1 != 0 {
+					d = join(peaks[len(peaks)-1], d)
+					peaks = peaks[:len(peaks)-1]
+					carry >>= 1
+				}
+				peaks = append(peaks, d)
+				size++
+			}
+		}
+		raw := sha256.Sum256(nil)
+		if len(peaks) > 0 {
+			raw = peaks[len(peaks)-1]
+			for j := len(peaks) - 2; j >= 0; j-- {
+				raw = join(peaks[j], raw)
+			}
+		}
+		mapRoot := tree.Root()
+		if size > start {
+			v := must(indexer.IndexMappedBatch(ctx, &kvstore.MappedBatch{StartLeafIdx: start, EndLeafIdx: size, KeyIndices: groups}, nil, size))
+			if v.NewKVSize != size {
+				panic("upstream store skipped raw rows")
+			}
+			mapRoot = must(tree.CommitBatchAndPersist(must(mpt.PrepareBatch(v.ModifiedKeyValueRoots)), int64(size), nil))
+		}
+		result := output{End: size, Raw: hx(raw), Map: hx(mapRoot), Occurrences: count}
+		for _, key := range job.Queries {
+			proof, val, ok, err := tree.ProveKey([]byte(key))
+			check(err)
+			check(mpt.VerifyKey(mapRoot, []byte(key), val, ok, proof))
+			result.Queries = append(result.Queries, lookup{Key: key, Found: ok, Value: hx(val), Proof: proof})
+		}
+		check(out.Encode(result))
+	}
+}
