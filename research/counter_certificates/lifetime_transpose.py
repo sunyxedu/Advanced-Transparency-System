@@ -190,19 +190,26 @@ def birth_leaf(key,t):return TreeHash.leaf(b'LTbirth1'+key+pack('>Q',t))
 
 class History:
     """Every key lives continuously from its declared birth and each new head takes effect at one release."""
-    def __init__(self,epochs,lifetimes,*,method='sqrt',native=None,build_births=True):
-        require(type(epochs)is int and 0<epochs<1<<64 and method in ('sqrt','dyadic','alon'),'invalid release horizon or circuit')
+    def __init__(self,epochs,lifetimes,*,method='sqrt',native=None,build_births=True,allow_gaps=False):
+        require(type(epochs)is int and 0<epochs<1<<64 and method in ('sqrt','dyadic','alon','four'),'invalid release horizon or circuit')
+        require(not (allow_gaps and build_births),'a first-birth table cannot attest interrupted lifetimes')
         self.epochs=epochs;self.native=Native() if native is None else native;f=self.forward=Forward(epochs)
         self.lives=tuple(lifetimes);self.by=defaultdict(list);spans=set()
         for i,(a,b,key,head) in enumerate(self.lives):
             require(type(a)is int and type(b)is int and 0<=a<b<=epochs and word(key) and word(head),'bad source lifetime')
             self.by[key].append((a,b,i));spans.add((a,b))
-        self.keys=sorted(self.by);self.births=Directory(TreeHash,True) if build_births else None
+        self.keys=sorted(self.by) if build_births else list(self.by);self.births=Directory(TreeHash,True) if build_births else None
         for k in self.keys:
             row=self.by[k];row.sort()
-            require(row[-1][1]==epochs and all(x[1]==y[0] for x,y in zip(row,row[1:])),'key lost, duplicated or interrupted')
+            if allow_gaps:
+                require(all(x[1]<=y[0] for x,y in zip(row,row[1:])),'overlapping versions')
+            else:
+                require(row[-1][1]==epochs and all(x[1]==y[0] for x,y in zip(row,row[1:])),'key lost, duplicated or interrupted')
             if build_births:self.births.append_leaf(birth_leaf(k,row[0][0]))
-        if method=='alon':
+        if method=='four':
+            from ordered_lifetime_ranges import fixed_four
+            outputs=fixed_four(f,spans)
+        elif method=='alon':
             from ordered_lifetime_ranges import compile_ranges
             outputs=compile_ranges(f,spans,lifetime_count=len(self.lives))
         else:
@@ -229,7 +236,7 @@ class History:
     def open(self,t,key):
         require(type(t)is int and 0<=t<self.epochs and word(key),'wrong historical lookup')
         row=self.by.get(key,());j=bisect_right(row,t,key=lambda x:x[0])-1
-        if j<0:return None
+        if j<0 or t>=row[j][1]:return None
         i=row[j][2];v=self.entry[i];rank=self.offset[i];f=self.forward
         while f.children[v]:
             left,right=f.children[v];child=left if t<f.high[left] else right

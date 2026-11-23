@@ -154,15 +154,7 @@ def compile_ranges(f, requests, *, lifetime_count=0):
         micros.append(Micro(f,items))
     whole = Factors(f,complete,level,rows)
     outputs = {}
-    # Canonical lexicographic order independently of set traversal or machine hash seeds.
-    by_end = [[] for _ in range(f.n+1)]
-    by_start = [[] for _ in range(f.n)]
-    for a,b in requests:
-        by_end[b].append(a)
-    for b,starts in enumerate(by_end):
-        for a in starts:
-            by_start[a].append(b)
-    for a,b in ((a,b) for a,stops in enumerate(by_start) for b in stops):
+    for a,b in ordered_spans(f.n,requests):
         left,right = a//unit,(b-1)//unit
         if left == right:
             pieces = micros[left].get(a-left*unit,b-left*unit)
@@ -171,5 +163,28 @@ def compile_ranges(f, requests, *, lifetime_count=0):
             if left+1 < right:
                 whole.get(left+1,right,pieces)
             pieces.append(prefix[b-1])
+        outputs[a,b] = f.fold(pieces)
+    return outputs
+
+
+def ordered_spans(n, requests):
+    by_end = [[] for _ in range(n+1)]
+    by_start = [[] for _ in range(n)]
+    for a,b in requests:
+        by_end[b].append(a)
+    for b,starts in enumerate(by_end):
+        for a in starts:
+            by_start[a].append(b)
+    return ((a,b) for a,stops in enumerate(by_start) for b in stops)
+
+
+def fixed_four(f, requests):
+    if not requests:
+        return {}
+    index = Factors(f,list(range(f.n)),2)
+    outputs = {}
+    for a,b in ordered_spans(f.n,requests):
+        pieces = []
+        index.get(a,b,pieces)
         outputs[a,b] = f.fold(pieces)
     return outputs
