@@ -60,18 +60,32 @@ class Native:
         """Alphabetic midpoint prefix codes keep each input at depth <= ceil(log(total/weight))+1."""
         if len(items)<2:return items[0] if items else 0
         width=sum(self.refs[i].count for i in items);bits=(width-1).bit_length()+1
-        points=[];before=0
-        for i in items:
-            w=self.refs[i].count;depth=((width-1)//w).bit_length()+1
-            code=((2*before+w)<<depth)//(2*width)
-            points.append(code<<(bits-depth));before+=w
-        def fold(lo,hi):
-            if hi-lo==1:return items[lo]
-            bit=(points[lo]^points[hi-1]).bit_length()-1
-            require(bit>=0,'coincident weighted input codewords')
-            mid=bisect_left(points,((points[lo]>>bit)+1)<<bit,lo,hi)
-            return self.merge(fold(lo,mid),fold(mid,hi))
-        return fold(0,len(items))
+        # The largest differing bit among adjacent ordered codewords splits the
+        # Patricia tree. Reduce smaller splits first, using its Cartesian tree.
+        operands=[]
+        split_bits=[]
+        before=0
+        previous=None
+        for item in items:
+            weight=self.refs[item].count
+            depth=((width-1)//weight).bit_length()+1
+            code=((2*before+weight)<<depth)//(2*width)
+            point=code<<(bits-depth)
+            if previous is not None:
+                branch=(previous^point).bit_length()
+                require(point>previous,'nonincreasing weighted input codewords')
+                while split_bits and split_bits[-1]<branch:
+                    split_bits.pop()
+                    right=operands.pop()
+                    operands[-1]=self.merge(operands[-1],right)
+                split_bits.append(branch)
+            operands.append(item)
+            previous=point
+            before+=weight
+        while len(operands)>1:
+            right=operands.pop()
+            operands[-1]=self.merge(operands[-1],right)
+        return operands[0]
 
     def at(self,node,rank):
         require(0<=rank<self.refs[node].count,'ordinal outside historical head')

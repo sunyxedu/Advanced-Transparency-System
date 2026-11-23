@@ -82,7 +82,36 @@ def random_source(d,e,seed):
     return frames
 
 
+def check_ordered_shapes():
+    rng = Random(8081)
+    store = Native()
+    powers = [store.leaf(token('weighted'), token('head'))]
+    for _ in range(25):
+        powers.append(store.merge(powers[-1], powers[-1]))
+    for count in range(1, 100):
+        items = [rng.choice(powers) for _ in range(count)]
+        total = sum(store.refs[i].count for i in items)
+        bits = (total - 1).bit_length() + 1
+        codes = []
+        before = 0
+        for i in items:
+            weight = store.refs[i].count
+            depth = ((total - 1) // weight).bit_length() + 1
+            codes.append((((2*before + weight) << depth) // (2*total)) << (bits-depth))
+            before += weight
+
+        def branching(lo, hi):
+            if hi == lo + 1:
+                return items[lo]
+            bit = (codes[lo] ^ codes[hi-1]).bit_length() - 1
+            split = next(j for j in range(lo+1,hi) if (codes[j] ^ codes[lo]) >> bit)
+            return store.merge(branching(lo,split), branching(split,hi))
+
+        require(store.ordered(items) == branching(0,count), 'changed a genuine weighted hash tree')
+
+
 def run():
+    check_ordered_shapes()
     cases=queries=0;k0,k1=token(0),token(1)
     for seq in product(range(4),repeat=4):
         fs=[{k:token((t,k)) for j,k in enumerate((k0,k1)) if (mask>>j)&1} for t,mask in enumerate(seq)]
