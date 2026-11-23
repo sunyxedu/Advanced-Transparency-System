@@ -13,9 +13,12 @@ from check_successor_service import isolated
 import external_prefix_caps as caps
 import flat_sorted_source as flat
 from historical_successor_peaks import HistoricalPaths,schedule
-from labelled_successor_peaks import LabelledCalendar
+from labelled_successor_peaks import LabelledCalendar,LiveLabelledCalendar,PackedSites
 from native_crossover_reader import carriage
 import old_successor_windows as windows
+from online_successor_peaks import Publisher
+from rfc_catalog_query import verify_inclusion
+from single_successor_index import K0,key_step,successor
 from shared_window_service import pack_questions
 import shared_window_codec as codec
 from snapshot_hash_archive import Archive
@@ -41,14 +44,55 @@ def main(case,n,area):
                 costs[label] = dict(words=sum(counts),maximum=max(counts),nonempty=sum(bool(c) for c in counts))
             assert costs['observed']['words']<=costs['universal']['words']
             info['layouts'][f'b{b}-t{t}'] = costs
+    sites = PackedSites.encode(dates,3,1,actual.plan)
+    site_file = store/'sites'
+    site_file.write_bytes(sites.data)
+    decoded = PackedSites(dates,site_file.read_bytes())
+    history = HistoricalPaths(dates,3,1,cut.subroot,planner=decoded.plan)
+    retained = store/'labelled-history'
+    retained.write_bytes(history.dump())
+    history = HistoricalPaths(dates,3,1,cut.subroot,saved=retained.read_bytes(),planner=decoded.plan)
+    assert len(history.saved)==info['layouts']['b3-t1']['observed']['words']
+    universal = HistoricalPaths(dates,3,1,cut.subroot)
+    info['serialized_b3_t1'] = dict(universal=len(universal.dump()),labelled_hashes=retained.stat().st_size,
+                                     labelled_sites=site_file.stat().st_size)
+    # The actual mapper can deliver these (position, key) pairs in chronology; sorting the retained
+    # fixture here only supplies that input. Make the native successor leaves from prior per-key state.
+    events = sorted((p,k,raw) for k,p,raw in index.rows)
+    leaves,chains = [],{}
+    live = LiveLabelledCalendar()
+    online = Publisher(leaves.__getitem__,extra=3,suffix_joins=1,perfect_width=8,planner=live.plan)
+    for target in dates:
+        while online.count < target:
+            p,k,h = events[online.count]
+            prev,state = chains.get(k,(0,K0))
+            point = successor(k,p,prev,state)
+            leaves.append(point)
+            online.append(point)
+            live.append(p,k)
+            chains[k] = p+1,key_step(prev,state,p,h)
+        assert online.issue()==index.occ.at(target).root
+    assert online.suffixes==history.saved
+    generated = online.reader(planner=decoded.plan)
+    maximum = tested = 0
+    for target,root in online.heads.items():
+        state = generated.plan(target)
+        for start,width,can in zip(state.starts,state.widths,state.licensed):
+            if can:
+                pos = start+width//2
+                online.fresh = 0
+                path,folds = generated.at(target,pos)
+                verify_inclusion(target,pos,leaves[pos],root,path)
+                maximum = max(maximum,online.fresh+folds)
+                tested += 1
+    assert maximum<=online.join_bound()
+    info['online_b3_t1'] = dict(perfect_width=8,held_perfect=len(online.perfect),held_suffixes=len(online.suffixes),
+                                  required_heads=len(online.heads),publish_perfect_joins=online.perfect_joins,
+                                  publish_fold_joins=online.fold_joins,direct_paths=tested,max_observed_joins=maximum,
+                                  promised_joins=online.join_bound())
     if cert:
         original = json.loads((source.ROOT/(case+str(n))/'old-cuts/verified.json').read_bytes())
         info['readers'] = {}
-        history = HistoricalPaths(dates,3,1,cut.subroot,planner=actual.plan)
-        retained = store/'labelled-history'
-        retained.write_bytes(history.dump())
-        history = HistoricalPaths(dates,3,1,cut.subroot,saved=retained.read_bytes(),planner=actual.plan)
-        assert len(history.saved)==info['layouts']['b3-t1']['observed']['words']
         for role in ('ordinary','grouped'):
             q = workload(s,role)
             held = [[v['epoch'],bytes.fromhex(v['per_key_root'])] for v in original if v['role']==role]

@@ -122,3 +122,64 @@ class LabelledCalendar:
             j = bisect_right(sites,d)
             return d - (sites[j-1] if j else 0) <= joins
         return Schedule(generic.widths,generic.starts,generic.depths,sites,tuple(map(covered,generic.depths)))
+
+
+class PackedSites:
+    """Persist just the old native suffix choices independently of provider labels; durations come from the calendar."""
+    def __init__(self,dates,data):
+        self.offsets = {}
+        at = 0
+        for n in sorted(set(dates)):
+            width = max(0,n.bit_count()-2)
+            self.offsets[n] = at,width
+            at += width
+        if type(data) is not bytes or len(data)!=(at+7)//8 or (at%8 and data[-1]>>(at%8)):
+            raise ValueError('invalid historical site bitmap')
+        self.data = data
+
+    @classmethod
+    def encode(cls,dates,extra,joins,planner):
+        dates = sorted(set(dates))
+        total = sum(max(0,n.bit_count()-2) for n in dates)
+        data = bytearray((total+7)//8)
+        at = 0
+        for n in dates:
+            width = max(0,n.bit_count()-2)
+            for depth in planner(n,extra,joins).sites:
+                if not 1<=depth<=width:
+                    raise ValueError('nonexistent native suffix')
+                bit = at+depth-1
+                data[bit//8] |= 1<<(bit%8)
+            at += width
+        return cls(dates,bytes(data))
+
+    def plan(self,n,extra,joins):
+        at,width = self.offsets[n]
+        sites = tuple(j+1 for j in range(width) if self.data[(at+j)//8] & (1<<((at+j)%8)))
+        base = schedule(n,extra,joins)
+        def covered(d):
+            j = bisect_right(sites,d)
+            return d-(sites[j-1] if j else 0)<=joins
+        return Schedule(base.widths,base.starts,base.depths,sites,tuple(map(covered,base.depths)))
+
+
+class LiveLabelledCalendar(LabelledCalendar):
+    """The same peak masks can be planned at issuance from chronological rows received so far."""
+    def __init__(self):
+        self.positions = {}
+        self.chronology = self.positions.values()
+        self.count = 0
+        self.last = None
+
+    def append(self,raw_position,key):
+        if raw_position<0 or (self.last is not None and self.last >= (raw_position,key)):
+            raise ValueError('out-of-order normalized original occurrence')
+        self.last = raw_position,key
+        if raw_position:
+            self.positions.setdefault(key,[]).append(self.count)
+        self.count += 1
+
+    def plan(self,n,extra,joins):
+        if n>self.count:
+            raise ValueError('historical source not yet available')
+        return super().plan(n,extra,joins)
