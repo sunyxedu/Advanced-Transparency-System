@@ -95,7 +95,7 @@ def respond(reader, original, query, kind, *, covering_epoch=None):
         if i >= 0:
             part = roots[i]
     return named_patricia_source.response(Points(reader), u, (name,n,raw,lo,hi,latest), part,
-                                          original.tree.at(cover.size), original.raw)
+                                          original.tree.at(view.size), original.raw)
 
 
 def read(held, query, packet, kind):
@@ -117,5 +117,5 @@ def read(held, query, packet, kind):
         require(bound == (claimed.posting if claimed else None), 'different source posting terminal')
         return claimed
 
-    return named_patricia_source.read(None, root, held.cover_view, (name,n,raw,lo,hi,latest), packet,
-                                      verify_point=verify_point)
+    return named_patricia_source.read(None, root, view, (name,n,raw,lo,hi,latest), packet,
+                                      verify_point=verify_point, posting_extent=held.cover_view.size)
