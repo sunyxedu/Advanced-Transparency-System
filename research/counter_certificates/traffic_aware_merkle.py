@@ -35,13 +35,16 @@ def pair_tree(accounts,edges,alpha=Fraction(0)):
     return _huffman(forest)
 
 
-def heaviest_tree(traffic):
+def heaviest_tree(traffic,ties='lex'):
     """Published Algorithm 7 at zero threshold. Frequencies are counts of transactions containing each key."""
     weights=Counter()
     for members,freq in traffic.items():
         for k in members:weights[k]+=freq
     remaining=set(weights);forest=[]
-    for members,_ in sorted(traffic.items(),key=lambda v:(-v[1],v[0])):
+    ordered=list(traffic.items())
+    if ties in ('lex','reverse'):ordered.sort(key=lambda v:v[0],reverse=ties=='reverse')
+    elif ties!='first':raise ValueError('unknown transaction tie policy')
+    for members,_ in sorted(ordered,key=lambda v:-v[1]):
         actual=[k for k in members if k in remaining]
         if not actual:continue
         remaining.difference_update(actual)
@@ -126,6 +129,31 @@ class Training:
             if not taken[i]:forest.append((int(weights[i]) or self.weights[k],k,k))
         return _huffman(forest)
 
+    def best_first(self):
+        """Etemad–Mahmoody–Evans (2018), using one keyword per release and true incident file sets."""
+        signatures=dict.fromkeys(self.names,0);offset=0
+        for keys,count in self.traffic.items():
+            dates=((1<<count)-1)<<offset;offset+=count
+            for k in keys:signatures[k]|=dates
+        groups={}
+        for k,mask in signatures.items():groups.setdefault(mask,[]).append(k)
+        masks=list(groups);shapes=[_subtree(keys,{k:1 for k in keys}) for keys in groups.values()]
+        if not masks:return None
+        # An identical-signature pair costs |m| and can never be involved in a cheaper
+        # pair. Resolve equal-cost ties in favor of these duplicate pairs first. They
+        # therefore commute with all prior, strictly cheaper, unrelated merges.
+        active=set(range(len(masks)))
+        heap=[((masks[a]|masks[b]).bit_count(),a,b) for b in range(len(masks)) for a in range(b)]
+        heapify(heap)
+        while len(active)>1:
+            _,a,b=heappop(heap)
+            if a not in active or b not in active:continue
+            active.remove(a);active.remove(b);j=len(masks)
+            masks.append(masks[a]|masks[b]);shapes.append(_tree(shapes[a],shapes[b]))
+            for i in active:heappush(heap,((masks[i]|masks[j]).bit_count(),i,j))
+            active.add(j)
+        return shapes[active.pop()]
+
     def partition(self,passes=2):
         """Algorithm 3, recursive balanced Kernighan–Lin bisection with exact highest-gain pairs."""
         import numpy as np
@@ -161,8 +189,9 @@ class Training:
             return _tree(bisect(ids[~side]),bisect(ids[side]))
         return bisect(np.arange(len(self.names))) if self.names else None
 
-    def shape(self,method,*,alpha=Fraction(1,5),kl_passes=2):
-        if method=='heaviest':return heaviest_tree(self.traffic)
+    def shape(self,method,*,alpha=Fraction(1,5),kl_passes=2,ties='lex'):
+        if method=='heaviest':return heaviest_tree(self.traffic,ties)
+        if method=='best-first':return self.best_first()
         if method=='huffman':return _subtree(self.names,self.weights)
         if method=='pairs':return self.pairs_first(alpha)
         if method in ('partition','partition-balance'):

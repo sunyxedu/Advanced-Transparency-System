@@ -2,6 +2,7 @@
 
 from fractions import Fraction
 from itertools import combinations
+from random import Random
 from traffic_aware_merkle import Training,codes,flatten,pair_tree,paper_score,weight_balance
 
 
@@ -29,7 +30,22 @@ def check():
     # The new primary control is used directly on whole release sets.
     h=Training([(0,1,2),(0,1,2),(3,4),(1,3),(5,)]).shape('heaviest')
     assert set(flatten(h))==set(range(6))
-    print('Figure 7 pair score 3.82, weight-balance 4.11, combined 4.44; 1,275 native path identities')
+    rng=Random(51657)
+    for _ in range(80):
+        n=rng.randrange(2,7);data=[tuple(range(n))]
+        data.extend(tuple(sorted(rng.sample(range(n),rng.randint(1,n)))) for _ in range(rng.randrange(7)))
+        shape=Training(data).best_first();siblings=set()
+        def mark(v):
+            if type(v) is int:return 1<<v
+            a,b=map(mark,v);siblings.add(tuple(sorted((a,b))));return a|b
+        mark(shape)
+        def pop(mask):return sum(any(mask>>k&1 for k in q) for q in data)
+        def legal(active):
+            if len(active)==1:return True
+            pairs=list(combinations(sorted(active),2));best=min(pop(a|b) for a,b in pairs)
+            return any(legal((active-{a,b})|{a|b}) for a,b in pairs if (a,b) in siblings and pop(a|b)==best)
+        assert legal({1<<k for k in range(n)})
+    print('Figure 7 pair score 3.82, weight-balance 4.11, combined 4.44; 1,275 path identities and 80 direct greedy checks')
 
 
 if __name__=='__main__':check()
