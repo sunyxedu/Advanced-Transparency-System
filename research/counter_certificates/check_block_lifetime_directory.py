@@ -57,7 +57,7 @@ def check():
     pub.append({})
     pub.flush()
     assert answer(held, key(0), pub.open(1, key(0))) is None
-    for width, method in product((1, 2, 3, 12), ('sqrt', 'linear')):
+    for width, method in product((1, 2, 3, 12), ('sqrt', 'linear', 'linear-density')):
         pub = Publisher(width, method=method)
         eager = Publisher(width, eager=True, method=method)
         for t in range(16):

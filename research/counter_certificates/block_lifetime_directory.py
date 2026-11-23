@@ -106,7 +106,7 @@ class Block:
 class Publisher:
     def __init__(self, window, *, stable=False, eager=False, native=None, method="sqrt"):
         require(type(window) is int and window > 0, 'invalid release window')
-        require(method in ("sqrt", "dyadic", "alon", "linear"), "unknown lifetime compiler")
+        require(method in ("sqrt", "dyadic", "alon", "linear", "linear-density"), "unknown lifetime compiler")
         self.method = method
         self.window = window
         self.stable = stable
@@ -176,9 +176,9 @@ class Publisher:
                     end = versions[i + 1][0] if i + 1 < len(versions) else size
                     spans.append((start, end, label(key), row.digest()))
             native = self.slots.native
-            if self.method == 'linear':
+            if self.method in ('linear','linear-density'):
                 from linear_lifetime_archive import LinearHistory, paired
-                local = LinearHistory(size, spans)
+                local = LinearHistory(size, spans, density_aware=self.method=='linear-density')
                 self.local_joins += local.joins
                 outside = native.refs[self.slots.materialize(outer)]
                 next_roots = [paired(outside, inside) for inside in local.roots]
@@ -231,7 +231,7 @@ class Publisher:
 
     @property
     def joins(self):
-        extra = self.local_joins + self.top_joins if self.method == "linear" else 0
+        extra = self.local_joins + self.top_joins if self.method in ("linear","linear-density") else 0
         return len(self.slots.native.pairs) + extra
 
 

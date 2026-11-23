@@ -72,7 +72,7 @@ def pack_archive(publisher):
         for t, node in enumerate(local.current, block.first):
             inside = copy(local.native, node)
             roots.append(store(publisher.roots[t], outside, inside) if outside and inside else outside or inside)
-    tag = b'BLfile02' if publisher.method=='linear' else b'BLfile01'
+    tag = b'BLfile02' if publisher.method in ('linear','linear-density') else b'BLfile01'
     return wire.encode([tag, keys, history, nodes, blocks, roots])
 
 
