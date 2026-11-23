@@ -7,7 +7,7 @@ import json
 from random import Random
 
 from check_optional_byte_budget import Costs
-from go_checksum_transport import FULL,candidates,restore
+from go_checksum_transport import FULL,candidates,restore,version_field,version_back
 import shared_window_genesis as genesis
 
 
@@ -45,6 +45,9 @@ def check():
                 assert restore(offered,raw_rows=True)[-1]==rows[:size];checked+=1
     bad=[b'RGfull01',[],[1],1,genesis.record_tape([b'not a Go checksum record'],1)]
     assert not list(candidates(bad))
+    versions=[b'v0.0.0-20190801102259-aabbccddeeff',b'v1.1.1',b'v2.0.0-19991231235959-00ff11ee22dd+incompatible',
+              b'v0.0.0-20240230011213-0f0f1a1a0000']*3
+    for variant in range(3):assert version_back(version_field(versions,variant),len(versions))==versions
     assert 0<nonempty<models
     return dict(checked_weighted_closures=models,nonempty_optima=nonempty,verified_checksum_layouts=checked)
 
