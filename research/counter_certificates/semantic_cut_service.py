@@ -15,7 +15,8 @@ from monotone_graph import Reader
 from packed_digit_runs import require
 import rank_batch_service as native
 import rank_envelope_batch as raw
-from semantic_cut_replay import EMPTY, Gap, Head, determine, interval, positions, required_prefixes
+import semantic_cut_headers as headers
+from semantic_cut_replay import EMPTY, EMPTY_TAIL, Gap, Head, determine, interval, positions, required_prefixes
 import shared_issuance_cover as issuance
 from vindex_history import uint
 
@@ -46,16 +47,19 @@ def _basis(source, reqs, samples, issued):
     return final.size, views, pins, windows
 
 
-def _gaps(n, samples, views, windows, paths):
+def _gaps(n, samples, views, windows, paths, first):
     by_key = {k: [] for k in windows}
-    previous = dict.fromkeys(windows, EMPTY)
+    previous = dict.fromkeys(windows, EMPTY if first else EMPTY_TAIL)
     start = 0
     for i, path in zip(samples, paths, strict=True):
         view = views[i]
-        roots = native.directory_read(view.mapping, windows, path)
         require(start < view.size <= n, "nonincreasing sampled raw sizes")
-        for k, history in roots.items():
-            after = Head(history[0].count, history[0].first, history[0].last) if history else EMPTY
+        if first:
+            roots = native.directory_read(view.mapping, windows, path)
+            values = {k: Head(v[0].count, v[0].first, v[0].last) if v else EMPTY for k, v in roots.items()}
+        else:
+            values = headers.read(view.mapping, windows, view.size, path)
+        for k, after in values.items():
             by_key[k].append(Gap.between(start, view.size, previous[k], after))
             previous[k] = after
         start = view.size
@@ -90,13 +94,14 @@ def _answered(reqs, gaps, observed, end):
     return result
 
 
-def build(s, reqs, samples):
+def build(s, reqs, samples, *, first=True):
     source = s.sources["ordinary"]
     ids = sorted({r[0] for r in reqs} | set(samples))
     issued = s.catalogues["ordinary"].prove(ids)
     n, views, pins, windows = _basis(source, reqs, samples, issued)
-    paths = [_dated_directory(s.ordinary, i, windows) for i in samples]
-    gaps = _gaps(n, samples, views, windows, paths)
+    paths = ([_dated_directory(s.ordinary, i, windows) for i in samples] if first else
+             [headers.make(s.ordinary.native[i], windows, views[i].size) for i in samples])
+    gaps = _gaps(n, samples, views, windows, paths, first)
     truth = occurrences(s.labels[:n], windows)
     spans = required_prefixes(gaps, truth, windows, (0,))
     end = spans[0][1] if spans else 0
@@ -105,18 +110,20 @@ def build(s, reqs, samples):
     opened = [*range(end), *extra]
     siblings = bytearray()
     raw._raw_packet(s.tree.at(n), raw._params(n, pins), opened, pins, siblings)
-    return [b"SCheads1", list(samples), issued, paths, list(s.raw[:end]), [s.raw[p] for p in extra], bytes(siblings)]
+    return [b"SCheads1" if first else b"SClasts1", list(samples), issued, paths, list(s.raw[:end]),
+            [s.raw[p] for p in extra], bytes(siblings)]
 
 
 def read(source, reqs, body, trust, reader, wasm, *, samples=None):
-    require(type(body) is list and len(body) == 7 and body[0] == b"SCheads1", "incorrect semantic head packet")
+    require(type(body) is list and len(body) == 7 and body[0] in (b"SCheads1", b"SClasts1"),
+            "incorrect semantic head packet")
     _, ids, issued, paths, prefix, additional, proof = body
     require(type(ids) is list and (samples is None or ids == list(samples)), "unapproved semantic sample selection")
     n, views, pins, windows = _basis(source, reqs, ids, issued)
     require(type(paths) is list and len(paths) == len(ids) and type(prefix) is list and len(prefix) <= n
             and type(additional) is list and all(type(p) is bytes for p in [*prefix, *additional]),
             "invalid semantic observation rows")
-    gaps = _gaps(n, ids, views, windows, paths)
+    gaps = _gaps(n, ids, views, windows, paths, body[0] == b"SCheads1")
     labels = []
     if prefix:
         require(sha256(Path(wasm).read_bytes()).digest() == trust.policy, "wrong executable mapper")

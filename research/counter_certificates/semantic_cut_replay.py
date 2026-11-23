@@ -34,6 +34,23 @@ EMPTY = Head(0, -1, -1)
 
 
 @dataclass(frozen=True)
+class Tail:
+    count: int
+    last: int
+
+    @classmethod
+    def of(cls, positions):
+        return cls(positions.bit_count(), positions.bit_length() - 1)
+
+    def check(self, end):
+        require((0 < self.count <= self.last + 1 <= end) if self.count else self.last == -1,
+                "invalid outer posting head")
+
+
+EMPTY_TAIL = Tail(0, -1)
+
+
+@dataclass(frozen=True)
 class Gap:
     start: int
     end: int
@@ -47,19 +64,23 @@ class Gap:
         before.check(start)
         if after is None:
             return cls(start, end, 0, interval(start, end), None)
+        require(type(before) is type(after), "different sampled descriptor types")
         after.check(end)
         count = after.count - before.count
         require(0 <= count <= end - start, "nonmonotone posting count")
         if not count:
             require(before == after, "unchanged count changed its extrema")
             return cls(start, end, 0, 0, 0)
-        require(start <= after.last and
-                (after.first == before.first if before.count else after.first >= start),
-                "incompatible successive posting extrema")
+        require(start <= after.last, "incompatible successive last positions")
         positive = 1 << after.last
-        if not before.count:
-            positive |= 1 << after.first
-        free = interval(max(start, after.first), after.last + 1) & ~positive
+        low = start
+        if isinstance(after, Head):
+            require(after.first == before.first if before.count else after.first >= start,
+                    "incompatible successive first positions")
+            if not before.count:
+                positive |= 1 << after.first
+                low = after.first
+        free = interval(low, after.last + 1) & ~positive
         count -= positive.bit_count()
         require(0 <= count <= free.bit_count(), "infeasible posting change")
         return cls(start, end, positive, free, count)
@@ -111,7 +132,8 @@ def required_prefixes(by_key, actual, windows, restarts):
     require(restarts and restarts[0] == 0 and all(a < b for a, b in zip(restarts, restarts[1:])),
             "unordered runnable starts")
     for key, queries in windows.items():
-        require(set(restarts) <= {g.start for g in by_key[key]}, "a runnable start needs its sampled counts")
+        starts = {g.start for g in by_key[key]} or {0}
+        require(set(restarts) <= starts, "a runnable start needs its sampled counts")
         truth = actual[key]
         sensitive = demand(truth, queries)
         for gap in by_key[key]:

@@ -3,8 +3,8 @@
 from itertools import combinations
 from random import Random
 
-from check_semantic_cut_replay import answer, summary
-from semantic_cut_replay import Head, demand
+from check_semantic_cut_replay import answer
+from semantic_cut_replay import Head, Tail, demand
 from semantic_cut_schedule import constraints, optimum, stab
 
 
@@ -13,17 +13,23 @@ def choices(dates):
         yield from combinations(dates, size)
 
 
-def check_swaps():
+def summary(bits, cuts, first):
+    family = Head if first else Tail
+    return tuple(family.of(bits & ((1 << t) - 1)) for t in cuts)
+
+
+def check_swaps(first):
     examined = 0
     for n in range(1, 10):
         for bits in range(1 << n):
-            old = summary(bits, range(1, n + 1))
+            old = summary(bits, range(1, n + 1), first)
             for i, j in combinations(range(n), 2):
                 if ((bits >> i) ^ (bits >> j)) & 1 == 0:
                     continue
                 other = bits ^ (1 << i) ^ (1 << j)
-                changed = [t for t, (x, y) in enumerate(zip(old, summary(other, range(1, n + 1))), 1) if x != y]
-                if old[-1] == Head.of(other):
+                other_samples = summary(other, range(1, n + 1), first)
+                changed = [t for t, (x, y) in enumerate(zip(old, other_samples), 1) if x != y]
+                if old[-1] == other_samples[-1]:
                     next_true = next(k for k in range(j + 1, n) if bits >> k & 1)
                     assert changed == list(range(i + 1, next_true + 1))
                 else:
@@ -32,7 +38,7 @@ def check_swaps():
     return examined
 
 
-def optimality():
+def optimality(first):
     rng = Random(5632)
     checks = families = 0
     for n in range(1, 10):
@@ -51,23 +57,24 @@ def optimality():
             for k, truth in actual.items():
                 gold = [answer(truth, *q) for q in windows[k]]
                 rivals[k] = [(v, (v ^ truth) & -(v ^ truth)) for v in range(1 << n)
-                             if Head.of(v) == Head.of(truth) and [answer(v, *q) for q in windows[k]] != gold]
+                             if summary(v, [n], first) == summary(truth, [n], first)
+                             and [answer(v, *q) for q in windows[k]] != gold]
             options = []
             for cut in choices(dates):
                 penalty = max((low.bit_length() for k in actual for v, low in rivals[k]
-                               if summary(v, cut) == summary(actual[k], cut)), default=0)
+                               if summary(v, cut, first) == summary(actual[k], cut, first)), default=0)
                 options.append((len(cut), penalty))
             sensitive = {k: demand(x, windows[k]) for k, x in actual.items()}
             for t in range(n + 1):
-                plan = stab(constraints(actual, sensitive, t), dates)
+                plan = stab(constraints(actual, sensitive, t, first=first), dates)
                 need = min((w for w, p in options if p <= t), default=None)
                 assert (None if plan is None else len(plan)) == need
                 checks += 1
             for w in range(len(dates) + 1):
-                t, chosen = optimum(n, dates, w, actual, windows)
+                t, chosen = optimum(n, dates, w, actual, windows, first=first)
                 assert t == min(p for b, p in options if b <= w)
                 for k in actual:
-                    assert not any(low.bit_length() > t and summary(v, chosen) == summary(actual[k], chosen)
+                    assert not any(low.bit_length() > t and summary(v, chosen, first) == summary(actual[k], chosen, first)
                                    for v, low in rivals[k])
                 checks += 1
     return families, checks
@@ -75,5 +82,9 @@ def optimality():
 
 if __name__ == "__main__":
     import json
-    cases, checked = optimality()
-    print(json.dumps(dict(exact_swap_signatures=check_swaps(), multisource_families=cases, budget_queries=checked)))
+    result = {}
+    for first in (False, True):
+        cases, checked = optimality(first)
+        result["full" if first else "outer"] = dict(exact_swap_signatures=check_swaps(first),
+                                                      multisource_families=cases, budget_queries=checked)
+    print(json.dumps(result))

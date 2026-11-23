@@ -52,7 +52,8 @@ def check_negative(s, qs, packet):
         trial("missing native directory material", qs, p)
     if packet[4]:
         p = deepcopy(packet)
-        p[4][0] += b"!"
+        replacement = next(v for v in s.raw if v != p[4][0])
+        p[4][0] = replacement
         trial("changed mapped raw data", qs, p)
         p = deepcopy(packet)
         p[4].pop()
@@ -95,10 +96,10 @@ def controls(s, folder, cohort, reqs, gold):
     return out
 
 
-def run(case, n):
+def run(case, n, first):
     s = obtain(case, n)
     folder = CONTROL / (case + str(n))
-    dest = ROOT / (case + str(n))
+    dest = ROOT / (case + str(n)) / ("" if first else "outer")
     dest.mkdir(exist_ok=True, parents=True)
     dates = [v.size for v in s.views["ordinary"][1:]]
     indices = {d: i for i, d in enumerate(dates, 1)}
@@ -111,13 +112,13 @@ def run(case, n):
         plans = {}
         schedules = []
         for w in range(len(dates)):
-            t, chosen = optimum(n, dates[:-1], w, truth, windows)
+            t, chosen = optimum(n, dates[:-1], w, truth, windows, first=first)
             epochs = tuple(indices[d] for d in [*chosen, n])
             schedules.append(dict(extra_budget=w, chosen_dates=chosen, first_stop=t))
             if epochs in plans:
                 assert t == plans[epochs]["replayed"]
                 continue
-            p = service.build(s, qs, epochs)
+            p = service.build(s, qs, epochs, first=first)
             z, b, _ = carriage([b"SCcold01", s.receipts["ordinary"].read_bytes(), s.signature, p])
             wire = min(z, b, key=len)
             (dest / (label + "-" + "-".join(map(str, epochs)) + ".packet")).write_bytes(wire)
@@ -132,7 +133,7 @@ def run(case, n):
                              controls=controls(s, folder, label, qs, gold),
                              answer_vector_sha256=sha256(caps.encode(gold)).hexdigest())
         print(case, label, [(k, r["replayed"], r["cold_bytes"]) for k, r in plans.items()], flush=True)
-    report = dict(case=case, size=n, issued=dates, signed_size=s.sources["ordinary"][2],
+    report = dict(case=case, size=n, first_disclosed=first, issued=dates, signed_size=s.sources["ordinary"][2],
                   signed_root=s.sources["ordinary"][3].hex(), cohorts=result)
     (dest / "checked.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
 
@@ -140,5 +141,6 @@ def run(case, n):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("case", choices=("go", "sabre"))
+    p.add_argument("--outer", action="store_true", help="leave the first occurrence inside the opaque original terminal")
     args = p.parse_args()
-    run(args.case, 144 if args.case == "go" else 464)
+    run(args.case, 144 if args.case == "go" else 464, not args.outer)
