@@ -58,18 +58,23 @@ def material(target):
         start = len(job)
         job.extend(pack(">II", manifest.count, len(manifest.rows)) + b"".join(manifest.roots))
         offset = len(job)
+        existing = []
         for (key, ref), group, update in zip(manifest.rows, witness[1], witness[2], strict=True):
             job.extend(key.to_bytes(32, "big") + compact_ref(ref))
+            start_hint = len(job)
             job.extend(pack(">Q", (1 << 64) - 1 if group is None else group))
             change = nested_terminal.Update(tuple(item_from(v) for v in update[0]), update[1], update[2])
             compact_update(job, change, known=False)
+            if group is not None:
+                existing.append((start_hint, len(job)))
         after_updates = len(job)
         job.extend(pack(">I", len(witness[-1])))
         for left, key, value, right in witness[-1]:
             job.extend(left + key + pack(">I", len(value)) + value + right)
         tail.append_leaf(tail_leaf(archive.latest))
         steps.append(dict(size=archive.latest.size, **counts, tile_bytes=offset-start-8,
-                          keys_and_posting_updates_bytes=after_updates-offset, old_avl_bytes=len(job)-after_updates))
+                          keys_and_posting_updates_bytes=after_updates-offset, old_avl_bytes=len(job)-after_updates,
+                          frame_offset=start, rows_offset=offset, nodes_offset=after_updates, existing_hints=existing))
     endpoint = source.ordinary.states[target]
     job.extend(endpoint.state.mapping + path(source.ordinary.directory, target))
     claim = b"CLseal01" + bytes.fromhex(previous_image) + previous + pack(">Q", target) + tail.root()
