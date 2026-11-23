@@ -185,13 +185,15 @@ def _proof(layout, ptr, name, get, digest):
 
 class Packed:
     """Seek old roots, branch fields, occupant keys and opaque sibling hashes in the standalone fixed-band file."""
-    def __init__(self,file):
+    def __init__(self,file,*,layout=None):
         self.file=file
         self.reads=0
         tag,prefix,keys,leaves,forks,epochs,kw,bw,pw=HEADER.unpack(self.read(0,HEADER.size))
         require(tag==b'BPstore1' and 0<epochs and 1<=kw<=8 and 1<=pw<=8 and bw==(1 if prefix==0 else 2),
                 'invalid compact native history header')
-        self.layout=Layout(prefix);self.keys,self.leaves,self.forks,self.epochs=keys,leaves,forks,epochs
+        require(layout is None or layout.prefix==prefix,'archive uses a different routing format')
+        self.layout=Layout(prefix) if layout is None else layout
+        self.keys,self.leaves,self.forks,self.epochs=keys,leaves,forks,epochs
         self.kw,self.bw,self.pw=kw,bw,pw
         self.leaf_start=HEADER.size+32*keys;self.leaf_width=kw+48+32
         self.branch_start=self.leaf_start+leaves*self.leaf_width;self.branch_width=bw+2*pw+32
