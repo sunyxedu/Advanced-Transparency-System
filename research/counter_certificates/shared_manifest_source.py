@@ -174,6 +174,12 @@ def disclose(source, signed, packet, sumdb=None):
 
 
 def open_frames(source, manifests, signed, sumdb=None):
+    check_frame_chain(source,manifests)
+    return _rebuild(source.trust, manifests, signed, sumdb)
+
+
+def check_frame_chain(source,manifests):
+    """Bind all supplied frame preimages to the already verified cumulative source."""
     p = source.trust.rules()
     chain, base = p.initial_vm, 0
     require(len(manifests)==source.epochs, "different certified publication count")
@@ -183,7 +189,6 @@ def open_frames(source, manifests, signed, sumdb=None):
         chain = sha256(b"CPCHAIN1" + chain + m.statement()).digest()
         base += m.count
     require((base, chain) == (source.size, source.target), "disclosure does not open the certified original source")
-    return _rebuild(source.trust, manifests, signed, sumdb)
 
 
 def verify(trust, receipt, host, signed, packet, sumdb=None):
@@ -226,5 +231,18 @@ def _rebuild(trust, manifests, signed, sumdb):
     p=trust.rules()
     by_key,endpoints,last,grouped_views=_histories(trust,manifests)
     n,root=signed_link(trust.origin,signed,last.cut,sumdb)
+    return Projection(manifests,by_key,(p,endpoints[-1],n,root),groups.VerifiedGroupSource(p,last,n,root),
+                      tuple(s.state for s in endpoints),grouped_views)
+
+
+def open_issued_frames(source,manifests,issuer,verified):
+    """Use the signed origin already checked by the stock native issuer verifier."""
+    check_frame_chain(source,manifests)
+    p=source.trust.rules()
+    by_key,endpoints,last,grouped_views=_histories(source.trust,manifests)
+    require(issuer in ('ordinary','grouped') and verified[0].scope==p.scope and
+            (endpoints[-1] if issuer=='ordinary' else last)==verified[1],
+            'typed issuer endpoint including historical states and raw head differs')
+    n,root=verified[2:]
     return Projection(manifests,by_key,(p,endpoints[-1],n,root),groups.VerifiedGroupSource(p,last,n,root),
                       tuple(s.state for s in endpoints),grouped_views)

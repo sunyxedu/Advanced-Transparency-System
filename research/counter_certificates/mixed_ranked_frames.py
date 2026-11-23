@@ -169,7 +169,11 @@ class Publisher:
         return make(self.ends,chosen,{p:self.s.raw[p] for p in ids},self.s.labels,self.questions,
                     (self.s.reader,self.s.wasm),self.s.trust.policy,**prices)
 
-    def body(self,chosen,*,layout=2,state_program=None,kept=None,trade_hashes=True):
+    def explicit(self,chosen):
+        ids=_coordinates(self.ends,chosen)
+        return [False,lp.patch_labels(self.questions,self.ends[-1],ids,{},truth=self.s.labels)]
+
+    def body(self,chosen,*,layout=2,state_program=None,kept=None,trade_hashes=True,run_mapper=True):
         chosen=set(chosen)
         require(all(type(i) is int and 0<=i<len(self.ends) for i in chosen),'invalid original replay set')
         ids=_coordinates(self.ends,chosen)
@@ -203,13 +207,13 @@ class Publisher:
         word_stats=dict(hash_words=0,root_words=0)
         if partial:
             cache_key=(tuple(sorted(chosen)),tuple(records))
-            if cache_key not in self.partial_guesses:
+            if run_mapper and cache_key not in self.partial_guesses:
                 try:
                     guess=_run_prediction((self.s.reader,self.s.wasm),self.s.trust,self.ends,chosen,records)
                     self.partial_guesses[cache_key]=(True,guess)
                 except (RuntimeError,ValueError,BrokenPipeError,AssertionError):
                     self.partial_guesses[cache_key]=(False,{})
-            predict,guess=self.partial_guesses[cache_key]
+            predict,guess=self.partial_guesses[cache_key] if run_mapper else (False,{})
             advice=None if predict and all(guess.get(p,set())==v for p,v in labels.items()) else [
                 predict,lp.patch_labels(self.questions,n,labels,guess,truth=self.s.labels)]
             hidden=bytearray()
@@ -242,7 +246,13 @@ class Publisher:
             cuts.update(extra)
         else:
             physical=known_nodes(records)
-            advice=state_program if state_program is not None else self.feedback(chosen,labels)
+            require(run_mapper or state_program is None,'conflicting predictor settings')
+            if state_program is not None:
+                advice=state_program
+            elif run_mapper:
+                advice=self.feedback(chosen,labels)
+            else:
+                advice=self.explicit(chosen)
         proof,stats=rank.encode(self.s.tree.at(n),forest,requests,claimed,pins,self.s.raw,derive_roots=True,bulk=True,
                                 extra_cuts=cuts,known_raw=physical)
         stats.update(disclosed_replay_rows=len(records),**word_stats)
@@ -250,7 +260,7 @@ class Publisher:
                 advice,bytes(header),None if any(q[1]==n for q in self.questions) else cover,proof],stats
 
 
-def read_projection(original,signed,note,questions,body,mapper,*,kind='ordinary',held=()):
+def read_projection(original,signed,note,questions,body,mapper,*,kind='ordinary',held=(),verified_issuer=None):
     require(kind in ('ordinary','grouped') and type(body) is list and len(body)==9 and body[0]==TAG,'wrong original mixed source')
     _,ends,mask,layout,tape,feedback,header,cover,proof=body
     n=original.size
@@ -353,7 +363,8 @@ def read_projection(original,signed,note,questions,body,mapper,*,kind='ordinary'
                     index[key]+=1
                 m=manifest.Manifest(original.trust.policy,bounds[i],stop-bounds[i],tiles,tuple(items))
             frames.append(m)
-        p=carry.open_frames(original,tuple(frames),signed,note)
+        p=(carry.open_frames(original,tuple(frames),signed,note) if verified_issuer is None else
+           carry.open_issued_frames(original,tuple(frames),*verified_issuer))
         context,views=(p.binary,p.binary_views) if kind=='ordinary' else (p.grouped,p.grouped_views)
         checked_requests(kind,questions,context,dict(enumerate(views)))
         for role,i,h in held:
