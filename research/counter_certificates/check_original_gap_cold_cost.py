@@ -214,8 +214,22 @@ def audit_received(case,n,area,folder):
             'audited packets have different original signed controls')
     expected=(area/'native.receipt').read_bytes() if case!='go' else b''
     require(page[3]==expected,'incoming stock receipt differs from the originally verified artifact')
-    total=sum(map(len,genesis.records(raw[4],raw[3],n)))
-    return total,sha256(expected).hexdigest() if expected else None
+    original=genesis.records(raw[4],raw[3],n)
+    total=sum(map(len,original))
+    source=[gaps.sparse_opened(v,terms=page[0]==b'RGpage01') for v in page[2]]
+    require(len(source)==n and all(r.n==len(v) and r.digest==TreeHash.leaf(v)
+            for r,v in zip(source,original,strict=True)),'a received sparse leaf differs from its literal original')
+    visible=sum(len(chunk) for r in source for _,chunk in r.chunks)
+    spans=sum(len(r.chunks) for r in source)
+    base64=sum(4*((len(v)+2)//3) for v in original)
+    groups=[b-a for a,b in zip([0,*dates[:-1]],dates,strict=True)]
+    # Native sparse ABI = two leading u32, two u32 per row, then two u32 per copied chunk.
+    # Wasm host receives a JSON array of base64 strings and a newline per transport call.
+    ipc={'gap-gcc':8+8*n+8*spans+visible,
+         'literal-gcc':8+8*n+8*sum(bool(v) for v in original)+total,
+         'wasm-ordinary':base64+4*n+sum((v+255)//256 for v in groups),
+         'wasm-grouped':base64+4*n+len(groups)}
+    return total,sha256(expected).hexdigest() if expected else None,ipc
 
 
 def generation(case,n,area):
@@ -224,6 +238,10 @@ def generation(case,n,area):
                 source_job_bytes=(area/'native.job').stat().st_size,
                 original_guest_id=(ROOT/'raw-gap-pages.id').read_text().strip(),
                 public_journal_sha256=sha256((area/'native.verified').read_bytes()).hexdigest())
+    # Both files are from the same recorded stock execute/prove sequence. This is the
+    # shared-host interval between artifacts, not an isolated proving-engine CPU time.
+    recorded=(area/'native.receipt').stat().st_mtime_ns-(area/'native.executed').stat().st_mtime_ns
+    if recorded>=0:result['recorded_execute_to_receipt_seconds']=recorded*1e-9
     log=area/('run.log' if n==464 else 'prove.log')
     if log.is_file():
         matches=list(re.finditer(r'user_cycles=(\d+) total_cycles=(\d+) segments=(\d+) receipt_bytes=(\d+)',log.read_text()))
@@ -291,9 +309,12 @@ def audit(sources):
         require(independently_ready(case,n,area,folders),'incomplete cold source artifact')
         dest=OUT/(case+str(n))/'cold'
         result=json.loads((dest/'summary.json').read_bytes())
-        for _,_,name in folders:
+        result['source_generation']=generation(case,n,area)
+        result['public_installation_file_bytes']={str(target):source.stat().st_size
+                                                   for target,source in installed_paths(case).items()}
+        for role,_,name in folders:
             folder=area/name
-            raw,receipt=audit_received(case,n,area,folder)
+            raw,receipt,ipc=audit_received(case,n,area,folder)
             row=result['profiles'][name]
             for method,arm in row['methods'].items():
                 w=arm['work']
@@ -307,7 +328,14 @@ def audit(sources):
             for f,pin in json.loads((dest/name/'inputs.json').read_bytes()).items():
                 require(sha256(Path(f).read_bytes()).hexdigest()==pin,'served or installed file changed')
             row['actual_received_receipt_sha256']=receipt
+            row['mapper_input_abi_bytes']={m:ipc['wasm-'+role] if m=='literal-wasm' else ipc[m] for m in METHODS}
             row['preinstalled_journal_wire_bytes']=json.loads((area/'packets.json').read_bytes())[name]['warm_bytes']
+            fully=row['methods']['literal-gcc'];sparse=row['methods']['gap-gcc']
+            saved=fully['wire_bytes']-sparse['wire_bytes']
+            overhead=sparse['verify_ns']-fully['verify_ns']
+            row['matched_native_difference']=dict(incoming_bytes_saved=saved,median_extra_verification_seconds=overhead*1e-9,
+                omitted_original_bytes_after_output_patches=sparse['work']['masked_bytes']-sparse['work']['return_patch_bytes'],
+                sequential_transfer_break_even_bytes_per_second=saved*1e9/overhead if saved>0 and overhead>0 else None)
         if n>464:
             control=OUT/(case+str(n))/'controls-only'
             for _,_,name in folders:
