@@ -82,87 +82,82 @@ def verify(fanout,groups,key,lo,hi,columns,packets,*,base=0):
     for target in targets:checked.check_zero(target,range(lo,hi),columns)
 
 
-def optimal(scope,trees,key,lo,hi,*,base=0,hint_mode=None,row_bytes=0):
+def optimal_many(scope,trees,keys,lo,hi,*,base=0,hint_mode=None,row_bytes=0):
+    """One cut: all target keys are required to omit the same genuine contiguous interval."""
     require(scope.extrema and 0<=lo<=hi<=scope.n,'invalid original empty-window scope')
     roots={k:pt.root.ref for k,pt in trees.items()}
-    expected={k:(v.first-base,v.last-base,v.count) for k,v in roots.items()}
-    require(expected==scope.meta,'unbound original native group set')
-    target=trees.get(key)
-    if not target or not eligible(target.root.ref,lo+base,hi+base):
-        verify(scope.fanout,roots,key,lo,hi,(),{},base=base)
-        return Opening(tuple(range(lo,hi)) if hint_mode is not None else (),{},0,0)
-    positions={k:sorted(tree.where) for k,tree in trees.items()}
-    require(bisect_left(positions[key],lo+base)==bisect_left(positions[key],hi+base),'claimed empty window has a genuine hit')
-    at={id(n):i for i,n in enumerate(target.nodes)}
-    v=target.root;path=[]
-    while eligible(v.ref,lo+base,hi+base):
-        path.append(at[id(v)])
-        children=[ch for ch in v.children if eligible(ch.ref,lo+base,hi+base)]
-        require(len(children)<=1,'not an original empty gap')
-        if not children:break
-        v=children[0]
-    direct=encode(target,set(path))
-    direct_cost=len(direct)+row_bytes
-    best=Opening(tuple(range(lo,hi)) if hint_mode is not None else (),{key:direct},direct_cost,direct_cost)
-    verify(scope.fanout,roots,key,lo,hi,best.columns,best.packets,base=base)
-    for cut_index,stop in enumerate(path):
-        compulsory=set(path[:cut_index]);fixed_cost=sum(target.price[i] for i in compulsory)+row_bytes*bool(compulsory)
-        if fixed_cost>=best.cost:continue
-        model=SparseClosure()
-        def node():return model.node(0)
-        def imply(a,b):model.arcs.append((a,b))
-        def pay(a,b,w):
-            z=model.node(w);imply(a,z);imply(b,z);model.costs[b]-=w
-        columns=[node() for _ in range(scope.n)]
-        raw_tree=RangeGraph(scope.n,node,imply,columns)
-        stop_ref=target.nodes[stop].ref;spec={}
-        for k,tree in trees.items():
-            if not tree.nodes:continue
-            ps=positions[k];rank={p:j for j,p in enumerate(ps)}
-            pos_tree=RangeGraph(len(ps),node,lambda a,b:imply(b,a),[columns[p-base] for p in ps])
-            cells=[]
-            for x,y in zip(ps,ps[1:]):
-                g=node();cells.append(g)
-                if x+1<y:raw_tree.attach(g,x+1-base,y-base)
-            gap_tree=RangeGraph(len(cells),node,imply,cells)
-            for i,v in enumerate(tree.nodes):
-                r=v.ref
-                if k==key and (i in compulsory or stop_ref.first<=r.first<=r.last<=stop_ref.last):
-                    continue
-                p=rank[r.first];q=rank[r.last];enter=node();leave=node()
-                pos_tree.attach(enter,p+1,q)
-                gap_tree.attach(leave,p,q)
-                pay(enter,leave,tree.price[i]+(row_bytes if i==0 else 0));spec[k,i]=(enter,leave)
-        pos=positions[key];a,b=bisect_right(pos,stop_ref.first),bisect_left(pos,stop_ref.last)
-        model.fixed.extend((columns[p-base],False) for p in pos[a:b])
-        model.fixed.extend((columns[p],True) for p in range(max(lo,stop_ref.first+1-base),min(hi,stop_ref.last-base)))
-        width=max(1,(scope.n.bit_length()+7)//8);constant=0
-        if hint_mode is not None:
-            model.fixed.extend((columns[p],True) for p in range(lo,hi))
-            if hint_mode=='default':model.fixed.extend((v,False) for j,v in enumerate(columns) if not lo<=j<hi)
-            elif hint_mode=='bits':constant=1+(scope.n+7)//8
-            elif hint_mode in ('include','exclude'):
-                constant=1
-                for j,v in enumerate(columns):
-                    if lo<=j<hi:continue
-                    if hint_mode=='include':model.costs[v]+=width
-                    else:constant+=width;model.costs[v]-=width
-            elif hint_mode=='runs':
-                constant=1;model.costs[columns[0]]+=width;model.costs[columns[-1]]+=width
-                for v,w in zip(columns,columns[1:]):pay(v,w,width);pay(w,v,width)
-            else:raise ValueError('unknown cut hint tariff')
-        score,side=model.solve(())
-        if fixed_cost+score+constant>=best.cost:continue
-        J=tuple(p for p,v in enumerate(columns) if side[v]);opened={k:set() for k in trees};opened[key].update(compulsory)
-        for (k,i),(enter,leave) in spec.items():
-            if side[enter] and not side[leave]:opened[k].add(i)
-        packets={k:encode(trees[k],s) for k,s in opened.items() if s}
-        hint=encode_hint(scope.n,lo,hi,J,hint_mode)
-        cost=sum(map(len,packets.values()))+row_bytes*len(packets)+len(hint)
-        require(cost==fixed_cost+score+constant,'wrong native hyperedge price')
-        verify(scope.fanout,roots,key,lo,hi,J,packets,base=base)
-        best=Opening(J,packets,cost,direct_cost,hint)
-    return best
+    require({k:(v.first-base,v.last-base,v.count) for k,v in roots.items()}==scope.meta,
+            'unbound original native group set')
+    goals=set(keys);positions={k:sorted(tree.where) for k,tree in trees.items() if tree.nodes}
+    direct={}
+    for k in goals:
+        tree=trees.get(k)
+        if tree is None:continue
+        # Endpoints are already genuine even if the row has no remaining ambiguity.
+        if not eligible(tree.root.ref,lo+base,hi+base):
+            verify(scope.fanout,roots,k,lo,hi,(),{},base=base);continue
+        ps=positions[k]
+        require(bisect_left(ps,lo+base)==bisect_left(ps,hi+base),'claimed empty window has a genuine hit')
+        picked={i for i,v in enumerate(tree.nodes) if eligible(v.ref,lo+base,hi+base)}
+        if picked:direct[k]=encode(tree,picked)
+    reference=sum(len(p)+row_bytes for p in direct.values())
+    best=Opening(tuple(range(lo,hi)),direct,reference,reference)
+    if not direct:return best
+    model=SparseClosure()
+    def node():return model.node(0)
+    def imply(a,b):model.arcs.append((a,b))
+    def pay(a,b,w):
+        z=model.node(w);imply(a,z);imply(b,z);model.costs[b]-=w
+    columns=[node() for _ in range(scope.n)];raw_tree=RangeGraph(scope.n,node,imply,columns)
+    spec={}
+    for k,tree in trees.items():
+        if not tree.nodes:continue
+        ps=positions[k];rank={p:j for j,p in enumerate(ps)}
+        pos_tree=RangeGraph(len(ps),node,lambda a,b:imply(b,a),[columns[p-base] for p in ps])
+        gaps=[]
+        for x,y in zip(ps,ps[1:]):
+            g=node();gaps.append(g)
+            if x+1<y:raw_tree.attach(g,x+1-base,y-base)
+        gap_tree=RangeGraph(len(gaps),node,imply,gaps)
+        for i,v in enumerate(tree.nodes):
+            r=v.ref;p=rank[r.first];q=rank[r.last]
+            enter=node();pos_tree.attach(enter,p+1,q)
+            tariff=tree.price[i]+(row_bytes if i==0 else 0)
+            if k in goals and eligible(r,lo+base,hi+base):
+                model.costs[enter]+=tariff
+                spec[k,i]=(enter,None)
+            else:
+                leave=node();gap_tree.attach(leave,p,q)
+                pay(enter,leave,tariff);spec[k,i]=(enter,leave)
+    model.fixed.extend((columns[p],True) for p in range(lo,hi))
+    width=max(1,(scope.n.bit_length()+7)//8);constant=0
+    if hint_mode=='default':model.fixed.extend((v,False) for j,v in enumerate(columns) if not lo<=j<hi)
+    elif hint_mode=='bits':constant=1+(scope.n+7)//8
+    elif hint_mode in ('include','exclude'):
+        constant=1
+        for j,v in enumerate(columns):
+            if lo<=j<hi:continue
+            if hint_mode=='include':model.costs[v]+=width
+            else:constant+=width;model.costs[v]-=width
+    elif hint_mode=='runs':
+        constant=1;model.costs[columns[0]]+=width;model.costs[columns[-1]]+=width
+        for v,w in zip(columns,columns[1:]):pay(v,w,width);pay(w,v,width)
+    else:require(hint_mode is None,'unknown cut hint tariff')
+    score,side=model.solve(())
+    if score+constant>=best.cost:return best
+    J=tuple(p for p,v in enumerate(columns) if side[v]);opened={k:set() for k in trees}
+    for (k,i),(enter,leave) in spec.items():
+        if side[enter] and (leave is None or not side[leave]):opened[k].add(i)
+    packets={k:encode(trees[k],s) for k,s in opened.items() if s}
+    hint=encode_hint(scope.n,lo,hi,J,hint_mode)
+    cost=sum(map(len,packets.values()))+row_bytes*len(packets)+len(hint)
+    require(cost==score+constant,'wrong original native price')
+    for k in goals:verify(scope.fanout,roots,k,lo,hi,J,packets,base=base)
+    return Opening(J,packets,cost,reference,hint)
+
+
+def optimal(scope,trees,key,lo,hi,*,base=0,hint_mode=None,row_bytes=0):
+    return optimal_many(scope,trees,(key,),lo,hi,base=base,hint_mode=hint_mode,row_bytes=row_bytes)
 
 
 def wire_optimum(scope,trees,key,lo,hi,*,base=0):
