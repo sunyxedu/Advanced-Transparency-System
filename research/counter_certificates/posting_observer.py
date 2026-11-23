@@ -21,6 +21,19 @@ def _path(parent, node):
 
 
 @dataclass(frozen=True)
+class Projected:
+    """A query over named columns of a shared posting proof; other keys are unrestricted."""
+
+    machine: 'Observer'
+    columns: tuple[int, ...]
+
+    def resolve(self, count):
+        checked(len(self.columns)==self.machine.keys and len(set(self.columns))==len(self.columns)
+                and all(type(i) is int and 0<=i<count for i in self.columns), 'invalid observer column projection')
+        return self.machine,self.columns
+
+
+@dataclass(frozen=True)
 class Observer:
     """A total Moore automaton. A letter is the simultaneous subset of the named keys at one position."""
 
@@ -37,6 +50,10 @@ class Observer:
     @property
     def keys(self):
         return (len(self.step[0]) - 1).bit_length()
+
+    def resolve(self, count):
+        checked(self.keys==count, 'unbound observer column')
+        return self,tuple(range(count))
 
     def run(self, letters, initial=0):
         q = initial
@@ -71,9 +88,11 @@ class Observer:
         """Use on a minimized observer to characterize pointwise sufficiency of its margins."""
         states = range(len(self.step))
         alphabet = range(len(self.step[0]))
-        if all(self.step[q][0] == q for q in states):
+        if len({self.step[q][0] for q in states}) == len(self.step):
+            # Cancel the bijective empty-row update. All composite symbols must be products
+            # of commuting singleton updates, corrected by one inverse empty step per extra bit.
             units = [1 << i for i in range(self.keys)]
-            pairs = [(a, b) for a in units for b in units]
+            pairs = [(0, b) for b in units] + [(a, b) for a in units for b in units]
             pairs.extend((a ^ (a & -a), a & -a) for a in alphabet if a)
         else:
             pairs = product(alphabet, repeat=2)

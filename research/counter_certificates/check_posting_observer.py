@@ -5,7 +5,7 @@ from itertools import product
 import json
 from random import Random
 
-from posting_observer import Observer
+from posting_observer import Observer, Projected
 
 
 def table(rows, values):
@@ -36,8 +36,11 @@ def main():
         alpha = rng.choice((2, 4))
         t = [[rng.randrange(states) for _ in range(alpha)] for _ in range(states)]
         if rng.randrange(2):
-            for q in range(states):
-                t[q][0] = q
+            empty=list(range(states))
+            if rng.randrange(2):
+                rng.shuffle(empty)
+            for q,z in enumerate(empty):
+                t[q][0] = z
         examples.append(table(t, [rng.randrange(3) for _ in range(states)]))
     groups = alternatives = 0
     for got in examples:
@@ -59,6 +62,18 @@ def main():
                 groups += 1
     margin = monitors()['parity-of-both-counts']
     assert margin.counterexample() is None and margin.possible(2**60, (2**58, 2**53+1)) == {1}
+    clocked = table([[((q+1+a.bit_count())%5) for a in range(8)] for q in range(5)],list(range(5)))
+    assert clocked.counterexample() is None
+    assert clocked.possible(2**60, (71,23,68)) == {(2**60+71+23+68)%5}
+    bound = Projected(margin, (47,9))
+    assert bound.resolve(64) == (margin,(47,9))
+    for columns in ((0,), (1,1), (9,64)):
+        try:
+            Projected(margin,columns).resolve(64)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('accepted an unlicensed projection')
     joint = monitors()['same-row']
     assert joint.possible(2**60, (1,1)) == {0,1}
     assert joint.possible(2**60, (2**60,1)) == {1}
