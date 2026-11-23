@@ -3,7 +3,7 @@
 from bisect import bisect_left
 from dataclasses import dataclass
 from hashlib import sha256
-from struct import pack, unpack_from
+from struct import Struct, pack, unpack_from
 
 from balance_radix import Head
 from ct_balance_log import route
@@ -14,6 +14,7 @@ import single_posting_merkle as native
 
 LEXICAL = 65535
 NAME_LIMIT = 1024
+HEADER = Struct('>8sHQQQQBBB')
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,19 +140,9 @@ class Archive:
         return self.root(len(self.roots)-1)
 
     def proof(self, epoch, name):
-        key = route(name); address = self.layout.address(name,key); ptr = self.roots[epoch]
-        if not ptr: return b'\0'
-        path = bytearray(); last = -1; steps = 0
-        while True:
-            node = self.nodes[ptr]
-            if node.head is not None:
-                return b'\1' + node.key.to_bytes(32,'big') + node.head.encode()[1:] + pack('>H',steps) + path
-            if self.layout.side(address,node.split): ptr, sibling = node.right, node.left
-            else: ptr, sibling = node.left, node.right
-            path.extend(bytes([node.split]) if self.layout.prefix==0 else varint(node.split-last-1))
-            path.extend(self.nodes[sibling].digest); steps += 1; last = node.split
+        return _proof(self.layout,self.roots[epoch],name,self.nodes.__getitem__,lambda ptr:self.nodes[ptr].digest)
 
-    def packed(self):
+    def packed(self, output=None):
         """Encode the directly addressable history (including all SHA outputs) with two fixed-width bands."""
         n = len(self.nodes)-1; keys = sorted({v.key for v in self.nodes[1:] if v.head is not None})
         ids = {k:i for i,k in enumerate(keys)}; pointer = max(1,(n.bit_length()+7)//8)
@@ -160,7 +151,8 @@ class Archive:
         def write(data):
             nonlocal size
             size += len(data); h.update(data)
-        write(b'BPstore1'+pack('>HQQQQBBB',self.layout.prefix,len(keys),self.leaves,self.branches,len(self.roots),key_width,bit_width,pointer))
+            if output is not None: output.write(data)
+        write(HEADER.pack(b'BPstore1',self.layout.prefix,len(keys),self.leaves,self.branches,len(self.roots),key_width,bit_width,pointer))
         for k in keys: write(k.to_bytes(32,'big'))
         transform = [0]*len(self.nodes); lower = 0; upper = self.leaves
         for i,v in enumerate(self.nodes[1:],1):
@@ -173,6 +165,69 @@ class Archive:
                 write(v.split.to_bytes(bit_width,'big') + transform[v.left].to_bytes(pointer,'big') + transform[v.right].to_bytes(pointer,'big') + v.digest)
         for p in self.roots: write(transform[p].to_bytes(pointer,'big'))
         return dict(archive_bytes=size, archive_sha256=h.hexdigest(), root_pointer_bytes=pointer, distinct_hashes=len({v.digest for v in self.nodes[1:]}))
+
+
+def _proof(layout, ptr, name, get, digest):
+    key=route(name); addr=layout.address(name,key)
+    if not ptr: return b'\0'
+    path = bytearray(); last = -1; steps = 0
+    while True:
+        node = get(ptr)
+        if node.head is not None:
+            return b'\1' + node.key.to_bytes(32,'big') + node.head.encode()[1:] + pack('>H',steps) + path
+        require(last < node.split < layout.bits,'damaged native traversal')
+        if layout.side(addr,node.split): ptr, sibling = node.right, node.left
+        else: ptr, sibling = node.left, node.right
+        path.extend(bytes([node.split]) if layout.prefix==0 else varint(node.split-last-1))
+        path.extend(digest(sibling)); steps += 1; last = node.split
+
+
+
+class Packed:
+    """Seek old roots, branch fields, occupant keys and opaque sibling hashes in the standalone fixed-band file."""
+    def __init__(self,file):
+        self.file=file
+        self.reads=0
+        tag,prefix,keys,leaves,forks,epochs,kw,bw,pw=HEADER.unpack(self.read(0,HEADER.size))
+        require(tag==b'BPstore1' and 0<epochs and 1<=kw<=8 and 1<=pw<=8 and bw==(1 if prefix==0 else 2),
+                'invalid compact native history header')
+        self.layout=Layout(prefix);self.keys,self.leaves,self.forks,self.epochs=keys,leaves,forks,epochs
+        self.kw,self.bw,self.pw=kw,bw,pw
+        self.leaf_start=HEADER.size+32*keys;self.leaf_width=kw+48+32
+        self.branch_start=self.leaf_start+leaves*self.leaf_width;self.branch_width=bw+2*pw+32
+        self.root_start=self.branch_start+forks*self.branch_width
+        self.file.seek(0,2);require(self.file.tell()==self.root_start+epochs*pw,'truncated named Patricia archive')
+
+    def read(self,at,n):
+        self.file.seek(at);data=self.file.read(n);require(len(data)==n,'truncated named Patricia field');self.reads+=1;return data
+
+    def locate(self,ptr):
+        require(1<=ptr<=self.leaves+self.forks,'bad named Patricia address')
+        if ptr<=self.leaves:return self.leaf_start+(ptr-1)*self.leaf_width,self.leaf_width
+        return self.branch_start+(ptr-self.leaves-1)*self.branch_width,self.branch_width
+
+    def digest(self,ptr):
+        if not ptr:return native.EMPTY
+        at,n=self.locate(ptr);return self.read(at+n-32,32)
+
+    def node(self,ptr):
+        at,n=self.locate(ptr);data=self.read(at,n)
+        if ptr<=self.leaves:
+            key_id=int.from_bytes(data[:self.kw],'big');require(key_id<self.keys,'bad native occupant address')
+            key=int.from_bytes(self.read(HEADER.size+32*key_id,32),'big')
+            return Node(self.layout.bits,0,data[-32:],key=key,head=Head(*unpack_from('>QQ32s',data,self.kw)))
+        bit=int.from_bytes(data[:self.bw],'big');left=int.from_bytes(data[self.bw:self.bw+self.pw],'big')
+        right=int.from_bytes(data[self.bw+self.pw:-32],'big')
+        require(bit<self.layout.bits and left and right,'invalid named Patricia branch links')
+        return Node(bit,0,data[-32:],left,right)
+
+    def ptr(self,epoch):
+        require(type(epoch) is int and 0<=epoch<self.epochs,'out-of-range historical named root')
+        return int.from_bytes(self.read(self.root_start+epoch*self.pw,self.pw),'big')
+
+    def root(self,epoch):return self.digest(self.ptr(epoch))
+
+    def proof(self,epoch,name):return _proof(self.layout,self.ptr(epoch),name,self.node,self.digest)
 
 
 def verify(layout, root, name, packet):
