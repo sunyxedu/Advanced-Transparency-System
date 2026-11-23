@@ -168,13 +168,24 @@ def make(source,raw,machine,requests,answers):
     n=len(raw);run=prepare(machine,n,requests,answers)
     initial=1<<run.m.initial
     if not n:return b'H',dict(states=len(run.m.table),dp_entries=0,opened=[])
+    if run.hidden(0,n,initial) is not None:
+        return b'H',dict(states=len(run.m.table),dp_entries=0,opened=[])
+    @lru_cache(None)
+    def wildcard(a,w):
+        if w==1:
+            spec=run.s.constraints[bisect_right(run.s.starts,a)-1]
+            return run.relation(spec,None)
+        l=split_size(w);first=wildcard(a,l);then=wildcard(a+l,w-l)
+        return tuple(advance(then,states) for states in first)
+    forced=lru_cache(None)(run.s.required)
     @lru_cache(None)
     def opt(a,w,enter):
         result={}
         def update(exit,cost,action):
             if exit is not None and (exit not in result or cost<result[exit][0]):
                 result[exit]=cost,action
-        hidden=run.hidden(a,a+w,enter)
+        hidden=None if forced(a,a+w) else advance(wildcard(a,w),enter)
+        if hidden is not None and hidden&run.bad:hidden=None
         update(hidden,1 if w==n else 33,b'H')
         if w==1:
             v=raw[a];out=run.opened(a,v,enter)
