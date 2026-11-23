@@ -85,7 +85,18 @@ fn main(){
         push(&mut raw_peaks,h);values.push(h);
     }
     assert!(page_id==counts.len() && in_page==0 && root(parent_peaks).as_bytes()==&parent[12..]);
-    let mut program=Stream::new();program.update(b"BHplan01");
+    let mut program=Stream::new();let mut boundary=Stream::new();
+    #[cfg(not(feature="two-way"))]
+    {program.update(b"BHplan01");boundary.update(b"BHsend01");}
+    #[cfg(feature="two-way")]
+    {
+        program.update(b"BHplan02");boundary.update(b"BHsend02");
+        let reverse=word(&mut f);assert!(reverse<=1<<24);
+        program.update(reverse.to_be_bytes());boundary.update(reverse.to_be_bytes());
+        for _ in 0..reverse{
+            let supplied=digest(&mut f);values.push(supplied);boundary.update(supplied.as_bytes());
+        }
+    }
     let ops=word(&mut f);assert!(ops<=1<<25);program.update(ops.to_be_bytes());
     let mut expr=Vec::new();
     for _ in 0..ops{
@@ -102,7 +113,6 @@ fn main(){
         values.push(*Impl::hash_bytes(&expr));
     }
     let k=word(&mut f);assert!(k as usize<=values.len());program.update(k.to_be_bytes());
-    let mut boundary=Stream::new();boundary.update(b"BHsend01");
     for _ in 0..k{
         let j=word(&mut f);program.update(j.to_be_bytes());boundary.update(values[j as usize].as_bytes());
     }

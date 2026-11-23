@@ -7,7 +7,7 @@ from pathlib import Path
 from struct import pack
 from tempfile import TemporaryDirectory
 
-from blind_native_hash_program import Program,encode,placement,evaluate_cut
+from blind_native_hash_program import Program,encode,placement,evaluate_cut,boundary_digest
 from byte_row_projection import decode_plan,pieces
 from ct_cold_disclosure import TreeHash
 from ct_semantic_index import verified_journal,varint
@@ -23,11 +23,20 @@ import shared_window_genesis as genesis
 def review_term(n,shape,shown):return pack('>II',n,len(shape))+shape+shown
 
 
+def assignment_for(program,known,prices):
+    return placement(program,known,*prices[:3],upstream=prices[3] if len(prices)==4 else None,
+                     recompute=len(prices)==4)
+
+
+def plan_hash(prices,tape):
+    return sha256((b'BHplan02' if len(prices)==4 else b'BHplan01')+tape).digest()
+
+
 def prepare(s,parent,dates,role,prices):
     n=dates[-1];leaves=[TreeHash.leaf(x) for x in s.raw[:n]]
     program=Program(s.labels[:n],dates,s.trust.rules(),(role,))
     known={i:leaf for i,(_,shape,leaf,_) in enumerate(parent.entries) if not shape}
-    assignment=placement(program,known,*prices);tape,sent=encode(program,n,assignment)
+    assignment=assignment_for(program,known,prices);tape,sent=encode(program,n,assignment,two_way=len(prices)==4)
     values,roots=program.complete(leaves)
     public=sha256(b'BHview01'+pack('>I',n))
     witness=BytesIO();witness.write(b'BHjob001'+parent.journal+pack('>I',n))
@@ -36,9 +45,13 @@ def prepare(s,parent,dates,role,prices):
         material=review_term(length,shape,shown)
         public.update(material);witness.write(material)
         if shape:witness.write(h)
-    witness.write(tape)
-    boundary=sha256(b'BHsend01'+b''.join(values[j] for j in sent)).digest()
-    claim=(b'BHvalid1'+pack('>I',n)+s.tree.at(n).root+public.digest()+sha256(b'BHplan01'+tape).digest()+boundary)
+    if len(prices)==4:
+        witness.write(tape[:4])
+        for j in sorted(assignment.received_by_prover):witness.write(values[j])
+        witness.write(tape[4:])
+    else:witness.write(tape)
+    boundary=boundary_digest(assignment,values,two_way=len(prices)==4)
+    claim=(b'BHvalid1'+pack('>I',n)+s.tree.at(n).root+public.digest()+plan_hash(prices,tape)+boundary)
     return witness.getvalue(),claim,(program,assignment,values,roots)
 
 
@@ -65,7 +78,7 @@ def deliver(s,parent,dates,role,prices,compiled,requests,positions,receipt):
 
 def read(trust,role,dates,requests,wire,approved,host,guard,notes,*,predicate=None):
     require(type(wire) is list and len(wire)==11 and wire[0]==b'BHcold01' and wire[1]==dates
-            and dates and type(wire[2]) is list and len(wire[2])==3 and all(type(t) is int and 0<=t<=1<<20 for t in wire[2]),
+            and dates and type(wire[2]) is list and len(wire[2]) in (3,4) and all(type(t) is int and 0<=t<=1<<20 for t in wire[2]),
             'wrong original cut program')
     _,_,prices,receipt,original,header,data,selected,raw_evidence,offered,hand=wire
     pins,issued,_=genesis.public_request(dates,requests);n=dates[-1]
@@ -121,9 +134,9 @@ def read(trust,role,dates,requests,wire,approved,host,guard,notes,*,predicate=No
             feed.append((length,spans))
         labels=checker(guard,feed,needles)
     program=Program(labels,dates,trust.rules(),(role,))
-    assignment=placement(program,known,*prices)
-    tape,_=encode(program,n,assignment)
-    require(sha256(b'BHplan01'+tape).digest()==journal[76:108],'incorrect hash circuit for the actual mapper output')
+    assignment=assignment_for(program,known,prices)
+    tape,_=encode(program,n,assignment,two_way=len(prices)==4)
+    require(plan_hash(prices,tape)==journal[76:108],'incorrect hash circuit for the actual mapper output')
     targets={(role,e):v for e,v in issued.items()}
     require(type(offered) is list and all(type(x) is list and len(x)==2 and type(x[0]) is int and
             type(x[1]) is bytes and len(x[1])==32 for x in offered),'bad historical terminal values')
@@ -131,7 +144,8 @@ def read(trust,role,dates,requests,wire,approved,host,guard,notes,*,predicate=No
         require((role,e) not in targets,'duplicate old auxiliary pin')
         targets[role,e]=v
     require(set(targets)==set(program.outputs),'missing original auxiliary release')
-    evaluate_cut(program,assignment,known,journal[108:],iter(hand[i:i+32] for i in range(0,len(hand),32)),targets)
+    evaluate_cut(program,assignment,known,journal[108:],iter(hand[i:i+32] for i in range(0,len(hand),32)),targets,
+                 two_way=len(prices)==4)
     positions={}
     for i,names in enumerate(labels):
         for k in names:positions.setdefault(k,[]).append(i)
@@ -144,4 +158,5 @@ def read(trust,role,dates,requests,wire,approved,host,guard,notes,*,predicate=No
     require(set(selected)==used-known.keys(),'different partial output set')
     return ans,dict(raw_root=journal[12:44].hex(),size=n,external_signed_size=actual.n,operations=len(program.gates),
                     transferable_words=len(hand)//32,receiver_operations=len(assignment.receiver-set(range(len(program.positions)))),
-                    proved_operations=len(assignment.prover-set(range(len(program.positions)))),raw_output_positions=len(used))
+                    proved_operations=len(assignment.prover-set(range(len(program.positions)))),raw_output_positions=len(used),
+                    receiver_inputs_to_prover=len(getattr(assignment,'received_by_prover',())))

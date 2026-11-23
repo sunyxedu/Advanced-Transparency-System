@@ -1,10 +1,11 @@
 """Compile original label-determined BI/BG2 hash expressions with raw leaf digests as typed input variables."""
 
-from contextlib import ExitStack
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from hashlib import sha256
 from struct import pack
-from unittest.mock import patch
+from threading import RLock
 
 import age_hash_forest
 import birth_registry
@@ -29,6 +30,36 @@ OFFSETS={b'NPATOM01':(16,), b'NPJOIN01':(32,88), b'NPEND001':(32,),
 NAMES=(age_hash_forest,birth_registry,causal_graph_cells,ct_cold_disclosure,nested_binary_control,
        nested_postings,nested_terminal,single_posting_merkle)
 
+_observer=ContextVar('native_expression_observer',default=None)
+_install=RLock()
+_users=0
+_originals={}
+
+
+@contextmanager
+def capture_hashes(observer):
+    """Other verification contexts retain their original hash semantics while this compiler is active."""
+    global _users
+    with _install:
+        if _users==0:
+            for module in NAMES:
+                original=module.sha256
+                _originals[module]=original
+                def dispatch(*args,_plain=original,**kwargs):
+                    current=_observer.get()
+                    return _plain(*args,**kwargs) if current is None else current.hash(*args,**kwargs)
+                module.sha256=dispatch
+        _users+=1
+    token=_observer.set(observer)
+    try:yield
+    finally:
+        _observer.reset(token)
+        with _install:
+            _users-=1
+            if _users==0:
+                for module,original in _originals.items():module.sha256=original
+                _originals.clear()
+
 
 @dataclass(frozen=True)
 class Gate:
@@ -47,7 +78,7 @@ class Gate:
 class Capture:
     def __init__(self,n,seed):
         self.n=n;self.gates=[];self.emitted={};self.seed=sha256(seed).digest()[:20]
-        self.seeds=[sha256(b'BlindRaw1'+seed+pack('>Q',i)).digest() for i in range(n)]
+        self.seeds=[b'BHin'+self.seed+pack('>Q',i) for i in range(n)]
         self.tokens={v:i for i,v in enumerate(self.seeds)}
         require(len(self.tokens)==n,'repeated symbolic input')
         self.public=set()
@@ -57,6 +88,7 @@ class Capture:
         tag=data[:8];allowed=OFFSETS.get(tag,())
         if len(data)==57 and data[0]==0:tag=b'group-ref';allowed=(25,)
         if len(data)==65 and data[0]==1:tag=b'raw-join';allowed=(1,33)
+        if allowed:require(len(data)==allowed[-1]+32,'changed original native preimage length')
         offsets=[(p,self.tokens[data[p:p+32]]) for p in allowed if data[p:p+32] in self.tokens]
         # Fail closed if a future encoding puts a source-dependent word in another slot.
         recognized={p for p,_ in offsets}
@@ -64,6 +96,7 @@ class Capture:
                 'unrecognized native hash field')
         if not offsets:
             digest=sha256(data);value=digest.digest()
+            require(value not in self.tokens,'public hash equals a private symbolic value')
             self.public.add(value)
             return digest
         value=b'BHid'+self.seed+pack('>Q',len(self.gates))
@@ -93,8 +126,7 @@ class Program:
         capture=Capture(n,seed);roots={}
         selected=set(range(len(dates)+1)) if selected is None else set(selected)
         require(selected<=set(range(len(dates)+1)),'invalid old native selector')
-        with ExitStack() as stack:
-            for module in NAMES:stack.enter_context(patch.object(module,'sha256',capture.hash))
+        with capture_hashes(capture):
             bi=genesis.BinaryIndex() if 'ordinary' in roles else None
             group=genesis.GroupIndex(policy) if 'grouped' in roles else None
             def stop(e):
@@ -138,29 +170,16 @@ class Program:
         return {k:values[v] if type(v) is int else v for k,v in self.outputs.items()}
 
 
-def handoff(program,leaves,inside,*,known_positions=()):
-    """Demonstrate the boundary semantics without treating the source-supplied cut as authenticated."""
-    known=set(known_positions)
-    n=len(program.positions);inside=set(inside)
-    true,answers=program.complete(leaves)
-    available={i:true[i] for i,p in enumerate(program.positions) if p in known}
-    outputs={v for v in program.outputs.values() if type(v) is int}
-    needed={i for j,g in enumerate(program.gates,n) if j not in inside for i in g.inputs} | outputs
-    crossing=(needed&inside)-available.keys()
-    for i in crossing:available[i]=true[i]
-    for j,g in enumerate(program.gates,n):
-        if j in inside:continue
-        available[j]=g.output(available)
-    require(program.result(available)==answers,'incorrect native handoff')
-    return sorted(crossing),answers
-
-
-def encode(program,raw_size,assignment):
+def encode(program,raw_size,assignment,*,two_way=False):
     from io import BytesIO
     out=BytesIO();raw_count=len(program.positions)
     reg={i:p for i,p in enumerate(program.positions)}
     nodes=sorted(v for v in assignment.prover if v>=raw_count)
     put=lambda n:out.write(pack('>I',n))
+    reverse=sorted(assignment.received_by_prover) if two_way else []
+    if two_way:
+        put(len(reverse))
+        for j,v in enumerate(reverse):reg[v]=raw_size+j
     put(len(nodes))
     for i,j in enumerate(nodes):
         gate=program.gates[j-raw_count];put(len(gate.parts))
@@ -169,14 +188,14 @@ def encode(program,raw_size,assignment):
                 out.write(b'\1');put(reg[arg])
             else:
                 out.write(b'\0');put(len(arg));out.write(arg)
-        reg[j]=raw_size+i
+        reg[j]=raw_size+len(reverse)+i
     boundary=sorted(assignment.sent)
     put(len(boundary))
     for j in boundary:put(reg[j])
     return out.getvalue(),boundary
 
 
-def placement(program,known,prover,local,transfer,*,recompute=False):
+def placement(program,known,prover,local,transfer,*,recompute=False,upstream=None):
     from native_placement_cut import solve
     n=len(program.positions);sources=set(range(n))
     unknown={i for i,p in enumerate(program.positions) if p not in known}
@@ -184,11 +203,15 @@ def placement(program,known,prover,local,transfer,*,recompute=False):
     p=[0]*n+[g.blocks*prover for g in program.gates]
     c=[0]*n+[g.blocks*local for g in program.gates]
     t=[0 if i in targets or (i<n and i not in unknown) else transfer for i in range(len(p))]
-    return solve([() for _ in range(n)]+[g.inputs for g in program.gates],p,c,t,outputs=targets,
+    inputs=[() for _ in range(n)]+[g.inputs for g in program.gates]
+    if upstream is not None:
+        from native_placement_cut import solve_bidirectional
+        return solve_bidirectional(inputs,p,c,t,[upstream]*len(p),outputs=targets,private=unknown,recompute=recompute)
+    return solve(inputs,p,c,t,outputs=targets,
                  private=unknown,recompute=recompute)
 
 
-def evaluate_cut(program,assignment,known,values,opened,pins):
+def evaluate_cut(program,assignment,known,values,opened,pins,*,two_way=False):
     raw_count=len(program.positions)
     available={i:known[p] for i,p in enumerate(program.positions) if p in known}
     seen={}
@@ -204,8 +227,16 @@ def evaluate_cut(program,assignment,known,values,opened,pins):
             require(type(h) is bytes and len(h)==32,'missing certified hash value')
             available[j]=h
     require(next(opened,None) is None,'extra certified native hash')
-    bound=b''.join(available[j] for j in sorted(assignment.sent))
-    require(sha256(b'BHsend01'+bound).digest()==values,'different native proof boundary')
     for j,g in enumerate(program.gates,raw_count):
         if j in assignment.receiver:available[j]=g.output(available)
+    require(boundary_digest(assignment,available,two_way=two_way)==values,'different native proof boundary')
     require(program.result(available)==pins,'native expressions disagree with original auxiliary pins')
+
+
+def boundary_digest(assignment,values,*,two_way=False):
+    h=sha256(b'BHsend02' if two_way else b'BHsend01')
+    if two_way:
+        reverse=sorted(assignment.received_by_prover);h.update(pack('>I',len(reverse)))
+        for i in reverse:h.update(values[i])
+    for i in sorted(assignment.sent):h.update(values[i])
+    return h.digest()
