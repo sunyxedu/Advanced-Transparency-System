@@ -54,9 +54,12 @@ class Ends:
 
 
 def _present(node):
-    if node.children is None:
-        return [node.ref.first]
-    return _present(node.children[0])+_present(node.children[1])
+    out=[];stack=[node]
+    while stack:
+        current=stack.pop()
+        if current.children is None:out.append(current.ref.first)
+        else:stack.extend(reversed(current.children))
+    return out
 
 
 def _overlap(spans,lo,hi):
@@ -152,7 +155,7 @@ def build(s,kind,requests,*,extra=0,style='best',max_states=1<<20):
             except CountingLimit:
                 if style=='best':continue
                 raise
-            options.append((len(body)+(space.total-1).bit_length()/8,body,space,ordinal))
+            options.append((8*len(body)+(space.total-1).bit_length(),body,space,ordinal))
         _,groupwire,space,ordinal=min(options,key=lambda item:item[0])
         values=[s.raw[p] if p in received else TreeHash.leaf(s.raw[p]) for p in selected]
         pool=Pool([],{}, {p:TreeHash.leaf(s.raw[p]) for p in selected})

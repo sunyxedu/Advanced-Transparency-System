@@ -25,6 +25,23 @@ import snapshot_window_service as windows
 from vindex_history import uint
 
 
+def _groups(s,kind,r,stop):
+    if kind=='ordinary':
+        tree=s.ordinary.base.index.ends.get(r)
+        if tree is None:
+            return
+        dates,_=s.ordinary.versions[r]
+        maximum=bisect_right(dates,stop)
+        for part in tree.nodes:
+            if part is not None and part.left is None:
+                if part.start>=maximum:break
+                yield part.history
+    else:
+        starts=s.grouped.positions.get(r,())
+        for start in starts[:bisect_left(starts,stop)]:
+            yield s.grouped.group_nodes[r,start]
+
+
 def _slices(epochs,samples):
     ends=[0]+[bisect_right(epochs,h) for h in samples]
     return tuple(zip(ends,ends[1:]))
@@ -67,11 +84,9 @@ def build(s,kind,requests,*,samples=None,extra=0,style='best',max_states=1<<20):
     parts=defaultdict(list);postings={}
     # Direct per-key lookup; no call to the original mapper and no iteration over other keys.
     for name,r in zip(keys,routes):
-        starts=s.grouped.positions.get(r,())
         hits=[]
-        for p in starts[:bisect_left(starts,stop)]:
-            group=s.grouped.group_nodes[r,p]
-            e=bisect_right(sizes,p)
+        for group in _groups(s,kind,r,stop):
+            e=bisect_right(sizes,group.ref.first)
             parts[e].append((r,group));hits.extend(frames._present(group))
         postings[name]=hits
     returned=frames._values(postings,requests)

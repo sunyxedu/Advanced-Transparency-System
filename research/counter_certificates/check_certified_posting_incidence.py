@@ -5,6 +5,7 @@ from math import comb,prod
 from random import Random
 
 from certified_posting_incidence import Incidence,allocation,hints,ranges
+from predicted_native_incidence import Correction
 
 
 def run():
@@ -43,7 +44,18 @@ def run():
         assert len(encoded)==((best-1).bit_length()+7)//8
         assert all(r in band and len(band)<=b for r,band,b in zip(ranks,ranges(encoded,ns,caps),caps))
         budgets+=1
-    return dict(marginals=models,assignments=assignments,budgets=budgets)
+    corrections=0
+    for n in range(1,7):
+        key=b'k'
+        for _ in range(5):
+            pred={key:sorted(rng.sample(range(n),rng.randrange(n+1)))}
+            for k in range(1,n+1):
+                for row in combinations(range(n),k):
+                    meta,indices=Correction.make([key],{key:n},pred,{key:row})
+                    model=Correction([key],{key:n},pred,meta)
+                    assert model.patched(key,indices.get(key,0),pred[key],n)==row
+                    corrections+=1
+    return dict(marginals=models,assignments=assignments,budgets=budgets,predictor_corrections=corrections)
 
 
 if __name__=='__main__':
