@@ -18,8 +18,9 @@ OUT=Path("tmp/flat-sha-publisher-2026-11-23")
 
 class ActivePrefixes:
     """A CV remains available as long as a currently live fork contains that complete literal prefix."""
-    def __init__(self,archive):
+    def __init__(self,archive,*,selective=False):
         self.ar=archive
+        self.selective=selective
         self.live={}
         self.attached={}
         self.history=set()
@@ -55,7 +56,12 @@ class ActivePrefixes:
             old=node in self.history
             at=0;cv=engine.IV;cost=0
             held=[]
-            for i in range(1,count):
+            last_proper=count-1
+            if self.selective:
+                # Only boundaries before a full changing child can help a later same-format update. The
+                # existing native leaf contains its strictly advancing position before its first boundary.
+                last_proper=0 if m==1 else (len(raw)-32)//64
+            for i in range(1,last_proper+1):
                 key=msg[:64*i]
                 if key not in self.cache:
                     if old:
@@ -73,10 +79,11 @@ class ActivePrefixes:
                 h=engine.segment(cv,at,msg[64*at:],final=False)
                 cost+=count-at
                 assert h==self.ar.hashes[node]
-                p=pool.compressions
-                assert pool.digest(raw)==h
-                global_cost[m]+=pool.compressions-p
-                original[m]+=blocks(len(raw))
+                if pool is not None:
+                    p=pool.compressions
+                    assert pool.digest(raw)==h
+                    global_cost[m]+=pool.compressions-p
+                    original[m]+=blocks(len(raw))
                 self.history.add(node)
             else:
                 self.rehydrated+=cost
@@ -107,10 +114,12 @@ def run(path):
     ar=reload(packet)
     assert sha256(b"".join(ar.hashes[k] for k in ar.roots)).hexdigest()==old["roots_digest"]
     current=ActivePrefixes(ar)
+    narrow=ActivePrefixes(ar,selective=True)
     pool=PrefixPool()
     counted=Counter();shared=Counter()
     for a,b in zip(ar.roots,ar.roots[1:]):
         current.change(b,a,pool,shared,counted)
+        narrow.change(b,a,None,None,None)
     plain=sum(counted.values())
     # The comparison charges exactly the same distinct ordinary nodes and original proofs.
     assert plain==old["cached_sha_blocks"] and len(current.history)==len(ar.nodes)-1
@@ -122,6 +131,8 @@ def run(path):
                 per_arity_live=dict(current.work),per_arity_across_history=dict(shared),
                 live_peak_cvs=current.max_count,live_peak_literal_keys_plus_cvs=current.max_bytes,
                 live_final_cvs=len(current.cache),live_rehydration_blocks=current.rehydrated,
+                selective_blocks=sum(narrow.work.values()),selective_peak_cvs=narrow.max_count,
+                selective_final_cvs=len(narrow.cache),selective_peak_literal_keys_plus_cvs=narrow.max_bytes,
                 all_history_cvs=pool.peak_count,all_history_literal_keys_plus_cvs=pool.peak_bytes,
                 original_archive_bytes=len(packet),point_proof_bytes=old["mean_point_bytes"],
                 point_checks=old["point_samples"]+old["checked_historical_positives"],cpu=process_time()-begin)
