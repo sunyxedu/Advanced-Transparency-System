@@ -14,6 +14,8 @@ from check_shared_window_genesis import config
 from check_shared_window_service import wanted
 from cochange_checkpoint import AREA, HOST, produce
 from cochange_resume_session import body, receive
+import cochange_query_batch
+import ownerless_cochange
 import external_prefix_caps as caps
 from multihead_repair_receiver import best_transport, transport
 from native_crossover_reader import carriage
@@ -68,7 +70,7 @@ def verify_one(role):
         ans, stats = genesis.read_rows(trust, "ordinary", dates, q, sig, genesis.records(raw, layout, dates[-1]),
                                        mapper, wasm, notes, through_terminal=True, transport_batch=256)
     else:
-        args = dict(stored_journal=Path("held-journal").read_bytes()) if role == "held" else {}
+        args = dict(stored_journal=Path("held-journal").read_bytes()) if role.startswith("held") else {}
         ans, stats = receive(trust, image, native, host, notes, q, transport(wire), **args)
     print(json.dumps(dict(digest=wire_digest(ans), stats=stats)))
 
@@ -79,9 +81,13 @@ def run():
     receipt = (base / "cohort.receipt").read_bytes()
     journal = (base / "cohort.verified").read_bytes()
     tail = []
+    no_owner = ownerless_cochange.Archive(archive.states[-1], archive.nodes, archive.membership, archive.peaks)
+    alternative = []
     for m in manifests[2:]:
         proof, _ = archive.append(m)
         tail.append([carry.encode([m]), proof])
+        other, _ = no_owner.append(m, proof[2])
+        alternative.append([carry.encode([m]), other])
     rootdir = AREA / "detached"
     rootdir.mkdir(exist_ok=True)
     result = {}
@@ -101,6 +107,21 @@ def run():
         held = list(obj)
         held[1] = b""
         options = {"cold": best_transport(obj)[0], "held": best_transport(held)[0]}
+        shared = obj.copy()
+        selected = {i: s.views["ordinary"][i] for i in ids}
+        shared[-1] = cochange_query_batch.build(s, archive, early, selected, qs)
+        options["cold-shared"] = best_transport(shared)[0]
+        shared_held = shared.copy()
+        shared_held[1] = b""
+        options["held-shared"] = best_transport(shared_held)[0]
+        less = obj.copy()
+        less[0] = b"CLcold01"
+        less[7] = alternative[:target - 2]
+        less[-1] = cochange_query_batch.build(s, no_owner, no_owner.states[target], selected, qs)
+        options["cold-less"] = best_transport(less)[0]
+        less_held = less.copy()
+        less_held[1] = b""
+        options["held-less"] = best_transport(less_held)[0]
         native, _ = direct.build(s, qs)
         z, b, _ = carriage([b"RBcold01", s.receipts["ordinary"].read_bytes(), s.signature, native])
         options["native"] = min(z, b, key=len)
@@ -126,7 +147,7 @@ def run():
                 (cut / "answer").write_bytes(data)
                 if mode == "raw":
                     (cut / "original-calendar").write_bytes(caps.encode(dates))
-                elif mode == "held":
+                elif mode.startswith("held"):
                     (cut / "held-journal").write_bytes(journal)
                 env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
                 env.pop("RISC0_DEV_MODE", None)
@@ -154,6 +175,18 @@ def run():
             p = deepcopy(held); p[7].pop(); bad("missing later transition", p)
             p = deepcopy(held); p[7][0][1][-1].append([]); bad("extra adversarial transition node", p)
             q = deepcopy(qs); q[-1][-1] = bytes(32); bad("incorrect original auxiliary pin", held, q)
+            p = deepcopy(less_held); program = caps.decode(p[-1])
+            j = next(j for j, h in enumerate(program[1]) if h is not None)
+            program[1][j] = (program[1][j] + 1) % no_owner.latest.groups.count
+            p[-1] = caps.encode(program); bad("unowned alternative group", p)
+            p = deepcopy(less_held); program = caps.decode(p[-1]); program[1][j] = None
+            p[-1] = caps.encode(program); bad("registered key reported absent", p)
+            p = deepcopy(less_held); pos = next(i for i, g in enumerate(p[7][0][1][1]) if g is not None)
+            import nested_postings
+            import nested_terminal
+            op = nested_terminal.Archive().add(nested_postings.Node(manifests[2].rows[pos][1]))
+            p[7][0][1][1][pos] = None; p[7][0][1][2][pos] = [[], op.old, op.new]
+            bad("existing source key forged as a new birth", p)
             report["rejected"] = failures
         result[target] = dict(requests=len(qs), returned=sum(map(len, gold)), query_bytes=len(qwire),
                               old=20, target=early.size, reports=report)
@@ -163,6 +196,7 @@ def run():
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode", choices=("test","cold","held","native","raw"), default="test", nargs="?")
+    p.add_argument("mode", choices=("test","cold","held","cold-shared","held-shared","cold-less","held-less","native","raw"),
+                   default="test", nargs="?")
     mode = p.parse_args().mode
     run() if mode == "test" else verify_one(mode)

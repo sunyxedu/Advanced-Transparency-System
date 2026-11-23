@@ -156,6 +156,23 @@ class Session:
             tree = l if key < k else r
         return None
 
+    def find_many(self, tree, keys):
+        """Each node in the union of the addressed AVL paths is visited once."""
+        require(all(a < b for a, b in zip(keys, keys[1:])), "unordered batch lookup")
+        found = dict.fromkeys(keys)
+        def visit(node, first, last):
+            if node == EMPTY or first == last:
+                return
+            left, k, v, right = self.open(node)
+            j = bisect_left(keys, k, first, last)
+            hit = j < last and keys[j] == k
+            if hit:
+                found[k] = v
+            visit(left, first, j)
+            visit(right, j + hit, last)
+        visit(tree, 0, len(keys))
+        return found
+
     def replace(self, tree, changes):
         """Joint immutable value replacements without relaying or rebuilding untouched subtrees."""
         keys = [k for k, _, _ in changes]

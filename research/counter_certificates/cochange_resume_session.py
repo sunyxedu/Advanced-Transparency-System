@@ -27,7 +27,7 @@ def parse(trust, values):
 
 
 def receive(trust, approved, native_image, host, notes, reqs, packet, *, stored_journal=None):
-    require(type(packet) is list and len(packet) == 10 and packet[0] == b"CCcold01" and reqs,
+    require(type(packet) is list and len(packet) == 10 and packet[0] in (b"CCcold01", b"CLcold01") and reqs,
             "wrong original-source cohort envelope")
     _, receipt, prior, signature, old, target, old_views, transitions, original, proofs = packet
     if stored_journal is None:
@@ -57,6 +57,11 @@ def receive(trust, approved, native_image, host, notes, reqs, packet, *, stored_
         states[state.epoch] = state
     require(not wanted and old in states and len(transitions) == target - old, "missing old state or new transition")
     state = states[old]
+    portable_less = packet[0] == b"CLcold01"
+    if portable_less:
+        import ownerless_cochange
+        state = ownerless_cochange.State.seed(state)
+        states[old] = state
     manifest_bytes = witness_bytes = 0
     import external_prefix_caps as caps
     for value, proof in transitions:
@@ -64,7 +69,7 @@ def receive(trust, approved, native_image, host, notes, reqs, packet, *, stored_
         require(r.take(8) == carry.TAG, "wrong original normalized group encoding")
         m = carry._payload(r, trust.policy, state.size, r.number(4), r.number(4))
         r.done()
-        state = transition(state, m, proof)
+        state = ownerless_cochange.transition(state, m, proof) if portable_less else transition(state, m, proof)
         states[state.epoch] = state
         if state.epoch in views:
             check = views[state.epoch]
@@ -72,9 +77,13 @@ def receive(trust, approved, native_image, host, notes, reqs, packet, *, stored_
                     "sparse update does not reach actual independently issued predecessor/source")
         manifest_bytes += len(value)
         witness_bytes += len(caps.encode(proof))
-    require(len(reqs) == len(proofs), "wrong number of original key windows")
-    result = [read(states[q[0]], states[q[0]].root(), release("ordinary", views[q[0]]), q, p)
-              for q, p in zip(reqs, proofs, strict=True)]
+    if type(proofs) is bytes:
+        import cochange_query_batch
+        result, _ = cochange_query_batch.read(states[target], views, reqs, proofs)
+    else:
+        require(not portable_less and len(reqs) == len(proofs), "wrong number or kind of original key windows")
+        result = [read(states[q[0]], states[q[0]].root(), release("ordinary", views[q[0]]), q, p)
+                  for q, p in zip(reqs, proofs, strict=True)]
     return result, dict(prior_source_bytes=len(prior), receipt=len(receipt), signed_external_size=source[2],
                         origin_journal_sha256=sha256(prior).hexdigest(), old_cohort_views=len(old_views),
                         original_cut_views=len(ids), checked_changes=len(transitions), manifest_bytes=manifest_bytes,

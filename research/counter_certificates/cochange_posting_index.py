@@ -46,7 +46,7 @@ def genesis(policy, scope):
     return State(policy, scope, 0, 0, sha256(b"CPCHAIN0").digest(), TreeHash.empty, EMPTY, EMPTY)
 
 
-def refine(session, owners, groups, rows, assignment):
+def refine(session, owners, groups, rows, assignment, *, migrate_owners=True, batch_lookup=False):
     """Rows are complete authenticated (key, prior posting commitment, next posting commitment) changes."""
     require(len(rows) == len(assignment) and len({v[0] for v in rows}) == len(rows), "wrong changed-key batch")
     old_count = groups.count
@@ -64,8 +64,11 @@ def refine(session, owners, groups, rows, assignment):
     top, moves = [], []
     fresh = old_count
     stats = dict(changed=len(rows), births=len(births), touched_groups=len(by_group), splits=0, moved=0)
-    for g, changed in sorted(by_group.items()):
-        original = session.find(groups, g)
+    ordered_groups = sorted(by_group)
+    located = session.find_many(groups, ordered_groups) if batch_lookup else None
+    for g in ordered_groups:
+        changed = by_group[g]
+        original = located[g] if located is not None else session.find(groups, g)
         require(original is not None, "unknown posting group")
         group = Ref.read(original)
         changed.sort()
@@ -105,7 +108,10 @@ def refine(session, owners, groups, rows, assignment):
     else:
         groups = session.replace(groups, top)
     moves.sort()
-    owners = session.update(owners, moves) if births else session.replace(owners, moves)
+    if migrate_owners:
+        owners = session.update(owners, moves) if births else session.replace(owners, moves)
+    elif births:
+        owners = session.update(owners, [(k, None, word(0)) for k, _ in births])
     require(groups.count == fresh, "inconsistent online cohort count")
     return owners, groups, moves, stats
 
