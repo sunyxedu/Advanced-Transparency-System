@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 
 from checkpoint_buffer import compact_ref
 from ct_cold_disclosure import TreeHash, visit
+import external_prefix_caps as caps
 from monotone_graph import Reader
 from packed_digit_runs import require
 from rank_page_cover import Directory
@@ -130,7 +131,57 @@ def read_step(reader):
     return split
 
 
+def last_row(frame,nodes,rows):
+    """Only the omitted row depends on the signed column totals; all other rows are enumerated natively."""
+    active=[i for i,d in enumerate(compulsory(frame)[0]) if d]
+    if not active:
+        return b'',dict(forks=0,guard_bytes=0,conditional_posting_bytes=0,inferred_rows=0)
+    witnesses={};forks={};choices=[]
+    for ordinal,i in enumerate(active):
+        out=bytearray();count=0
+        def split(node,ref):
+            nonlocal count
+            count+=1
+            return write_step(out)(node,ref)
+        checked=native_row(nodes[i],split)
+        require(checked==tuple(frame.base+p for p in rows[i]),'different ordinary reference posting')
+        witnesses[i]=bytes(out);forks[i]=count
+        direct=profile.posting([rows[i]],frame.count,bounds=True)
+        choices.append((ordinal,i,direct))
+    total=sum(map(len,witnesses.values()))
+    def price(choice):
+        ordinal,i,direct=choice
+        remaining=total-len(witnesses[i])
+        return len(caps.encode([ordinal,direct]))+remaining+len(caps.encode(remaining))
+    ordinal,which,direct=min(choices,key=price)
+    body=b''.join(witnesses[i] for i in active if i!=which)
+    return [ordinal,direct,body],dict(forks=sum(forks.values())-forks[which],guard_bytes=len(body),
+                                     conditional_posting_bytes=len(direct),inferred_rows=1)
+
+
+def read_last_row(m,refs,item):
+    active=[i for i,d in enumerate(compulsory(m)[0]) if d]
+    chosen=None
+    if active:
+        ordinal,code,proof=item
+        require(type(ordinal)is int and 0<=ordinal<len(active),'invalid omitted source key')
+        chosen=active[ordinal];ref=refs[chosen]
+        selected=profile.posting_read(m.count,[ref.count],[(ref.first-m.base,ref.last-m.base)],code)[0]
+    else:
+        require(item==b'','unexpected direct posting on forced source')
+        proof=b''
+    reader=Reader(proof);rows=[];fan=[0]*m.count
+    for i,ref in enumerate(refs):
+        row=selected if i==chosen else tuple(p-m.base for p in native_row(ref,read_step(reader)))
+        rows.append(row)
+        for p in row:fan[p]+=1
+    reader.done()
+    return service.Frame(m,'endpoints',profile.posting(rows,m.count,bounds=True)),fan
+
+
 def make_frame(frame,nodes,rows,mode):
+    if mode=='last-row':
+        return last_row(frame,nodes,rows)
     wire=bytearray();forks=0
     def split(node,ref):
         nonlocal forks
@@ -155,6 +206,8 @@ def make_frame(frame,nodes,rows,mode):
 
 def read_frame(m,kind,item):
     refs=[ref for _,ref in m.rows]
+    if kind=='last-row':
+        return read_last_row(m,refs,item)
     if kind in ('native','native-margin'):
         r=Reader(item)
         rows=[tuple(p-m.base for p in native_row(ref,read_step(r))) for ref in refs]
@@ -174,7 +227,7 @@ def read_frame(m,kind,item):
 
 def open_source(trust,host,note,packet):
     tag,kind,seal,signed,normalized,frames=packet
-    require(tag==b'FEguard1' and kind in ('native','native-margin','ferrers','residual'),'wrong guard source format')
+    require(tag==b'FEguard1' and kind in ('native','native-margin','last-row','ferrers','residual'),'wrong guard source format')
     with TemporaryDirectory() as directory:
         path=Path(directory)/'seal';path.write_bytes(seal)
         if kind=='native':
@@ -192,7 +245,8 @@ def open_source(trust,host,note,packet):
             fields=[(key.to_bytes(32,'big'),a.first,a.last,a.count) for key,a in m.rows]
             table.append_leaf(margin.leaf(e,m.base,m.count,source.binary_views[e].raw,margin.fields(fields,fan)))
         out.index(m,block)
-    if kind in ('ferrers','residual'):require(table.root()==catalogue,'fanout tape differs from the certified original margins')
+    if kind in ('ferrers','residual','last-row'):
+        require(table.root()==catalogue,'fanout tape differs from the certified original margins')
     return out,source.manifests
 
 

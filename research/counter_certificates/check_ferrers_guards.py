@@ -24,7 +24,7 @@ import shared_manifest_source as carry
 
 HERE=Path(__file__).resolve()
 AREA=Path('tmp/ferrers-profile-2026-11-23')
-MODES=('native','native-margin','ferrers','residual')
+MODES=('native','native-margin','last-row','ferrers','residual')
 
 
 def hash_data(data):
@@ -53,7 +53,8 @@ def replay(case,n,width):
     from check_named_prefix_patricia import inputs,calendar
     import checkpoint_manifest as manifests
     _,labels,leaves,signed,trust,_=inputs(case,n)
-    stats={m:Counter() for m in ('native','ferrers','residual')};steps={m:[] for m in stats};neg=set();base=0
+    stats={m:Counter() for m in ('native','last-row','ferrers','residual')};steps={m:[] for m in stats};neg=set();base=0
+    omitted_row_checked=False
     for end in calendar(case,n,width):
         local=labels[base:end];frame,groups=manifests.from_leaves(trust.policy,base,leaves[base:end],local)
         keys=sorted({k for names in local for k in names});rows={k:[] for k in keys}
@@ -65,6 +66,15 @@ def replay(case,n,width):
             block,fan=guards.read_frame(frame,kind,step)
             require(all(block.row(i,0,end-base)==row for i,row in enumerate(rows)),'changed original labels after native proof')
             if fan is not None:require(fan==[len(set(names)) for names in local],'different replayed true fanout')
+            if kind=='last-row' and step and not omitted_row_checked:
+                i=[j for j,v in enumerate(guards.compulsory(frame)[0]) if v][step[0]]
+                row=list(rows[i]);old=row[1];replacement=next(p for p in range(row[0]+1,row[-1]) if p not in row)
+                row[1]=replacement;row.sort()
+                wrong=[step[0],guards.profile.posting([row],frame.count,bounds=True),step[2]]
+                _,changed=guards.read_frame(frame,kind,wrong)
+                require(changed!=fan and changed[old]+1==fan[old] and changed[replacement]-1==fan[replacement],
+                        'false inferred original row retained the authentic source fanout')
+                omitted_row_checked=True
             if kind not in neg and cost['guard_bytes']:
                 whole=step if kind=='native' else step[2]
                 wrong=whole[:-1]+bytes([whole[-1]^1])
@@ -74,6 +84,7 @@ def replay(case,n,width):
         base=end
     report={k:dict(stats[k],fields_compressed_bytes=len(best_transport(steps[k])[0]),bad_proof_rejected=k in neg) for k in stats}
     out=dict(case=case,raw_size=n,operator_size=signed.signed_size,width=width,source='signature and complete local mapper replay',
+             false_omitted_row_changed_authenticated_fanout=omitted_row_checked,
              modes=report)
     dest=AREA/(case+str(n))/('replay-guards-'+str(width)+'.json')
     dest.parent.mkdir(parents=True,exist_ok=True);dest.write_text(json.dumps(out,indent=2)+'\n')
