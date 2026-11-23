@@ -109,3 +109,71 @@ extern "C" int rb_copy(const void* handle,int* out,std::uint64_t capacity) {
     for (const auto& b:p->boxes) out=std::copy(b.begin(),b.end(),out);
     return static_cast<int>(p->boxes.size());
 }
+
+namespace relay_bucket {
+using Choice=std::pair<int,int>;
+
+class PrefixMaximum {
+    std::vector<Choice> tree;
+public:
+    explicit PrefixMaximum(int size) : tree(size+1,{0,-1}) {}
+    Choice below(int coordinate) const {
+        Choice best{0,-1};
+        for (int i=coordinate;i>0;i-=i&-i) best=std::max(best,tree[i]);
+        return best;
+    }
+    void store(int coordinate,Choice value) {
+        for (int i=coordinate+1;i<static_cast<int>(tree.size());i+=i&-i)
+            tree[i]=std::max(tree[i],value);
+    }
+};
+
+static std::vector<Box> longest(const Collection& collection,bool& falling) {
+    const int n=collection.n;
+    const auto& boxes=collection.boxes;
+    const int m=static_cast<int>(boxes.size());
+    std::vector<int> start(n,-1),finish(n,-1),next_start(m),next_finish(m);
+    for (int i=0;i<m;++i) {
+        const auto& box=boxes[i];
+        next_start[i]=start[box[0]];start[box[0]]=i;
+        next_finish[i]=finish[box[1]];finish[box[1]]=i;
+    }
+    std::array<PrefixMaximum,2> tree{PrefixMaximum(n),PrefixMaximum(n)};
+    std::vector<std::array<int,2>> parent(m),depth(m);
+    std::array<Choice,2> champion{Choice{0,-1},Choice{0,-1}};
+    for (int x=0;x<n;++x) {
+        // Strict separation means equal x-start and x-finish cannot be linked.
+        // Compute both increasing and decreasing dynamic programs on the same sweep.
+        for (int j=start[x];j>=0;j=next_start[j]) {
+            std::array<int,2> lower{boxes[j][2],n-1-boxes[j][3]};
+            for (int d=0;d<2;++d) {
+                auto old=tree[d].below(lower[d]);
+                depth[j][d]=old.first+1;parent[j][d]=old.second;
+                champion[d]=std::max(champion[d],{depth[j][d],j});
+            }
+        }
+        for (int j=finish[x];j>=0;j=next_finish[j]) {
+            tree[0].store(boxes[j][3],{depth[j][0],j});
+            tree[1].store(n-1-boxes[j][2],{depth[j][1],j});
+        }
+    }
+    falling=champion[1].first>champion[0].first;
+    std::vector<Box> chain;
+    for (int i=champion[falling].second;i>=0;i=parent[i][falling]) chain.push_back(boxes[i]);
+    std::reverse(chain.begin(),chain.end());
+    return chain;
+}
+}
+
+extern "C" int rb_chain(const void* handle,int* out,std::uint64_t capacity,int* direction) {
+    auto* p=static_cast<const relay_bucket::Collection*>(handle);
+    if (!p || !out || !direction) return -1;
+    try {
+        bool falling;
+        auto chain=relay_bucket::longest(*p,falling);
+        if (chain.size()>capacity) return -1;
+        *direction=falling;
+        for (const auto& b:chain) out=std::copy(b.begin(),b.end(),out);
+        return static_cast<int>(chain.size());
+    } catch (...) {return -1;}
+}

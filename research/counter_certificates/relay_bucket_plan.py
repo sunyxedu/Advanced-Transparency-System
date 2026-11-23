@@ -33,6 +33,8 @@ def kernel():
     lib.rb_destroy.restype=None
     lib.rb_copy.argtypes=[c_void_p,ints,c_uint64]
     lib.rb_copy.restype=c_int
+    lib.rb_chain.argtypes=[c_void_p,ints,c_uint64,ints]
+    lib.rb_chain.restype=c_int
     return lib
 
 
@@ -60,3 +62,47 @@ def boxes(ranks,width):
         data=array('i',[0])*(4*count)
         require(lib.rb_copy(handle,_ptr(data),count)==count,'invalid native bucket result')
     return tuple(tuple(data[j:j+4]) for j in range(0,len(data),4))
+
+
+def chain(ranks,width):
+    """Find a longest up/down dominance chain in the candidate family."""
+    capacity=len(ranks)//width if type(width) is int and width>0 else 0
+    with _candidate_set(ranks,width) as (lib,handle,raw,total):
+        data=array('i',[0])*(4*capacity)
+        direction=c_int()
+        count=lib.rb_chain(handle,_ptr(data),capacity,byref(direction))
+        require(1<=count<=capacity,'invalid native chain')
+    path=[]
+    selected=[]
+    for j in range(count):
+        a,b,c,d=data[4*j:4*j+4]
+        require(0<=a<=b<len(ranks) and 0<=c<=d<len(ranks),'invalid native rectangle')
+        if path:
+            require(path[-1][1]<a and (d<path[-1][2] if direction.value else path[-1][3]<c),
+                    'overlapping monotone blocks')
+        used=0
+        for x in range(a,b+1):
+            if c<=ranks[x]<=d:
+                selected.append(x)
+                used+=1
+                if used==width:
+                    break
+        require(used==width,'candidate has too few actual source points')
+        path.append((a,b,c,d))
+    return bool(direction.value),selected,path,dict(candidates=raw,distinct=total,depth=count)
+
+
+def at_depth(ranks,depth):
+    """Return width >= ceil(optimum/8) for any feasible prescribed block depth."""
+    require(type(depth) is int and 1<=depth<=len(ranks),'invalid target depth')
+    low,high=1,len(ranks)//depth
+    best=None
+    while low<=high:
+        width=(low+high)//2
+        result=chain(ranks,width)
+        if len(result[2])>=depth:
+            best=width,result
+            low=width+1
+        else:
+            high=width-1
+    return best
