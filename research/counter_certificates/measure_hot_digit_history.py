@@ -3,9 +3,11 @@
 import argparse
 from hashlib import sha256
 import json
+import zstandard
 from pathlib import Path
 from time import process_time
 
+from birth_carry_digit import BirthCarry,PreviousRootCarry,decode_helpers,encode_helpers
 from check_four_slot_midstates import hash_prefixes,named
 from check_four_slot_windows import exercise,query_fixture
 from check_four_slot_workloads import OUT as CONTROL,load
@@ -18,7 +20,7 @@ from packed_digit_runs import require
 
 OUT=Path('tmp/hot-slot-real-2026-11-23')
 OFFLINE=('oracle','sha-opt')
-POLICIES=('plain','flat','dual','repeat','funded','insured','insured-repeat','oracle','sha-opt')
+POLICIES=('plain','direct-flat','birth-carry','previous-root','two-root-flat','flat','dual','repeat','funded','insured','insured-repeat','oracle','sha-opt')
 
 
 def render(index,roots):
@@ -39,13 +41,19 @@ def compile_layout(base,policy):
         require(len(plan)==record.full,'incomplete local hot-slot schedule');planner_cpu=process_time()-start
         del record
     start=process_time()
-    builder=Canonical(base,'radix4') if policy=='plain' else models.HotDigit(base,policy,plan=plan)
+    if policy=='plain':builder=Canonical(base,'radix4')
+    elif policy in ('previous-root','two-root-flat'):builder=PreviousRootCarry(base,reuse=policy=='previous-root')
+    elif policy in ('birth-carry','direct-flat'):builder=BirthCarry(base,reuse=policy=='birth-carry')
+    else:builder=models.HotDigit(base,policy,plan=plan)
     store=render(builder,base.roots);build_cpu=process_time()-start
-    fixed=getattr(builder,'fixed',None);insured=getattr(builder,'sha',None)
+    fixed=getattr(builder,'fixed',None);insured=getattr(builder,'sha',None);live=None
+    if policy=='birth-carry':
+        info=encode_helpers(builder);require(builder.helpers==decode_helpers(builder,info),'unrestorable live carry directory')
+        live=dict(entries=len(builder.helpers),bytes=len(info),zstd9_bytes=3+len(zstandard.ZstdCompressor(level=9).compress(info)))
     if policy=='oracle':
         require(models.branch_blocks(store)==fixed+symbolic,'whole-node optimum differs from actual verified hash work')
     return store,dict(recorder_cpu=recorder_cpu,planner_cpu=planner_cpu,emit_cpu=build_cpu,
-        offline=policy in OFFLINE,full_changes=getattr(builder,'full',None),fixed_branch_blocks=fixed,
+        offline=policy in OFFLINE,optional_live_helper_map=live,full_changes=getattr(builder,'full',None),fixed_branch_blocks=fixed,
         symbolic_full_digit_charge=symbolic,symbolic_flat_full_digit_charge=flat_symbolic,
         insured_full_charge=(insured.work if insured else None),insured_flat_charge=(insured.reference if insured else None),decisions=dict(getattr(builder,'decision_counts',{})),
         final_surplus=getattr(builder,'balance',None))
@@ -94,9 +102,13 @@ def benchmark(case,width,axis,policies):
                 cached==stats['prefix_cached_blocks'],'mismatched independently recomputed native work')
         service=exercise(archive,fixture)
         require(service['returned']==ref_queries['returned'],'complete chronological answers changed')
-        if mode in ('plain','flat'):
+        if mode in ('plain','direct-flat','two-root-flat','flat'):
             require(tape==ref and service==ref_queries and curves==reference,'absolute-radix baseline changed')
         excess=[a-b for (_,a),(_,b) in zip(curves,reference,strict=True)]
+        if mode in ('birth-carry','previous-root'):
+            control=area/'insured.directory'
+            if control.exists():require(tape==control.read_bytes(),'lean ternary reuse differs from the insured native history')
+            require(max(excess)<=0,'birth-only reuse overspent on a true raw prefix')
         if mode.startswith('insured'):
             require(max(excess)<=0 and excess[-1]==model['insured_full_charge']-model['insured_flat_charge'],
                     'insured prefix work disagrees with independent real SHA-256')
