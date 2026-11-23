@@ -25,15 +25,17 @@ def transform(values, *, inverse=False):
         step *= 2
 
 
-def product_of_rank(columns, rank):
+def product_of_rank(columns, rank, offsets, origin, width):
     """Ranked product before inversion. columns[j] already holds a zeta transform."""
     terms = [0] * len(columns[1])
     for i in range(1, (rank + 1) // 2):
         left, right = columns[i], columns[rank-i]
-        terms = [old + 2 * a * b for old, a, b in zip(terms, left, right)]
+        shift = width*(offsets[i]+offsets[rank-i]-origin)+1
+        terms = [old + ((a*b) << shift) for old, a, b in zip(terms, left, right)]
     if rank % 2 == 0:
         middle = columns[rank//2]
-        terms = [old + a * a for old, a in zip(terms, middle)]
+        shift = width*(2*offsets[rank//2]-origin)
+        terms = [old + ((a*a) << shift) for old, a in zip(terms, middle)]
     return terms
 
 
@@ -100,12 +102,14 @@ def optimize(activity, weights, *, births=None, all_live_first=False):
     costs = [None] * n
     for s in by_rank[1]:
         costs[s] = 0
+    offsets = [0] * (r+1)
     columns = {b: [None] * r for b in bounds}
     for k in range(1, r + 1):
         if k >= 2:
+            origin = min(offsets[i]+offsets[k-i] for i in range(1,k))
             previous = None
             for b in bounds:
-                current = product_of_rank(columns[b], k)
+                current = product_of_rank(columns[b], k, offsets, origin, width)
                 # Subtract before inversion to retain precisely the pairs with max birth b.
                 if previous is None:
                     exact = current.copy()
@@ -118,17 +122,19 @@ def optimize(activity, weights, *, births=None, all_live_first=False):
                     if value:
                         if value < 0:
                             raise ArithmeticError("negative disjoint coefficient")
-                        best_parts = ((value & -value).bit_length() - 1) // width
+                        best_parts = origin + ((value & -value).bit_length() - 1) // width
                         cost = best_parts + join_price(s, b)
                         if costs[s] is None or cost < costs[s]:
                             costs[s] = cost
         if k == r:
             break
+        # The ranked product restores both offsets. Only the spread within a layer needs encoding.
+        offsets[k] = min(costs[s] for s in by_rank[k])
         for b in bounds:
             coefficients = [0] * n
             for s in by_rank[k]:
                 if first[s] <= b:
-                    coefficients[s] = 1 << (width * costs[s])
+                    coefficients[s] = 1 << (width * (costs[s]-offsets[k]))
             transform(coefficients)
             columns[b][k] = coefficients
 

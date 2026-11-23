@@ -145,13 +145,72 @@ def original(case):
                 optimize_cpu=elapsed, variants=results)
 
 
+def timing(*, extended=False):
+    from statistics import median
+    rng = Random(472)
+    def splits(columns):
+        r = len(columns)
+        union = [0] * (1 << r)
+        cost = [0] * len(union)
+        parts = [0] * len(union)
+        for s in range(1,len(union)):
+            first = s & -s
+            other = s ^ first
+            union[s] = union[other] | columns[first.bit_length()-1]
+            if not other:
+                continue
+            best, arg = cost[other] + cost[first], other
+            sub = (other-1) & other
+            while sub:
+                v = cost[sub] + cost[s^sub]
+                if v < best:
+                    best, arg = v, sub
+                sub = (sub-1) & other
+            parts[s] = arg
+            cost[s] = best + union[s].bit_count()
+        def shape(s):
+            return s.bit_length()-1 if not parts[s] else (shape(parts[s]),shape(s^parts[s]))
+        return shape(len(union)-1), cost[-1]
+    report = []
+    for r in ((8,12,14,16,18) if extended else (8,12,14,16)):
+        m = 9
+        profile = dict(enumerate(rng.sample(range(1,1<<m),r)))
+        perf = {"direct_splits":[], "convolution":[]}
+        orders = (("convolution","direct_splits"),("direct_splits","convolution"))
+        for labels in orders[:1 if r > 16 else 2]:
+            for name in labels:
+                begin = process_time()
+                if name == "convolution":
+                    answer = optimize(profile,[1]*m)
+                    tree, cost = answer.shape, answer.joins
+                else:
+                    tree, cost = splits(profile)
+                perf[name].append(process_time()-begin)
+                assert cost == score(tree,profile,[1]*m,None)[0]
+                if "optimal" in perf:
+                    assert perf["optimal"] == cost
+                perf["optimal"] = cost
+        report.append(dict(classes=r,dimensions=m,optimum=perf["optimal"],runs_per_method=len(perf["direct_splits"]),
+                           cpu={k:median(perf[k]) for k in ("direct_splits","convolution")}))
+    return report
+
+
 if __name__ == "__main__":
     import argparse
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--original", action="store_true")
+    modes = p.add_mutually_exclusive_group()
+    modes.add_argument("--original", action="store_true")
+    modes.add_argument("--timing", action="store_true")
+    modes.add_argument("--timing-extended", action="store_true")
     args = p.parse_args()
-    report = {case:original(case) for case in ("go","sabre")} if args.original else finite()
+    if args.original:
+        name, report = "original", {case:original(case) for case in ("go","sabre")}
+    elif args.timing or args.timing_extended:
+        name = "timing-extended" if args.timing_extended else "timing"
+        report = timing(extended=args.timing_extended)
+    else:
+        name, report = "finite", finite()
     dest = Path("tmp/cube-merkle-layout-2026-11-23")
     dest.mkdir(exist_ok=True, parents=True)
-    (dest/("original.json" if args.original else "finite.json")).write_text(json.dumps(report,indent=2)+"\n")
+    (dest/(name+".json")).write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps(report))
