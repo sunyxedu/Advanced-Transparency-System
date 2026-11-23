@@ -155,6 +155,14 @@ class LinearHistory:
         require(type(n) is int and 0<n<1<<64,'invalid history extent')
         lifetimes = tuple(lifetimes)
         self.width = micro_width(n,len(lifetimes),density_aware)
+        if self.width == 1:
+            self.macro = History(n,lifetimes,method='four')
+            self.roots = self.macro.roots
+            self.keys,self.by,self.births = self.macro.keys,self.macro.by,self.macro.births
+            self.blocks = []
+            self.joins = len(self.macro.native.pairs)
+            self._archive = None
+            return
         self.by = defaultdict(list)
         for a,b,k,head in lifetimes:
             require(0<=a<b<=n and word(k) and word(head),'invalid original lifetime')
@@ -173,9 +181,6 @@ class LinearHistory:
         self.blocks = []
         archive = []
         self.roots = []
-        if self.width == 1:
-            self.roots.extend(self.macro.roots)
-            pieces = ()
         for i,rows in enumerate(pieces):
             size = min(self.width,n-i*self.width)
             # Use actual local date count even at the ragged final boundary.
@@ -203,8 +208,14 @@ class LinearHistory:
             self.by[key] = [(t,)]
             self.births.append_leaf(birth_leaf(key,t))
 
+    def fields(self):
+        if self._archive is not None:
+            return self._archive
+        births = [(k,self.by[k][0][0]) for k in self.keys]
+        return [b'LHfile01',1,births,Full.freeze(self.macro),[]]
+
     def pack(self):
-        return wire.encode(self._archive)
+        return wire.encode(self.fields())
 
     @classmethod
     def unpack(cls, blob):

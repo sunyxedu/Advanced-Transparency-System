@@ -60,7 +60,7 @@ class Writer:
 
 
 def pack_seekable(history):
-    _,width,births,macro,blocks = history._archive
+    _,width,births,macro,blocks = history.fields()
     out = Writer()
     born = out.birth_index(births)
     outer = out.part(macro)
