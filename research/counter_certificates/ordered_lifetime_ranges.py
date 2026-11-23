@@ -1,17 +1,24 @@
 """Construct ordered historical lifetime words using the Alon–Schieber semigroup range tables."""
 
-from functools import lru_cache
+class InverseRows:
+    """Evaluate inverse hierarchy rows using only a logarithmic prefix of each row."""
+    def __init__(self, maximum):
+        self.small = max(2,(maximum-1).bit_length())
+        self.rows = [None,[0] + [(x-1).bit_length() for x in range(1,self.small+1)]]
 
-
-@lru_cache(maxsize=512)
-def inverse_row(level, n):
-    if level == 1:
-        return (n-1).bit_length()
-    steps = 0
-    while n > 1:
-        n = inverse_row(level-1, n)
-        steps += 1
-    return steps
+    def value(self, level, n):
+        while len(self.rows) <= level:
+            previous = self.rows[-1]
+            row = [0]*(self.small+1)
+            for x in range(2,self.small+1):
+                row[x] = 1 + row[previous[x]]
+            self.rows.append(row)
+        if n <= self.small:
+            return self.rows[level][n]
+        value = (n-1).bit_length()
+        for j in range(2,level+1):
+            value = 1 + self.rows[j][value]
+        return value
 
 
 class Minimum:
@@ -62,7 +69,9 @@ class Minimum:
 
 
 class Factors:
-    def __init__(self, f, items, level):
+    def __init__(self, f, items, level, rows=None):
+        if rows is None:
+            rows = InverseRows(len(items))
         self.items = items
         depths = [0]*(len(items)-1)
         self.regions = [None]*len(depths)
@@ -71,7 +80,7 @@ class Factors:
             length = hi-lo
             if length < 2:
                 return
-            unit = (length+1)//2 if level == 1 else max(1,inverse_row(level-1,length))
+            unit = (length+1)//2 if level == 1 else max(1,rows.value(level-1,length))
             prefix, suffix, complete = [], [], []
             for begin in range(lo,hi,unit):
                 group = items[begin:min(begin+unit,hi)]
@@ -80,7 +89,7 @@ class Factors:
                 suffix.extend(f.prefixes(group,True))
                 complete.append(first[-1])
                 prepare(begin,begin+len(group),depth+1)
-            central = Factors(f,complete,level-1) if level>1 and len(complete)>2 else None
+            central = Factors(f,complete,level-1,rows) if level>1 and len(complete)>2 else None
             region = lo,unit,prefix,suffix,central
             for begin in range(lo+unit,hi,unit):
                 depths[begin-1] = depth
@@ -126,12 +135,13 @@ class Micro:
         return first + last[::-1]
 
 
-def compile_ranges(f, requests):
+def compile_ranges(f, requests, *, lifetime_count=0):
     if not requests:
         return {}
-    density = max(1,len(requests)//f.n)
+    density = max(1,max(len(requests),lifetime_count)//f.n)
+    rows = InverseRows(f.n)
     level = 1
-    while inverse_row(level,f.n) > level*density:
+    while rows.value(level,f.n) > level*density:
         level += 1
     unit = 2 * level**2
     prefix,suffix,complete,micros = [],[],[],[]
@@ -142,7 +152,7 @@ def compile_ranges(f, requests):
         suffix.extend(f.prefixes(items,True))
         complete.append(first[-1])
         micros.append(Micro(f,items))
-    whole = Factors(f,complete,level)
+    whole = Factors(f,complete,level,rows)
     outputs = {}
     # Canonical lexicographic order independently of set traversal or machine hash seeds.
     by_end = [[] for _ in range(f.n+1)]

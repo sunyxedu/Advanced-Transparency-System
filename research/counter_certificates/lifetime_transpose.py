@@ -204,7 +204,7 @@ class History:
             if build_births:self.births.append_leaf(birth_leaf(k,row[0][0]))
         if method=='alon':
             from ordered_lifetime_ranges import compile_ranges
-            outputs=compile_ranges(f,spans)
+            outputs=compile_ranges(f,spans,lifetime_count=len(self.lives))
         else:
             outputs=f.sqrt(sorted(spans)) if method=='sqrt' else f.dyadic(sorted(spans))
         self.entry=[];self.offset=[0]*len(self.lives);self.edge={}
