@@ -304,7 +304,7 @@ def _prepare(forests, requests, claimed, pins, n, extra_cuts=()):
     return cuts,keys,demands,wanted
 
 
-def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source="mixed", prebound=(), derive_roots=False, extra_cuts=(), bulk=False, rounded=False, closure=Closure):
+def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source="mixed", prebound=(), derive_roots=False, extra_cuts=(), bulk=False, rounded=False, closure=Closure, known_raw=None):
     import rank_bulk_codec as codec
     cuts,keys,demands,wanted = _prepare(forests,requests,claimed,pins,n,extra_cuts)
     width=codec.size(n) if bulk else 8
@@ -318,7 +318,7 @@ def plan(forests, requests, claimed, pins, n, tariff=Tariff(), *, payload_source
     fixed_cost = 0
 
     def hidden(start,width):
-        return 0 if start==0 and width in pins else 32
+        return 0 if (start==0 and width in pins) or (known_raw is not None and (start,width) in known_raw) else 32
 
     def raw_sites(start,width,parent=None):
         mandatory = _overlap(cuts,start+1,start+width)
@@ -467,12 +467,12 @@ def _raw_frontier(n, cuts, selected):
             yield start,width
 
 
-def _raw_packet(cut, cuts, selected, pins, output):
+def _raw_packet(cut, cuts, selected, pins, output, known=None):
     points=set(selected)
     for start,width in _raw_frontier(cut.n,cuts,selected):
         if width==1 and start in points:
             continue
-        if start or width not in pins:
+        if (start or width not in pins) and (known is None or (start,width) not in known):
             output.extend(cut.subroot(start,width))
 
 
@@ -525,7 +525,7 @@ def layout_hashes(pins,heads):
     return extra
 
 
-def _read_raw(n,cuts,selected,pins,leaves,reader,observe=None,heads=()):
+def _read_raw(n,cuts,selected,pins,leaves,reader,observe=None,heads=(),known=None):
     layouts=_layouts(pins,heads)
     if n in layouts and not layout_splits(n,heads):
         require(all(expected==pins[n] for _,expected in layouts.pop(n)),"different canonical terminal head")
@@ -544,6 +544,9 @@ def _read_raw(n,cuts,selected,pins,leaves,reader,observe=None,heads=()):
             node=leaves[start]
         elif start==0 and width in pins:
             node=pins[width]
+        elif known is not None and (start,width) in known:
+            node=known[start,width]
+            require(digest(node),"malformed local original raw cell")
         else:
             node=reader.take(32)
         if observe is not None:
