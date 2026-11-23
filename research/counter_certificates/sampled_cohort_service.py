@@ -15,7 +15,9 @@ import shared_manifest_source as carry
 
 
 def receive(trust,approved,native_image,host,notes,requests,packet,*,held_root=None):
-    require(type(packet) is list and len(packet)==10 and packet[0]==b'CScold01','wrong sampled source envelope')
+    require(type(packet) is list and len(packet)==10 and packet[0] in (b'CScold01',b'CWcold01'),
+            'wrong sampled source envelope')
+    switching = packet[0]==b'CWcold01'
     _,receipt,prior,signature,seed_body,seed_path,target,native_proof,tail,proof = packet
     require(type(receipt) is bytes and type(target) is int and requests,'missing sampled source or query')
     with TemporaryDirectory() as tmp:
@@ -35,16 +37,21 @@ def receive(trust,approved,native_image,host,notes,requests,packet,*,held_root=N
         require((v.size,v.raw,clocks[state.epoch])==(state.size,state.raw,state.chain),'different true issuance')
 
     original(seed)
-    state = sampled.Issuance.seed(seed)
+    if switching:
+        import cohort_layout_switch as layout
+        state,advance = layout.SourceVersion.seed(seed),layout.source_transition
+    else:
+        state,advance = sampled.Issuance.seed(seed),sampled.transition
     require(type(tail) is list and len(tail)==target-seed.epoch,'missing sampled source epochs')
     for encoded,transition in tail:
         r = Reader(encoded)
         require(r.take(8)==carry.TAG,'wrong original normalized manifest')
         m = carry._payload(r,trust.policy,state.core.size,r.number(4),r.number(4))
         r.done()
-        state = sampled.transition(state,m,transition)
+        state = advance(state,m,transition)
         if state.core.epoch in views:
             original(state.core)
     if held_root is not None:
         require(state.root()==held_root,'different held sampled root or decision calendar')
-    return cochange_query_batch.read(state.core,views,requests,proof)[0]
+    view = state.query_view() if switching else state.core
+    return cochange_query_batch.read(view,views,requests,proof)[0]
