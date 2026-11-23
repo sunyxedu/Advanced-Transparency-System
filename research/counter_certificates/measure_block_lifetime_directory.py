@@ -40,7 +40,7 @@ def workload(frames):
     return result
 
 
-def run(frames, points, width, insured=False, method="sqrt"):
+def run(frames, points, width, insured=False, method="sqrt", catalogue=False):
     start = process_time()
     pub = Insured(width, method=method) if insured else Publisher(width, method=method)
     for f in frames:
@@ -48,7 +48,7 @@ def run(frames, points, width, insured=False, method="sqrt"):
     pub.flush()
     build = process_time() - start
     start = process_time()
-    archive = pack_archive(pub)
+    archive = pack_archive(pub,catalogue=catalogue)
     save = process_time() - start
     start = process_time()
     read = Reader(archive)
@@ -79,14 +79,16 @@ def main():
     parser.add_argument('--repeats', type=int, default=3)
     parser.add_argument('--insured', action='store_true')
     parser.add_argument('--method', choices=('sqrt','alon','dyadic','linear','linear-density'), default='sqrt')
+    parser.add_argument('--catalogue',action='store_true')
+    parser.add_argument('--widths',nargs='+',type=int)
     args = parser.parse_args()
     dates, edits, _, origin = load(args.case, 0 if args.case == 'go' else 32)
     frames = [{k.to_bytes(32, 'big'): h.posting for _, k, h in f} for f in edits]
     points = workload(frames)
     out = dict(original=origin, releases=len(dates), changes=sum(map(len, frames)), measurements={})
     AREA.mkdir(parents=True, exist_ok=True)
-    for w in dict.fromkeys([1, 4, 16, 64, len(frames)]):
-        trials = [run(frames, points, w, args.insured, args.method) for _ in range(args.repeats)]
+    for w in dict.fromkeys(args.widths or [1, 4, 16, 64, len(frames)]):
+        trials = [run(frames, points, w, args.insured, args.method, args.catalogue) for _ in range(args.repeats)]
         result = dict(trials[0])
         for k in result:
             if k.endswith('seconds'):
@@ -99,6 +101,8 @@ def main():
     out['median_repetitions'] = args.repeats
     out['method'] = args.method
     suffix = '' if args.method == 'sqrt' else '-' + args.method
+    if args.catalogue:
+        suffix += '-catalogue'
     (AREA / (args.case + ('-insured' if args.insured else '') + suffix + '.json')).write_text(json.dumps(out, indent=2) + '\n')
 
 

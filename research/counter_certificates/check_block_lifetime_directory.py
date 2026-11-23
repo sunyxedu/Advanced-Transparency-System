@@ -68,10 +68,12 @@ def check():
         eager.flush()
         assert pack_archive(pub) == pack_archive(eager) and pub.joins <= eager.joins
         reader = Reader(pack_archive(pub))
+        compact = Reader(pack_archive(pub,catalogue=True))
         for t, root in enumerate(pub.roots):
             assert reader.root(t) == root
             for i in range(18):
-                assert reader.open(t, key(i)) == pub.open(t, key(i))
+                assert compact.root(t)==root
+                assert compact.open(t,key(i)) == reader.open(t, key(i)) == pub.open(t, key(i))
     print(checked, 'historical answers plus deadline, early flush, pending and altered-gap checks')
 
 

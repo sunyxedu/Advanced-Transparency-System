@@ -10,7 +10,7 @@ from linear_lifetime_archive import LinearHistory, ref_of
 from packed_digit_runs import require
 
 
-def pack_archive(publisher):
+def pack_archive(publisher, *, catalogue=False):
     require(not publisher.pending, 'flush pending releases before exporting this archive')
     keys = sorted(publisher.slot, key=publisher.slot.__getitem__)
     history = []
@@ -73,12 +73,20 @@ def pack_archive(publisher):
             inside = copy(local.native, node)
             roots.append(store(publisher.roots[t], outside, inside) if outside and inside else outside or inside)
     tag = b'BLfile02' if publisher.method in ('linear','linear-density') else b'BLfile01'
-    return wire.encode([tag, keys, history, nodes, blocks, roots])
+    fields = [tag, keys, history, nodes, blocks, roots]
+    if catalogue:
+        from block_lifetime_storage import encode
+        fields = encode(fields)
+    return wire.encode(fields)
 
 
 class Reader:
     def __init__(self, blob):
-        tag, self.keys, self.history, self.nodes, blocks, self.roots = wire.decode(blob)
+        fields = wire.decode(blob)
+        if fields[0]==b'BLstore1':
+            from block_lifetime_storage import decode
+            fields = decode(fields)
+        tag, self.keys, self.history, self.nodes, blocks, self.roots = fields
         require(tag in (b'BLfile01',b'BLfile02') and self.keys[0] == b'', 'wrong bounded-delay archive')
         self.by_key = {key: i for i, key in enumerate(self.keys)}
         self.births = None
