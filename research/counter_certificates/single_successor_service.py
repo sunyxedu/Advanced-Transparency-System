@@ -20,6 +20,7 @@ import single_successor_source as src
 import successor_global_batch as global_batch
 import rolling_window_proof as rolling
 from successor_rank_layout import Shape,link_read
+from vindex_history import digest, uint
 
 
 def jobs(normalized):
@@ -45,6 +46,9 @@ def build(s,a,kind,q,mode):
 
 
 def read(approval,q,proof):
+    if type(proof) is list and proof and proof[0]==b'SColdwin':
+        from old_successor_windows import read as read_old
+        return read_old(approval,q,proof)
     original=approval.native
     require(type(proof) is list and len(proof)==4 and proof[0]==b'SCwindow','wrong successor window')
     _,hist,raw,body=proof
@@ -90,10 +94,18 @@ def cold(case,kind,qfile,wire):
     mode,parent,prior,proof=fields
     require(type(mode) is int and 0<=mode<len(src.NAMES),'wrong successor policy')
     req=codec.decode(qfile);signed=caps.decode(encoded)
+    held=None
     if req[0]==b'SCrankQ1':
         _,epoch,n,h,aux,low,high=req
         require(mode in (0,2),'a per-key chain cannot authenticate cross-key sorted ranks')
         q=[[epoch,n,h,b'public-terminal-rank-input',0,0,False,aux]]
+    elif req[0]==b'SColdQ01':
+        require(mode==1 and len(req)==4 and type(req[2]) is list and uint(req[3]),'bad pinned old-occurrence query')
+        q=read_questions(req[1])
+        require(all(type(row) is list and len(row)==2 and uint(row[0]) and digest(row[1]) for row in req[2]),
+                'invalid old-occurrence pin')
+        held=dict(req[2])
+        require(len(held)==len(req[2]),'duplicate old-occurrence pin')
     else:q=read_questions(req)
     with TemporaryDirectory() as temp:
         f=Path(temp)/'source.receipt';f.write_bytes(receipt)
@@ -112,4 +124,7 @@ def cold(case,kind,qfile,wire):
             proof=proof[2];optimized=True
         result=index.read_rank(a.n,target,low,high,proof,n,optimized=optimized)
         return [(k.to_bytes(32,'big'),p,v) for k,p,v in result]
+    if held is not None:
+        from old_successor_windows import read as read_old
+        return read_old(a,q,proof,held=held,extra_limit=req[3])[0]
     return read(a,q,proof)[0]
