@@ -46,9 +46,9 @@ def source_versions(frames):
 
 def instantiate(epochs,lives,method):
     if method=='stable':return Stable(epochs,lives)
-    if method=='linear':
+    if method in ('linear','linear-density'):
         from linear_lifetime_archive import LinearHistory
-        return LinearHistory(epochs,lives)
+        return LinearHistory(epochs,lives,density_aware=method=='linear-density')
     if method in ('flat','grouped'):return flat.Flat(epochs,lives,method=='grouped')
     return lt.History(epochs,lives,method=method)
 
@@ -144,7 +144,7 @@ def read(trust,pin,header,questions,wire):
     tag,scope,method,extent,final,epochs,catalogue,count,birth,fixed=header
     static=method in ('flat','grouped')
     require(header_hash(header)==pin and tag==b'LTcert01' and scope==trust.rules().scope and
-            method in ('sqrt','dyadic','alon','linear','stable','flat','grouped') and type(extent)is int and extent>=0 and lt.word(final) and
+            method in ('sqrt','dyadic','alon','linear','linear-density','stable','flat','grouped') and type(extent)is int and extent>=0 and lt.word(final) and
             type(epochs)is int and epochs>0 and lt.word(catalogue) and type(count)is int and count>=0 and lt.word(birth) and
             type(fixed)is bytes and len(fixed)==(40 if static else 0),'different registered source')
     label,dates,paths,bridges,posting,bodies=wire

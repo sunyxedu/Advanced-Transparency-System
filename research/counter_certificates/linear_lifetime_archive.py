@@ -145,10 +145,15 @@ class Microblock:
 class LinearHistory:
     birth_open = History.birth_open
 
-    def __init__(self, n, lifetimes):
+    def __init__(self, n, lifetimes, *, density_aware=False):
         require(type(n) is int and 0<n<1<<64,'invalid history extent')
-        self.width = max(2,InverseRows(n).value(2,n))
         lifetimes = tuple(lifetimes)
+        logstar = max(1,InverseRows(n).value(2,n))
+        if density_aware:
+            total = n+len(lifetimes)
+            self.width = max(1,(n*logstar+total-1)//total)
+        else:
+            self.width = max(2,logstar)
         self.by = defaultdict(list)
         for a,b,k,head in lifetimes:
             require(0<=a<b<=n and word(k) and word(head),'invalid original lifetime')
@@ -167,6 +172,9 @@ class LinearHistory:
         self.blocks = []
         archive = []
         self.roots = []
+        if self.width == 1:
+            self.roots.extend(self.macro.roots)
+            pieces = ()
         for i,rows in enumerate(pieces):
             size = min(self.width,n-i*self.width)
             # Use actual local date count even at the ragged final boundary.
@@ -200,14 +208,15 @@ class LinearHistory:
     @classmethod
     def unpack(cls, blob):
         tag,width,births,macro,blocks = wire.decode(blob)
-        require(tag==b'LHfile01' and type(width) is int and width>=2,'bad linear archive')
+        require(tag==b'LHfile01' and type(width) is int and width>=1,'bad linear archive')
         result = cls.__new__(cls)
         result._archive = [tag,width,births,macro,blocks]
         result.width = width
         result._births(births)
         result.macro = Full(macro)
         result.blocks = []
-        result.roots = []
+        result.roots = list(result.macro.roots) if width==1 else []
+        require(width!=1 or not blocks,'unexpected microblock at unit width')
         for i,(size,kept,pieces,roots) in enumerate(blocks):
             local = Microblock(size,Full(kept) if kept is not None else None,pieces,tuple(map(ref_of,roots)))
             result.blocks.append(local)
@@ -216,6 +225,8 @@ class LinearHistory:
 
     def open(self, t, key):
         require(type(t) is int and 0<=t<len(self.roots) and word(key),'invalid historical query')
+        if self.width == 1:
+            return self.macro.open(t,key)
         i,offset = divmod(t,self.width)
         local = self.blocks[i]
         point = self.macro.open(i,key)

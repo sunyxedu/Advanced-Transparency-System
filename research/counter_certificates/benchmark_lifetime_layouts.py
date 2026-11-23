@@ -21,7 +21,7 @@ from packed_digit_runs import require
 
 HERE=Path(__file__).resolve()
 CASES=(('go',49152,0),('sabre',8192,32),('argon',24576,32))
-METHODS=('stable','dyadic','sqrt','alon','linear','flat','grouped')
+METHODS=('stable','dyadic','sqrt','alon','linear','linear-density','flat','grouped')
 
 
 def captured(case,n,w):

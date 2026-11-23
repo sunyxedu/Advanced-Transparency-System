@@ -85,11 +85,11 @@ def run(case,n):
     goal=answer_hash(wanted(s,qs));direct=native(s,'ordinary',qs)
     require(answer_hash(cold(s,'ordinary',qs,direct))==goal,'different complete original BI')
     d={};last_header=None
-    for method in ('sqrt','dyadic','stable','flat','grouped','linear'):
+    for method in ('sqrt','dyadic','stable','flat','grouped','linear','linear-density'):
         reg=[b'LTreg001',method,*shared];hist,views,directory,head,events=source.register(trust,HOST,notes,reg)
         require(tuple(views)==tuple(s.views['ordinary']),'different original issued cut ledger')
         r=source.make(hist,views,directory,qs,s);pin=source.header_hash(head)
-        if method=='linear':
+        if method in ('linear','linear-density'):
             from linear_lifetime_disk import Disk,pack_seekable
             with TemporaryDirectory() as td:
                 path=Path(td)/'archive'

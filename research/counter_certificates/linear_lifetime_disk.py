@@ -5,7 +5,7 @@ from struct import Struct
 
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as wire
-from lifetime_transpose import birth_leaf, word
+from lifetime_transpose import EMPTY, birth_leaf, word
 from linear_lifetime_archive import Microblock, dense_cutoff, paired, ref_of
 from packed_digit_runs import require
 from rank_page_cover import split_size
@@ -154,8 +154,10 @@ class Disk:
     def at(self, t):
         require(type(t) is int and 0<=t<self.epochs,'unavailable historical release')
         i,offset = divmod(t,self.width)
-        size,dense,local,roots = self.get(self.blocks,i)
         outside = ref_of(self.get(self.outer[0],self.get(self.outer[-1],i))[0])
+        if self.width == 1 and self.blocks[1] == 0:
+            return i,offset,1,False,None,outside,EMPTY
+        size,dense,local,roots = self.get(self.blocks,i)
         inside = ref_of(self.get(roots,offset))
         return i,offset,size,dense,local,outside,inside
 

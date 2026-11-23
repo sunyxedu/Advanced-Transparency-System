@@ -41,7 +41,8 @@ def measure(case,n):
         qs.append([(key,current.get(key)) for key in (hot,rng.choice(keys),never)])
     out = {}
     for method,constructor,pack,disk_type in [('stable',Stable,pack_stable,StableDisk),
-                                               ('linear',LinearHistory,pack_seekable,Disk)]:
+                                               ('linear',LinearHistory,pack_seekable,Disk),
+                                               ('linear-density',lambda n,l: LinearHistory(n,l,density_aware=True),pack_seekable,Disk)]:
         begin = process_time()
         publisher = constructor(epochs,lives)
         build = process_time()-begin
@@ -74,7 +75,7 @@ def measure(case,n):
                     peak_reads = max(peak_reads,disk.reads-r0)
                     peak_bytes = max(peak_bytes,disk.read_bytes-b0)
         timing = process_time()-begin
-        joins = publisher.joins if method=='linear' else len(publisher.native.pairs)
+        joins = publisher.joins if method!='stable' else len(publisher.native.pairs)
         out[method] = dict(archive_bytes=len(blob),archive_sha256=sha256(blob).hexdigest(),
             joins=joins,open_bytes=opening_bytes,checks=checks,bytes_per_point=rows/checks,
             max_point_read_bytes=peak_bytes,max_point_read_calls=peak_reads,total_present_siblings=path_words,

@@ -55,6 +55,26 @@ def check():
                 assert (birth is not None and birth<=t) == (k in state)
                 assert (verify(old[t],k,proof) if proof else None) == state.get(k)
                 checked += 1
+    # Test the density-dependent profile in both the monolithic and split regimes.
+    widths = []
+    for n,frames in ((4,[{k:token((t,k)) for k in keys} for t in range(4)]),
+                     (257,[({keys[t%3]:token(t)} if t in (1,31,90,255) else {}) for t in range(257)])):
+        h = LinearHistory(n,lifetimes(frames),density_aware=True)
+        widths.append(h.width)
+        recovered = LinearHistory.unpack(h.pack())
+        with TemporaryFile() as file:
+            file.write(pack_seekable(h))
+            file.flush()
+            disk = Disk(file)
+            state = {}
+            for t,frame in enumerate(frames):
+                state.update(frame)
+                assert disk.root(t)==recovered.roots[t]==h.roots[t]
+                for k in keys[:4]:
+                    point = disk.open(t,k)
+                    assert point==recovered.open(t,k)
+                    assert (verify(h.roots[t],k,point) if point else None)==state.get(k)
+    assert widths[0]==1 and widths[1]>1
     assert dense and sparse
     print(intervals, 'interval splits;', checked, 'old key lookups;',dense,sparse,'retained/rebuilt blocks')
 
