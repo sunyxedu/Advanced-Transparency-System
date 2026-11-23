@@ -88,6 +88,8 @@ def exact_width(ranks,k):
 def check_chains():
     rng=Random(2555)
     tested=0
+    nonmonotone=[13,10,19,14,15,17,5,22,7,4,11,25,24,20,0,8,23,3,21,16,6,26,18,1,12,9,2]
+    assert [len(chain(nonmonotone,w)[2]) for w in (3,4)]==[2,3]
     for n in range(1,12):
         for _ in range(12):
             r=rng.sample(range(n),n)

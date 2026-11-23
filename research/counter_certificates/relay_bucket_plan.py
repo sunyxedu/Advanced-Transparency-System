@@ -93,7 +93,7 @@ def chain(ranks,width):
 
 
 def at_depth(ranks,depth):
-    """Return width >= ceil(optimum/8) for any feasible prescribed block depth."""
+    """Return width >= ceil(optimum/8) for feasible depth; intermediate widths may be nonmonotone."""
     require(type(depth) is int and 1<=depth<=len(ranks),'invalid target depth')
     low,high=1,len(ranks)//depth
     best=None
