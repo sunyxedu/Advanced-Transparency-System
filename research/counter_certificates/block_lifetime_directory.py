@@ -126,6 +126,7 @@ class Publisher:
         self.by_date = [0]
         self.local_joins = 0
         self.top_joins = 0
+        self.separate_joins = 0
 
     def append(self, edits):
         """Consume one full source release. A block cannot examine a later call."""
@@ -176,16 +177,23 @@ class Publisher:
                     end = versions[i + 1][0] if i + 1 < len(versions) else size
                     spans.append((start, end, label(key), row.digest()))
             native = self.slots.native
-            if self.method in ('linear','linear-density'):
+            selected = self.method
+            if selected == 'linear-density':
+                from linear_lifetime_archive import micro_width
+                if micro_width(size,len(spans),True)==1:
+                    selected = 'four'
+            if selected in ('linear','linear-density'):
                 from linear_lifetime_archive import LinearHistory, paired
                 local = LinearHistory(size, spans, density_aware=self.method=='linear-density')
                 self.local_joins += local.joins
                 outside = native.refs[self.slots.materialize(outer)]
                 next_roots = [paired(outside, inside) for inside in local.roots]
-                self.top_joins += sum(bool(outside.count and inside.count) for inside in local.roots)
+                top = sum(bool(outside.count and inside.count) for inside in local.roots)
+                self.top_joins += top
+                self.separate_joins += local.joins + top
             else:
                 before = len(native.pairs)
-                local = History(size, spans, method=self.method, native=native, build_births=False)
+                local = History(size, spans, method=selected, native=native, build_births=False)
                 self.local_joins += len(native.pairs) - before
                 complement = self.slots.materialize(outer)
                 before = len(native.pairs)
@@ -231,8 +239,7 @@ class Publisher:
 
     @property
     def joins(self):
-        extra = self.local_joins + self.top_joins if self.method in ("linear","linear-density") else 0
-        return len(self.slots.native.pairs) + extra
+        return len(self.slots.native.pairs) + self.separate_joins
 
 
 def answer(root, query, evidence):

@@ -18,6 +18,12 @@ def paired(left, right):
     return left if left.count else right
 
 
+def micro_width(dates,versions,adaptive):
+    logstar = max(1,InverseRows(dates).value(2,dates))
+    total = dates+versions
+    return max(1,(dates*logstar+total-1)//total) if adaptive else max(2,logstar)
+
+
 def dense_cutoff(dates):
     return dates * max(1,InverseRows(dates).value(2,dates))
 
@@ -148,12 +154,7 @@ class LinearHistory:
     def __init__(self, n, lifetimes, *, density_aware=False):
         require(type(n) is int and 0<n<1<<64,'invalid history extent')
         lifetimes = tuple(lifetimes)
-        logstar = max(1,InverseRows(n).value(2,n))
-        if density_aware:
-            total = n+len(lifetimes)
-            self.width = max(1,(n*logstar+total-1)//total)
-        else:
-            self.width = max(2,logstar)
+        self.width = micro_width(n,len(lifetimes),density_aware)
         self.by = defaultdict(list)
         for a,b,k,head in lifetimes:
             require(0<=a<b<=n and word(k) and word(head),'invalid original lifetime')
