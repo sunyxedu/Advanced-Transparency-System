@@ -544,6 +544,8 @@ def _read_raw(n,cuts,selected,pins,leaves,reader,observe=None,heads=(),known=Non
             node=leaves[start]
         elif start==0 and width in pins:
             node=pins[width]
+            if known is not None and (start,width) in known:
+                require(known[start,width]==node,"local original raw cell disagrees with the requested prefix")
         elif known is not None and (start,width) in known:
             node=known[start,width]
             require(digest(node),"malformed local original raw cell")

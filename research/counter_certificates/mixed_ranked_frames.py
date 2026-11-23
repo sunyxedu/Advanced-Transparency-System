@@ -10,8 +10,10 @@ import checkpoint_manifest as manifest
 from check_ct_certified_service import policy
 from compact_manifest_projection import Pool,get_keys,natural,put_keys
 from ct_balance_log import route
+from ct_cold_disclosure import TreeHash
 from ct_semantic_index import varint
 import licensed_record_projection as lp
+import mixed_frame_hashes as compressed_hashes
 from monotone_graph import Reader
 from packed_digit_runs import require
 import rank_envelope_batch as joint
@@ -83,6 +85,29 @@ def _cells(ends):
     return result
 
 
+def _partial_leaves(ids,records,labels,pins,read_hash):
+    hidden={}
+    for p in ids:
+        if p not in records and labels[p]:
+            hidden[p]=pins[1] if p==0 and 1 in pins else read_hash(p)
+    pool=Pool([],records,hidden)
+    # A delivered row without any posting is independently bound to the RFC tree.
+    # Emitting rows have their actual original hash in a recomputed CARRY occurrence.
+    extra={k for p in records if not labels[p] for k in (p,p+1) if k>0}
+    return pool,extra
+
+
+def _run_prediction(mapper,trust,ends,chosen,records):
+    bounds=[0,*ends]
+    guesses={}
+    for a,b in _runs(ends,chosen):
+        ids=[p for p in range(bounds[a],bounds[b]) if p in records]
+        if ids:
+            require(mapper is not None,'missing enrolled mapper for original replay')
+            guesses.update(zip(ids,_replay(mapper,trust,[records[p] for p in ids]),strict=True))
+    return guesses
+
+
 def _replay(mapper,trust,rows):
     reader,wasm=mapper
     require(sha256(Path(wasm).read_bytes()).digest()==trust.policy,'unapproved original mapper')
@@ -110,6 +135,7 @@ class Publisher:
             self.manifests.append(manifest.Manifest(original.trust.policy,a,b-a,frame.tiles,
                                                     tuple((k,node.ref) for k,node in groups)))
         self.cache={}
+        self.partial_guesses={}
 
     def feedback(self,chosen,labels):
         """At most one prefix-causal predictor pass per reset date across all masks."""
@@ -141,11 +167,15 @@ class Publisher:
         return make(self.ends,chosen,{p:self.s.raw[p] for p in ids},self.s.labels,self.questions,
                     (self.s.reader,self.s.wasm),self.s.trust.policy,**prices)
 
-    def body(self,chosen,*,layout=2,state_program=None):
+    def body(self,chosen,*,layout=2,state_program=None,kept=None,trade_hashes=True):
         chosen=set(chosen)
         require(all(type(i) is int and 0<=i<len(self.ends) for i in chosen),'invalid original replay set')
         ids=_coordinates(self.ends,chosen)
-        records={p:self.s.raw[p] for p in ids}
+        kept=None if kept is None else set(kept)
+        partial=kept is not None and kept!=set(ids)
+        if partial:
+            require(kept<=set(ids) and state_program is None,'raw subset outside mixed frames or unavailable forecast program')
+        records={p:self.s.raw[p] for p in ids if not partial or p in kept}
         labels={p:set(self.s.labels[p]) for p in ids}
         local={i:self.manifests[i] for i in chosen}
         pool=_pool(self.questions,local)
@@ -166,11 +196,55 @@ class Publisher:
         cover=self.views[-1].raw
         _,pins=original_queries(self.questions,n,cover)
         claimed={k:joint.batch_positions(forest[k],v) for k,v in requests.items()}
-        cuts=tuple(a+w for cells in self.cells for a,w in cells)
+        cuts={a+w for cells in self.cells for a,w in cells}
+        table=genesis.record_tape(list(records.values()),layout)
+        word_stats=dict(hash_words=0,root_words=0)
+        if partial:
+            cache_key=(tuple(sorted(chosen)),tuple(records))
+            if cache_key not in self.partial_guesses:
+                try:
+                    guess=_run_prediction((self.s.reader,self.s.wasm),self.s.trust,self.ends,chosen,records)
+                    self.partial_guesses[cache_key]=(True,guess)
+                except (RuntimeError,ValueError,BrokenPipeError,AssertionError):
+                    self.partial_guesses[cache_key]=(False,{})
+            predict,guess=self.partial_guesses[cache_key]
+            advice=None if predict and all(guess.get(p,set())==v for p,v in labels.items()) else [
+                predict,lp.patch_labels(self.questions,n,labels,guess,truth=self.s.labels)]
+            hidden=bytearray()
+            bits=lp.encode_positions(len(ids),{j for j,p in enumerate(ids) if p in kept})
+            if trade_hashes:
+                if not hasattr(self,'occurrence_roots'):
+                    self.occurrence_roots={}
+                    for j,groups in enumerate(self.handles):
+                        by_key=defaultdict(list)
+                        for p in range(self.bounds[j],self.bounds[j+1]):
+                            for name in set(self.s.labels[p]):
+                                by_key[route(name)].append(p)
+                        for key,node in groups:
+                            pos=tuple(by_key[key])
+                            require(self.occurrence_roots.setdefault(pos,node.ref.root)==node.ref.root,
+                                    'same original occurrences have different native hashes')
+                def value(key):
+                    return TreeHash.leaf(self.s.raw[key]) if type(key) is int else self.occurrence_roots[key]
+                _,physical,extra,word_stats=compressed_hashes.values(self.bounds,chosen,labels,records,self.questions,pins,hidden,value)
+                table=[bits,table,bytes(hidden),True]
+            else:
+                def provide(pos):
+                    h=TreeHash.leaf(self.s.raw[pos])
+                    hidden.extend(h)
+                    return h
+                pool,extra=_partial_leaves(ids,records,labels,pins,provide)
+                physical=pool.nodes
+                word_stats['hash_words']=len(hidden)//32
+                table=[bits,table,bytes(hidden)]
+            cuts.update(extra)
+        else:
+            physical=known_nodes(records)
+            advice=state_program if state_program is not None else self.feedback(chosen,labels)
         proof,stats=rank.encode(self.s.tree.at(n),forest,requests,claimed,pins,self.s.raw,derive_roots=True,bulk=True,
-                                extra_cuts=cuts,known_raw=known_nodes(records))
-        advice=state_program if state_program is not None else self.feedback(chosen,labels)
-        return [TAG,self.ends,lp.encode_positions(len(self.ends),chosen),layout,genesis.record_tape(list(records.values()),layout),
+                                extra_cuts=cuts,known_raw=physical)
+        stats.update(disclosed_replay_rows=len(records),**word_stats)
+        return [TAG,self.ends,lp.encode_positions(len(self.ends),chosen),layout,table,
                 advice,bytes(header),None if any(q[1]==n for q in self.questions) else cover,proof],stats
 
 
@@ -183,8 +257,18 @@ def read_projection(original,signed,note,questions,body,mapper,*,kind='ordinary'
     require(type(layout) is int and layout in range(3),'unknown original record tape')
     chosen=lp.read_positions(len(ends),mask)
     ids=_coordinates(ends,chosen)
-    rows=genesis.records(tape,layout,len(ids))
-    records=dict(zip(ids,rows,strict=True))
+    partial=type(tape) is list
+    supplied=ids
+    if partial:
+        require(len(tape) in (3,4) and type(feedback) is not bytes,'wrong partial replay format')
+        trade_hashes=len(tape)==4
+        require(not trade_hashes or tape[3] is True,'unknown partial original digest profile')
+        positions,tape,hidden=tape[:3]
+        keep=lp.read_positions(len(ids),positions)
+        require(len(keep)<len(ids),'redundant partial raw declaration')
+        supplied=tuple(ids[j] for j in sorted(keep))
+    rows=genesis.records(tape,layout,len(supplied))
+    records=dict(zip(supplied,rows,strict=True))
     boundary_program=type(feedback) is bytes
     predict=not boundary_program
     if boundary_program:
@@ -197,22 +281,34 @@ def read_projection(original,signed,note,questions,body,mapper,*,kind='ordinary'
     if not boundary_program:
         labels={}
     if predict and ids:
-        require(mapper is not None,'missing enrolled mapper for original replay')
-        for a,b in _runs(ends,chosen):
-            lo,hi=bounds[a],bounds[b]
-            labels.update(zip(range(lo,hi),_replay(mapper,original.trust,[records[p] for p in range(lo,hi)]),strict=True))
+        labels=_run_prediction(mapper,original.trust,ends,chosen,records)
     if feedback is not None and not boundary_program:
         labels=lp.patch_labels(questions,n,set(ids),labels,wire=feedback[1])
-    local={}
-    for i in sorted(chosen):
-        part=range(bounds[i],ends[i])
-        local[i],_=manifest.make(original.trust.policy,bounds[i],[records[p] for p in part],[labels[p] for p in part])
-    physical=known_nodes(records)
-    original_queries_list,requests=_query_parts(questions,labels)
+    elif partial:
+        labels={p:labels.get(p,set()) for p in ids}
     if any(q[1]==n for q in questions):
         require(cover is None,'duplicated terminal pin')
         cover=next(q[2] for q in questions if q[1]==n)
     _,pins=original_queries(questions,n,cover)
+    local={}
+    extra=set()
+    if partial and trade_hashes:
+        grouped,physical,extra,_=compressed_hashes.values(bounds,chosen,labels,records,questions,pins,hidden)
+    elif partial:
+        reader=Reader(hidden)
+        local_pool,extra=_partial_leaves(ids,records,labels,pins,lambda pos:reader.take(32))
+        reader.done()
+        physical=local_pool.nodes
+    else:
+        physical=known_nodes(records)
+    for i in sorted(chosen):
+        part=range(bounds[i],ends[i])
+        if partial:
+            entries=grouped[i] if trade_hashes else lp.full_rows(labels,part.start,part.stop,local_pool.leaves)[0]
+            local[i]=manifest.Manifest(original.trust.policy,part.start,len(part),(),tuple(entries))
+        else:
+            local[i],_=manifest.make(original.trust.policy,bounds[i],[records[p] for p in part],[labels[p] for p in part])
+    original_queries_list,requests=_query_parts(questions,labels)
     pool=_pool(questions,local)
     rdr=Reader(header)
     outside={}
@@ -243,7 +339,10 @@ def read_projection(original,signed,note,questions,body,mapper,*,kind='ordinary'
             tiles=tuple(actual[c] for c in cells[i])
             if i in local:
                 m=local[i]
-                require(tiles==m.roots,'replayed bodies contradict the original RFC tiles')
+                if partial:
+                    m=manifest.Manifest(original.trust.policy,m.base,m.count,tiles,m.rows)
+                else:
+                    require(tiles==m.roots,'replayed bodies contradict the original RFC tiles')
             else:
                 items=[]
                 for k in outside[i]:
@@ -262,15 +361,17 @@ def read_projection(original,signed,note,questions,body,mapper,*,kind='ordinary'
             value=p.binary_views[i].mapping if role=='ordinary' else p.grouped_views[i].root
             require(h==value,'different additional native issuance')
         saved.append(p)
-    cuts=tuple(a+w for span in cells for a,w in span)
+    cuts=extra|{a+w for span in cells for a,w in span}
     hits,_=rank.read(n,{k:[None]*counts[k] for k in requests},requests,pins,proof,bind_roots=bind,
                      extra_cuts=cuts,observe_raw=observe,known_raw=physical)
     answers=[]
     for key,req,touched in original_queries_list:
         other=hits[(key,*req)]
         if req[-1]:
+            require(other or all(p in records for p in touched),'missing replayed latest body')
             answers.append(other or tuple((p,records[p]) for p in touched))
         else:
             # Rows from different original frames cannot own the same position.
+            require(all(p in records for p in touched),'missing replayed window body')
             answers.append(tuple(merge(other,((p,records[p]) for p in touched))))
     return tuple(answers),saved[0]
