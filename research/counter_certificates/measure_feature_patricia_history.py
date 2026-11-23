@@ -12,6 +12,7 @@ from time import process_time
 from check_named_prefix_patricia import inputs,calendar,trace
 from feature_patricia_archive import Directory,Disk,combine,verify,skeleton_bytes,skeleton_read
 from named_prefix_patricia import Layout,Archive,LEXICAL
+from packed_digit_runs import require
 import named_patricia_source as source
 import external_prefix_caps as caps
 from two_axis_layout import Training
