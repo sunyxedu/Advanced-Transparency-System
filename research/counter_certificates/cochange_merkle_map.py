@@ -39,6 +39,8 @@ def node_reference(left, key, value, right):
 class Session:
     """Only nodes needed by the executed map operations enter the transition or lookup witness."""
 
+    reference = staticmethod(node_reference)
+
     def __init__(self, *, store=None, proof=None):
         require((store is None) != (proof is None), "provide either an archive or a detached opening stream")
         self.store = store
@@ -59,7 +61,7 @@ class Session:
                 require(type(wire) in (tuple, list) and len(wire) == 4 and type(wire[1]) is bytes
                         and len(wire[1]) == 32, "missing authenticated cohort node")
                 body = (Ref.read(wire[0]), int.from_bytes(wire[1], "big"), wire[2], Ref.read(wire[3]))
-                require(node_reference(*body) == ref, "cohort node does not open the required root")
+                require(self.reference(*body) == ref, "cohort node does not open the required root")
             self.known[ref] = body
         return self.known[ref]
 
@@ -69,7 +71,7 @@ class Session:
             require(next(self.incoming, stop) is stop, "unused cohort node material")
 
     def make(self, l, k, v, r):
-        ref = node_reference(l, k, v, r)
+        ref = self.reference(l, k, v, r)
         self.creations += 1
         self.known[ref] = l, k, v, r
         if self.store is not None:

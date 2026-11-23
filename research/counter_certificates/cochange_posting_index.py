@@ -58,8 +58,8 @@ def genesis(policy, scope):
     return State(policy, scope, 0, 0, sha256(b"CPCHAIN0").digest(), TreeHash.empty, EMPTY, EMPTY)
 
 
-def refine(session, owners, groups, rows, assignment, *, migrate_owners=True, batch_lookup=False):
-    """Rows are complete authenticated (key, prior posting commitment, next posting commitment) changes."""
+def refine_partition(session,groups,rows,assignment,*,batch_lookup=False):
+    """Check old members and build a partition. Its caller must authenticate new-name registration."""
     require(len(rows) == len(assignment) and len({v[0] for v in rows}) == len(rows), "wrong changed-key batch")
     old_count = groups.count
     by_group = defaultdict(list)
@@ -120,11 +120,17 @@ def refine(session, owners, groups, rows, assignment, *, migrate_owners=True, ba
     else:
         groups = session.replace(groups, top)
     moves.sort()
+    require(groups.count == fresh, "inconsistent online cohort count")
+    return groups,moves,stats,births
+
+
+def refine(session, owners, groups, rows, assignment, *, migrate_owners=True, batch_lookup=False):
+    """Rows are complete authenticated (key, prior posting commitment, next posting commitment) changes."""
+    groups,moves,stats,births = refine_partition(session,groups,rows,assignment,batch_lookup=batch_lookup)
     if migrate_owners:
         owners = session.update(owners, moves) if births else session.replace(owners, moves)
     elif births:
         owners = session.update(owners, [(k, None, word(0)) for k, _ in births])
-    require(groups.count == fresh, "inconsistent online cohort count")
     return owners, groups, moves, stats
 
 
