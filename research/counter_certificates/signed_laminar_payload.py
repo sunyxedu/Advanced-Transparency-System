@@ -1,6 +1,5 @@
 """Length-prefixed original byte records in transposed laminar field-repair columns."""
 
-from dataclasses import dataclass
 from functools import lru_cache
 
 from compact_manifest_projection import natural
@@ -55,11 +54,10 @@ def explicit_map(size,kind):
 @lru_cache(maxsize=128)
 def ncolumns(max_bytes):
     require(type(max_bytes) is int and 1<=max_bytes<1<<24,'invalid public record frame width')
-    minimum=1<<(8*max_bytes)
-    # The estimate can underestimate by one near exact byte boundaries.
-    q=max(1,(8*max_bytes-1)//64+1);cap=P**q
-    while cap<minimum:q+=1;cap*=P
-    return q
+    # With k<=2^21, (P/2^64)^k >= 1-k/2^32 > 1/2. The next full
+    # eight-byte slot has at least eight spare bits; the previous one is
+    # too short even when max_bytes is an exact multiple of eight.
+    return max_bytes//8+1
 
 
 def digits(raw,max_bytes):
