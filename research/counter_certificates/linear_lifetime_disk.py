@@ -6,7 +6,7 @@ from struct import Struct
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as wire
 from lifetime_transpose import birth_leaf, word
-from linear_lifetime_archive import Microblock, paired, ref_of
+from linear_lifetime_archive import Microblock, dense_cutoff, paired, ref_of
 from packed_digit_runs import require
 from rank_page_cover import split_size
 
@@ -176,7 +176,7 @@ class Disk:
             proof = self.part_point(local,offset,key)
         else:
             pieces = self.get(local,0)
-            require(len(pieces)<size*(size+1).bit_length(),'oversized sparse block')
+            require(len(pieces)<dense_cutoff(size),'oversized sparse block')
             # Only this date's already-pinned root is consulted by the reconstruction.
             honest_roots = [None]*size
             honest_roots[offset] = inside
@@ -210,3 +210,56 @@ class Disk:
             k,t = self.get(entries,j)
             result.append((j,k,t,tuple(reversed(path))))
         return tuple(result)
+
+
+def pack_stable(history):
+    """Serialize a conventional stable dictionary with the same record and birth-proof encodings."""
+    out = Writer()
+    by_key = {key:i for i,key in enumerate(history.keys)}
+    born = out.birth_index([(k,history.by[k][0][0]) for k in history.keys])
+    store = history.native
+    nodes = []
+    for i,ref in enumerate(store.refs):
+        children = store.children[i]
+        if children:
+            left,right = children
+            nodes.append([ref.wire(),left,right,by_key[history.maximum[left]]])
+        elif i:
+            nodes.append([ref.wire(),*store.objects[i]])
+        else:
+            nodes.append([ref.wire()])
+    header = wire.encode([0,len(history.roots),born,out.vector(nodes),out.vector(history.current)])
+    out.data.extend(header)
+    out.data.extend(NUMBER.pack(len(header)))
+    return bytes(out.data)
+
+
+class StableDisk(Disk):
+    def root(self,t):
+        require(self.width==0 and 0<=t<self.epochs,'wrong archive type or date')
+        return ref_of(self.get(self.outer,self.get(self.blocks,t))[0])
+
+    def open(self,t,key):
+        require(self.width==0 and word(key) and 0<=t<self.epochs,'wrong stable query')
+        entries = self.born[0]
+        rank = self.search(entries,key)
+        if rank==entries[1]:
+            return None
+        actual,birth = self.get(entries,rank)
+        if actual!=key or t<birth:
+            return None
+        i = self.get(self.blocks,t)
+        path = []
+        while True:
+            item = self.get(self.outer,i)
+            if len(item)==3:
+                require(item[1]==key,'different stable key')
+                return key,item[2],tuple(reversed(path))
+            _,left,right,maximum = item
+            require(0<left<i and 0<right<i,'invalid stable archive')
+            if rank<=maximum:
+                path.append((False,ref_of(self.get(self.outer,right)[0])))
+                i = left
+            else:
+                path.append((True,ref_of(self.get(self.outer,left)[0])))
+                i = right

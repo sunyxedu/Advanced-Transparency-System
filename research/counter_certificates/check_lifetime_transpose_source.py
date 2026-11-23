@@ -58,6 +58,10 @@ def counts(h,events):
         return dict(epochs=len(events),keys=D,versions=I,native_joins=max(0,I-1),stable_joins=len(st.pairs),height=depth,
                     stable_height=max(st.height[u] for u in roots),native_atoms=I,group_wrapper_hashes=D if h.grouped else 0,
                     stable_atoms=len(st.atoms),birth_registry_hashes=0 if h.grouped else max(0,D-1))
+    from linear_lifetime_archive import LinearHistory
+    if isinstance(h,LinearHistory):
+        return dict(epochs=len(h.roots),keys=len(h.keys),native_joins=h.joins,stable_joins=len(st.pairs),
+                    sparse_blocks=sum(v.retained is None for v in h.blocks),width=h.width)
     return dict(epochs=len(h.roots),keys=len(h.keys),versions=len(h.lives),forward_built=len(h.forward.pairs),forward_used=h.used_forward,
                 native_joins=len(h.native.pairs),stable_joins=len(st.pairs),height=max(h.native.height[u] for u in h.current),
                 stable_height=max(st.height[u] for u in roots),native_atoms=len(h.native.atoms),stable_atoms=len(st.atoms),
@@ -81,10 +85,19 @@ def run(case,n):
     goal=answer_hash(wanted(s,qs));direct=native(s,'ordinary',qs)
     require(answer_hash(cold(s,'ordinary',qs,direct))==goal,'different complete original BI')
     d={};last_header=None
-    for method in ('sqrt','dyadic','stable','flat','grouped'):
+    for method in ('sqrt','dyadic','stable','flat','grouped','linear'):
         reg=[b'LTreg001',method,*shared];hist,views,directory,head,events=source.register(trust,HOST,notes,reg)
         require(tuple(views)==tuple(s.views['ordinary']),'different original issued cut ledger')
         r=source.make(hist,views,directory,qs,s);pin=source.header_hash(head)
+        if method=='linear':
+            from linear_lifetime_disk import Disk,pack_seekable
+            with TemporaryDirectory() as td:
+                path=Path(td)/'archive'
+                path.write_bytes(pack_seekable(hist))
+                with path.open('rb') as file:
+                    disk=Disk(file)
+                    material=source.make(disk,views,directory,qs,s,root_at=disk.root)
+                    require(caps.encode(material)==caps.encode(r),'seekable prover changed a historical source packet')
         require(answer_hash(source.read(trust,pin,head,qs,r))==goal,'different original answer')
         warm,codec=best_transport(r);boot,boot_codec=best_transport(reg);full,cc=best_transport([reg,r])
         require(isolated('warm',config,notes,reg,pin,head,qs,warm)==goal,'isolated registered-reader mismatch')

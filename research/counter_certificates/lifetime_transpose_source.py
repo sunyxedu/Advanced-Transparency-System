@@ -46,6 +46,9 @@ def source_versions(frames):
 
 def instantiate(epochs,lives,method):
     if method=='stable':return Stable(epochs,lives)
+    if method=='linear':
+        from linear_lifetime_archive import LinearHistory
+        return LinearHistory(epochs,lives)
     if method in ('flat','grouped'):return flat.Flat(epochs,lives,method=='grouped')
     return lt.History(epochs,lives,method=method)
 
@@ -107,10 +110,10 @@ def posting_read(fields):
     return tuple(out)
 
 
-def make(hist,views,catalogue,queries,original):
+def make(hist,views,catalogue,queries,original,*,root_at=None):
     dates=sorted({q[0] for q in queries});entries=[]
     for e in dates:
-        v=views[e];r=hist.roots[e];entries.append([v.size,v.raw,v.mapping,b'' if isinstance(hist,flat.Flat) else r.wire(),
+        v=views[e];r=hist.roots[e] if root_at is None else root_at(e);entries.append([v.size,v.raw,v.mapping,b'' if isinstance(hist,flat.Flat) else r.wire(),
                                                   inclusion_path(catalogue.at(len(views)),e)])
     requested=sorted({(q[0],route(q[3])) for q in queries})
     key_proofs=[];records={};original_roots={}
@@ -141,7 +144,7 @@ def read(trust,pin,header,questions,wire):
     tag,scope,method,extent,final,epochs,catalogue,count,birth,fixed=header
     static=method in ('flat','grouped')
     require(header_hash(header)==pin and tag==b'LTcert01' and scope==trust.rules().scope and
-            method in ('sqrt','dyadic','alon','stable','flat','grouped') and type(extent)is int and extent>=0 and lt.word(final) and
+            method in ('sqrt','dyadic','alon','linear','stable','flat','grouped') and type(extent)is int and extent>=0 and lt.word(final) and
             type(epochs)is int and epochs>0 and lt.word(catalogue) and type(count)is int and count>=0 and lt.word(birth) and
             type(fixed)is bytes and len(fixed)==(40 if static else 0),'different registered source')
     label,dates,paths,bridges,posting,bodies=wire

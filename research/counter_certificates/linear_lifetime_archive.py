@@ -18,6 +18,10 @@ def paired(left, right):
     return left if left.count else right
 
 
+def dense_cutoff(dates):
+    return dates * max(1,InverseRows(dates).value(2,dates))
+
+
 def split_parts(n, width, lives):
     blocks = (n+width-1)//width
     interior = [[] for _ in range(blocks)]
@@ -143,7 +147,7 @@ class LinearHistory:
         for i,rows in enumerate(pieces):
             size = min(self.width,n-i*self.width)
             # Use actual local date count even at the ragged final boundary.
-            dense = len(rows) >= size*(size+1).bit_length()
+            dense = len(rows) >= dense_cutoff(size)
             method = 'four' if dense else 'alon'
             local = History(size,rows,method=method,build_births=False,allow_gaps=True)
             self.joins += len(local.native.pairs)
