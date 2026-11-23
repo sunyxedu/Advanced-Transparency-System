@@ -1,13 +1,24 @@
 """A value-independent minimum cut trades original posting-root words against shared missing raw hashes."""
 
 from collections import defaultdict
+from bisect import bisect_right
 
 from compact_manifest_projection import Pool
 from ct_balance_log import route
 from monotone_graph import Reader
 import nested_postings as native
 from packed_digit_runs import require
-from rank_envelope_batch import Closure
+from mixed_bipartite_words import cover
+
+
+def named_groups(bounds,chosen,labels):
+    dates={i:defaultdict(list) for i in sorted(chosen)}
+    for p in sorted(labels):
+        i=bisect_right(bounds,p)-1
+        require(i in dates,'label outside selected frame')
+        for name in labels[p]:
+            dates[i][name].append(p)
+    return {i:[(name,tuple(rows[name])) for name in sorted(rows)] for i,rows in dates.items()}
 
 
 def layout(bounds,chosen,labels,records,questions,pins):
@@ -16,14 +27,9 @@ def layout(bounds,chosen,labels,records,questions,pins):
         windows[name].append((lo,hi))
     frames={}
     required={}
-    for i in sorted(chosen):
-        names=defaultdict(list)
-        for p in range(bounds[i],bounds[i+1]):
-            for name in labels[p]:
-                names[name].append(p)
+    for i,groups in named_groups(bounds,chosen,labels).items():
         frames[i]=[]
-        for name in sorted(names):
-            positions=tuple(names[name])
+        for name,positions in groups:
             frames[i].append((route(name),positions))
             first,last=positions[0],positions[-1]
             forced=len(positions)<=2 or len(positions)==last-first+1
@@ -33,21 +39,15 @@ def layout(bounds,chosen,labels,records,questions,pins):
     given=set(records)
     if 1 in pins:
         given.add(0)
-    missing=sorted({p for values in groups for p in values if p not in given})
-    model=Closure()
-    root_id={g:model.node(-1) for g in groups}
-    hash_id={p:model.node(1) for p in missing}
-    for g in groups:
-        if required[g]:
-            model.fixed.append((root_id[g],True))
-        for p in g:
-            if p in hash_id:
-                model.arcs.append((root_id[g],hash_id[p]))
-    score,selected=model.solve(())
-    derive={g for g,i in root_id.items() if selected[i]}
-    hidden=[p for p,i in hash_id.items() if selected[i]]
-    opaque=[g for g in groups if g not in derive]
-    require(len(hidden)+len(opaque)==len(groups)+score,'incorrect conditional native root tariff')
+    forced={p for g in groups if required[g] for p in g if p not in given}
+    missing=sorted({p for g in groups for p in g if p not in given and p not in forced})
+    index={p:i for i,p in enumerate(missing)}
+    optional=[g for g in groups if not required[g]]
+    adjacency=[[index[p] for p in g if p in index] for g in optional]
+    cover_left,cover_right,_=cover(adjacency,len(missing))
+    hidden=sorted(forced|{missing[i] for i in cover_right})
+    opaque=[g for i,g in enumerate(optional) if i in cover_left]
+    derive=set(groups)-set(opaque)
     # Only genuine, fully rebuilt occurrence nodes independently authenticate delivered row bytes.
     bind_raw=set(records)-{p for g in derive for p in g}
     return frames,hidden,opaque,bind_raw
