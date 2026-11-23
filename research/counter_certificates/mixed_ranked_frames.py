@@ -46,8 +46,8 @@ def _coordinates(ends,chosen):
 
 def _query_parts(qs,labels):
     seen=defaultdict(list)
-    for p,values in labels.items():
-        for name in values:
+    for p in sorted(labels):
+        for name in labels[p]:
             seen[name].append(p)
     original=[]
     reduced=defaultdict(list)
@@ -135,7 +135,13 @@ class Publisher:
             return None
         return [True,lp.patch_labels(self.questions,self.ends[-1],labels,predicted,truth=self.s.labels)]
 
-    def body(self,chosen,*,layout=2):
+    def plan_predictor(self,chosen,**prices):
+        from mixed_predictor_runs import make
+        ids=_coordinates(self.ends,chosen)
+        return make(self.ends,chosen,{p:self.s.raw[p] for p in ids},self.s.labels,self.questions,
+                    (self.s.reader,self.s.wasm),self.s.trust.policy,**prices)
+
+    def body(self,chosen,*,layout=2,state_program=None):
         chosen=set(chosen)
         require(all(type(i) is int and 0<=i<len(self.ends) for i in chosen),'invalid original replay set')
         ids=_coordinates(self.ends,chosen)
@@ -163,8 +169,9 @@ class Publisher:
         cuts=tuple(a+w for cells in self.cells for a,w in cells)
         proof,stats=rank.encode(self.s.tree.at(n),forest,requests,claimed,pins,self.s.raw,derive_roots=True,bulk=True,
                                 extra_cuts=cuts,known_raw=known_nodes(records))
+        advice=state_program if state_program is not None else self.feedback(chosen,labels)
         return [TAG,self.ends,lp.encode_positions(len(self.ends),chosen),layout,genesis.record_tape(list(records.values()),layout),
-                self.feedback(chosen,labels),bytes(header),None if any(q[1]==n for q in self.questions) else cover,proof],stats
+                advice,bytes(header),None if any(q[1]==n for q in self.questions) else cover,proof],stats
 
 
 def read_projection(original,signed,note,questions,body,mapper,*,kind='ordinary',held=()):
@@ -178,19 +185,24 @@ def read_projection(original,signed,note,questions,body,mapper,*,kind='ordinary'
     ids=_coordinates(ends,chosen)
     rows=genesis.records(tape,layout,len(ids))
     records=dict(zip(ids,rows,strict=True))
-    predict=True
-    if feedback is not None:
+    boundary_program=type(feedback) is bytes
+    predict=not boundary_program
+    if boundary_program:
+        from mixed_predictor_runs import read
+        labels=read(ends,chosen,records,questions,mapper,original.trust.policy,feedback)
+    elif feedback is not None:
         require(type(feedback) is list and len(feedback)==2 and type(feedback[0]) is bool,'wrong state correction')
         predict=feedback[0]
     bounds=[0,*ends]
-    labels={}
+    if not boundary_program:
+        labels={}
     if predict and ids:
         require(mapper is not None,'missing enrolled mapper for original replay')
         for a,b in _runs(ends,chosen):
             lo,hi=bounds[a],bounds[b]
             labels.update(zip(range(lo,hi),_replay(mapper,original.trust,[records[p] for p in range(lo,hi)]),strict=True))
-    if feedback is not None:
-        labels=lp.patch_labels(questions,n,ids,labels,wire=feedback[1])
+    if feedback is not None and not boundary_program:
+        labels=lp.patch_labels(questions,n,set(ids),labels,wire=feedback[1])
     local={}
     for i in sorted(chosen):
         part=range(bounds[i],ends[i])
