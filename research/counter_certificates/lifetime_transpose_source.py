@@ -11,6 +11,7 @@ from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as caps
 import lifetime_transpose as lt
+import lifetime_validity_flat as flat
 from monotone_graph import Reader
 import nested_binary_control as binary
 import nested_postings as posts
@@ -39,6 +40,7 @@ def compile_frames(frames,method):
             previous[key]=e,head;updates[key]=head
         events.append(updates)
     lives.extend((birth,epochs,key,head) for key,(birth,head) in previous.items())
+    if method in ('flat','grouped'):return flat.Flat(epochs,lives,method=='grouped'),events
     return lt.History(epochs,sorted(lives,key=lambda x:(x[0],x[2])),method=method),events
 
 
@@ -49,8 +51,11 @@ def register(trust,host,note,fields):
         source=carry.verify(trust,path,host,signed,normalized,note)
     hist,events=compile_frames(source.manifests,method);views=source.binary_views
     catalogue=Directory(TreeHash,True)
-    for e,(v,r) in enumerate(zip(views,hist.roots,strict=True)):catalogue.append_leaf(leaf(e,v.size,v.raw,v.mapping,r))
-    header=[b'LTcert01',trust.rules().scope,method,views[-1].size,views[-1].raw,len(views),catalogue.root(),len(hist.keys),hist.births.root()]
+    static=isinstance(hist,flat.Flat)
+    for e,(v,r) in enumerate(zip(views,hist.roots,strict=True)):
+        catalogue.append_leaf(leaf(e,v.size,v.raw,v.mapping,lt.EMPTY if static else r))
+    header=[b'LTcert01',trust.rules().scope,method,views[-1].size,views[-1].raw,len(views),catalogue.root(),len(hist.keys),hist.births.root(),
+            hist.global_root.wire() if static else b'']
     return hist,views,catalogue,header,events
 
 
@@ -94,7 +99,8 @@ def posting_read(fields):
 def make(hist,views,catalogue,queries,original):
     dates=sorted({q[0] for q in queries});entries=[]
     for e in dates:
-        v=views[e];r=hist.roots[e];entries.append([v.size,v.raw,v.mapping,r.wire(),inclusion_path(catalogue.at(len(views)),e)])
+        v=views[e];r=hist.roots[e];entries.append([v.size,v.raw,v.mapping,b'' if isinstance(hist,flat.Flat) else r.wire(),
+                                                  inclusion_path(catalogue.at(len(views)),e)])
     requested=sorted({(q[0],route(q[3])) for q in queries})
     key_proofs=[];records={};original_roots={}
     for e,k in requested:
@@ -106,7 +112,8 @@ def make(hist,views,catalogue,queries,original):
             require(j>=0,'original directory does not know the claimed key')
             node=roots[j];h=binary.head(node.item).posting
             require(h==point[1],'different genuine original terminal digest')
-            key_proofs.append([1,node.item.encode(),compact_path(point)]);original_roots[e,k]=node.history
+            key_proofs.append([1,node.item.encode(),point[2] if isinstance(hist,flat.Flat) else compact_path(point)])
+            original_roots[e,k]=node.history
     posts_proof=[];pins=sorted({(q[0],q[1]) for q in queries})
     bridges=[consistency_path(original.tree.at(views[e].size),n) for e,n in pins]
     for e,_,_,name,lo,hi,latest,_ in queries:
@@ -120,28 +127,35 @@ def make(hist,views,catalogue,queries,original):
 
 
 def read(trust,pin,header,questions,wire):
-    tag,scope,method,extent,final,epochs,catalogue,count,birth=header
+    tag,scope,method,extent,final,epochs,catalogue,count,birth,fixed=header
+    static=method in ('flat','grouped')
     require(header_hash(header)==pin and tag==b'LTcert01' and scope==trust.rules().scope and
-            method in ('sqrt','dyadic') and type(extent)is int and extent>=0 and lt.word(final) and
-            type(epochs)is int and epochs>0 and lt.word(catalogue) and type(count)is int and count>=0 and lt.word(birth),'different registered source')
+            method in ('sqrt','dyadic','flat','grouped') and type(extent)is int and extent>=0 and lt.word(final) and
+            type(epochs)is int and epochs>0 and lt.word(catalogue) and type(count)is int and count>=0 and lt.word(birth) and
+            type(fixed)is bytes and len(fixed)==(40 if static else 0),'different registered source')
     label,dates,paths,bridges,posting,bodies=wire
     require(label==b'LTread01','wrong historical packet')
     views={};wanted=sorted({q[0] for q in questions});pairs=sorted({(q[0],route(q[3])) for q in questions})
     for e,(size,raw,mapping,w,path) in zip(wanted,dates,strict=True):
-        require(type(e)is int and 0<=e<epochs and 0<=size<=extent and lt.word(raw) and lt.word(mapping) and len(w)==40,'incorrect historical date')
-        ref=lt.Ref(int.from_bytes(w[:8],'big'),w[8:])
-        verify_inclusion(epochs,e,leaf(e,size,raw,mapping,ref),catalogue,tuple(path));views[e]=size,raw,mapping,ref
+        require(type(e)is int and 0<=e<epochs and 0<=size<=extent and lt.word(raw) and lt.word(mapping)
+                and type(w)is bytes and len(w)==(0 if static else 40),'incorrect historical date')
+        record=fixed if static else w;ref=lt.Ref(int.from_bytes(record[:8],'big'),record[8:])
+        verify_inclusion(epochs,e,leaf(e,size,raw,mapping,lt.EMPTY if static else ref),catalogue,tuple(path));views[e]=size,raw,mapping,ref
     heads={}
     for (e,k),p in zip(pairs,paths,strict=True):
         key=k.to_bytes(32,'big')
         if p[0]==0:
             require(len(p)==2,'invalid empty source key statement')
-            began=lt.check_birth(count,birth,key,tuple((j,n,t,tuple(path)) for j,n,t,path in p[1]))
+            began=(flat.group_birth(views[e][3],key,p[1]) if method=='grouped' else
+                   lt.check_birth(count,birth,key,tuple((j,n,t,tuple(path)) for j,n,t,path in p[1])))
             require(began is None or e<began,'source key was already active');heads[e,k]=()
         else:
             require(p[0]==1 and len(p)==3,'invalid native point')
             item=read_item(p[1]);head=binary.head(item).posting
-            lt.verify(views[e][3],key,unpack_path(key,head,p[2]));heads[e,k]=(item.ref,)
+            if method=='grouped':flat.verify_group(views[e][3],e,key,head,p[2])
+            elif method=='flat':flat.verify(views[e][3],e,key,head,p[2])
+            else:lt.verify(views[e][3],key,unpack_path(key,head,p[2]))
+            heads[e,k]=(item.ref,)
     expected={};pins={};answers=[]
     for (e,n,h,name,lo,hi,latest,mapping),proof in zip(questions,posting,strict=True):
         size,raw,old,_=views[e]

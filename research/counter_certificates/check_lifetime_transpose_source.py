@@ -20,6 +20,7 @@ from detached_graph_read import Trust
 import external_prefix_caps as caps
 import lifetime_transpose as layout
 import lifetime_transpose_source as source
+import lifetime_validity_flat as flat
 from multihead_repair_receiver import best_transport,transport
 from packed_digit_runs import require
 import shared_manifest_source as carry
@@ -44,6 +45,13 @@ def isolated(kind,config,notes,registration,pin,header,queries,wire):
 
 def counts(h,events):
     st,roots=stable(events)
+    if isinstance(h,flat.Flat):
+        D=len(h.keys);I=len(h.lives)
+        depth=((max(1,D)-1).bit_length()+max(((len(v)-1).bit_length() for v in h.by.values()),default=0)
+               if h.grouped else (max(1,I)-1).bit_length())
+        return dict(epochs=len(events),keys=D,versions=I,native_joins=max(0,I-1),stable_joins=len(st.pairs),height=depth,
+                    stable_height=max(st.height[u] for u in roots),native_atoms=I,group_wrapper_hashes=D if h.grouped else 0,
+                    stable_atoms=len(st.atoms),birth_registry_hashes=0 if h.grouped else max(0,D-1))
     return dict(epochs=len(h.roots),keys=len(h.keys),versions=len(h.lives),forward_built=len(h.forward.pairs),forward_used=h.used_forward,
                 native_joins=len(h.native.pairs),stable_joins=len(st.pairs),height=max(h.native.height[u] for u in h.current),
                 stable_height=max(st.height[u] for u in roots),native_atoms=len(h.native.atoms),stable_atoms=len(st.atoms),
@@ -67,7 +75,7 @@ def run(case,n):
     goal=answer_hash(wanted(s,qs));direct=native(s,'ordinary',qs)
     require(answer_hash(cold(s,'ordinary',qs,direct))==goal,'different complete original BI')
     d={};last_header=None
-    for method in ('sqrt','dyadic'):
+    for method in ('sqrt','dyadic','flat','grouped'):
         reg=[b'LTreg001',method,*shared];hist,views,directory,head,events=source.register(trust,HOST,notes,reg)
         require(tuple(views)==tuple(s.views['ordinary']),'different original issued cut ledger')
         r=source.make(hist,views,directory,qs,s);pin=source.header_hash(head)
@@ -103,7 +111,7 @@ def large(case,n,width):
     for end in calendar(case,n,width):
         m,_=manifests.from_leaves(trust.policy,start,leaves[start:end],labels[start:end]);frames.append(m);start=end
     modes={};fingerprint=sha256()
-    for method in ('dyadic','sqrt'):
+    for method in ('dyadic','sqrt','flat','grouped'):
         tic=perf_counter();h,events=source.compile_frames(frames,method);seconds=perf_counter()-tic
         stat=counts(h,events);expected={};read_count=siblings=0
         for t,f in enumerate(events):
@@ -111,9 +119,17 @@ def large(case,n,width):
             for k in dict.fromkeys([*list(f)[:8],h.keys[t%len(h.keys)]]):
                 proof=h.open(t,k)
                 if k in expected:
-                    require(layout.verify(h.roots[t],k,proof)==expected[k],'different projected original head');siblings+=len(proof[2])
+                    if method=='grouped':
+                        checked=flat.verify_group(h.roots[t],t,k,proof[1],proof[2])
+                        siblings+=len(proof[2][0][-1])+len(proof[2][1][-1])
+                    elif method=='flat':
+                        checked=flat.verify(h.roots[t],t,k,proof[1],proof[2]);siblings+=len(proof[2][-1])
+                    else:checked=layout.verify(h.roots[t],k,proof);siblings+=len(proof[2])
+                    require(checked==expected[k],'different projected original head')
                 else:
-                    birth=layout.check_birth(len(h.keys),h.births.root(),k,h.birth_open(k));require(birth is None or birth>t,'wrong date absence')
+                    birth=(flat.group_birth(h.roots[t],k,h.birth_open(k)) if method=='grouped' else
+                           layout.check_birth(len(h.keys),h.births.root(),k,h.birth_open(k)))
+                    require(birth is None or birth>t,'wrong date absence')
                 read_count+=1
             if method=='sqrt':fingerprint.update(caps.encode([[k,v] for k,v in sorted(f.items())]))
         modes[method]=dict(**stat,build_seconds_single_run=seconds,point_checks=read_count,siblings=siblings)
