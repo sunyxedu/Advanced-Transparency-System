@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from fractions import Fraction
-from math import comb
+from math import comb, isqrt
 
 from laminar_window_repair import Codec, Plan, _field_word, _prime
 
@@ -101,6 +101,28 @@ class Powers:
 
 def _spread(width, count, weights):
     return sum((weights[-i - 1] - weights[i]) * (width - 1 - 2*i) for i in range(count//2))
+
+
+def _distinct_powers(field, point, width):
+    """Test multiplicative order >= width in O(sqrt(width)) field operations."""
+    if width <= 1:
+        return True
+    if width > field.size - 1:
+        return False
+    step = isqrt(width - 1) + 1
+    baby = {}
+    value = 1
+    for i in range(step):
+        if value in baby:
+            return False
+        baby[value] = i
+        value = field.mul(value, point)
+    stride = value
+    for j in range(1, (width - 2) // step + 2):
+        if value in baby and j * step - baby[value] < width:
+            return False
+        value = field.mul(value, stride)
+    return True
 
 
 def greedy_minor(rows, positions):
@@ -202,6 +224,15 @@ class PrimePowers(_Wire):
         if certificate == 'integer':
             if point != 2 or layout.integer_bound(prime) >= prime:
                 raise ValueError('integer determinant bound does not certify this modulus and base')
+        elif certificate == 'vandermonde':
+            width = 0
+            for span, radius in layout.requirements.items():
+                if self.plan.installed[span] < radius:
+                    raise ValueError('local consecutive rows alone do not cover this demand')
+                if radius > 1:
+                    width = max(width, span[1] - span[0])
+            if not _distinct_powers(self.field, point, width):
+                raise ValueError('evaluation points repeat inside a protected window')
         elif certificate == 'ranks':
             Codec._verify_ranks(self)
         else:
