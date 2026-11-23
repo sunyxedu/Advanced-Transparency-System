@@ -37,8 +37,8 @@ class Pin:
 
 
 class Releases:
-    def __init__(self, width, *, covering=False):
-        self.publisher = Boundary(width) if covering else Publisher(width)
+    def __init__(self, width, *, covering=False, method="sqrt"):
+        self.publisher = Boundary(width) if covering else Publisher(width, method=method)
         self.covering = covering
         self.frontiers = {}
         self.views = ()
@@ -71,7 +71,7 @@ class Releases:
         self.grouped = source.grouped_views
         self.scope = scope
         if not self.schedules:
-            profile = [b'BLsched1',scope,self.publisher.window,'cover' if self.covering else 'native-sqrt']
+            profile = [b'BLsched1',scope,self.publisher.window,'cover' if self.covering else 'native-' + self.publisher.method]
             self.schedules.append(sha256(wire.encode(profile)).digest())
         flush = [b'BLflush1',self.schedules[-1],known,len(statements),
                  self.views[-1].encode(),self.grouped[-1].root,self.grouped[-1].cut.wire()]

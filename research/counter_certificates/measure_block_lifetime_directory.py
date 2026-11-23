@@ -40,9 +40,9 @@ def workload(frames):
     return result
 
 
-def run(frames, points, width, insured=False):
+def run(frames, points, width, insured=False, method="sqrt"):
     start = process_time()
-    pub = Insured(width) if insured else Publisher(width)
+    pub = Insured(width, method=method) if insured else Publisher(width, method=method)
     for f in frames:
         pub.append(f)
     pub.flush()
@@ -78,6 +78,7 @@ def main():
     parser.add_argument('case', choices=('go', 'sabre', 'argon'))
     parser.add_argument('--repeats', type=int, default=3)
     parser.add_argument('--insured', action='store_true')
+    parser.add_argument('--method', choices=('sqrt','alon','dyadic'), default='sqrt')
     args = parser.parse_args()
     dates, edits, _, origin = load(args.case, 0 if args.case == 'go' else 32)
     frames = [{k.to_bytes(32, 'big'): h.posting for _, k, h in f} for f in edits]
@@ -85,7 +86,7 @@ def main():
     out = dict(original=origin, releases=len(dates), changes=sum(map(len, frames)), measurements={})
     AREA.mkdir(parents=True, exist_ok=True)
     for w in dict.fromkeys([1, 4, 16, 64, len(frames)]):
-        trials = [run(frames, points, w, args.insured) for _ in range(args.repeats)]
+        trials = [run(frames, points, w, args.insured, args.method) for _ in range(args.repeats)]
         result = dict(trials[0])
         for k in result:
             if k.endswith('seconds'):
@@ -96,7 +97,9 @@ def main():
         print(args.case, w, result['joins'], result['archive_bytes'], round(result['publish_seconds'], 4),
               round(result['bytes_per_proof'], 1), flush=True)
     out['median_repetitions'] = args.repeats
-    (AREA / (args.case + ('-insured' if args.insured else '') + '.json')).write_text(json.dumps(out, indent=2) + '\n')
+    out['method'] = args.method
+    suffix = '' if args.method == 'sqrt' else '-' + args.method
+    (AREA / (args.case + ('-insured' if args.insured else '') + suffix + '.json')).write_text(json.dumps(out, indent=2) + '\n')
 
 
 if __name__ == '__main__':

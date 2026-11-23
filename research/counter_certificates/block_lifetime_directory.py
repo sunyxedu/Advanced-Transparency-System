@@ -104,8 +104,10 @@ class Block:
 
 
 class Publisher:
-    def __init__(self, window, *, stable=False, eager=False, native=None):
+    def __init__(self, window, *, stable=False, eager=False, native=None, method="sqrt"):
         require(type(window) is int and window > 0, 'invalid release window')
+        require(method in ("sqrt", "dyadic", "alon"), "unknown lifetime compiler")
+        self.method = method
         self.window = window
         self.stable = stable
         self.eager = eager
@@ -175,7 +177,7 @@ class Publisher:
                     spans.append((start, end, label(key), row.digest()))
             native = self.slots.native
             before = len(native.pairs)
-            local = History(size, spans, native=native, build_births=False)
+            local = History(size, spans, method=self.method, native=native, build_births=False)
             self.local_joins += len(native.pairs) - before
             complement = self.slots.materialize(outer)
             before = len(native.pairs)

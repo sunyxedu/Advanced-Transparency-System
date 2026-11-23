@@ -141,7 +141,7 @@ def read(trust,pin,header,questions,wire):
     tag,scope,method,extent,final,epochs,catalogue,count,birth,fixed=header
     static=method in ('flat','grouped')
     require(header_hash(header)==pin and tag==b'LTcert01' and scope==trust.rules().scope and
-            method in ('sqrt','dyadic','stable','flat','grouped') and type(extent)is int and extent>=0 and lt.word(final) and
+            method in ('sqrt','dyadic','alon','stable','flat','grouped') and type(extent)is int and extent>=0 and lt.word(final) and
             type(epochs)is int and epochs>0 and lt.word(catalogue) and type(count)is int and count>=0 and lt.word(birth) and
             type(fixed)is bytes and len(fixed)==(40 if static else 0),'different registered source')
     label,dates,paths,bridges,posting,bodies=wire

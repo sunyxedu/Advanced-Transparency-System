@@ -19,11 +19,11 @@ from packed_digit_runs import require
 import shared_manifest_source as carry
 
 
-def check(case, covering=False):
+def check(case, covering=False, method="sqrt"):
     dates = [20, 144, 189] if case == 'go' else [16, 128, 464]
     out = Path('tmp/block-lifetime-2026-11-23')
     out.mkdir(exist_ok=True, parents=True)
-    releases = Releases(2, covering=covering)
+    releases = Releases(2, covering=covering, method=method)
     stages = []
     old = []
     for n in dates:
@@ -103,12 +103,14 @@ def check(case, covering=False):
                            opening_bytes=len(best_transport([receipt.read_bytes(),signed,opened])[0]),
                            archive_bytes=len(blob), scopes=result))
         print(case, n, stages[-1]['opening_bytes'], result['ordinary'], flush=True)
-    (out/(case+('-cover' if covering else '')+'-deadlines.json')).write_text(json.dumps(stages,indent=2)+'\n')
+    suffix = '' if method == 'sqrt' else '-' + method
+    (out/(case+('-cover' if covering else '')+suffix+'-deadlines.json')).write_text(json.dumps(stages,indent=2)+'\n')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('case', choices=('go','sabre'))
     parser.add_argument('--cover', action='store_true')
+    parser.add_argument('--method', choices=('alon','sqrt','dyadic'), default='sqrt')
     args = parser.parse_args()
-    check(args.case, args.cover)
+    check(args.case, args.cover, args.method)

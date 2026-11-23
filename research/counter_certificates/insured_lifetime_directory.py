@@ -80,11 +80,11 @@ class PlannedNative(Native):
 
 
 class Insured(Publisher):
-    def __init__(self, window):
+    def __init__(self, window, *, method="sqrt"):
         native = PlannedNative()
         native.leaf(label(b''), Row(b'', b'', b'').digest())
         native.seal(1)
-        super().__init__(window, native=native)
+        super().__init__(window, native=native, method=method)
         self.decisions = []
 
     def stable_budget(self):
