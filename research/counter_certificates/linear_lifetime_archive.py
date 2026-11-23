@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as wire
-from lifetime_transpose import History, Ref, birth_leaf, join, word
+from lifetime_transpose import EMPTY, History, Ref, birth_leaf, join, word
 from ordered_lifetime_ranges import InverseRows
 from packed_digit_runs import require
 from rank_page_cover import Directory
@@ -41,6 +41,7 @@ def split_parts(n, width, lives):
 
 
 def ref_of(encoded):
+    require(type(encoded) is bytes and len(encoded)==40,'invalid native reference')
     return Ref(int.from_bytes(encoded[:8],'big'),encoded[8:])
 
 
@@ -48,7 +49,24 @@ class Full:
     def __init__(self, value):
         nodes, self.rules, entries, self.current = value
         self.nodes = nodes
+        require(nodes and nodes[0]==[EMPTY.wire()],'wrong empty native term')
+        for i,node in enumerate(nodes[1:],1):
+            require(len(node)==3,'invalid native node arity')
+            encoded,a,b = node
+            ref = ref_of(encoded)
+            if type(a) is int:
+                require(type(b) is int and 0<a<i and 0<b<i,'cyclic native archive')
+                require(ref.count==ref_of(nodes[a][0]).count+ref_of(nodes[b][0]).count,'incorrect native extent')
+            else:
+                require(ref.count==1 and word(a) and word(b),'malformed native leaf')
+        for v,rule in enumerate(self.rules):
+            if rule:
+                require(len(rule)==5 and all(type(x) is int for x in rule)
+                        and 0<rule[0] and 0<=rule[1]<v and 0<=rule[2]<v
+                        and min(rule[3:])>=0,'invalid temporal routing rule')
         self.by = dict(entries)
+        require(len(entries)==len(self.by) and all(type(i) is int and 0<=i<len(nodes) for i in self.current),
+                'invalid date root or duplicate key')
         self.roots = tuple(ref_of(nodes[i][0]) for i in self.current)
 
     @staticmethod
