@@ -163,8 +163,9 @@ def accept_facts(journal,ids,facts,side):
 
 
 def raw_context(trust,calendar,questions,signal,leaves,go):
-    pins,issued,n=genesis.public_request(calendar,questions)
-    require(n==len(leaves) and (not calendar or n==calendar[-1]),'different original issuance scope')
+    pins,issued,needed=genesis.public_request(calendar,questions)
+    n=len(leaves)
+    require(needed<=n and n==(calendar[-1] if calendar else 0),'different original issuance scope')
     tree=Directory(TreeHash,True)
     for leaf in leaves:tree.append_leaf(leaf)
     high,_,_=signed.read(trust.origin,tree.at(n),signal,go)
@@ -205,7 +206,7 @@ def read(trust,role,dates,questions,packet,approved_guest,host,guard,go,*,instal
     paged=packet[0]==b'RGpage01'
     spans=packet[0]==b'RSlog001'
     _,signal,encoded,receipt,first,side,overlay,scope=packet
-    require(scope==dates and type(encoded) is list and dates and len(encoded)==dates[-1] and type(receipt) is bytes
+    require(scope==dates and type(encoded) is list and len(encoded)==(dates[-1] if dates else 0) and type(receipt) is bytes
             and type(side) is bytes and type(overlay) is list,'wrong original log extent')
     if spans:
         from raw_span_projection import parse_span
