@@ -17,6 +17,8 @@ class Placement:
     prover_cost: int
     receiver_cost: int
     transfer_cost: int
+    received_by_prover: frozenset = frozenset()
+    input_cost: int = 0
 
 
 def _compatible(model):
@@ -48,13 +50,34 @@ def solve(inputs, prover_cost, receiver_cost, transfer_cost, *, outputs=(), priv
     values whose tariff is zero because the receiver already possesses them. Add genuine public
     constants as dependency-free nodes, or preprocess them into the operation costs.
     """
+    return _solve(inputs, prover_cost, receiver_cost, transfer_cost, None, outputs, (), private, force_prover,
+                  force_receiver, recompute)
+
+
+def solve_bidirectional(inputs, prover_cost, receiver_cost, transfer_cost, input_cost, *, outputs=(),
+                        producer_outputs=(), private=(), force_prover=(), force_receiver=(), recompute=False):
+    """Allow the prover to use independently rederived receiver-side values as checked input advice.
+
+    input_cost charges each such distinct value once. None forbids a reverse boundary for that value.
+    The source argument must bind its incoming values, the receiver must independently derive them,
+    and the underlying native graph must remain acyclic.
+    """
+    return _solve(inputs, prover_cost, receiver_cost, transfer_cost, input_cost, outputs, producer_outputs, private,
+                  force_prover, force_receiver, recompute)
+
+
+def _solve(inputs, prover_cost, receiver_cost, transfer_cost, input_cost, outputs, producer_outputs, private,
+           force_prover, force_receiver, recompute):
     n = len(inputs)
     require(len(prover_cost) == len(receiver_cost) == len(transfer_cost) == n
             and type(recompute) is bool, "inconsistent native placement arrays")
-    for vector in (prover_cost, receiver_cost, transfer_cost):
+    reverse = [None] * n if input_cost is None else input_cost
+    require(len(reverse) == n, "incorrect reverse native tariffs")
+    for vector in (prover_cost, receiver_cost, transfer_cost, reverse):
         require(all(x is None or type(x) is int and x >= 0 for x in vector), "invalid native tariff")
     outputs, private, force_prover, force_receiver = map(frozenset, (outputs, private, force_prover, force_receiver))
-    require(all(type(i) is int and 0 <= i < n for i in outputs | private | force_prover | force_receiver),
+    producer_outputs = frozenset(producer_outputs)
+    require(all(type(i) is int and 0 <= i < n for i in outputs | producer_outputs | private | force_prover | force_receiver),
             "unknown constrained native expression")
     children = [[] for _ in range(n)]
     for v, args in enumerate(inputs):
@@ -70,8 +93,23 @@ def solve(inputs, prover_cost, receiver_cost, transfer_cost, *, outputs=(), priv
     else:
         x = [model.node((p or 0) - (c or 0)) for p, c in zip(prover_cost, receiver_cost, strict=True)]
         y = x
+    constant = sum(v for v in receiver_cost if v is not None)
     for v, successors in enumerate(children):
-        model.arcs.extend((x[w], x[v]) for w in successors)
+        back = reverse[v]
+        if v in producer_outputs:
+            if back is None:
+                model.fixed.append((x[v], True))
+            else:
+                constant += back
+                model.costs[x[v]] -= back
+        elif back is None:
+            model.arcs.extend((x[w], x[v]) for w in successors)
+        elif back and successors:
+            # Charge t * (OR(x_v, x_w...) - x_v) for this imported value.
+            active = model.node(back)
+            model.arcs.append((x[v], active))
+            model.arcs.extend((x[w], active) for w in successors)
+            model.costs[x[v]] -= back
         if prover_cost[v] is None:
             model.fixed.append((x[v], False))
         if receiver_cost[v] is None:
@@ -86,7 +124,7 @@ def solve(inputs, prover_cost, receiver_cost, transfer_cost, *, outputs=(), priv
             model.arcs.extend((y[v], y[w]) for w in successors)
         elif price and successors:
             model.costs[y[v]] += price
-            if not recompute and len(successors) == 1:
+            if not recompute and back is None and len(successors) == 1:
                 # Closure already ensures a prover-side successor has this producer-side operand.
                 model.costs[y[successors[0]]] -= price
             else:
@@ -107,9 +145,12 @@ def solve(inputs, prover_cost, receiver_cost, transfer_cost, *, outputs=(), priv
     produced = frozenset(v for v in range(n) if chosen[x[v]])
     evaluated = frozenset(v for v in range(n) if not chosen[y[v]])
     sent = frozenset(v for v in produced - evaluated if v in outputs or any(w in evaluated for w in children[v]))
+    received = frozenset(v for v in evaluated - produced
+                         if v in producer_outputs or any(w in produced for w in children[v]))
     p = sum(prover_cost[v] for v in produced)
     c = sum(receiver_cost[v] for v in evaluated)
     t = sum(transfer_cost[v] for v in sent)
-    require(p + c + t == score + sum(v for v in receiver_cost if v is not None),
+    incoming = sum(reverse[v] for v in received)
+    require(p + c + t + incoming == score + constant,
             "unreconstructed charge on native minimum cut")
-    return Placement(p + c + t, produced, evaluated, sent, p, c, t)
+    return Placement(p + c + t + incoming, produced, evaluated, sent, p, c, t, received, incoming)
