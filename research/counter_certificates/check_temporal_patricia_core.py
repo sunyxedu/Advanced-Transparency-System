@@ -4,7 +4,12 @@ from hashlib import sha256
 from random import Random
 
 from balance_radix import Head
+from ct_balance_log import route
+from ct_cold_disclosure import TreeHash
 from joint_binary_map import JointDirectory
+import nested_binary_control as typed
+import nested_postings as posting
+import nested_terminal as terminal
 from packed_digit_runs import require
 from temporal_patricia_directory import Bank,encode,decode
 
@@ -24,18 +29,28 @@ def excluded(call):
 def separation():
     sizes={}
     for h in (2,4,6,8,10):
-        native=JointDirectory();values={};y=0
-        values[y]=bumped(values,1,y);native.put_batch(values);initial=native.node;before=values[y]
-        later={j<<(254-h):bumped(values,2+j,j<<(254-h)) for j in range(1<<h)}
+        # No exact hash preimages are assumed. One sampled name per short prefix
+        # suffices, with the remaining 254-h routed bits completely unrestricted.
+        bins={};trials=0;false=None
+        while len(bins)<1<<h or false is None:
+            name=('history-witness-key-'+str(trials)).encode();trials+=1;k=route(name)
+            if k>>255:false=k
+            if k>>254==0:bins.setdefault(k>>(254-h),(k,name))
+        native=JointDirectory();y,first=bins[0]
+        belt=terminal.Frontier();before=typed.head(belt.append_leaf(posting.atom(0,TreeHash.leaf(first+b' 0'))))
+        native.put_batch({y:before});initial=native.node
+        later={}
+        for j,(k,name) in sorted(bins.items()):
+            active=belt if k==y else terminal.Frontier()
+            later[k]=typed.head(active.append_leaf(posting.atom(j+1,TreeHash.leaf(name+b' 1'))))
         native.put_batch(later)
-        false=1<<255
         sizes[h]=[]
         for reuse in (False,True):
             bank=Bank()
             prev=encode(initial,[y],[before],bank,at=1,reuse=reuse)
             decode(prev,initial.digest,[y],[before],bank,at=1,reuse=reuse)
-            wire=encode(native.node,[false],[None],bank,at=2+(1<<h),reuse=reuse)
-            stats=decode(wire,native.root,[false],[None],bank,at=2+(1<<h),reuse=reuse)
+            wire=encode(native.node,[false],[None],bank,at=1+(1<<h),reuse=reuse)
+            stats=decode(wire,native.root,[false],[None],bank,at=1+(1<<h),reuse=reuse)
             sizes[h].append((len(wire),stats['forks'],stats['leaves']))
         assert sizes[h][0][1:]==(h,1) and sizes[h][1]==(68,1,0)
     return sizes
