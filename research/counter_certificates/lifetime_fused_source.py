@@ -121,6 +121,9 @@ def read_projection(trust,host,note,questions,packet,*,authority='carry',mapper=
         p=Path(d)/'original'
         p.write_bytes(receipt)
         original=carry.authenticate(trust,p,host)
+    if body[0]==b'MRframe1':
+        from mixed_ranked_frames import read_projection as mixed_read
+        return mixed_read(original,signed,note,questions,body,mapper)
     if body[0]==b'LFplain1':
         return _read_literal(original,signed,note,questions,body)
     observed={}
