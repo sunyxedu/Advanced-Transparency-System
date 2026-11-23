@@ -2,6 +2,7 @@
 
 import argparse
 from hashlib import sha256
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,7 @@ from ct_cold_disclosure import TreeHash
 import external_prefix_caps as caps
 import go_checksum_transport as checksum
 from multihead_repair_receiver import best_transport,transport
+from native_reorder_tape import natural,take
 from packed_digit_runs import require
 import partial_raw_gap_service as integrity
 import shared_window_codec as codec
@@ -153,12 +155,68 @@ def check(k,rounds,core):
                            all_seconds=[v['verify_ns']*1e-9 for v in vs],work=vs[0]) for m,vs in stats.items()}
         print(name,{m:round(v['median_seconds'],3) for m,v in report[name].items()},flush=True)
         (out/'checked.json').write_text(json.dumps(dict(core=core,rounds=rounds,applications=report),indent=2)+'\n')
+    negative(k)
+
+
+def negative(k):
+    base=ROOT/'go49152/budget';out=base/(str(k)+'-service');dates=caps.decode((out/'dates').read_bytes())
+    q=read_questions(codec.decode((out/'tip-single/req').read_bytes()));_,trust,_,_,_,notes=config('go');guard,spec=guards('go',True)
+    obj=unpack((out/'wire').read_bytes(),expected_dates=dates);obj[2]=restore(obj[2]);header=BytesIO(obj[6]);pos=0;found={}
+    for i in range(dates[-1]):
+        n=natural(header);shape=take(header,natural(header));m=byte.decode_plan(n,shape);visible=n-sum(b-a for a,b,_ in m)
+        if visible:found.setdefault(bool(m),pos)
+        pos+=visible
+        if len(found)==2:break
+    require(len(found)==2,'need both supervised and unsupervised original rows')
+    tests=[]
+    for partial,at in found.items():
+        wrong=list(obj);data=bytearray(wrong[8]);data[at]^=1;wrong[8]=bytes(data)
+        tests.append(('wrong public byte on '+('certified partial row' if partial else 'ordinary fully sent row'),wrong))
+    other=list(obj);other[2]=(ROOT/'go144/exact.receipt').read_bytes();tests.append(('other true Go receipt',other))
+    reasons={}
+    for why,v in tests:
+        try:byte.read(trust,'ordinary',dates,q,v,ID.read_text().strip(),HOST,guard,notes,predicate=spec)
+        except ValueError as exc:reasons[why]=str(exc)
+        else:raise AssertionError('accepted '+why)
+    (out/'negative.json').write_text(json.dumps(reasons,indent=2)+'\n')
+
+
+def first_stock(k,core):
+    """Use a separately compressed genuine receipt without recompressing the already checked multi-MB evidence."""
+    base=ROOT/'go49152/budget';out=base/(str(k)+'-service');job=base/(str(k)+'.job')
+    require(job.with_suffix('.verified').read_bytes()==job.with_suffix('.journal').read_bytes(),'missing verified input-specific stock proof')
+    receipt=job.with_suffix('.receipt').read_bytes();warm=(out/'structured-mixed').read_bytes()
+    choices=[]
+    for i in (-1,*range(len(BLOCKS))):
+        value=receipt if i<0 else TAG+bytes([i])+transform(receipt,i)
+        data,kind=best_transport(value);choices.append((len(data),data,kind,i))
+    length,part,kind,i=min(choices,key=lambda v:v[0]);wire=b'BYS1'+pack('>I',length)+part+warm
+    (out/'first-stock.wire').write_bytes(wire);truth=unpack(wire);require(restore(truth[2])==receipt,'different stock receipt')
+    store,_,_,_,_,notes=config('go');guard,_=guards('go',True);answers={}
+    for name in JOBS:
+        folder=out/name
+        with TemporaryDirectory() as tmp:
+            wd=Path(tmp);links=[store/'trust',notes,guard,guard.parent/'profile.json',ID]
+            for f in links:
+                link=wd/f;link.parent.mkdir(exist_ok=True,parents=True);link.symlink_to(f.resolve())
+            (wd/'stock-verifier').symlink_to(HOST.resolve());public=wd/'input';public.mkdir()
+            for key,src in [('req',folder/'req'),('dates',out/'dates'),('wire',out/'first-stock.wire')]:
+                (public/key).symlink_to(src.resolve())
+            env=dict(os.environ,RAYON_NUM_THREADS='1',GOMAXPROCS='1',OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1',PYTHONDONTWRITEBYTECODE='1')
+            env.pop('RISC0_DEV_MODE',None)
+            p=subprocess.run(['taskset','-c',str(core),sys.executable,ENTRY,'child',str(k),'--method','byte'],cwd=wd,env=env,capture_output=True)
+            if p.returncode:raise RuntimeError(p.stderr.decode())
+            require(p.stdout==(folder/'expected').read_bytes(),'different old output in first genuine mixed package');answers[name]=json.loads(p.stderr)
+            result=dict(bytes=len(wire),literal=(out/'structured-literal').stat().st_size,stock=len(receipt),compressed_stock=length,
+                        stock_codec=kind,stock_shuffle=i,sha256=sha256(wire).hexdigest(),applications=answers)
+            (out/'first-stock.json').write_text(json.dumps(result,indent=2)+'\n');print(name,len(wire),length,flush=True)
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=('prepare','pack','check','child'));p.add_argument('budget',type=int)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=('prepare','pack','check','child','first-stock'));p.add_argument('budget',type=int)
     p.add_argument('--method',choices=('byte','literal-gcc','literal-wasm'));p.add_argument('--rounds',type=int,default=3);p.add_argument('--core',type=int,default=75)
     a=p.parse_args()
     if a.action=='child':child(a.method)
     elif a.action=='check':check(a.budget,a.rounds,a.core)
+    elif a.action=='first-stock':first_stock(a.budget,a.core)
     else:setup(a.budget,a.action=='pack')
