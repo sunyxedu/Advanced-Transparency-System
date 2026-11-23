@@ -155,6 +155,32 @@ class LivePairs:
             self.changes.setdefault(parent, []).append(source.epoch)
 
 
+class LiveRankPairs:
+    """Retain an unmatched side literally and convert it in place when the other side's same ordinal arrives."""
+    def __init__(self):
+        self.words, self.counts = {}, {}
+
+    def update(self, source):
+        for parent in source.changed:
+            kids = source.shape.kids[parent]
+            if kids is None:
+                continue
+            counts = self.counts.setdefault(parent, [0, 0])
+            words = self.words.setdefault(parent, [])
+            for side, child in enumerate(kids):
+                if (source.shape.kids[child] is None or source.dates[child][-1] != source.epoch
+                        or source.values[child][-1] in source.public):
+                    continue
+                rank = counts[side]
+                value = source.values[child][-1]
+                if rank < counts[1 - side]:
+                    words[rank] = xor(words[rank], value)
+                else:
+                    require(rank == len(words), "unbound sibling ordinal")
+                    words.append(value)
+                counts[side] += 1
+
+
 class Archive:
     def __init__(self, source, *, cross_time=False):
         self.clock = Clock.freeze(source)
@@ -227,7 +253,8 @@ class Archive:
                     other_dates += 1
                     return xor(word, inside(own, own_dates[s]))
             else:
-                j = bisect_right(self.changes[parent], epoch) - 1
+                j = (clock.pair_index(parent, epoch) if hasattr(clock, "pair_index")
+                     else bisect_right(self.changes[parent], epoch) - 1)
                 require(j >= 0, "missing contemporaneous pair")
                 word = self.data[parent][j]
                 if clock.identify(own, epoch)[0] is not None:
@@ -244,6 +271,42 @@ class Archive:
         # Array cardinalities are supplied by the public topology/change clock. This file holds precisely the paid words.
         return b"".join(value for p in sorted(self.data) for value in self.data[p])
 
+    @classmethod
+    def reopen(cls, clock, combine, paid, *, cross_time=False):
+        """Restore code arrays using just the supplied clock and paid words; no ordinary interior labels are needed."""
+        obj = cls.__new__(cls)
+        obj.clock, obj.combine, obj.cross_time = clock, combine, cross_time
+        obj.data, obj.changes = {}, {}
+        offset = 0
+        for v, kids in enumerate(clock.shape.kids):
+            if kids is None:
+                continue
+            l, r = kids
+            timeline = []
+            if cross_time:
+                count = max(len(clock.births[l]), len(clock.births[r]))
+            elif hasattr(clock, "pair_index"):
+                count = clock.pair_index(v, clock.horizon) + 1
+            else:
+                before = (None, None)
+                for t in clock.dates[v]:
+                    pair = clock.identify(l, t)[0], clock.identify(r, t)[0]
+                    if pair != before:
+                        require(pair != (None, None), "unusable public default reversion")
+                        timeline.append(t)
+                        before = pair
+                count = len(timeline)
+            stop = offset + 32 * count
+            require(stop <= len(paid), "truncated historical hash bank")
+            obj.data[v] = tuple(paid[i:i + 32] for i in range(offset, stop, 32))
+            obj.changes[v] = tuple(timeline)
+            offset = stop
+        require(offset == len(paid), "surplus historical hash bank words")
+        obj.words = offset // 32
+        obj.literal_words = sum(map(len, clock.births))
+        obj.seed_count = obj.literal_words - obj.words
+        return obj
+
     def clock_wire(self):
         # Fixed u64 fields, sufficient to reconstruct all version schedules. Excludes keys, originals and root values.
         out = bytearray(pack(">QQ", self.clock.horizon, len(self.clock.dates)))
@@ -252,3 +315,38 @@ class Archive:
             for t, r in zip(dates, ranks, strict=True):
                 out.extend(pack(">Q?", t, r is None))
         return bytes(out)
+
+
+class LevelSamples:
+    """Ordinary exact-root control which pays for every incarnation of its sampled spatial levels."""
+    def __init__(self, source, radius):
+        require(type(radius) is int and radius >= -1, "invalid off-path radius")
+        self.clock, self.combine = Clock.freeze(source), source.combine
+        self.radius = radius
+        period = radius + 2
+        levels = [0] * len(source.shape.spans)
+        totals = [0] * period
+        for i in range(1, len(levels)):
+            levels[i] = levels[source.shape.parent[i]] + 1
+            totals[levels[i] % period] += len(self.clock.births[i])
+        sample = min(range(period), key=totals.__getitem__)
+        self.bank = {(v, t): source.at(v, t) for v, starts in enumerate(self.clock.births)
+                     if levels[v] % period == sample for t in starts}
+        self.words = len(self.bank)
+
+    def proof(self, slot, t):
+        hashes = 0
+        def descend(site, depth):
+            nonlocal hashes
+            rank, public = self.clock.identify(site, t)
+            if public is not None:
+                return public
+            stamp = self.clock.births[site][rank]
+            if (site, stamp) in self.bank:
+                return self.bank[site, stamp]
+            require(depth <= self.radius, "unsampled reconstruction outside the local radius")
+            l, r = self.clock.shape.kids[site]
+            hashes += 1
+            return self.combine(descend(l, depth + 1), descend(r, depth + 1))
+        sides = tuple(descend(v, 0) for _, _, v in self.clock.shape.path(slot))
+        return sides, hashes

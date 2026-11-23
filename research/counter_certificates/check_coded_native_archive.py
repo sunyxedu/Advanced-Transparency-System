@@ -159,6 +159,11 @@ def finite():
     # If one off-path height-one call is allowed, no advice at all is needed for this same tiny fixture.
     assert all((demo.ordinary(i, t)[-1] == demo.combine(*(demo.at(c, t) for c in
                demo.shape.kids[list(demo.shape.path(i))[-1][2]]))) for i in range(4) for t in range(3))
+    # Guesses at a legitimate parent site use *different* operands. They are outside the exact-call theorem.
+    l, r = demo.shape.kids[0]
+    given, hidden, root = demo.at(l, 1), demo.at(r, 1), demo.at(0, 1)
+    hits = [suffix for suffix in range(256) if demo.combine(given, hidden[:-1] + bytes([suffix])) == root]
+    assert hits == [hidden[-1]]
     bands = []
     for h in (3, 4, 5, 6):
         n = 1 << h
@@ -168,7 +173,8 @@ def finite():
             count, probes = spatial_bands(data, slots, radius)
             bands.append([n, radius, count, probes])
     return dict(shape_histories=tested, nonlinear_confusion_clique_sizes=nonlinear_cliques(),
-                different_time_controls=examples, all_epoch_spatial_checks=bands)
+                different_time_controls=examples, noncanonical_hash_guesses=256, omitted_sibling_bits=8,
+                all_epoch_spatial_checks=bands)
 
 
 if __name__ == "__main__":
