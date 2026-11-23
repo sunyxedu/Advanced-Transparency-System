@@ -123,7 +123,7 @@ def accept(journal,terms,plan):
     require(root==journal[12:] and not siblings.read(1),'visible originals or exclusion assertions disagree with the certified table')
 
 
-def delivery(pages,raw,end,positions,dates,questions,signal,receipt):
+def delivery(pages,raw,end,positions,dates,questions,signal,receipt,*,residual=None):
     pins,_,_=genesis.public_request(dates,questions);headers=bytearray();digests=bytearray();contents=bytearray()
     selected=[]
     for i,(n,shape,leaf,shown) in enumerate(pages.entries[:end]):
@@ -133,21 +133,28 @@ def delivery(pages,raw,end,positions,dates,questions,signal,receipt):
         else:
             contents.extend(shown)
             if shape and not (i==0 and 1 in pins):digests.extend(leaf)
-    counts,side=pages.prefix(end)
-    return [b'BYlog001',signal,receipt if counts else b'',[counts,side],dates,selector(selected,end),
+    if residual is None:counts,side=pages.prefix(end)
+    elif not residual.entries:counts,side=[],b''
+    else:counts,side=residual.prefix(len(residual.entries))
+    return [b'BYlog001' if residual is None else b'BYres001',signal,receipt if counts else b'',[counts,side],dates,selector(selected,end),
             bytes(headers),bytes(digests),bytes(contents)]
 
 
 def read(trust,role,dates,qs,wire,approved,host,guard,go,*,installed=None,predicate=None):
     """An optional locally approved predicate checker receives genuine per-byte exclusion licenses."""
-    require(type(wire) is list and len(wire)==9 and wire[0]==b'BYlog001' and wire[4]==dates,'different byte-projection source')
+    require(type(wire) is list and len(wire)==9 and wire[0] in (b'BYlog001',b'BYres001') and wire[4]==dates,'different byte-projection source')
+    residual=wire[0]==b'BYres001'
     _,signal,receipt,page_opening,_,selection,headers,digests,contents=wire
     pins,_,limit=genesis.public_request(dates,qs)
     require(dates and limit==dates[-1] and limit<=len(headers)//2 and type(receipt) is bytes,'malformed original byte scope')
     selected=members(selection,limit);src=BytesIO(headers);hs=BytesIO(digests);data=BytesIO(contents)
     leaves=[];terms=[];complete={};frames=[];guarded=[];missing=set();nvisible=ntotal=0
+    interval_guard=False
     if predicate is not None:
-        checker,needles=predicate
+        require(len(predicate) in (2,3),'invalid installed predicate checker')
+        checker,needles=predicate[:2]
+        if len(predicate)==3:
+            require(predicate[2]=='intervals','unknown installed predicate checker layout');interval_guard=True
         require(len(needles)<=7 and len(set(needles))==len(needles) and all(type(v)is int and 0<=v<256 for v in needles),
                 'invalid verifier-provided observed needles')
     for i in range(limit):
@@ -165,19 +172,26 @@ def read(trust,role,dates,qs,wire,approved,host,guard,go,*,installed=None,predic
                 complete[i]=vis;leaf=TreeHash.leaf(vis)
             else:leaf=pins[1] if i==0 and 1 in pins else take(hs,32)
         if plan:
-            missing.add(i);terms.append(term(n,shape,leaf,vis))
-        leaves.append(leaf);v=BytesIO(vis);chunks=[]
-        if predicate is not None:placeholder=bytearray(n);classes=bytearray(b'\x80')*n
+            missing.add(i)
+            if residual and i in selected:
+                for a,b,ex in plan:
+                    if ex:require(all(not(ex>>v&1) for v in original[a:b]),'returned native byte violates an exclusion')
+            else:terms.append(term(n,shape,leaf,vis))
+        leaves.append(leaf);v=BytesIO(vis);chunks=[];intervals=[]
+        if predicate is not None and not interval_guard:placeholder=bytearray(n);classes=bytearray(b'\x80')*n
         for a,b,ex in pieces(n,plan):
             if ex is None:
                 part=take(v,b-a)
                 if predicate is None:chunks.append((a,part))
+                elif interval_guard:intervals.append((128,part))
                 else:placeholder[a:b]=part
             elif predicate is not None:
                 mask=sum(1<<j for j,needle in enumerate(needles) if ex & (1<<needle))
-                classes[a:b]=bytes([mask])*(b-a)
+                if interval_guard:intervals.append((mask,b-a))
+                else:classes[a:b]=bytes([mask])*(b-a)
         require(not v.read(1),'unattached visible byte')
         if predicate is None:frames.append((n,chunks))
+        elif interval_guard:guarded.append((n,intervals))
         else:guarded.append((bytes(placeholder),bytes(classes)))
     require(not src.read(1) and not hs.read(1) and not data.read(1),'trailing projected data')
     held,high=raw_context(trust,dates,qs,signal,leaves,go)

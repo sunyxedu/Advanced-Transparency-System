@@ -14,6 +14,9 @@ from build_byte_row_projection import HOST,SDK,ID,IMAGE,ROOT
 import byte_row_projection as body
 from check_byte_row_projection import guards
 from check_shared_window_genesis import config
+from check_shared_native_histories import obtain
+from check_shared_window_service import wanted
+from ct_semantic_index import varint
 import external_prefix_caps as caps
 from multihead_repair_receiver import transport
 from native_reorder_tape import natural,take
@@ -22,6 +25,7 @@ from partial_wasm_guard import ROOT as GUARDS
 from row_projection_transport import members
 from shared_window_service import read_questions
 import shared_window_codec as codec
+import shared_window_genesis_head as signed
 
 
 def native_fixture():
@@ -65,7 +69,30 @@ def negative(case,n):
         try:call(request,license,binary)
         except ValueError as e:reasons[why]=str(e)
         else:raise AssertionError('accepted '+why)
-    (d/'negative.json').write_text(json.dumps(reasons,indent=2)+'\n');print(case,reasons,flush=True)
+    s=obtain(case,n);no=body.prepare(s.raw,[[] for _ in s.raw],dates)
+    expected=wanted(s,q);positions={p for ans in expected for p,_ in ans}
+    sig=signed.prove(s.trust.origin,s.signature,s.tree,n,s.notes)
+    full=body.delivery(no,s.raw,n,positions,dates,q,sig,b'')
+    got,work=body.read(trust,'ordinary',dates,q,full,ID.read_text().strip(),Path('no-such-proof-verifier'),guard,go,predicate=predicate)
+    require(tuple(got)==tuple(expected) and work['receipt_bytes']==work['certified_rows']==0,'unnecessary full-byte proof')
+    if case=='sabre':
+        other=d/f'ordinary-{n}-all';q2=read_questions(codec.decode((other/'req').read_bytes()))
+        adversarial=transport((other/'warm-residual').read_bytes())
+        included=members(adversarial[5],n);reader=BytesIO(adversarial[6]);edits=bytearray();done=False
+        for i in range(n):
+            size=natural(reader);shape=take(reader,natural(reader))
+            if i in included and not done:
+                spans=body.decode_plan(size,shape)
+                if spans:
+                    a,b,ex=spans[0];spans[0]=(a,b,ex | (1<<s.raw[i][a]));shape=body.encode_plan(size,spans);done=True
+            edits.extend(varint(size)+varint(len(shape))+shape)
+        require(done,'missing complete returned original with an exclusion');adversarial[6]=bytes(edits)
+        try:body.read(trust,'ordinary',dates,q2,adversarial,ID.read_text().strip(),HOST,guard,go,
+                      installed=(d/'single.verified').read_bytes(),predicate=predicate)
+        except ValueError as e:
+            require('returned native byte violates' in str(e),'unrelated rejection of an authenticated full output');reasons['false claim on fully returned row outside residual receipt']=str(e)
+        else:raise AssertionError('accepted a false exclusion on a full returned native row')
+    (d/'negative.json').write_text(json.dumps(dict(rejected=reasons,zero_receipt=work),indent=2)+'\n');print(case,reasons,flush=True)
 
 
 if __name__=='__main__':
