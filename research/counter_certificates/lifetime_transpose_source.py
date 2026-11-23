@@ -63,6 +63,11 @@ def register(trust,host,note,fields):
     with TemporaryDirectory() as td:
         path=Path(td)/'origin';path.write_bytes(receipt)
         source=carry.verify(trust,path,host,signed,normalized,note)
+    return register_projection(trust,method,source)
+
+
+def register_projection(trust,method,source):
+    """Compile one profile from the already verified original source disclosure."""
     hist,events=compile_frames(source.manifests,method);views=source.binary_views
     catalogue=Directory(TreeHash,True)
     static=isinstance(hist,flat.Flat)
@@ -71,6 +76,21 @@ def register(trust,host,note,fields):
     header=[b'LTcert01',trust.rules().scope,method,views[-1].size,views[-1].raw,len(views),catalogue.root(),len(hist.keys),hist.births.root(),
             hist.global_root.wire() if static else b'']
     return hist,views,catalogue,header,events
+
+
+def make_first(original,receipt,signed,questions):
+    """Choose a complete first-reader packet for original BI queries and optional local enrollment."""
+    from lifetime_fused_source import packed_choices
+    choices = packed_choices(original,receipt,signed,questions)
+    return min(choices.values(),key=lambda entry:len(entry[1]))[1]
+
+
+def read_first(trust,host,note,questions,packet,*,method=None):
+    """Verify a full cold answer and optionally enroll a local retrospective layout."""
+    from lifetime_fused_source import read_projection
+    answers,projection = read_projection(trust,host,note,questions,packet)
+    enrollment = register_projection(trust,method,projection) if method is not None else None
+    return answers,enrollment
 
 
 def header_hash(fields):return sha256(b'LTcache1'+caps.encode(fields)).digest()
