@@ -42,7 +42,10 @@ def check():
             outputs=list(candidates(orig));assert outputs
             for offered in outputs:
                 assert offered[0]==FULL and restore(offered)==orig
-                assert restore(offered,raw_rows=True)[-1]==rows[:size];checked+=1
+                assert restore(offered,raw_rows=True,expected_dates=[size])[-1]==rows[:size];checked+=1
+            try:restore(outputs[0],expected_dates=[size+1])
+            except ValueError:pass
+            else:raise AssertionError('accepted a different original application calendar')
     bad=[b'RGfull01',[],[1],1,genesis.record_tape([b'not a Go checksum record'],1)]
     assert not list(candidates(bad))
     versions=[b'v0.0.0-20190801102259-aabbccddeeff',b'v1.1.1',b'v2.0.0-19991231235959-00ff11ee22dd+incompatible',

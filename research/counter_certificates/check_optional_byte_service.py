@@ -33,14 +33,14 @@ from shared_window_service import read_questions
 ENTRY=Path(__file__).resolve();JOBS=('tip-single','mixed-256','previous-210')
 
 
-def unpack(data,*,row_list=False):
+def unpack(data,*,row_list=False,expected_dates=None):
     if data[:4]==b'BYS1':
         require(len(data)>=8,'truncated separate receipt');n=unpack_from('>I',data,4)[0]
         require(8<n+8<=len(data),'missing separate original proof')
-        proof=transport(data[8:8+n]);obj=checksum.restore(transport(data[8+n:]),raw_rows=row_list)
+        proof=transport(data[8:8+n]);obj=checksum.restore(transport(data[8+n:]),raw_rows=row_list,expected_dates=expected_dates)
         require(obj[0]==b'BYlog001' and obj[2]==b'','unexpected separate stock proof')
         obj[2]=proof;return obj
-    return checksum.restore(transport(data),raw_rows=row_list)
+    return checksum.restore(transport(data),raw_rows=row_list,expected_dates=expected_dates)
 
 
 def setup(k,seal):
@@ -103,7 +103,7 @@ def setup(k,seal):
 def child(method):
     start=perf_counter_ns();cpu0=cpu();_,trust,_,wasm,vm,notes=config('go');area=Path('input')
     dates=caps.decode((area/'dates').read_bytes());qs=read_questions(codec.decode((area/'req').read_bytes()))
-    obj=unpack((area/'wire').read_bytes(),row_list=method!='byte');guard,spec=guards('go',True)
+    obj=unpack((area/'wire').read_bytes(),row_list=method!='byte',expected_dates=dates);guard,spec=guards('go',True)
     metadata=json.loads((guard.parent/'profile.json').read_bytes())
     require(metadata['policy']==trust.policy.hex() and metadata['sha256']==sha256(guard.read_bytes()).hexdigest(),'wrong sparse original policy')
     require(metadata['wasm_function']=='55d0ed588c529962a8c8c9505629d271574a301bfe4393fb29a9e44f6361cb77','unregistered observed function')

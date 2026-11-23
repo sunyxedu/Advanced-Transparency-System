@@ -190,13 +190,20 @@ def candidates(original):
                     yield [*context,int(modeled),p,v,mode,token,opaque]
 
 
-def restore(obj,*,raw_rows=False):
+def restore(obj,*,raw_rows=False,expected_dates=None):
     if obj[0] not in (FULL,MIXED):return obj
     modeled,paths,versions,bmode,values,opaque=obj[-6:];require(modeled in (0,1) and bmode in (0,1),'invalid checksum encoding')
     if obj[0]==FULL:
-        _,signal,dates,k=obj[:-6];n=dates[-1];descs=[(None,(),True)]*n
+        _,signal,dates,k=obj[:-6]
     else:
-        _,tag,signal,cert,side,dates,sel,headers,hashes=obj[:-6];n=dates[-1];selected=members(sel,n)
+        _,tag,signal,cert,side,dates,sel,headers,hashes=obj[:-6]
+    require(type(dates)is list and dates and all(type(v)is int and 0<=v<1<<28 for v in dates) and
+            dates==sorted(set(dates)) and (expected_dates is None or dates==expected_dates),'different or unbounded original calendar')
+    n=dates[-1]
+    if obj[0]==FULL:
+        descs=[(None,(),True)]*n
+    else:
+        require(type(headers)is bytes and n<=len(headers)//2,'small source header cannot describe claimed extent');selected=members(sel,n)
         h=BytesIO(headers);descs=[]
         for i in range(n):
             length=natural(h);plan=decode_plan(length,take(h,natural(h)));descs.append((length,plan,not plan or i in selected))
