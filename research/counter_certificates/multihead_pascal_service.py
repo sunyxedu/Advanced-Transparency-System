@@ -1,7 +1,5 @@
 """One union of immutable Pascal cells and one genuine native consistency cut for multiple old repair subscribers."""
 
-from bisect import bisect_left
-from struct import pack
 from ct_cold_disclosure import TreeHash
 from packed_digit_runs import require
 from public_repair_service import field_bytes,field_words
@@ -11,14 +9,23 @@ import shared_window_genesis_head as signed
 
 
 def union_intervals(requests):
-    merged=[]
-    for n,r in sorted(requests,key=lambda item:(item[0]-min(item),item[0])):
+    intervals=[]
+    for item in requests:
+        require(type(item) in (list,tuple) and len(item)==2,'bad public repair interval')
+        n,r=item
         require(type(n) is int and type(r) is int and n>=0 and r>=0,'invalid public repair interval')
-        a=n-min(n,r)
-        if a==n:continue
+        if n and r:intervals.append((n-min(n,r),n))
+    merged=[]
+    for a,n in sorted(intervals):
         if merged and a<=merged[-1][1]:merged[-1]=(merged[-1][0],max(n,merged[-1][1]))
         else:merged.append((a,n))
     return merged
+
+
+def check_plan(plan):
+    require(type(plan) is list and plan and all(type(row) in (tuple,list) and len(row)==5 and
+            all(type(x) is int and x>=0 for x in row) and row[2]<=5 and row[4]<=row[1]
+            for row in plan),'invalid public repair profiles')
 
 
 def requirements(plan,channel):
@@ -27,6 +34,7 @@ def requirements(plan,channel):
 
 def encode_bundle(source,plan):
     # plan uses (original size, true flattened extent, number of tag planes, tag width, payload width).
+    check_plan(plan)
     for n,z,lanes,r,m in plan:
         require(0<=n<len(source.offsets) and source.offsets[n]==z and 0<=lanes<=5 and 0<=m<=z,'wrong source extents')
     streams=[]
@@ -37,10 +45,11 @@ def encode_bundle(source,plan):
 
 
 def extract(bundle,idx):
+    require(type(bundle) is list and len(bundle)==3,'invalid shared packet')
     tag,plan,streams=bundle
-    require(tag==b'HQunion1' and type(plan) is list and len(streams)==6 and 0<=idx<len(plan),'bad shared original repair')
-    require(all(len(entry)==5 and all(type(x) is int and x>=0 for x in entry) and entry[2]<=5 and entry[4]<=entry[1]
-                for entry in plan),'bad original repair plan')
+    check_plan(plan)
+    require(tag==b'HQunion1' and type(streams) is list and len(streams)==6 and
+            all(type(v) is bytes for v in streams) and type(idx) is int and 0<=idx<len(plan),'bad shared original repair')
     n,z,lanes,r,m=plan[idx]
     out=[]
     for k,stream in enumerate(streams):
@@ -60,7 +69,8 @@ def extract(bundle,idx):
 
 class JointOrigin:
     def __init__(self,origin,dates,header,pool,go):
-        require(dates==sorted(set(dates)) and dates and all(type(n) is int and n>0 for n in dates),'invalid native checkpoints')
+        require(type(dates) is list and dates and all(type(n) is int and n>0 for n in dates)
+                and dates==sorted(set(dates)) and type(pool) is bytes and len(pool)%32==0,'invalid native checkpoints')
         high,external=signed.public_roots(origin,header,go)
         require(dates[-1]<=high,'old size exceeds the original signed source')
         self.header=header;self.external=external;self.n=high;self.nodes={}

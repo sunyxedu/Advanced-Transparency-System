@@ -232,7 +232,8 @@ def locate_rows(guesses,holes,budget,tag_sheet,*,known_lengths=None,byte_limit=1
 
 def decoded_bytes(guesses,holes,budget,tag_sheet,payload_sheet,*,known_lengths=None,byte_limit=1<<30,qpascal=False):
     lengths,bad,recovered=locate_rows(guesses,holes,budget,tag_sheet,known_lengths=known_lengths,byte_limit=byte_limit,qpascal=qpascal)
-    if not bad:return list(guesses),dict(suspect=[],payload_words=0)
+    if not bad:
+        return list(guesses),dict(suspect=[],payload_words=0,extent_words=sum((v+6)//7 for v in lengths))
     positions=[];total=0
     for i,l in enumerate(lengths):
         w=(l+6)//7
@@ -258,7 +259,7 @@ def decoded_bytes(guesses,holes,budget,tag_sheet,payload_sheet,*,known_lengths=N
             require(not tag_sheet or tuple(recovered[i])==tags(row)[:len(tag_sheet)],'repaired row header mismatch')
             out.append(row)
         else:out.append(guesses[i])
-    return out,dict(suspect=sorted(bad),payload_words=len(positions))
+    return out,dict(suspect=sorted(bad),payload_words=len(positions),extent_words=total)
 
 
 def decoded_labels(guesses,holes,budget,tag_sheet,payload_sheet,*,byte_limit=1<<30,qpascal=False):
