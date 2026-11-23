@@ -6,6 +6,7 @@ from random import Random
 from margin_components import components,decision,check_labels
 from margin_inference import Margins,lower_quotas
 from margin_native_cut import ProofTree,minimum,read_proof
+from margin_type_graph import quotient,Gale
 import nested_postings as native
 from checkpoint_buffer import compact_ref
 
@@ -54,13 +55,18 @@ def exhaustive():
         alts=list(candidates(scope))
         label,col,_=components(scope,actual)
         check_labels(scope,label,col)
+        (qrow,qcol),_=quotient(scope)
+        check_labels(scope,qrow,qcol)
+        gale=None if extent else Gale({k:r for k,(_,_,r) in scope.unknown.items()},scope.cols)
         windows=[(a,b) for a in range(n+1) for b in range(a,n+1)]
         assert lower_quotas(scope.unknown,windows)==[
             sum(max(0,r-(b-a-max(0,min(b,h)-max(a,l)))) for a,b,r in scope.unknown.values()) for l,h in windows]
         for k in range(D):
             for p in range(n):
                 possible={scope.known_one(k,p) or p in other.get(k,()) for other in alts}
-                assert decision(scope,label,col,k,p)==(possible.pop() if len(possible)==1 else None)
+                want=possible.pop() if len(possible)==1 else None
+                assert decision(scope,label,col,k,p)==want==decision(scope,qrow,qcol,k,p)
+                if gale is not None and k in scope.unknown:assert gale.cell(k,p)==want
         nmodel+=1
         if not actual:continue
         k=rng.choice(list(actual));a,b,_=scope.unknown[k]
