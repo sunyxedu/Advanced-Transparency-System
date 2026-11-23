@@ -19,6 +19,7 @@ from packed_digit_runs import require
 import rank_envelope_batch as joint
 import rank_inferred_batch as rank
 from rank_source_windows import original_queries
+from mixed_sparse_source_rows import Coordinates,corrected
 from rfc_source_batch import aligned_widths
 import shared_manifest_source as carry
 import shared_window_genesis as genesis
@@ -85,23 +86,24 @@ def _cells(ends):
     return result
 
 
-def _partial_leaves(ids,records,labels,pins,read_hash):
+def _partial_leaves(records,labels,pins,read_hash):
     hidden={}
-    for p in ids:
+    for p in sorted(labels):
         if p not in records and labels[p]:
             hidden[p]=pins[1] if p==0 and 1 in pins else read_hash(p)
     pool=Pool([],records,hidden)
     # A delivered row without any posting is independently bound to the RFC tree.
     # Emitting rows have their actual original hash in a recomputed CARRY occurrence.
-    extra={k for p in records if not labels[p] for k in (p,p+1) if k>0}
+    extra={k for p in records if not labels.get(p) for k in (p,p+1) if k>0}
     return pool,extra
 
 
 def _run_prediction(mapper,trust,ends,chosen,records):
     bounds=[0,*ends]
     guesses={}
+    ordered=sorted(records)
     for a,b in _runs(ends,chosen):
-        ids=[p for p in range(bounds[a],bounds[b]) if p in records]
+        ids=ordered[bisect_left(ordered,bounds[a]):bisect_left(ordered,bounds[b])]
         if ids:
             require(mapper is not None,'missing enrolled mapper for original replay')
             guesses.update(zip(ids,_replay(mapper,trust,[records[p] for p in ids]),strict=True))
@@ -233,7 +235,7 @@ class Publisher:
                     h=TreeHash.leaf(self.s.raw[pos])
                     hidden.extend(h)
                     return h
-                pool,extra=_partial_leaves(ids,records,labels,pins,provide)
+                pool,extra=_partial_leaves(records,labels,pins,provide)
                 physical=pool.nodes
                 word_stats['hash_words']=len(hidden)//32
                 table=[bits,table,bytes(hidden)]
@@ -256,17 +258,16 @@ def read_projection(original,signed,note,questions,body,mapper,*,kind='ordinary'
             and all(uint(b) and 0<b-a<=1<<20 for a,b in zip([0,*ends],ends)),'wrong old application cuts')
     require(type(layout) is int and layout in range(3),'unknown original record tape')
     chosen=lp.read_positions(len(ends),mask)
-    ids=_coordinates(ends,chosen)
+    coordinates=Coordinates(ends,chosen)
     partial=type(tape) is list
-    supplied=ids
     if partial:
         require(len(tape) in (3,4) and type(feedback) is not bytes,'wrong partial replay format')
         trade_hashes=len(tape)==4
         require(not trade_hashes or tape[3] is True,'unknown partial original digest profile')
         positions,tape,hidden=tape[:3]
-        keep=lp.read_positions(len(ids),positions)
-        require(len(keep)<len(ids),'redundant partial raw declaration')
-        supplied=tuple(ids[j] for j in sorted(keep))
+        supplied=coordinates.retained(positions,len(tape))
+    else:
+        supplied=_coordinates(ends,chosen)
     rows=genesis.records(tape,layout,len(supplied))
     records=dict(zip(supplied,rows,strict=True))
     boundary_program=type(feedback) is bytes
@@ -280,12 +281,10 @@ def read_projection(original,signed,note,questions,body,mapper,*,kind='ordinary'
     bounds=[0,*ends]
     if not boundary_program:
         labels={}
-    if predict and ids:
+    if predict and records:
         labels=_run_prediction(mapper,original.trust,ends,chosen,records)
     if feedback is not None and not boundary_program:
-        labels=lp.patch_labels(questions,n,set(ids),labels,wire=feedback[1])
-    elif partial:
-        labels={p:labels.get(p,set()) for p in ids}
+        labels=corrected(questions,coordinates,labels,feedback[1])
     if any(q[1]==n for q in questions):
         require(cover is None,'duplicated terminal pin')
         cover=next(q[2] for q in questions if q[1]==n)
@@ -296,18 +295,19 @@ def read_projection(original,signed,note,questions,body,mapper,*,kind='ordinary'
         grouped,physical,extra,_=compressed_hashes.values(bounds,chosen,labels,records,questions,pins,hidden)
     elif partial:
         reader=Reader(hidden)
-        local_pool,extra=_partial_leaves(ids,records,labels,pins,lambda pos:reader.take(32))
+        local_pool,extra=_partial_leaves(records,labels,pins,lambda pos:reader.take(32))
         reader.done()
         physical=local_pool.nodes
+        grouped={i:[(route(name),local_pool.ref(g)) for name,g in entries]
+                 for i,entries in compressed_hashes.named_groups(bounds,chosen,labels).items()}
     else:
         physical=known_nodes(records)
     for i in sorted(chosen):
         part=range(bounds[i],ends[i])
         if partial:
-            entries=grouped[i] if trade_hashes else lp.full_rows(labels,part.start,part.stop,local_pool.leaves)[0]
-            local[i]=manifest.Manifest(original.trust.policy,part.start,len(part),(),tuple(entries))
+            local[i]=manifest.Manifest(original.trust.policy,part.start,len(part),(),tuple(grouped[i]))
         else:
-            local[i],_=manifest.make(original.trust.policy,bounds[i],[records[p] for p in part],[labels[p] for p in part])
+            local[i],_=manifest.make(original.trust.policy,bounds[i],[records[p] for p in part],[labels.get(p,()) for p in part])
     original_queries_list,requests=_query_parts(questions,labels)
     pool=_pool(questions,local)
     rdr=Reader(header)
