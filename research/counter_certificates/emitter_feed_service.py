@@ -1,8 +1,9 @@
 """Bind an RFC checkpoint, ordered byte projections and optional raw or conditional posting digests."""
 
-from bisect import bisect_left
+from bisect import bisect_left,bisect_right
 from hashlib import sha256
 from io import BytesIO
+import json
 from pathlib import Path
 from struct import pack,unpack
 from tempfile import TemporaryDirectory
@@ -85,7 +86,7 @@ def cut_leaf(e,start,end,raw,obs,leaves,gs):
 
 
 class Source:
-    def __init__(self,rows,shapes,labels,dates,mode='mixed',*,proposed=None):
+    def __init__(self,rows,shapes,labels,dates,mode='mixed',*,proposed=None,limited_groups=False):
         require(len(rows)==len(shapes)==len(labels) and dates and dates[-1]==len(rows)
                 and dates==sorted(set(dates)) and dates[0]>0,'invalid source frame calendar')
         self.raw=rows;self.labels=labels;self.dates=dates;self.shapes=shapes
@@ -100,9 +101,12 @@ class Source:
             if mode=='all':keep=partial;native=set()
             elif mode=='emit':keep=emitters&partial;native=set()
             elif mode=='none':keep=set();native=set()
-            elif mode=='groups':keep=set();native=set(by)
+            elif mode=='groups':
+                native={k for k,ps in ordered if not limited_groups or all(p in partial for p in ps)}
+                keep={p for k,ps in ordered if k not in native for p in ps if p in partial}
             elif mode=='mixed':
-                cut=optimize(by,known=emitters-partial);keep=set(cut.positions);native=set(cut.groups)
+                prices={k:end-start+1 if limited_groups and any(p not in partial for p in ps) else 1 for k,ps in ordered}
+                cut=optimize(by,known=emitters-partial,group_prices=prices);keep=set(cut.positions);native=set(cut.groups)
             else:raise ValueError('unknown source field profile')
             leaf={};obs=[]
             for p in range(start,end):
@@ -150,16 +154,39 @@ def _raw_covers(pins,certified,need):
     return result
 
 
+def _runs(available):
+    starts=[];ends=[]
+    for p in sorted(available):
+        if ends and ends[-1]==p:ends[-1]+=1
+        else:starts.append(p);ends.append(p+1)
+    return starts,ends
+
+
+def _opaque(end,active,need,runs):
+    cut=original._params(end,active);points=tuple(sorted(need))
+    starts,ends=runs
+    for a,w in original._raw_frontier(end,cut,points):
+        if (w==1 and a in need) or (a==0 and w in active):continue
+        j=bisect_right(starts,a)-1
+        yield a,w,j>=0 and a+w<=ends[j]
+
+
+def _known_root(a,w,leaves):
+    if w==1:return leaves[a]
+    left=1<<((w-1).bit_length()-1)
+    return TreeHash.join(_known_root(a,left,leaves),_known_root(a+left,w-left,leaves))
+
+
 def delivery(src,dates,q,signal,receipt,*,ignore_groups=False):
     pins,_,n=genesis.public_request(dates,q)
-    require(dates==src.dates[:len(dates)] and dates[-1]==n,'not a covered original calendar')
+    require(dates==src.dates[:len(dates)] and (dates[-1] if dates else 0)==n,'not a covered original calendar')
     _,out=_jobs(q,src.labels[:n])
     shape=bytearray();values=bytearray();gaps={i for i in range(n) if src.shapes[i]}
     complete=set(range(n))-gaps|out
     for p in range(n):
         d=src.shapes[p];shape.extend(varint(len(src.raw[p]))+varint(len(d))+d)
         values.extend(src.raw[p] if p in complete else src.seen[p])
-    states=[];need=set();raw_fields=bytearray()
+    states=[];need=set();available=set(complete);raw_fields=bytearray()
     returned_partial=sorted(out&gaps)
     for c in src.cuts[:len(dates)]:
         base,end=c.start,c.end
@@ -173,50 +200,60 @@ def delivery(src,dates,q,signal,receipt,*,ignore_groups=False):
         trusted=c.keep|{p for k in infer for p in by[k]}
         local=returned_partial[bisect_left(returned_partial,base):bisect_left(returned_partial,end)]
         need.update(missing);need.update(p for p in local if p not in trusted)
+        available.update(c.keep);available.update(missing)
         raw_fields.extend(b''.join(TreeHash.leaf(src.raw[p]) for p in sorted(missing)))
         states.append([None if end in pins or end==len(src.raw) else c.root,
                        selector((p-base for p in c.keep),end-base),b''.join(hs[p] for p in sorted(c.keep-complete)),
                        selector((j for j,k in enumerate(keys) if k in chosen),len(keys)) if enabled else None,
                        b''.join(c.refs[k] for k in sorted(chosen-infer)) if enabled else c.group_digest])
     certified={0:TreeHash.empty,len(src.raw):src.tree.root(),**{c.end:c.root for c in src.cuts[:len(dates)]}}
-    candidates=[]
+    candidates=[];runs=_runs(available)
     for i,(end,active) in enumerate(_raw_covers(pins,certified,need)):
-        edge_bytes=bytearray([i])
-        original._raw_packet(src.tree.at(end),original._params(end,active),sorted(need),active,edge_bytes)
+        root=src.tree.at(end);edge_bytes=bytearray([i])
+        for a,w,known in _opaque(end,active,need,runs):
+            if not known:edge_bytes.extend(root.subroot(a,w))
         candidates.append(bytes(edge_bytes))
     edges=min(candidates,key=len,default=b'')
     return [b'SFread01',signal,dates,receipt,[len(src.dates),proof(src.catalogue,list(range(len(dates))))],
             bytes(shape),selector(out&gaps,n),bytes(values),states,bytes(raw_fields),bytes(edges)]
 
 
-def _project(guard,extra,pieces_for_mapper):
+def _project(trust,guard,extra,pieces_for_mapper):
+    profile=json.loads((Path(guard).parent/'profile.json').read_bytes())
+    require(profile['policy']==trust.policy.hex() and profile['sha256']==sha256(Path(guard).read_bytes()).hexdigest(),
+            'observable execution does not match approved local mapper')
     if extra is None:
         return sparse_evaluate(guard,[(n,parts) for n,parts in pieces_for_mapper])
+    import sparse_memchr_wasm_guard as sparse
     operation,needles=extra
+    require(operation is sparse.evaluate and needles==(10,32) and
+            profile.get('wasm_function')=='55d0ed588c529962a8c8c9505629d271574a301bfe4393fb29a9e44f6361cb77',
+            'unapproved specialized observable policy evaluator')
     return operation(guard,pieces_for_mapper,needles)
 
 
 def read(trust,role,dates,q,packet,approved,host,guard,go,*,predicate=None,installed=None):
     require(type(packet) is list and len(packet)==11 and packet[0]==b'SFread01','wrong emitter source format')
     _,sig,calendar,receipt,certificate,meta,mask,body,selected,rawmissing,edges=packet
-    require(calendar==dates and dates and len(dates)==len(selected) and role in ('ordinary','grouped'),'wrong requested calendar')
+    require(calendar==dates and len(dates)==len(selected) and role in ('ordinary','grouped'),'wrong requested calendar')
     if installed is None:
         require(type(receipt) is bytes and receipt,'missing conditional source proof')
         with TemporaryDirectory() as tmp:
             file=Path(tmp)/'source.receipt';file.write_bytes(receipt)
             journal=verified_journal(host,approved,file)
     else:require(receipt==b'','unexpected source proof');journal=installed
-    require(len(journal)==84 and journal[:8]==b'SFclaim1','incorrect conditional native source')
+    require(len(journal)==84 and journal[:8] in (b'SFclaim1',b'SPclaim1'),'incorrect conditional native source')
     total_epochs,terminal=unpack('>IQ',journal[8:20]);signed_root=journal[20:52]
-    require(dates[-1]<=terminal and len(dates)<=total_epochs and certificate[0]==total_epochs,'source coverage too short')
+    require((dates[-1] if dates else 0)<=terminal and len(dates)<=total_epochs and certificate[0]==total_epochs,'source coverage too short')
     signed_size,_=signed.read_digest(trust.origin,terminal,signed_root,sig,go)
-    pins,aux,n=genesis.public_request(dates,q);require(dates[-1]==n,'incomplete mapper calendar')
+    pins,aux,n=genesis.public_request(dates,q);require((dates[-1] if dates else 0)==n,'incomplete mapper calendar')
+    require(type(meta) is bytes and n<=len(meta)//2,'truncated original row extent tape')
     included=members(mask,n);stream=BytesIO(meta);data=BytesIO(body);frames=[];ready={};output={}
     parse_shape=[];total=used_bytes=0
     for p in range(n):
-        size=natural(stream);d=take(stream,natural(stream))
-        require(size<=(4<<20)-12,'row too large')
-        spec=decode_plan(size,d);hidden=sum(b-a for a,b,_ in spec);total+=size
+        size=natural(stream);shape_bytes=natural(stream);total+=size
+        require(size<=(4<<20)-12 and shape_bytes<=12*size+8200 and total<1<<29,'invalid original row extent')
+        d=take(stream,shape_bytes);spec=decode_plan(size,d);hidden=sum(b-a for a,b,_ in spec)
         if p in included or not d:
             row=take(data,size);visible=projection(row,d);ready[p]=TreeHash.leaf(row);output[p]=row
         else:visible=take(data,size-hidden)
@@ -232,7 +269,7 @@ def read(trust,role,dates,q,packet,approved,host,guard,go,*,predicate=None,insta
         require(not cur.read(1),'surplus projected row')
         frames.append((size,cuts))
     require(total<1<<29 and not stream.read(1) and not data.read(1),'surplus projection')
-    labels=_project(guard,predicate,frames)
+    labels=_project(trust,guard,predicate,frames) if frames else []
     require(len(labels)==n,'incomplete original guarded execution')
     answers,users=_jobs(q,labels)
     require(included=={p for p in users if parse_shape[p][1]},'invalid or missing returned record')
@@ -276,7 +313,10 @@ def read(trust,role,dates,q,packet,approved,host,guard,go,*,predicate=None,insta
         require(not v.read(1),'surplus proposed group fields')
         lo,hi=bisect_left(returned_partial,base),bisect_left(returned_partial,end)
         need.update(p for p in returned_partial[lo:hi] if p not in bound)
-        obs=observations(parse_shape[base:end])
+        if journal[:8]==b'SPclaim1':
+            from emitter_sparse_inputs import sparse_observation,clear_root
+            obs=sparse_observation(base,parse_shape[base:end],lambda a,w:clear_root(a,w,ready))
+        else:obs=observations(parse_shape[base:end])
         root_fields.append(cut_leaf(e,base,end,rh,obs,leaf_desc(base,{p:ready[p] for p in keep}),group_hash))
         seq=[(k,SimpleNamespace(ref=refs[k])) for k,_ in ordered]
         if role=='grouped':native.append(seq)
@@ -295,10 +335,13 @@ def read(trust,role,dates,q,packet,approved,host,guard,go,*,predicate=None,insta
     covers=_raw_covers(pins,certified,need)
     if covers:
         require(edges and edges[0]<len(covers),'missing raw inclusion plan')
-        end,active=covers[edges[0]];pr=original.Reader(edges[1:])
+        end,active=covers[edges[0]];r=BytesIO(edges[1:]);nodes=bytearray()
+        for a,w,known in _opaque(end,active,need,_runs(ready)):
+            nodes.extend(_known_root(a,w,ready) if known else take(r,32))
+        require(not r.read(1),'surplus raw frontier digests');pr=original.Reader(bytes(nodes))
         original._read_raw(end,original._params(end,active),tuple(sorted(need)),active,
                            {p:ready[p] for p in need},pr);pr.done()
     else:require(not edges,'unused original raw proof')
     return tuple(tuple((p,output[p]) for p in ps) for ps in answers),dict(**metrics,
-        original_size=n,signed_size=signed_size,original_bytes=total,mapper_data_bytes=used_bytes,
+        original_size=n,signed_size=signed_size,original_bytes=total,mapper_data_bytes=used_bytes,receipt_bytes=len(receipt),
         raw_authenticated_positions=len(need),raw_sibling_bytes=len(edges)-bool(covers),returned_positions=len(users))

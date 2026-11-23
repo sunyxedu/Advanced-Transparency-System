@@ -1,9 +1,7 @@
 """Check the conditional emitter feed on original signed Go/Sabre histories and price genuine matched controls."""
 
 import argparse
-from copy import deepcopy
 from hashlib import sha256
-from io import BytesIO
 import json
 from pathlib import Path
 import subprocess
@@ -12,17 +10,14 @@ from time import perf_counter
 
 from build_byte_row_projection import ROOT as PRIOR
 from build_emitter_feed import ROOT,HOST,ID,run as guest
-from byte_row_projection import encode_plan
 from check_byte_row_projection import guards
 from check_shared_native_histories import obtain
 from check_shared_window_genesis import config
-from ct_cold_disclosure import TreeHash
 from emitter_feed_service import Source,delivery,read
 import external_prefix_caps as caps
 from multihead_repair_receiver import best_transport,transport
 from native_reorder_tape import take
 from packed_digit_runs import require
-import rank_envelope_batch as raw
 import shared_window_codec as codec
 import shared_window_genesis_head as signed
 from shared_window_service import read_questions
