@@ -9,7 +9,8 @@ from random import Random
 
 from check_margin_inference import fixture
 from margin_components import components
-from margin_native_moment import Planner, Weights, direct, frontier, native_moment, pack_moment, reported, verify
+from margin_native_moment import Planner, Weights, direct, frontier, label_cost, native_moment, pack_moment, reported, verify
+from margin_moment_wire import Fanout, MODES, best_exact, encode_exact, path_count, read_exact
 import nested_postings as native
 
 
@@ -29,7 +30,7 @@ def make(data, n, base=0, hashes=None):
     return Planner(base, n, roots)
 
 
-def enumerate_prices(planner, key, goal, prices, complement):
+def enumerate_prices(planner, key, goal, prices, complement, label_mode=None):
     n = planner.n
     terms = []
     for bits in product((0, 1), repeat=n):
@@ -55,7 +56,8 @@ def enumerate_prices(planner, key, goal, prices, complement):
             if any(prices[i] is None for i in paid):
                 continue
             mask = sum(1 << (n - 1 - p) for p in selected if p not in paid)
-            cost = terms[mask] + sum(prices[i] for i in paid)
+            width = max(1, ((n - 1).bit_length() + 7) // 8)
+            cost = terms[mask] + sum(prices[i] for i in paid) + label_cost(b0, label_mode, width)
             if best is None or cost < best:
                 best = cost
     return best
@@ -205,11 +207,51 @@ def mixed_certificate():
                 points_only=points, ordinary_split=split_price)
 
 
+def physical():
+    rng = Random(81129)
+    checked = modes = 0
+    for _ in range(64):
+        n = rng.randrange(5, 8)
+        data = [(0, *tuple(p for p in range(1, n - 1) if rng.getrandbits(1)), n - 1)
+                for _ in range(rng.randrange(1, 4))]
+        p = make(data, n)
+        if not p.actual:
+            continue
+        k = next(iter(p.actual))
+        goal = [next(j for j in range(1, n - 1) if j not in data[k])]
+        fan = Fanout(0, [sum(j in v for v in data) for j in range(n)])
+        prices = [8 + 32 * path_count(n, j) for j in range(n)]
+        complete = []
+        for rev in (False, True):
+            for mode in MODES:
+                cut = p.solve(k, goal, prices, complement=rev, label_mode=mode)
+                exact = enumerate_prices(p, k, set(goal), prices, rev, mode)
+                assert exact == (None if cut is None else cut.cost + cut.label_work)
+                checked += 1
+                if cut is not None:
+                    wire = encode_exact(cut, mode, fan)
+                    assert len(wire) == 13 + exact
+                    moment = read_exact(p.refs, 0, n, k, goal, wire, independent_root=fan.cut.root)
+                    assert moment == sum(c * b for c, b in zip(fan.counts, cut.side))
+                    complete.append(len(wire))
+                    modes += 1
+        for rev in (False, True):
+            fixed = p.solve(k, goal, prices, complement=rev, fixed_side=tuple(int(i in goal) for i in range(n)))
+            if fixed is not None:
+                candidate = encode_exact(fixed, "named", fan, goals=goal)
+                assert read_exact(p.refs, 0, n, k, goal, candidate, independent_root=fan.cut.root) == sum(fan.counts[j] for j in goal)
+                complete.append(len(candidate))
+        best = best_exact(p, k, goal, prices, fan)
+        assert (len(best[0]) if best else None) == min(complete, default=None)
+    return dict(exact_label_prices=checked, complete_wires=modes)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", type=Path, default=OUT / "finite.json")
     args = ap.parse_args()
-    result = dict(finite=finite(), separation=[replicated(j) for j in (1, 4, 16, 64)], mixed=mixed_certificate())
+    result = dict(finite=finite(), separation=[replicated(j) for j in (1, 4, 16, 64)], mixed=mixed_certificate(),
+                  physical=physical())
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result))

@@ -153,6 +153,20 @@ class Solution:
     packets: dict
     graph_nodes: int
     graph_arcs: int
+    label_work: int
+
+
+def label_cost(bits, mode, width):
+    if mode is None:
+        return 0
+    if mode == "bitmap":
+        return (len(bits) + 7) // 8
+    if mode == "runs":
+        count = sum(x != y for x, y in zip(bits, bits[1:]))
+    else:
+        require(mode in ("ones", "zeros"), "invalid mask format")
+        count = bits.count(int(mode == "ones"))
+    return 4 + count * width
 
 
 class Planner:
@@ -184,7 +198,8 @@ class Planner:
                 price(y, False)
             price(node, True)
 
-    def solve(self, key, targets, prices=None, *, complement=False, no_native=False):
+    def solve(self, key, targets, prices=None, *, complement=False, no_native=False, label_mode=None,
+              fixed_side=None):
         """One common negative cut. Each independently priced bought term contributes its actual full fanout."""
         targets = set(targets)
         require(all(type(p) is int and 0 <= p < self.n for p in targets), "invalid query target")
@@ -208,6 +223,25 @@ class Planner:
             arc(b, a) if complement else arc(a, b)
         rows = {k: vertex() for k in self.actual}
         labels = [vertex() for _ in range(self.n)]
+        width = max(1, ((self.n - 1).bit_length() + 7) // 8)
+        constant = 0
+        if label_mode in ("ones", "zeros"):
+            charged_side = (label_mode == "ones") != complement
+            constant = 4 + (0 if charged_side else self.n * width)
+            for v in labels:
+                model.costs[v] += width if charged_side else -width
+        elif label_mode == "runs":
+            constant = 4
+            for x, y in zip(labels, labels[1:]):
+                hi = model.node(2 * width)
+                arc(x, hi)
+                arc(y, hi)
+                model.costs[x] -= width
+                model.costs[y] -= width
+        else:
+            require(label_mode in (None, "bitmap"), "invalid mask tariff")
+            if label_mode == "bitmap":
+                constant = (self.n + 7) // 8
         downstream = RangeGraph(self.n, vertex, weak, labels)
         for k, positions in self.actual.items():
             r = self.refs[k]
@@ -236,6 +270,9 @@ class Planner:
         if targets:
             model.fixed.append((rows[key], complement))
             model.fixed.extend((labels[p], not complement) for p in targets)
+        if fixed_side is not None:
+            require(len(fixed_side) == self.n and all(b in (0, 1) for b in fixed_side), "invalid named cut")
+            model.fixed.extend((v, bool(b) != complement) for v, b in zip(labels, fixed_side, strict=True))
         # Check feasibility explicitly. An unbreakable path from a forced one to a forced zero has no certificate.
         adjacency = [[] for _ in model.costs]
         for a, b in model.arcs:
@@ -249,14 +286,16 @@ class Planner:
                     todo.append(v)
         if any(a in reached and not v for a, v in model.fixed):
             return None
-        cost, chosen = model.solve(())
+        objective, chosen = model.solve(())
         side = tuple(int(chosen[v] != complement) for v in labels)
         gamma = tuple(int(chosen[v]) for v in native_weights)
         bought = tuple(p for p in range(self.n) if chosen[labels[p]] and not gamma[p])
         packs = pack_moment(self.roots, self.base, gamma)
-        require(cost == sum(len(v) for v in packs.values()) + sum(prices[p] for p in bought),
+        cost = sum(len(v) for v in packs.values()) + sum(prices[p] for p in bought)
+        hint = label_cost(side, label_mode, width)
+        require(cost + hint == objective + constant,
                 "native moment optimum disagrees with the actual transmitted evidence")
-        return Solution(cost, side, bought, complement, packs, len(model.costs), len(model.arcs))
+        return Solution(cost, side, bought, complement, packs, len(model.costs), len(model.arcs), hint)
 
 
 def verify(refs, base, key, targets, side, purchased, complement, packets):
