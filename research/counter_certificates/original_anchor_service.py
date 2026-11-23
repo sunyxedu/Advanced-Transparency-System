@@ -187,6 +187,12 @@ class Service:
     def select(self,start,end,points):
         if self.mode=='raw':
             yield points,None
+        elif self.mode=='rank':
+            from rank_window_materialization import fixed_groups
+            require(type(self.price) is int and self.price>0,'invalid raw rank materialization fraction')
+            budget=len(points)-len(points)//self.price
+            for a,b,span in fixed_groups(end,points,budget):
+                yield points[a:b],span
         elif self.mode=='leaf':
             for p in points:yield [p],(p,1)
         elif self.mode=='runs':

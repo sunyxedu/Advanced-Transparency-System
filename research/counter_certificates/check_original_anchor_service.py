@@ -44,7 +44,7 @@ def synthetic():
     leaves=[TreeHash.leaf(r) for r in rows];tree=Directory(TreeHash,True)
     for h in leaves:tree.append_leaf(h)
     dates=[3,7,9,15,16,21,33,50,66,80,96];checks=0
-    for mode in ('raw','runs','leaf','hybrid','uniform','uniform-last'):
+    for mode in ('raw','runs','leaf','hybrid','uniform','uniform-last','rank'):
         s=publish(rows,labels,leaves,dates,mode,2)
         archive_bytes,_=freeze(s);held=[s.directory.root(e) for e in range(len(dates)+1)]
         s=Reopened(archive_bytes,rows,leaves,s.raw_roots)
@@ -69,17 +69,21 @@ def synthetic():
     print(checks,'full, latest and absent original historical window answers')
 
 
-def check(case,width):
+def check(case,width,rank_only):
     n=SAMPLES[case]
     rows,labels,leaves,source,trust,_=inputs(case,n)
     dates=calendar(case,n,width)
     raw,sample,views,queries=query_fixture(case,width)
     assert raw==rows and sample.tree.at(n).root==source.tree.at(n).root
     directory=OUT/(case+str(n));directory.mkdir(exist_ok=True,parents=True)
-    results={}
+    existing=directory/'results.json'
+    results=json.loads(existing.read_text()) if rank_only and existing.exists() else {}
     zipper=zstandard.ZstdCompressor(level=9)
-    for mode,price in (('raw',0),('leaf',1),('runs',1),('hybrid',1),('hybrid',4),('hybrid',16),
-                       ('uniform',1),('uniform-last',1)):
+    modes=[('rank',2),('rank',16)]
+    if not rank_only:
+        modes=[('raw',0),('leaf',1),('runs',1),('hybrid',1),('hybrid',4),('hybrid',16),
+               ('uniform',1),('uniform-last',1),*modes]
+    for mode,price in modes:
         start=process_time()
         s=publish(rows,labels,leaves,dates,mode,price)
         cpu=process_time()-start;controls=Counter();answer_digest=sha256();tip=[]
@@ -119,6 +123,7 @@ def check(case,width):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('case');p.add_argument('--width',type=int,default=32)
+    p.add_argument('--rank-only',action='store_true')
     a=p.parse_args()
     if a.case=='synthetic':synthetic()
-    else:check(a.case,a.width)
+    else:check(a.case,a.width,a.rank_only)
