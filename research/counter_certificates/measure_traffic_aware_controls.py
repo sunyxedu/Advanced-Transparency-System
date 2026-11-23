@@ -1,8 +1,10 @@
 """Price existing directory encodings with the same input heads, counting both repeated and cached hashing."""
 
 import argparse
+from hashlib import sha256
 import json
 from random import Random
+from statistics import median
 from types import SimpleNamespace
 
 from cochange_archive_storage import directory,locator
@@ -84,5 +86,46 @@ def main(case):
     (root/'matched-reference.json').write_text(json.dumps(rows,indent=2)+'\n')
 
 
+def summary(case):
+    area=OUT/case;birth=json.loads((area/'births.json').read_text())
+    assert (area/'births.bin').stat().st_size==birth['bytes']
+    assert sha256((area/'births.bin').read_bytes()).hexdigest()==birth['sha256']
+    references=json.loads((area/'matched-reference.json').read_text());baselines={}
+    for method,runs in references.items():
+        baselines[method]=dict(attempted=median(r['attempted_hashes'] for r in runs),
+            uncached_blocks=median(r['uncached_sha_blocks'] for r in runs),
+            memoized=median(r['cached_sha_calls'] for r in runs),memoized_blocks=median(r['cached_sha_blocks'] for r in runs),
+            directory_bytes=median(r['including_genesis'] for r in runs),
+            with_locator=(median(r['including_genesis']+(r['locator']['bytes'] if r.get('locator') else 0) for r in runs)
+                          if method!='keep' else None),transient_memo_terms=median(r['transient_terms'] for r in runs))
+    traffic={}
+    for path in sorted(area.glob('*/results.json')):
+        d=json.loads(path.read_text());directory=(path.parent/'directory').read_bytes();book=(path.parent/'locator').read_bytes()
+        assert (len(directory),sha256(directory).hexdigest())==(d['directory_bytes'],d['directory_sha256'])
+        assert (len(book),sha256(book).hexdigest())==(d['locator_bytes'],d['locator_sha256'])
+        calls=d['leaf_requests']+d['join_requests'];cached=d['actual_leaf_hashes']+d['actual_branch_hashes']
+        physical=cached-d['coded_native']['live_leaves']-d['coded_native']['live_branches']
+        assert physical>=0
+        # Recompute totals from the exact immutable per-label primitive counts.
+        # This supports earlier measurements that priced all common birth hash requests.
+        traffic[path.parent.name]=dict(attempted=calls+birth['hashes'],memoized=cached+birth['unique_terms'],
+            uncached_blocks=2*calls+3*birth['hashes'],memoized_blocks=2*cached+3*birth['unique_terms'],
+            directory_bytes=len(directory)+birth['bytes'],with_locator=len(directory)+len(book)+birth['bytes'],
+            transient_memo_terms=physical+birth['unique_terms']-birth['retained_nodes'],path_edges=d['path_union_edges'],
+            update_forks=d['min_update_forks'],multiproof_siblings=d['multiproof_siblings'],
+            rebuild_join_requests=d['requested_excess_reconfiguration_joins'],training_seconds=d['training_cpu'],
+            directory_producer_seconds_excluding_common_birth=d['producer_cpu_including_training'],
+            checked_updates=d['checked_updates'],future_information=d['future_information'],
+            reconfigurations=sum(row['issued']>1 for row in d['training_and_reconfiguration']))
+    (area/'summary.json').write_text(json.dumps(dict(birth=birth,references=baselines,traffic=traffic),indent=2)+'\n')
+    for b in (False,True):
+        rows=[(v,k) for k,v in traffic.items() if v['future_information']==b]
+        print(case,'future' if b else 'causal',{f:min((v[f],k) for v,k in rows) for f in
+              ('attempted','memoized_blocks','with_locator','update_forks')})
+
+
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('case',choices=('go','noisy'));main(p.parse_args().case)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('case',choices=('go','noisy'))
+    p.add_argument('--summary',action='store_true');args=p.parse_args()
+    if args.summary:summary(args.case)
+    else:main(args.case)
