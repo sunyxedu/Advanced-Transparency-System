@@ -220,6 +220,68 @@ def cycle_bound(block,cycles,seconds=30):
         certified_numerator=numerator,certified_denominator=2*scale,multipliers=cert)
 
 
+def verify_cycle_prices(block,certificate):
+    """Independently verify each asserted ancestor-pair edge and recompute the exact integer lower bound."""
+    scale=certificate['dual_scale'];prices=[scale*w for w in block.weights];offset=0
+    if type(scale) is not int or scale<=0:raise ValueError('invalid native price scale')
+    required=set()
+    for mu,cycle in certificate['multipliers']:
+        if (type(mu) is not int or mu<=0 or len(cycle)<3 or len(cycle)%2==0 or len(set(cycle))!=len(cycle)
+                or any(type(v) is not int or not 0<=v<len(prices) for v in cycle)):
+            raise ValueError('invalid odd-cycle price')
+        for i,v in enumerate(cycle):
+            prices[v]-=mu
+            u=cycle[i-1];required.add((min(u,v),max(u,v)))
+        offset+=mu*((len(cycle)+1)//2)
+    paths=_paths(block)
+    for a,b in block.edges:
+        for v in paths[a]:
+            for u in paths[b]:required.discard((min(u,v),max(u,v)))
+    if required:raise ValueError('cycle includes an unlicensed pair of native ancestors')
+    twice,_=_priced_half(block,prices);num=twice+2*offset
+    if (num,2*scale)!=(certificate['certified_numerator'],certificate['certified_denominator']):
+        raise ValueError('incorrect integral flow certificate')
+    return -((-num)//(2*scale))
+
+
+def _mip_candidate(block,graph,constant,conflicts,incumbent,seconds):
+    """Only a cover of same-color pairs needs integer variables; every candidate is recovered by exact mincut."""
+    import numpy as np
+    from scipy.optimize import Bounds,LinearConstraint,milp
+    from scipy.sparse import vstack,csr_matrix
+    adj=defaultdict(set)
+    for v,u in conflicts:adj[v].add(u);adj[u].add(v)
+    marked=set()
+    while adj:
+        v=max(adj,key=lambda v:len(adj[v]));marked.add(v)
+        for u in adj.pop(v):
+            adj[u].discard(v)
+            if not adj[u]:del adj[u]
+    n=len(block.weights);integral=np.zeros(n);integral[list(marked)]=1
+    direction=np.zeros(n);direction[list(marked-incumbent)]=1;direction[list(marked&incumbent)]=-1
+    costs=np.asarray(block.weights);matrix,rhs=_cycle_rows(block,[])
+    a=vstack((matrix,csr_matrix(direction),csr_matrix(costs)),format='csr')
+    radius=min(40,len(marked))
+    b=np.append(rhs,[radius-len(marked&incumbent),value(block,incumbent)-1])
+    result=milp(costs,integrality=integral,bounds=Bounds(np.zeros(n),np.ones(n)),
+                constraints=LinearConstraint(a,-np.inf,b),options={'time_limit':seconds,'mip_rel_gap':0.0})
+    info=dict(marked=len(marked),radius=radius,status=int(result.status),seconds=seconds)
+    if result.x is None:return incumbent,info
+    fixed={v:bool(result.x[v]>=.5) for v in marked}
+    if any(abs(result.x[v]-int(flag))>1e-5 for v,flag in fixed.items()):return incumbent,info
+    for v,u in conflicts:
+        if fixed.get(v) or fixed.get(u):continue
+        if v in fixed and u in fixed:return incumbent,info
+        fixed[u if v in fixed else v]=True
+    graph.fixed=[(v,x!=bool(block.colors[v])) for v,x in fixed.items()]
+    total,side=graph.solve(())
+    chosen={v for v in block.points if bool(side[v])!=bool(block.colors[v])}
+    if not all(v in chosen or u in chosen for v,u in block.edges) or value(block,chosen)!=total+constant:
+        raise AssertionError('integer closure failed to recover a valid neighborhood selection')
+    info['checked_words']=total+constant
+    return chosen,info
+
+
 def _flipped(block):
     graph=SparseClosure();colors=block.colors
     for w,c in zip(block.weights,colors,strict=True):graph.node(-w if c else w)
@@ -395,7 +457,7 @@ def _pair_polish(block,initial,seqs,sweeps):
     return selected
 
 
-def solve_block(block,seeds=(),*,exact_conflicts=8,branch_limit=16,cycle_limit=0,pair_sweeps=0):
+def solve_block(block,seeds=(),*,exact_conflicts=8,branch_limit=16,cycle_limit=0,pair_sweeps=0,mip_seconds=0):
     graph,base,conflicts=_flipped(block)
     def cut(fixed):
         graph.fixed=[(v,not block.colors[v]) for v in fixed]
@@ -436,6 +498,12 @@ def solve_block(block,seeds=(),*,exact_conflicts=8,branch_limit=16,cycle_limit=0
         candidate=_pair_polish(block,best,ordered_chains,pair_sweeps)
         candidate=_polish(block,candidate,chains)
         if priority(candidate)<priority(best):best=candidate;best_cost=value(block,best)
+    mip={}
+    if mip_seconds and len(conflicts)>exact_conflicts and max((twice+1)//2,lifted)<best_cost:
+        candidate,mip=_mip_candidate(block,graph,base,conflicts,best,mip_seconds)
+        candidate=_polish(block,candidate,chains)
+        if pair_sweeps:candidate=_pair_polish(block,candidate,ordered_chains,pair_sweeps//2)
+        if priority(candidate)<priority(best):best=candidate;best_cost=value(block,best)
     root_lower=max((twice+1)//2,lifted);queue=[(root_lower,(),0)];calls=1
     # Each branch permanently hits a violated monochromatic pair. Bounding
     # the number of such pairs gives a finite exact search parameter.
@@ -455,15 +523,15 @@ def solve_block(block,seeds=(),*,exact_conflicts=8,branch_limit=16,cycle_limit=0
     assert all(a in best or b in best for a,b in block.edges) and lower<=best_cost
     return best,best_cost,2*lower,dict(bipartite=False,flow_calls=calls,conflicts=len(conflicts),
                                      lp_twice=twice,chains=len(chains),live_width=width if complete else None,
-                                     cycle_bound=cut_report)
+                                     cycle_bound=cut_report,mip=mip)
 
 
-def solve(model,*,seeds=(),exact_conflicts=8,branch_limit=16,cycle_limit=0,pair_sweeps=0):
+def solve(model,*,seeds=(),exact_conflicts=8,branch_limit=16,cycle_limit=0,pair_sweeps=0,mip_seconds=0):
     decomposition=separate(model);points=set(decomposition.fixed_points)
     total=decomposition.fixed_words;twice=2*total;reports=[]
     for block in decomposition.blocks:
         winners,cost,lb,stats=solve_block(block,seeds,exact_conflicts=exact_conflicts,branch_limit=branch_limit,
-                                         cycle_limit=cycle_limit,pair_sweeps=pair_sweeps)
+                                         cycle_limit=cycle_limit,pair_sweeps=pair_sweeps,mip_seconds=mip_seconds)
         points.update(block.points[i] for i in winners)
         total+=cost;twice+=lb
         reports.append(dict(nodes=len(block.weights),subtrees=len(set(block.owners)),demands=len(block.edges),

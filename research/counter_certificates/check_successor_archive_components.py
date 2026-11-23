@@ -21,7 +21,7 @@ import shared_successor_queries as service
 import shared_window_codec as codec
 from shared_window_service import pack_questions,release
 from snapshot_window_service import parameters
-from successor_archive_components import Block,_joint_response,_paths,cycle_bound,odd_cycles,separate,solve,value
+from successor_archive_components import Block,_joint_response,_paths,cycle_bound,odd_cycles,separate,solve,value,verify_cycle_prices
 from successor_path_archive import PathChoices,all_demands,dump,load,needed_words,retain,session_stops
 
 
@@ -74,6 +74,7 @@ def tiny():
     r,s=solve(m);assert s['strengthened_lp_twice']==3 and r.words==2 and r.twice_lower==4
     b=separate(m).blocks[0];bounds,_,certificate=cycle_bound(b,odd_cycles(b,32))
     assert bounds==2 and certificate['multipliers']
+    assert verify_cycle_prices(b,certificate)==bounds
     # Price a pair of live chains against a third fixed selector in the same native subtrees.
     for _ in range(100):
         parents=[];weights=[];owners=[];points={};seqs=[[],[]];outside=set()
@@ -130,7 +131,7 @@ def queries(s,index,parent,credential,chosen,tables,case,n,area):
     return stat
 
 
-def census(case,n,limit,cycles,pair_sweeps):
+def census(case,n,limit,cycles,pair_sweeps,mip_seconds):
     s,index,parent,cert,_,_=material(case,n);dims=index.occ.count,index.term.count
     area=OUT/(case+str(n));area.mkdir(exist_ok=True,parents=True)
     old=PRIOR/area.name;old_report=json.loads((old/'verified.json').read_text());seeds=[]
@@ -138,7 +139,12 @@ def census(case,n,limit,cycles,pair_sweeps):
         chosen,table=load((old/(name+'.archive')).read_bytes(),dims);seeds.append(chosen)
         assert sum(len(t.words) for t in table)==old_report['archives'][name]['words']
     m=PathChoices(dims,all_demands(index));t=perf_counter()
-    answer,diagnostic=solve(m,seeds=seeds,branch_limit=limit,cycle_limit=cycles,pair_sweeps=pair_sweeps);elapsed=perf_counter()-t
+    answer,diagnostic=solve(m,seeds=seeds,branch_limit=limit,cycle_limit=cycles,pair_sweeps=pair_sweeps,
+                            mip_seconds=mip_seconds);elapsed=perf_counter()-t
+    for block,report in zip(separate(m).blocks,diagnostic['components'],strict=True):
+        certificate=report.get('cycle_bound',{})
+        if certificate.get('multipliers'):
+            lower=verify_cycle_prices(block,certificate);assert 2*lower<=report['twice_lower']
     archive=dump(answer.points,retain(index,answer.points));path=area/'components.archive';path.write_bytes(archive)
     selected,tables=load(path.read_bytes(),dims)
     assert selected==answer.points and len(needed_words(dims,selected))==answer.words
@@ -154,6 +160,7 @@ def census(case,n,limit,cycles,pair_sweeps):
 if __name__=='__main__':
     a=argparse.ArgumentParser(description=__doc__);a.add_argument('case',choices=('tiny','sabre','go'))
     a.add_argument('n',nargs='?',type=int);a.add_argument('--branches',type=int,default=16)
-    a.add_argument('--cycles',type=int,default=0);a.add_argument('--pair-sweeps',type=int,default=0);opt=a.parse_args()
+    a.add_argument('--cycles',type=int,default=0);a.add_argument('--pair-sweeps',type=int,default=0)
+    a.add_argument('--mip-seconds',type=float,default=0);opt=a.parse_args()
     if opt.case=='tiny':tiny()
-    else:census(opt.case,opt.n,opt.branches,opt.cycles,opt.pair_sweeps)
+    else:census(opt.case,opt.n,opt.branches,opt.cycles,opt.pair_sweeps,opt.mip_seconds)
