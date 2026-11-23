@@ -41,7 +41,17 @@ def child():
     if mode=="register":
         held=shared.register(trust,image,Path("stock").resolve(),Path("notes").resolve(),packet)
         return held
-    held=Path("held").read_bytes();pin=Path("pin").read_bytes();qs=window.read_questions(codec.decode(Path("request").read_bytes()))
+    qs=window.read_questions(codec.decode(Path("request").read_bytes()))
+    if mode=="fresh-direct":
+        ans,stats=native.cold(trust,image,Path("stock").resolve(),Path("notes").resolve(),qs,caps.encode(packet))
+        return caps.encode([wire_digest(ans),sum(map(len,ans)),stats])
+    if mode.startswith("fresh-"):
+        tag,enrollment,packet=packet
+        require(tag==b"SOfresh1","incorrect complete enrollment")
+        held=shared.register(trust,image,Path("stock").resolve(),Path("notes").resolve(),enrollment)
+        pin=sha256(held).digest()
+    else:
+        held=Path("held").read_bytes();pin=Path("pin").read_bytes()
     if mode=="direct":
         source,_,_=shared.authority(trust,image,pin,held)
         ans,stats=native.read(source,qs,packet[0])
@@ -55,14 +65,15 @@ def checked(case,mode,packet,image,*,held=None,requests=None):
     with TemporaryDirectory() as tmp:
         target=Path(tmp)
         (target/"trust").symlink_to((store/"trust").resolve(strict=True))
-        if mode=="register":
+        if mode=="register" or mode.startswith("fresh-"):
             (target/"stock").symlink_to(HOST);(target/"notes").symlink_to(notes.resolve(strict=True))
         (target/"mode").write_text(mode);(target/"native-id").write_text(image)
         wire=best_transport(packet)[0]
         (target/"response").write_bytes(wire)
+        if requests is not None:
+            (target/"request").write_bytes(codec.encode(window.pack_questions(requests))[0])
         if held is not None:
             (target/"held").write_bytes(held);(target/"pin").write_bytes(sha256(held).digest())
-            (target/"request").write_bytes(codec.encode(window.pack_questions(requests))[0])
         env={**os.environ,"PYTHONDONTWRITEBYTECODE":"1"};env.pop("RISC0_DEV_MODE",None)
         verified=subprocess.run([sys.executable,ENTRY,"read"],cwd=target,env=env,capture_output=True)
         require(verified.returncode==0,verified.stderr.decode(errors="replace"))
@@ -105,6 +116,13 @@ def run(case):
             digest,count,stats=caps.decode(result)
             assert digest==check and count==sum(map(len,gold))
             methods[mode]=dict(response_bytes=size,work=stats)
+            if mode in ("morton","paired","direct") and label in ("rare","all"):
+                bundled=([b"RBcold01",setup[1],s.signature,pack[0]] if mode=="direct" else
+                         [b"SOfresh1",setup,pack])
+                fresh,total=checked(case,"fresh-"+mode,bundled,image,requests=qs)
+                fresh_digest,fresh_count,_=caps.decode(fresh)
+                assert (fresh_digest,fresh_count)==(digest,count)
+                methods[mode]["complete_cold_bytes"]=total
         report["sets"][label]=dict(queries=len(qs),returned=sum(map(len,gold)),digest=check,methods=methods)
         print(case,label,{k:v["response_bytes"] for k,v in methods.items()},flush=True)
     wrong=[]
