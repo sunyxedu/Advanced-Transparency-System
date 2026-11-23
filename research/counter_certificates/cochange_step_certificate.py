@@ -12,6 +12,7 @@ from build_raw_gap_guest import HOST, SDK
 from checkpoint_buffer import compact_ref
 from checkpoint_wire import compact_update
 from cochange_checkpoint import AREA, build_guest, produce
+from cochange_posting_index import posting_updates
 from compact_history_read import item_from
 from ct_cold_disclosure import TreeHash
 from ct_semantic_index import verified_journal
@@ -53,8 +54,7 @@ def material(target):
     tail = Directory(TreeHash, True)
     steps = []
     for manifest in manifests[seed.epoch:target]:
-        owner_proof, _ = past.append(manifest)
-        witness, counts = archive.append(manifest, owner_proof[2])
+        witness, counts = archive.append(manifest, posting_updates(past.postings, manifest.rows))
         start = len(job)
         job.extend(pack(">II", manifest.count, len(manifest.rows)) + b"".join(manifest.roots))
         offset = len(job)

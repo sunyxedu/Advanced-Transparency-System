@@ -25,6 +25,18 @@ def key_head(item):
     return None if item is None else sha256(b"NPBHEAD1" + item.encode()).digest()
 
 
+def posting_updates(archives, rows):
+    """Append each original occurrence group once and open the old per-key history."""
+    result = []
+    for key, ref in rows:
+        head = archives.get(key)
+        if head is None:
+            head = archives[key] = nested_terminal.Archive()
+        op = head.add(nested_postings.Node(ref))
+        result.append(([history.item_wire(v) for v in op.prior], op.old, op.new))
+    return result
+
+
 @dataclass(frozen=True, slots=True)
 class State:
     policy: bytes
@@ -170,11 +182,7 @@ class Archive:
 
     def append(self, manifest):
         old = self.states[-1]
-        updates = []
-        for k, ref in manifest.rows:
-            head = self.postings.setdefault(k, nested_terminal.Archive())
-            op = head.add(nested_postings.Node(ref))
-            updates.append(([history.item_wire(v) for v in op.prior], op.old, op.new))
+        updates = posting_updates(self.postings, manifest.rows)
         raw_peaks = [h for _, h in self.peaks]
         rows, end, peaks, chain = source_step(old, manifest, updates, raw_peaks)
         assigned = [self.membership.get(k) for k, _, _ in rows]
