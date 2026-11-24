@@ -1,0 +1,141 @@
+// Exercise the original Torchwood implementation with the same complete mutation table.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"filippo.io/torchwood/mpt"
+)
+
+type Change struct {
+	Key string
+	Old *string
+	New string
+}
+
+type Frame struct {
+	End int64
+	Old string
+	New string
+	Changes []Change
+}
+
+func check(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+
+func digest(raw string) []byte {
+	b, err := hex.DecodeString(raw)
+	check(err)
+	if len(b) != 32 { panic("wrong value-root size") }
+	return b
+}
+
+func point(t mpt.Tree, current mpt.Snapshot, entry Change, w *bufio.Writer) int {
+	path, err := t.Path([]byte(entry.Key))
+	check(err)
+	value, present, proof, err := mpt.ProveLookup([]byte(entry.Key), path)
+	check(err)
+	if present != (entry.Old != nil) || present && !bytes.Equal(value, digest(*entry.Old)) {
+		panic("upstream old lookup differs from mutation input")
+	}
+	check(mpt.VerifyLookup(current, []byte(entry.Key), value, present, proof))
+	err = binary.Write(w,binary.BigEndian,uint32(len(proof)))
+	check(err)
+	_,err=w.Write(proof)
+	check(err)
+	return len(proof)
+}
+
+func writer(folder string,i int,kind string) (*os.File,*bufio.Writer) {
+	f,err:=os.Create(filepath.Join(folder,fmt.Sprintf("frame-%d.%s",i,kind)))
+	check(err)
+	return f,bufio.NewWriterSize(f,1<<20)
+}
+
+func stream() {
+	tree:=mpt.NewMemTree()
+	input:=json.NewDecoder(os.Stdin)
+	output:=json.NewEncoder(os.Stdout)
+	for {
+		var frame Frame
+		err:=input.Decode(&frame)
+		if err==io.EOF { return }
+		check(err)
+		for j,c:=range frame.Changes {
+			if j>0 && frame.Changes[j-1].Key>=c.Key { panic("unsorted resident changes") }
+			check(tree.Set([]byte(c.Key),digest(c.New)))
+		}
+		snap,err:=tree.Snap(frame.End);check(err)
+		check(output.Encode(snap.Hash.String()))
+	}
+}
+
+func main() {
+	if len(os.Args)!=2 { panic("need proof directory") }
+	if os.Args[1]=="stream" {stream();return}
+	var batch []Frame
+	check(json.NewDecoder(os.Stdin).Decode(&batch))
+	tree,sequential:=mpt.NewMemTree(),mpt.NewMemTree()
+	current,err:=tree.Snap(0);check(err)
+	rolling,err:=sequential.Snap(0);check(err)
+	pairs:=map[string][]byte{}
+	for i,f:=range batch {
+		if !bytes.Equal(current.Hash[:],digest(f.Old)) || current.Hash!=rolling.Hash { panic("wrong prior stock root") }
+		changes:=make([]mpt.KeyVal,len(f.Changes))
+		for j,c:=range f.Changes {
+			if j>0 && f.Changes[j-1].Key>=c.Key { panic("unsorted change list") }
+			changes[j]=mpt.KeyVal{Key:[]byte(c.Key),Val:digest(c.New)}
+		}
+		start:=time.Now()
+		predicted,err:=tree.Predict(changes);check(err)
+		predictTime:=time.Since(start)
+		if !bytes.Equal(predicted[:],digest(f.New)) { panic("different stock Predict root") }
+		file,joined:=writer(os.Args[1],i,"same")
+		oldBytes:=0
+		start=time.Now()
+		for _,c:=range f.Changes {oldBytes+=point(tree,current,c,joined)}
+		check(joined.Flush());check(file.Close())
+		sameTime:=time.Since(start)
+		start=time.Now()
+		for _,x:=range changes {check(tree.Set(x.Key,x.Val))}
+		current,err=tree.Snap(f.End);check(err)
+		bulkTime:=time.Since(start)
+		stream,serial:=writer(os.Args[1],i,"rolling")
+		rollingBytes:=0
+		start=time.Now()
+		for j,c:=range f.Changes {
+			rollingBytes+=point(sequential,rolling,c,serial)
+			check(sequential.Set(changes[j].Key,changes[j].Val))
+			rolling,err=sequential.Snap(-1);check(err)
+			pairs[c.Key]=changes[j].Val
+		}
+		check(serial.Flush());check(stream.Close())
+		sequentialTime:=time.Since(start)
+		start=time.Now()
+		all:=make([]mpt.KeyVal,0,len(pairs))
+		for k,v:=range pairs {all=append(all,mpt.KeyVal{Key:[]byte(k),Val:v})}
+		slices.SortFunc(all,mpt.KeyVal.CompareKey)
+		whole:=mpt.TreeHash(slices.Values(all))
+		fullTime:=time.Since(start)
+		if whole!=predicted || current.Hash!=predicted || rolling.Hash!=predicted {panic("stock bulk/rolling/full map differs")}
+		check(json.NewEncoder(os.Stdout).Encode(map[string]any{
+			"size":f.End,"root":current.Hash.String(),"keys":len(pairs),"changes":len(changes),
+			"same_bytes":oldBytes,"rolling_bytes":rollingBytes,"predict_ns":predictTime.Nanoseconds(),
+			"bulk_set_snap_ns":bulkTime.Nanoseconds(),"same_prove_verify_write_ns":sameTime.Nanoseconds(),
+			"rolling_prove_verify_write_set_snap_ns":sequentialTime.Nanoseconds(),"sorted_full_treehash_ns":fullTime.Nanoseconds(),
+		}))
+	}
+}
