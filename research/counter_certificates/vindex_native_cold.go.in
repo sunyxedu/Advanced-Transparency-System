@@ -1,0 +1,203 @@
+// Optional retrospective archive and isolated offline receiver for this native VIndex fixture.
+package main
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
+	"filippo.io/torchwood"
+	"github.com/transparency-dev/incubator/vindex/client"
+	"github.com/transparency-dev/incubator/vindex/internal/kvstore"
+	"github.com/transparency-dev/incubator/vindex/internal/mpt"
+	"github.com/transparency-dev/incubator/vindex/internal/wire"
+	"golang.org/x/mod/sumdb/note"
+	"io"
+	"os"
+	"path/filepath"
+	"syscall"
+)
+
+type coldTrust struct{ InputOrigin, OutputOrigin, Operator, Witness string }
+type coldMetadata struct {
+	States                                             [][]byte
+	Early, Final                                       []byte
+	OldSnapshotBytes, OldDiskBlocks, QueryArchiveBytes int64
+	ReopenedPackets, ReissuedOldPages                  int
+}
+type coldCapture struct {
+	folder, saved string
+	trust         coldTrust
+	verifier      note.Verifier
+	witness       *torchwood.CosignatureSigner
+	metadata      coldMetadata
+	first         result
+}
+
+func coldPolicy(t coldTrust) client.Config {
+	w := must(torchwood.NewCosignatureVerifier(t.Witness))
+	p := must(client.WitnessPolicy(t.OutputOrigin, must(note.NewVerifier(t.Operator)), []note.Verifier{w}, 1))
+	return client.Config{ExpectedInputLogOrigin: t.InputOrigin, ExpectedOutputLogOrigin: t.OutputOrigin, OutputLogPolicy: p}
+}
+func startCold(area, source, operator string) *coldCapture {
+	folder := os.Getenv("VINDEX_COLD_CAPTURE")
+	if folder == "" {
+		return nil
+	}
+	check(os.MkdirAll(folder, 0755))
+	_, sk, e := ed25519.GenerateKey(rand.Reader)
+	check(e)
+	w := must(torchwood.NewCosignatureSigner("local.example/vindex-replay-witness", sk))
+	t := coldTrust{source, "local.example/vindex-numeric-control", operator, w.Verifier().String()}
+	check(os.WriteFile(filepath.Join(folder, "trust.json"), must(json.Marshal(t)), 0644))
+	return &coldCapture{folder: folder, saved: filepath.Join(area, "old-mpt"), trust: t, verifier: must(note.NewVerifier(operator)), witness: w}
+}
+func (c *coldCapture) record(area string, state, sig []byte, r result, store *kvstore.DB) {
+	if c == nil {
+		return
+	}
+	c.metadata.States = append(c.metadata.States, state)
+	if len(c.metadata.States) == 1 {
+		signed := must(note.Open(sig, note.VerifierList(c.verifier)))
+		c.metadata.Early = must(note.Sign(signed, c.witness))
+		must(coldPolicy(c.trust).OutputLogPolicy.Verify(c.metadata.Early))
+		c.first = r
+		check(os.Mkdir(c.saved, 0755))
+		files := must(os.ReadDir(filepath.Join(area, "mpt")))
+		for _, f := range files {
+			if f.IsDir() {
+				panic("unexpected MPT directory")
+			}
+			in := must(os.Open(filepath.Join(area, "mpt", f.Name())))
+			st := must(in.Stat())
+			c.metadata.OldSnapshotBytes += st.Size()
+			c.metadata.OldDiskBlocks += 512 * st.Sys().(*syscall.Stat_t).Blocks
+			out := must(os.Create(filepath.Join(c.saved, f.Name())))
+			n := must(io.Copy(out, in))
+			check(in.Close())
+			check(out.Close())
+			need(n == st.Size(), "incomplete actual prior")
+		}
+		return
+	}
+	previous := must(mpt.Open(c.saved))
+	defer previous.Close()
+	for key, a := range c.first.Windows {
+		p, v, exists := readKey(previous, key)
+		var ms []wire.KeyValueRoot
+		if exists {
+			ms = []wire.KeyValueRoot{{Key: key, ValueRoot: v}}
+		}
+		s := wire.FormatKeysSection(p, "key", ms)
+		anchor, _, ok := bytes.Cut(a.Keys, []byte("\n\n"))
+		need(ok && bytes.Equal(bytes.TrimSuffix(s, []byte("\n")), anchor), "old MPT store did not reopen the true response")
+		c.metadata.ReopenedPackets++
+		c.metadata.QueryArchiveBytes += int64(len(s))
+		before := c.first.Size
+		for _, want := range a.Pages {
+			v := must(store.Lookup(sha256.Sum256([]byte(key)), &before, 100, r.Size))
+			have := wire.FormatValuesResponse(v.Preceding, v.CompactRange, v.MatchedIndices)
+			need(bytes.Equal(have, want), "later store cannot reissue older native page")
+			before = v.MatchedIndices[0]
+			c.metadata.ReissuedOldPages++
+		}
+	}
+	signed := must(note.Open(sig, note.VerifierList(c.verifier)))
+	joint := must(note.Sign(signed, c.witness))
+	must(coldPolicy(c.trust).OutputLogPolicy.Verify(joint))
+	c.metadata.Final = joint
+	check(os.WriteFile(filepath.Join(c.folder, "capture.json"), must(json.Marshal(c.metadata)), 0644))
+}
+
+type coldLookup struct {
+	Side    int
+	Key     string
+	Low     uint64
+	Section []byte
+	Pages   [][]byte
+}
+type coldFile struct {
+	Early, Final []byte
+	States       [][]byte
+	Opaque       []byte
+	Lookups      []coldLookup
+}
+type coldResult struct {
+	Sizes     []uint64
+	Roots     []string
+	Positions [][]uint64
+}
+
+func coldRead(path string) {
+	var t coldTrust
+	check(json.Unmarshal(must(os.ReadFile(path)), &t))
+	cfg := coldPolicy(t)
+	var wireIn coldFile
+	check(json.NewDecoder(os.Stdin).Decode(&wireIn))
+	cp := must(cfg.OutputLogPolicy.Verify(wireIn.Final))
+	need(cp.Size == 2 && len(wireIn.States) == 2 && len(wireIn.States[1]) > 0, "invalid final index catalogue")
+	h := make([]sum, 2)
+	for i, s := range wireIn.States {
+		if len(s) > 0 {
+			h[i] = sha256.Sum256(append([]byte{0}, s...))
+		} else {
+			need(i == 0 && len(wireIn.Opaque) == 32, "missing prior hidden catalogue leaf")
+			h[i] = sum(wireIn.Opaque)
+		}
+	}
+	need((len(wireIn.Opaque) == 0) == (len(wireIn.States[0]) > 0), "unexpected output sibling")
+	header := []byte{1}
+	header = append(header, h[0][:]...)
+	header = append(header, h[1][:]...)
+	rh := sha256.Sum256(header)
+	need(bytes.Equal(rh[:], cp.Hash), "joint output inclusion mismatch")
+	out := coldResult{Sizes: make([]uint64, 2), Roots: make([]string, 2)}
+	need((len(wireIn.Early) > 0) == (len(wireIn.States[0]) > 0), "wrong number of dated output checkpoints")
+	if len(wireIn.Early) > 0 {
+		older := must(cfg.OutputLogPolicy.Verify(wireIn.Early))
+		need(older.Size == 1 && bytes.Equal(older.Hash, h[0][:]), "unrelated first output checkpoint")
+	}
+	used := [2]bool{}
+	for _, x := range wireIn.Lookups {
+		need(x.Side >= 0 && x.Side <= 1 && len(wireIn.States[x.Side]) > 0, "unauthenticated view")
+		other := h[1-x.Side]
+		signed := wireIn.Final
+		path := [][]byte{other[:]}
+		if x.Side == 0 {
+			signed = wireIn.Early
+			path = nil
+		}
+		binding := wire.FormatBindingSection(wireIn.States[x.Side], uint64(x.Side), path, signed)
+		response := append(bytes.Clone(x.Section), '\n')
+		response = append(response, binding...)
+		res := must(client.VerifyKeysResponse(response, x.Key, false, cfg))
+		need(res.From == 0 && x.Low < res.InputSize, "out-of-scope native response")
+		out.Sizes[x.Side], out.Roots[x.Side] = res.InputSize, hx(res.InputRoot[:])
+		used[x.Side] = true
+		var ps []uint64
+		if len(res.Keys) > 0 {
+			next := res.InputSize
+			expected := res.Keys[0].ValueRoot
+			done := false
+			for _, row := range x.Pages {
+				need(!done, "trailing page")
+				page := must(client.VerifyValuesResponse(row, expected, 0, next))
+				ps = append(ps, page.Indices...)
+				before, v, more := page.NextPage()
+				done = !more || page.Indices[0] <= x.Low
+				if !done {
+					next, expected = before, v
+				}
+			}
+			need(done, "missing native page at the oldest requested index")
+		} else {
+			need(len(x.Pages) == 0, "pages for absent key")
+		}
+		out.Positions = append(out.Positions, ps)
+	}
+	for i, s := range wireIn.States {
+		need((len(s) > 0) == used[i], "unjustified included state")
+	}
+	check(json.NewEncoder(os.Stdout).Encode(out))
+}

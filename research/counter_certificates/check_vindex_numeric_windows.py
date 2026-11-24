@@ -40,6 +40,7 @@ def build():
                                  'require github.com/transparency-dev/incubator v0.0.0\n\n'
                                  f'replace github.com/transparency-dev/incubator => {public}\n')
     copyfile(SRC, work / 'main.go')
+    copyfile(SRC.with_name('vindex_native_cold.go.in'), work / 'cold.go')
     cache = Path(os.environ.get('GOMODCACHE', Path.home() / 'go/pkg/mod'))
     go = cache / 'golang.org/toolchain@v0.0.1-go1.27.4.linux-amd64/bin/go'
     if not go.is_file():

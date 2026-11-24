@@ -172,6 +172,10 @@ func selftest(dir string) {
 }
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "cold-read" {
+		coldRead(os.Args[2])
+		return
+	}
 	if len(os.Args) != 3 {
 		panic("usage: executable mapper.wasm empty-work-directory")
 	}
@@ -198,6 +202,7 @@ func main() {
 	signer := must(note.NewSigner(s))
 	outPolicy := must(client.SingleKeyPolicy(outputOrigin, must(note.NewVerifier(v))))
 	cfg := client.Config{ExpectedInputLogOrigin: in.Origin, ExpectedOutputLogOrigin: outputOrigin, OutputLogPolicy: outPolicy}
+	cold := startCold(area, in.Origin, v)
 	var all []result
 	for _, f := range in.Frames {
 		start := raw.Size()
@@ -323,6 +328,7 @@ func main() {
 		for body := range numericPackets {
 			r.NumericDistinctBytes += len(body)
 		}
+		cold.record(area, wire.FormatOutputLogLeafFull(root, 0, inputCP), sig, r, store)
 		all = append(all, r)
 	}
 	check(json.NewEncoder(os.Stdout).Encode(all))
