@@ -4,6 +4,7 @@ from itertools import product
 from random import Random
 
 from dual_native_cut import Expressions
+from historical_raw_prices import Archive
 from purchased_view_cut import Terms, exact_raw, solve
 from reader_raw_cover import RawCover, read_cover
 from reader_record_prices import Records
@@ -102,7 +103,17 @@ def check():
     large = solve(cover, {77}, terms, sparse=False)
     assert len(small.raw) + len(small.native) == len(large.raw) + len(large.native)
     assert small.vertices == 5 and large.vertices == 3074 and small.implications < 10
-    print(dict(**totals, two_relevant_of_1025=[small.vertices, large.vertices]))
+    archive = Archive()
+    for body in rows:
+        archive.append(body)
+    for n in (1, 3, 7, 20, 74, 100, 771, 960, 1025):
+        required = {min(77, n - 1)}
+        needed = min(772, n - 1)
+        native = Terms(tree, root, set(), {root: needed})
+        actual = solve(archive.query(n, required), required, native)
+        flat = solve(RawCover(rows[:n], required, record_model=Records(rows[:n])), required, native)
+        assert flat.raw == actual.raw and flat.native == actual.native
+    print(dict(**totals, historical_price_roots=9, two_relevant_of_1025=[small.vertices, large.vertices]))
 
 
 if __name__ == '__main__':

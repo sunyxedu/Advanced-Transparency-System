@@ -9,7 +9,7 @@ from rank_integer_flow import SparseClosure
 
 def exact_raw(cover, bought):
     """Cheapest encoding that yields exactly these original positions at replay threshold zero."""
-    n = len(cover.rows)
+    n = cover.root.end
     require(all(type(p) is int and 0 <= p < n for p in bought), 'raw purchase position out of bounds')
     counts = [0]
     for p in range(n):
@@ -226,7 +226,7 @@ def solve(cover, required, terms=None, *, sparse=True, raw_weight=1, native_weig
         return some, complete
 
     positions = sorted(set(required).union(terms.purchases.values() if terms else ()))
-    require(all(type(p) is int and 0 <= p < len(cover.rows) for p in positions), 'invalid raw position')
+    require(all(type(p) is int and 0 <= p < cover.root.end for p in positions), 'invalid raw position')
     if sparse:
         clusters = purchase_clusters(graph, cover, positions, pos)
     else:
