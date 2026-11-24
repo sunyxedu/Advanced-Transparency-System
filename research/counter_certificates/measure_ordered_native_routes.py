@@ -2,9 +2,10 @@
 
 import argparse
 from bisect import bisect_left
-from collections import Counter,defaultdict
+from collections import defaultdict
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 from random import Random
 from statistics import median
@@ -19,7 +20,7 @@ from ct_semantic_index import varint
 from dual_native_cut import flow_schedule
 import external_prefix_caps as wire
 from ordered_batch_reader import elementary,output
-from ordered_view_evidence import Names,OrderedView,read_view
+from ordered_view_evidence import Names,OrderedView,read_view,read_view_tree
 from packed_digit_runs import require
 from single_posting_merkle import Directory
 from term_interval_portfolio import Period,optimum,price
@@ -47,6 +48,9 @@ def material(case,n,w):
 
 
 def run(case,n,w):
+    cpus=sorted(os.sched_getaffinity(0))
+    os.sched_setaffinity(0,{cpus[('go','sabre','argon').index(case)%len(cpus)]})
+    flow_schedule(1,{}, {}, [(1,1)])
     rows,labels,edits,views,archive,anchor,mapper_seconds=material(case,n,w)
     pos=defaultdict(list)
     for p,names in enumerate(labels):
@@ -93,7 +97,7 @@ def run(case,n,w):
             truth.append(tuple((p,rows[p]) for p in hits))
             if last and lo<hi:
                 latest[k,lo,hi,last]=hits[-1] if hits else None
-        true=answer=sha256(wire.encode(truth)).hexdigest()
+        true=sha256(wire.encode(truth)).hexdigest()
         active=elementary(distinct,latest,sizes)
         pool={p for part in truth for p,_ in part}
         free=defaultdict(list)
@@ -140,22 +144,41 @@ def run(case,n,w):
         lo=[0,*switches]
         intervals=list(zip(lo,ends))
         found={}
+        checked=[]
+        rowpool={p:rows[p] for p in pool}
         physical=0
         for i,(view,tree,sub) in enumerate(zip([views[e] for e in pair],trees,sides,strict=True)):
             if sub:
                 buf=tree.encode_ranges(intervals[i^fit.choices[0]::2])
                 physical+=len(buf)+4
-                ans=read_view(view,pub,{p:rows[p] for p in pool},buf,sub)
+                ans=read_view(view,pub,rowpool,buf,sub)
+                checked.append((view,buf,sub))
                 found.update(zip(sub,ans,strict=True))
         ordered=sorted(found,key=lambda q:(q[0],q[1]))
         require(output(qs,latest,ordered,[found[q] for q in ordered])==tuple(truth),'wrong historical original values')
         require(physical+sum(map(lambda p:len(varint(p)),switches))+2==cost(fit.choices),'wrong original serialized tariff')
-        start=process_time()
-        fcost,_=flow_schedule(len(unary),*compressed,unary)
-        flow_time=process_time()-start
-        start=process_time()
-        scost=optimum(len(unary),*compressed,fees=unary).cost
-        skyline_time=process_time()-start
+        flow_times=[];skyline_times=[]
+        read_times={'tree':[],'stream':[]}
+        for rep in range(5):
+            methods=('flow','skyline') if rep%2==0 else ('skyline','flow')
+            for solver in methods:
+                start=process_time()
+                if solver=='flow':
+                    fcost,_=flow_schedule(len(unary),*compressed,unary)
+                    flow_times.append(process_time()-start)
+                else:
+                    scost=optimum(len(unary),*compressed,fees=unary).cost
+                    skyline_times.append(process_time()-start)
+            readers=(('tree',read_view_tree),('stream',read_view))
+            for name,reader in (readers if rep%2==0 else reversed(readers)):
+                start=process_time()
+                got={};hashes={}
+                for view,buf,sub in checked:
+                    got.update(zip(sub,reader(view,pub,rowpool,buf,sub,hashes=hashes),strict=True))
+                read_times[name].append(process_time()-start)
+                require(got==found,'frontier verifiers disagree')
+        flow_time=median(flow_times)
+        skyline_time=median(skyline_times)
         require(fcost==scost,'flow and interval optimizer differ')
         out[mode]=dict(questions=len(qs),distinct_questions=len(distinct),demand_coordinates=edges[-1],cells=len(unary),
             proof_terms=[len(s) for s in compressed],genuine_dates=sizes,record_references=sum(map(len,truth)),
@@ -163,6 +186,7 @@ def run(case,n,w):
             no_switch_flow_cpu=flow_time,no_switch_skyline_cpu=skyline_time,answer_sha256=true,
             optimized_proof_bytes=cost(fit.choices),terminal_proof_bytes=cost(one),earliest_proof_bytes=cost(earliest),
             pruned_nodes=[len(t.tree.nodes) for t in trees],unpruned_nodes=unpruned_nodes,
+            native_verified_cpu={k:median(v) for k,v in read_times.items()},
             native_construction_cpu=timings,source_runs=len(switches)+1)
         print(case,mode,edges[-1],len(unary),cost(fit.choices),cost(one),cost(earliest),timings,flush=True)
     AREA.mkdir(parents=True,exist_ok=True)

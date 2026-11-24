@@ -203,8 +203,13 @@ class Decoded:
     empty: bool = False
 
 
-def read_view_tree(view,names,rows,packet,segments):
+def read_view_tree(view,names,rows,packet,segments,*,hashes=None):
     """Check all returned values against the original map digest and original nested posting tree."""
+    hashes={} if hashes is None else hashes
+    def raw_hash(pos):
+        if pos not in hashes:
+            hashes[pos]=TreeHash.leaf(rows[pos])
+        return hashes[pos]
     r=Reader(packet)
     width=max(1,(view.size.bit_length()+7)//8)
     def posting():
@@ -215,7 +220,7 @@ def read_view_tree(view,names,rows,packet,segments):
         pos=r.number(width)
         if tag==b'P':
             require(pos in rows,'missing raw body for a contracted occurrence')
-            ref=post.atom(pos,TreeHash.leaf(rows[pos]))
+            ref=post.atom(pos,raw_hash(pos))
         elif tag==b'S':
             ref=post.Ref(pos,pos,1,r.take(32))
         else:
@@ -274,7 +279,7 @@ def read_view_tree(view,names,rows,packet,segments):
             if lo>v.last or hi<=v.first:
                 continue
             if v.count==1:
-                require(v.first in rows and post.atom(v.first,TreeHash.leaf(rows[v.first]))==v,
+                require(v.first in rows and post.atom(v.first,raw_hash(v.first))==v,
                         'unbound original returned record')
                 hits.append((v.first,rows[v.first]))
             else:
