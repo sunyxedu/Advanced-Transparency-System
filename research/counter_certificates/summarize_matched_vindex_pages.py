@@ -21,7 +21,7 @@ def storage(mode, files, common, original):
     else:
         roots = files['roots']
         headers = 0
-        directory = files['nodes' if mode == 'old-66' else 'pages']
+        directory = files['nodes' if 'nodes' in files else 'pages']
         tickets = files['values']
     parts = dict(directory=directory, roots=roots, format_headers=headers, posting_tickets=tickets,
                  key_text=common['keys'], posting_positions=common['positions'], posting_perfect=common['perfect'],
@@ -52,7 +52,7 @@ def case_summary(case):
         billed = storage(mode, rec['files'], common, original)
         modes[mode] = dict(directory=directory, all_blocks=counts['transaction_blocks'], other_only=extra,
                            roles=non_directory, overlap=sum(non_directory.values()) - extra,
-                           bytes=billed, **rec['unmetered_median'])
+                           bytes=billed, **rec.get('unmetered_median', {}))
         if mode in PAGED:
             require(directory == parent[mode]['heldout']['aligned_page_blocks'], 'page baseline diverged')
             require(extra == sum(non_directory.values()), 'native page files should be disjoint')
@@ -64,7 +64,7 @@ def case_summary(case):
         disk = rec['archive']
         native = rec['heldout']['aligned_page_blocks']
         # All these readers share the same 20-byte root header, fixed-width per-epoch pointer
-        # and the original key/value file offsets. The five independently metered layouts
+        # and the original key/value file offsets. The independently metered layouts
         # above reproduce their shared terminal and root block sets.
         all_page_controls[mode] = dict(directory=native, all_blocks=native+sum(overhead.values()),
                                        full_service=disk['bytes']+disk['root_index']+sum(common.values()))
@@ -84,4 +84,5 @@ if __name__ == '__main__':
     for name, row in report.items():
         print(name, row['transactions'], row['queries'])
         for mode, r in row['methods'].items():
-            print(mode, r['directory'], r['all_blocks'], r['bytes']['full_service'], round(r['cpu'], 3))
+            timing = round(r['cpu'], 3) if 'cpu' in r else None
+            print(mode, r['directory'], r['all_blocks'], r['bytes']['full_service'], timing)

@@ -9,27 +9,31 @@ import os
 from pathlib import Path
 from random import Random
 from statistics import median
+from struct import Struct
 from time import perf_counter, process_time
 from unittest.mock import patch
 
 from bench_vindex_dated_storage import Original
 from check_version_page_service import AREA as PAGES, batches, load, verify_service
 from check_vindex_dated_storage import AREA as DATED, MODES, reader
+from ct_semantic_index import varint
 from external_prefix_caps import encode
 from native_history_exits import ExitReader, PlacedReader
 from native_version_pages import HEADER
 from native_version_pointer_control import PointerReader
 from packed_digit_runs import require
 from vindex_dated_storage import Source
-from vindex_external_audit import EMPTY, ExternalAudit, U64, verify_lookup
+from vindex_external_audit import EMPTY, ExternalAudit, NODE, U64, VALUE, bit, valid_name, verify_lookup
 from vindex_transaction_io import TransactionIO, classify_archive
 
 
 OUT = Path('tmp/matched-native-page-io-2026-11-24')
 CASES = {'go': 'go262144', 'go49152': 'go49152', 'sabre': 'sabre8192', 'argon': 'argon24576'}
 PAGED = {'old-edges': ExitReader, 'placed-hashes': PlacedReader, 'aligned-shelves': PlacedReader,
+         'aligned-next-fit': PlacedReader,
          'by-native-id': PointerReader, 'cluster-clock-with-boundaries': PointerReader}
-BASELINES = ('old-66', *MODES)
+BASELINES = ('old-66', 'old-66-sliced', *MODES)
+FIELDS = Struct('>HQQ')
 
 
 class Points:
@@ -47,12 +51,58 @@ class Points:
         return root, [self.db.lookup(epoch, name) for name in names]
 
 
+class SlicedOriginal:
+    """The same 66-byte DAG, reading only the actual proof fields and sharing them inside a batch."""
+    def __init__(self, db):
+        require(2*U64.size + FIELDS.size + 32 == NODE.size, 'unexpected original native record format')
+        self.db = db
+
+    def batch(self, epoch, names):
+        require(0 <= epoch <= self.db.epochs and all(map(valid_name, names)), 'invalid original batch')
+        files = self.db.files
+        root_id = U64.unpack(files['roots'].take((self.db.epochs-epoch)*U64.size, U64.size))[0]
+        if not root_id:
+            return EMPTY, [(None, b'', None) for _ in names]
+        fields, digests, terminals = {}, {}, {}
+
+        def structure(i):
+            if i not in fields:
+                fields[i] = FIELDS.unpack(files['nodes'].take((i-1)*NODE.size+2*U64.size, FIELDS.size))
+            return fields[i]
+
+        def digest(i):
+            if i not in digests:
+                digests[i] = files['nodes'].take(i*NODE.size-32, 32)
+            return digests[i]
+
+        answers = []
+        for name in names:
+            i, path, previous = root_id, [], -1
+            while True:
+                code, left, right = structure(i)
+                if code == 0:
+                    break
+                b = code-1
+                require(previous < b < 8192, 'invalid original branch order')
+                i, sibling = (right, left) if bit(name, b) else (left, right)
+                path.append(varint(b)+digest(sibling))
+                previous = b
+            if i not in terminals:
+                size = int.from_bytes(files['keys'].take(left, 2), 'big')
+                terminals[i] = files['keys'].take(left+2, size), VALUE.unpack(files['values'].take(right, VALUE.size))
+            other, ticket = terminals[i]
+            hit = other == name
+            prefix = b'' if hit else varint(len(other))+other+b' '+ticket[-1]
+            answers.append((ticket[-1] if hit else None, prefix+b''.join(reversed(path)), ticket if hit else None))
+        return digest(root_id), answers
+
+
 @contextmanager
 def opened(mode, folder, loc, page_dir, *, io=None, mmap=False):
     """The selective readers keep their normally decoded, fixed file headers between transactions."""
     with ExitStack() as stack:
         if mode in PAGED:
-            opts = {'physical_block': 4096} if mode == 'aligned-shelves' else {}
+            opts = {'physical_block': 4096} if mode in ('aligned-shelves', 'aligned-next-fit') else {}
             db = PAGED[mode](page_dir / mode, loc, **opts)
             stack.callback(db.close)
             sizes = {name: os.fstat(f.fileno()).st_size for name, f in db.f.items()}
@@ -69,7 +119,7 @@ def opened(mode, folder, loc, page_dir, *, io=None, mmap=False):
             def source_take(source, at, n):
                 return io.take(io.file(source.file), at, n)
             stack.enter_context(patch.object(Source, 'take', source_take))
-        if mode == 'old-66':
+        if mode in ('old-66', 'old-66-sliced'):
             db = Original(loc, mapped=mmap)
             stack.callback(db.close)
             sizes = {name: f.size for name, f in db.files.items()}
@@ -77,7 +127,7 @@ def opened(mode, folder, loc, page_dir, *, io=None, mmap=False):
                 roles = {'nodes': 'directory', 'roots': 'roots', 'keys': 'keys', 'values': 'value_metadata'}
                 for name, f in db.files.items():
                     io.file(f.file).role = roles[name]
-            yield Points(db, original=True), sizes
+            yield (Points(db, original=True) if mode == 'old-66' else SlicedOriginal(db)), sizes
         else:
             db = reader(folder, loc, mode, leaf_hashes=True, meter=False, mapped=mmap)
             stack.callback(db.close)
