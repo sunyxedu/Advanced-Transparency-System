@@ -16,6 +16,7 @@ from check_version_page_service import load
 from ct_cold_disclosure import TreeHash
 from external_prefix_caps import decode,encode
 from live_vindex_release import LiveVIndex
+from native_cluster_masks import GroupHistory
 from native_mpt_projection import Original,path_only,verify
 from native_split_history import SplitHistory,from_versions
 from packed_digit_runs import require
@@ -30,8 +31,9 @@ AREA=Path('tmp/split-native-issued-2026-11-24')
 
 def online(case,rows,dates,pins):
     _,trust,_,wasm,vm,_=config('go' if case in ('go','go49152') else 'sabre')
-    index=LiveVIndex(split_checks=True)
+    index=LiveVIndex(split_checks=True,group_bits=8)
     saved=SplitHistory()
+    groups=GroupHistory(8)
     state={}
     start=0
     with policy(vm,wasm,trust.policy) as project:
@@ -52,8 +54,9 @@ def online(case,rows,dates,pins):
                 updates.append((name,VALUE.pack(0,0,n,fold(peaks))))
             require(index.publish(updates)==pins[e],'online split sums changed an old issued binding')
             saved.append(index.split_delta)
+            groups.append(index.group_delta)
             start=t
-    return saved
+    return saved,groups
 
 
 def target_sets(tree,extra):
@@ -73,11 +76,20 @@ def assay(case):
     source,dates,rows,_,_,size,pins=load(case)
     plan=NativePlan(source)
     oracle=from_versions(plan)
-    bank=online(case,rows,dates,pins)
+    bank,online_groups=online(case,rows,dates,pins)
     data=bank.save()
     require(data==oracle.save(),'original node histories and online split observations differ')
     (output/'split.bank').write_bytes(data)
     coded=SplitHistory.read(data)
+    groups={}
+    group_stats={}
+    for width in (1,8,32):
+        grouped_data=from_versions(plan,width=width).save()
+        if width==8:
+            require(grouped_data==online_groups.save(),'different online and retrospective connected split histories')
+        (output/f'band-{width}.bank').write_bytes(grouped_data)
+        groups[width]=GroupHistory.read(grouped_data)
+        group_stats[width]=dict(bytes=len(grouped_data),words=sum(len(t) for t,_ in groups[width].series.values()))
     original_digests=set(plan.hashes[:plan.branch_rows])-set(pins)
     root_free=len(original_digests)
     all_versions=plan.branch_rows
@@ -98,6 +110,7 @@ def assay(case):
     extra=sorted(set(k for k,_,_ in template[5]).union(w[0] for w in template[6]))
     modes={'all_native':(literal,None),'eligible16':(threshold,None),'from_leaves':(None,None),
            'split_only':(None,coded.get),'split_race':(None,coded.get),'split_with_eligible16':(threshold,coded.get)}
+    modes.update((f'band-{g}',(None,None)) for g in groups)
     sample={}
     try:
         for e in sorted({1,(len(dates)+1)//2,len(dates)}):
@@ -107,8 +120,9 @@ def assay(case):
                 metrics={}
                 original=None
                 for kind,(retained,split) in modes.items():
+                    grouped=groups[int(kind[5:])] if kind.startswith('band-') else None
                     begin=process_time()
-                    wire,gen=path_only(db,e,asks,cached=retained,parent_xor=split,largest=kind=='split_race')
+                    wire,gen=path_only(db,e,asks,cached=retained,parent_xor=split,largest=kind=='split_race',grouped=grouped)
                     sender=process_time()-begin
                     begin=process_time()
                     view,work=verify(pins[e],asks,wire)
@@ -126,13 +140,18 @@ def assay(case):
                         require((value,p)==full.lookup(e,k)[:2],'non-original point after split unmasking')
                     m=dict(bytes=len(wire),sibling_words=gen['hidden_frontiers'],client_checks=work,
                            sender_work=gen,sender_cpu=sender,receiver_cpu=reader)
-                    if e==len(dates) and family=='largest_one_hole' and kind in ('all_native','split_only'):
-                        require(gen['hidden_frontiers']==1 and not gen['regenerated_forks'],'unexpected single-hole work')
+                    if kind=='band-1':
+                        require(not gen['regenerated_forks'],'single-site archive recomputed a missing fork')
+                    selected=(family=='largest_one_hole' and kind in ('all_native','split_only')
+                              or family=='sparse' and kind=='band-8')
+                    if e==len(dates) and selected:
+                        if family=='largest_one_hole':
+                            require(gen['hidden_frontiers']==1 and not gen['regenerated_forks'],'unexpected single-hole work')
                         pkg=list(template)
                         pkg[4]=wire
                         payload=encode(pkg)
                         (output/(kind+'.packet')).write_bytes(payload)
-                        (output/'request').write_bytes(encode(asks))
+                        (output/(kind+'.request')).write_bytes(encode(asks))
                         _,_,pub,offline=authority(case,dates)
                         origin='go' if case in ('go','go49152') else case
                         go=config('go' if origin=='go' else 'sabre')[-1].resolve()
@@ -140,7 +159,7 @@ def assay(case):
                         with TemporaryDirectory() as tmp:
                             path=Path(tmp)
                             (path/'packet').symlink_to((output/(kind+'.packet')).resolve())
-                            (path/'request').symlink_to((output/'request').resolve())
+                            (path/'request').symlink_to((output/(kind+'.request')).resolve())
                             result=run([sys.executable,check,'detached',origin,go,pub.resolve(),offline.resolve()],
                                        cwd=path,capture_output=True,check=True)
                         m['complete']=dict(json.loads(result.stdout),bytes=len(payload),zstd3=len(CODEC.compress(payload)))
@@ -151,7 +170,7 @@ def assay(case):
         full.close()
         small.close()
     report=dict(case=case,original_signed_size=size,raw_rows=len(rows),epochs=len(dates),split_bytes=len(data),
-                changed_columns=sum(len(t) for t,_ in coded.series.values()),native_split_bits=len(coded.series),
+                changed_columns=sum(len(t) for t,_ in coded.series.values()),native_split_bits=len(coded.series),connected=group_stats,
                 all_native_fork_versions=all_versions,distinct_fork_labels_after_free_roots=root_free,queries=sample,
                 authority='Genuine original Go or CT signed source with approved chronological mapper and local signed VIndex output. Equal raw/point metadata and primitive leaf data. Held-key lists may be large, and native leaf hashing and all CPU are separate costs.')
     (output/'report.json').write_text(json.dumps(report,indent=2)+'\n')

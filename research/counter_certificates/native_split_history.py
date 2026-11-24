@@ -6,9 +6,10 @@ from collections import defaultdict
 from compact_manifest_projection import natural
 from ct_semantic_index import varint
 from monotone_graph import Reader
-from native_sibling_syndromes import xor
+from coded_native_archive import xor
 from packed_digit_runs import require
 from vindex_history import digest
+from native_cluster_masks import GroupHistory,region
 
 
 MAGIC=b'VIsplit1'
@@ -74,19 +75,29 @@ class SplitHistory:
         return result
 
 
-def from_versions(plan):
+def from_versions(plan,*,width=None):
     pending=[defaultdict(int) for _ in range(plan.epochs+1)]
+    keys=(plan.source/'keys').read_bytes() if width is not None else None
     for site,start in enumerate(plan.branch_starts):
         before=0
         split=plan.splits[site]
+        index=split
+        if width is not None:
+            v=start
+            while v<plan.branch_rows:
+                v=plan.pairs[v][0]
+            at=plan.key_offsets[plan.site_of[v]-len(plan.branch_starts)]
+            n=int.from_bytes(keys[at:at+2],'big')
+            _,prefix=region(split,keys[at+2:at+2+n],width)
+            index=split,prefix
         for j,e in enumerate(plan.site_epochs[site],start):
             current=0
             for v in plan.pairs[j]:
                 if v<plan.branch_rows:
                     current^=int.from_bytes(plan.hashes[v],'little')
-            pending[e][split]^=before^current
+            pending[e][index]^=before^current
             before=current
-    history=SplitHistory()
+    history=SplitHistory() if width is None else GroupHistory(width)
     for delta in pending[1:]:
         history.append({b:v.to_bytes(32,'little') for b,v in delta.items() if v})
     return history

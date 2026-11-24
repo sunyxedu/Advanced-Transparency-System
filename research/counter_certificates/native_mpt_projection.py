@@ -6,6 +6,7 @@ from functools import cache
 from compact_manifest_projection import natural
 from ct_semantic_index import varint
 from monotone_graph import Reader
+from native_cluster_masks import decode_groups,group_words
 from native_sibling_syndromes import moments,project,restore
 from packed_digit_runs import require
 from vindex_external_audit import EMPTY,bit,mpt_join,mpt_leaf,valid_name
@@ -194,7 +195,7 @@ class Opened:
         return v if positive else None,tip+b''.join(reversed(route))
 
 
-def path_only(db,epoch,names,*,cached=None,expand_leaves=False,parent_xor=None,largest=False):
+def path_only(db,epoch,names,*,cached=None,expand_leaves=False,parent_xor=None,largest=False,grouped=None):
     """Serve an ordinary old multiproof from its routed paths; no full-snapshot shape is constructed."""
     root=db._root_id(epoch)
     require(names and all(map(valid_name,names)),'invalid original name request')
@@ -212,14 +213,21 @@ def path_only(db,epoch,names,*,cached=None,expand_leaves=False,parent_xor=None,l
             leaves[v]=k,ticket[-1]
         return leaves[v]
     opened=set()
+    reps={}
     for name in names:
         v=root
+        new_path=[]
         while v>=0:
             opened.add(v)
             if v>=db.j:
                 break
+            if grouped is not None and v not in reps:
+                new_path.append(v)
             b,left,right=fork(v)
             v=right if bit(name,b) else left
+        if new_path:
+            rep=terminal(v)[0]
+            reps.update((i,rep) for i in new_path)
     info=Counter()
     target_bit=None
     correction=0
@@ -255,21 +263,30 @@ def path_only(db,epoch,names,*,cached=None,expand_leaves=False,parent_xor=None,l
     program=bytearray()
     added=bytearray()
     holes=[]
+    parents=[]
     todo=[(root,-1)] if root>=0 else []
     while todo:
         v,parent=todo.pop()
         if v not in opened and (not expand_leaves or v>=db.j):
             program.append(0)
-            holes.append((parent,v))
+            holes.append((fork(parent)[0],v))
+            parents.append(parent)
         elif v<db.j:
             b,a,z=fork(v)
             program.extend(varint(b+2))
-            todo.extend(((z,b),(a,b)))
+            todo.extend(((z,v),(a,v)))
         else:
             k,value=terminal(v)
             program.extend(b'\1'+varint(len(k))+k+value)
     masked=-1
     pick=b''
+    if grouped is not None and holes:
+        require(parent_xor is None and not expand_leaves and not largest,'incompatible connected mask policy')
+        added,masks=group_words(grouped,epoch,holes,parents,reps,db.j,hidden)
+        width=varint(grouped.width)
+        info.update(program_bytes=len(program),sibling_bytes=len(added),hidden_frontiers=len(holes),
+                    split_mask_words=masks,selector_bytes=len(width),navigation_forks=len(nav))
+        return bytes(b'VISP1\4'+varint(len(program))+program+b'\0'+width+added),info
     if holes and parent_xor is not None:
         require(not expand_leaves,'cannot combine a native leaf expansion with a masked branch')
         b=min(b for b,_ in holes)
@@ -374,7 +391,7 @@ def verify(root,names,packet,*,widths=None):
     src=Reader(packet)
     require(src.take(5)==b'VISP1','invalid old root side-proof format')
     coded=src.number(1)
-    require(coded in (0,1,2,3),'unknown coded side layout')
+    require(coded in (0,1,2,3,4),'unknown coded side layout')
     instructions=Reader(src.take(natural(src)))
     count=natural(src)
     hint=src.take((count+7)//8)
@@ -423,10 +440,12 @@ def verify(root,names,packet,*,widths=None):
     require(taken==count,'unused hidden-subtree hints')
     tree=Shape(forks)
     choice=natural(src) if coded==3 else None
+    width=natural(src) if coded==4 else None
     symbols={i:src.take(32) for i in holes}
     src.done()
-    if coded in (2,3):
-        values,stats=_split_verify(tree,bits,term,symbols,choice)
+    if coded in (2,3,4):
+        values,stats=(decode_groups(tree,bits,term,symbols,width) if coded==4 else
+                      _split_verify(tree,bits,term,symbols,choice))
         require(values[0]==root,'old native root differs after split-XOR decoding')
         result=Opened(root,bits,tree.right,term,values)
         for name in names:

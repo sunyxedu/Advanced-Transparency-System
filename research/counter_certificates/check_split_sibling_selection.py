@@ -5,16 +5,18 @@ from pathlib import Path
 from random import Random
 from tempfile import TemporaryDirectory
 
+from live_vindex_release import LiveVIndex
+from native_cluster_masks import GroupHistory
 from native_mpt_projection import Original,path_only,verify
 from native_split_history import SplitHistory,from_versions
 from vindex_dated_plan import NativePlan
 from vindex_dated_storage import Archive,write_common,write_map
-from vindex_external_audit import ExternalAudit,verify_lookup
+from vindex_external_audit import ExternalAudit,VALUE,verify_lookup
 
 
 def check():
     rng=Random(2107)
-    calls=corrections=proper=damage=0
+    calls=corrections=proper=damage=grouped_calls=0
     with TemporaryDirectory() as temp:
         home=Path(temp)
         for case in range(7):
@@ -37,6 +39,16 @@ def check():
             write_common(plan,path/'common')
             write_map(plan,path/'rank-local-derived','rank-local',leaf_hashes=False,proper_hashes=False)
             db=Archive(path,native,'rank-local',leaf_hashes=False,mapped=True,meter=False)
+            banks={}
+            for width in (1,4,8,32,8192):
+                writer=LiveVIndex(group_bits=width)
+                groups=GroupHistory(width)
+                for t in range(1,dates+1):
+                    keys={k for k,when,_ in events if when==t}
+                    current=writer.publish((k,VALUE.pack(*backend.lookup(t,k)[2])) for k in keys)
+                    assert current==plan.roots[t]
+                    groups.append(writer.group_delta)
+                banks[width]=GroupHistory.read(groups.save())
             for e in range(dates+1):
                 tree=Original(db,e)
                 opts=[k for k in names if backend.lookup(e,k)[0] is not None]+[b'!missing']
@@ -66,6 +78,14 @@ def check():
                             found,wire=obj.lookup(k,wire=True)
                             assert (found,wire)==backend.lookup(e,k)[:2]
                             verify_lookup(plan.roots[e],k,found,wire)
+                        for width,groups in banks.items():
+                            coded,meter=path_only(db,e,ks,grouped=groups)
+                            alternate,checks=verify(plan.roots[e],ks,coded)
+                            assert len(coded)==len(base)+meter['selector_bytes'] and checks['native_forks']==counts['native_forks']
+                            assert all(alternate.lookup(k,wire=True)==obj.lookup(k,wire=True) for k in ks)
+                            if width==1:
+                                assert not meter['regenerated_forks'] and meter['split_mask_words']==len(costs)
+                            grouped_calls+=1
                         calls+=1
                         corrections+=after['corrected_hidden_forks']
                         proper+=int(max(costs,default=0)>0)
@@ -80,7 +100,7 @@ def check():
             db.close()
             backend.close()
     assert corrections and proper and damage
-    return dict(queries=calls,proper_subtrees_saved=proper,hidden_same_bit_forks_cancelled=corrections,
+    return dict(queries=calls,connected_band_queries=grouped_calls,proper_subtrees_saved=proper,hidden_same_bit_forks_cancelled=corrections,
                 changed_old_values_rejected=damage)
 
 

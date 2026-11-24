@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from heapq import merge
 
+from native_cluster_masks import region
 from packed_digit_runs import require
 from vindex_batch_map import _prefix_unit,_range
 from vindex_external_audit import EMPTY,VALUE,bit,mpt_join,mpt_leaf,split,valid_name
@@ -20,13 +21,16 @@ class _Node:
 
 
 class LiveVIndex:
-    def __init__(self,*,split_checks=False):
+    def __init__(self,*,split_checks=False,group_bits=None):
         self.top=None
         self.root=EMPTY
         self.nodes={}
         self.tickets={}
         self.split_checks=split_checks
         self.split_delta={}
+        require(group_bits is None or type(group_bits) is int and 1<=group_bits<=8192,'invalid causal split band')
+        self.group_bits=group_bits
+        self.group_delta={}
         self.stats=dict(touched=0,new_keys=0,leaf_hashes=0,fork_hashes=0,removed_forks=0)
 
     def fetch(self,digest):
@@ -76,6 +80,7 @@ class LiveVIndex:
                         todo.extend(((node.right,mid,b),(node.left,a,mid)))
         forks=[]
         split_delta={}
+        group_delta={}
         if keys:
             nodes=[]
             tests=[]
@@ -100,13 +105,21 @@ class LiveVIndex:
             while tests:
                 reduce()
             require(len(nodes)==1,'incomplete native VIndex publication')
-            if self.split_checks:
+            if self.split_checks or self.group_bits is not None:
                 def toggle(node):
                     if node.test is None:
                         return
+                    value=0
                     for child in (node.left,node.right):
                         if child.test is not None:
-                            split_delta[node.test]=split_delta.get(node.test,0)^int.from_bytes(child.digest,'little')
+                            value^=int.from_bytes(child.digest,'little')
+                    if value:
+                        if self.split_checks:
+                            split_delta[node.test]=split_delta.get(node.test,0)^value
+                        if self.group_bits is not None:
+                            _,p=region(node.test,node.representative,self.group_bits)
+                            key=node.test,p
+                            group_delta[key]=group_delta.get(key,0)^value
                 for h in discarded:
                     toggle(self.nodes[h])
                 for node in forks:
@@ -118,6 +131,7 @@ class LiveVIndex:
             self.root=self.top.digest
         self.tickets.update(updates)
         self.split_delta={b:v.to_bytes(32,'little') for b,v in split_delta.items() if v}
+        self.group_delta={key:v.to_bytes(32,'little') for key,v in group_delta.items() if v}
         self.stats=dict(touched=len(updates),new_keys=born,leaf_hashes=len(keys),fork_hashes=len(forks),
                         removed_forks=len(discarded)-(len(keys)-born))
         return self.root
