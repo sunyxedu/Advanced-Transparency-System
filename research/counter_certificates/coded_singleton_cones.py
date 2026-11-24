@@ -14,32 +14,37 @@ class Bound:
     words: int
 
 
-def cone_bound(height, updates, total_calls, depth):
+def cone_bound(height, updates, total_calls, depth, *, disjoint_paths=False):
     """Return a finite lower in digest words for a perfect bit-reversal history.
 
     total_calls counts all fresh oracle operations by one cold query. Add the
-    mandatory client path if the service can use that path in decoding. The
-    sample starts after a full warm-up and uses one release per point update.
+    mandatory client path if the service can use that path in decoding, or use
+    disjoint_paths to exclude its gate outputs from every protected subtree.
+    The sample starts after a full warm-up and issues every point update.
     """
     if not (1 <= depth < height and updates >= 1 and total_calls >= 0):
         raise ValueError('invalid historical geometry or oracle budget')
     width = (1 << depth) - 1
-    # The first odd number at least 2**(depth-1) is coprime to every site period.
-    stride = (1 << (depth - 1)) | 1
+    # Opposite children are offset by half their local update period.
+    separation = 1 << (depth - 1)
+    if disjoint_paths:
+        separation *= 2
+    stride = separation | 1
     queries = (updates - 1) // stride + 1
     roots = queries * ((height - 1) // depth)
     return Bound(depth, stride, queries, roots, max(0, roots - queries * total_calls // width))
 
 
-def best_bound(height, updates, total_calls):
+def best_bound(height, updates, total_calls, *, disjoint_paths=False):
     """Choose a depth using its exact integer lower bound."""
-    return max((cone_bound(height, updates, total_calls, d) for d in range(1, height)),
+    return max((cone_bound(height, updates, total_calls, d, disjoint_paths=disjoint_paths)
+                for d in range(1, height)),
                key=lambda bound: (bound.words, -bound.depth))
 
 
-def requests(height, updates, depth):
+def requests(height, updates, depth, *, disjoint_paths=False):
     """Yield (issue time, slot, native side roots) for the disjoint-subtree packing."""
-    plan = cone_bound(height, updates, 0, depth)
+    plan = cone_bound(height, updates, 0, depth, disjoint_paths=disjoint_paths)
     size = 1 << height
     for time in range(size, size + updates, plan.stride):
         slot = reverse_bits(time % size, height)

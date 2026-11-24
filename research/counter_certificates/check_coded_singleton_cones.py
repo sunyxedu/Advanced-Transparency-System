@@ -1,7 +1,7 @@
 """Check version packing and replay a coded, cross-date singleton oracle transcript."""
 
 from collections import defaultdict
-from itertools import chain
+from itertools import chain, product
 
 from check_native_archive_orbit import digest, replay, verify_frontier
 from coded_singleton_cones import best_bound, cone, cone_bound, requests
@@ -32,9 +32,9 @@ class History:
         return self.public[other[0, 2*position]] + self.public[other[0, 2*position+1]]
 
 
-def pack(height, updates, depth, snapshots):
+def pack(height, updates, depth, snapshots, disjoint_paths=False):
     hidden = set()
-    queries = list(requests(height, updates, depth))
+    queries = list(requests(height, updates, depth, disjoint_paths=disjoint_paths))
     for t, slot, sides in queries:
         snapshot = snapshots[t]
         proof = verify_frontier(height, [slot], snapshot)
@@ -44,9 +44,14 @@ def pack(height, updates, depth, snapshots):
                 assert snapshot[j, i][1] == birth and birth >= 0
                 assert (j, i, birth) not in hidden
                 hidden.add((j, i, birth))
-    plan = cone_bound(height, updates, 0, depth)
+    plan = cone_bound(height, updates, 0, depth, disjoint_paths=disjoint_paths)
     assert len(queries) == plan.queries
     assert len(hidden) == plan.roots * ((1 << depth) - 1)
+    if disjoint_paths:
+        for t, slot, _ in queries:
+            for j in range(1, height):
+                i = slot >> j
+                assert (j, i, snapshots[t][j, i][1]) not in hidden
     return queries, hidden
 
 
@@ -165,8 +170,8 @@ def check():
     for h in range(2, 9):
         size = 1 << h
         snapshots = replay(h, 1)
-        for depth in range(1, h):
-            queries, hidden = pack(h, 2*size, depth, snapshots)
+        for depth, disjoint in product(range(1, h), (False, True)):
+            queries, hidden = pack(h, 2*size, depth, snapshots, disjoint)
             cases += 1
             dates += len(queries)
             nodes += len(hidden)
@@ -179,7 +184,8 @@ def check():
             assert reconstruct(history, ordered, hidden, advice, events, fills) == work
             saved = len(hidden) - len(fills)
             roots = sum(len(sides) for _, _, sides in ordered)
-            assert saved >= roots - work // ((1 << depth) - 1)
+            charged_work = work - len(queries)*h if disjoint else work
+            assert saved >= roots - charged_work // ((1 << depth) - 1)
             assert len(events) <= saved
             traces += 1
             trials += work
