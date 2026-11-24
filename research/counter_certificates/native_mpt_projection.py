@@ -391,7 +391,7 @@ def verify(root,names,packet,*,widths=None):
     src=Reader(packet)
     require(src.take(5)==b'VISP1','invalid old root side-proof format')
     coded=src.number(1)
-    require(coded in (0,1,2,3,4),'unknown coded side layout')
+    require(coded in (0,1,2,3,4,5,6),'unknown coded side layout')
     instructions=Reader(src.take(natural(src)))
     count=natural(src)
     hint=src.take((count+7)//8)
@@ -443,6 +443,28 @@ def verify(root,names,packet,*,widths=None):
     width=natural(src) if coded==4 else None
     symbols={i:src.take(32) for i in holes}
     src.done()
+    if coded in (5,6):
+        values={i:mpt_leaf(*pair) for i,pair in term.items()}
+        stats=Counter(native_leaves=len(values))
+        for i in reversed(range(len(bits))):
+            if bits[i] is None:
+                continue
+            a,z=i+1,tree.right[i]
+            if a in symbols or z in symbols:
+                hidden,seen=(a,z) if a in symbols else (z,a)
+                require(seen in values,'missing occupied child of a paired native fork')
+                if coded==5 or bits[seen] is not None:
+                    values[hidden]=(int.from_bytes(symbols[hidden],'little')^int.from_bytes(values[seen],'little')).to_bytes(32,'little')
+                    stats['xor_operands']+=1
+                else:
+                    values[hidden]=symbols[hidden]
+            values[i]=mpt_join(bits[i],values[a],values[z])
+            stats['native_forks']+=1
+        require(values.get(0)==root,'old native root differs after parent-word decoding')
+        result=Opened(root,bits,tree.right,term,values)
+        for name in names:
+            result.lookup(name)
+        return result,stats
     if coded in (2,3,4):
         values,stats=(decode_groups(tree,bits,term,symbols,width) if coded==4 else
                       _split_verify(tree,bits,term,symbols,choice))

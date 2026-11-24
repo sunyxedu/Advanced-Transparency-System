@@ -93,7 +93,7 @@ class NativeTopology:
             flow[p]+=flow[i]
         return result
 
-    def partition(self,pairs,budget,*,row=50,digest=32,entry=8):
+    def partition(self,pairs,budget,*,row=50,digest=32,entry=8,site_weights=None):
         """Minimize compulsory row bytes plus a caller-priced sum of actual cross-cluster visits.
 
         pairs contains the complete cut penalty on each old edge, excluding the per-cluster header.
@@ -101,9 +101,15 @@ class NativeTopology:
         """
         n=len(self.children)
         require(row>digest>=0 and entry>=0,'invalid native row tariff')
-        unit=gcd(row+digest,row-digest)
-        costs=[(row+digest if c else row-digest)//unit for c in self.children]
-        cap=(budget-digest)//unit
+        if site_weights is None:
+            unit=gcd(row+digest,row-digest)
+            costs=[(row+digest if c else row-digest)//unit for c in self.children]
+            cap=(budget-digest)//unit
+        else:
+            require(len(site_weights)==n and all(type(w) is int and w>0 for w in site_weights),'invalid native site weights')
+            unit=int(np.gcd.reduce(site_weights))
+            costs=[w//unit for w in site_weights]
+            cap=budget//unit
         require(cap>=max(costs),'cluster cap too small for a single original site')
         rewards=Counter(pairs)
         for i in range(1,n):
