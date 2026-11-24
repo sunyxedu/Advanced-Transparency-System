@@ -1,10 +1,65 @@
 """Jointly minimize hierarchical raw purchases and expansions of one native proof expression."""
 
 from bisect import bisect_left
+from collections import deque
 from dataclasses import dataclass
 
 from packed_digit_runs import require
 from rank_integer_flow import SparseClosure
+
+
+def reduced_closure(graph):
+    """Propagate hard decisions, then remove unary terms that cannot affect the maximal optimum."""
+    n = len(graph.costs)
+    after = [[] for _ in range(n)]
+    before = [[] for _ in range(n)]
+    for a, b in graph.arcs:
+        if a != b:
+            after[a].append(b)
+            before[b].append(a)
+    state = [None] * n
+    queue = deque(graph.fixed)
+    while queue:
+        i, value = queue.popleft()
+        if state[i] is not None:
+            require(state[i] == value, 'contradictory mandatory projection terms')
+            continue
+        state[i] = value
+        queue.extend((j, value) for j in (after[i] if value else before[i]))
+    incoming = [sum(state[j] is None for j in row) for row in before]
+    outgoing = [sum(state[j] is None for j in row) for row in after]
+    work = list(range(n))
+    while work:
+        i = work.pop()
+        if state[i] is not None:
+            continue
+        if not outgoing[i] and graph.costs[i] <= 0:
+            # Selecting an unencumbered nonpositive term can only enable its dependents.
+            state[i] = True
+        elif not incoming[i] and graph.costs[i] > 0:
+            # Nobody needs this strictly positive term. Its successors may be selected independently.
+            state[i] = False
+        else:
+            continue
+        for j in before[i]:
+            if state[j] is None:
+                outgoing[j] -= 1
+                if not outgoing[j]:
+                    work.append(j)
+        for j in after[i]:
+            if state[j] is None:
+                incoming[j] -= 1
+                if not incoming[j]:
+                    work.append(j)
+    reduced = SparseClosure()
+    ids = {i: reduced.node(graph.costs[i]) for i, value in enumerate(state) if value is None}
+    reduced.arcs = [(ids[i], ids[j]) for i in ids for j in after[i] if state[j] is None]
+    if ids:
+        _, chosen = reduced.solve(())
+        for i, j in ids.items():
+            state[i] = chosen[j]
+    price = sum(c for c, v in zip(graph.costs, state, strict=True) if v)
+    return price, state, len(ids), len(reduced.arcs)
 
 
 def exact_raw(cover, bought):
@@ -115,6 +170,8 @@ class Plan:
     used: frozenset
     vertices: int
     implications: int
+    live_vertices: int
+    live_arcs: int
 
 
 @dataclass(slots=True)
@@ -264,7 +321,7 @@ def solve(cover, required, terms=None, *, sparse=True, raw_weight=1, native_weig
                 require(p in pos and v.prefix is not None, 'invalid purchase dependency')
                 graph.arcs.append((x, pos[p]))
         graph.fixed.extend((decisions[i], True) for i in terms.required)
-    price, chosen = graph.solve(())
+    price, chosen, live, arcs = reduced_closure(graph)
     require(all(not chosen[a] or chosen[b] for a, b in graph.arcs)
             and all(chosen[i] == state for i, state in graph.fixed),
             'incompatible native proof and mandatory raw purchases')
@@ -280,4 +337,4 @@ def solve(cover, required, terms=None, *, sparse=True, raw_weight=1, native_weig
     used = frozenset(terms.purchases[i] for i in expanded if i in terms.purchases) if terms else frozenset()
     require(raw_weight * len(raw_packet) + native_weight * len(native) == constant + price and used <= bought,
             'minimum cut differs from emitted evidence')
-    return Plan(raw_packet, native, bought, used, len(graph.costs), len(graph.arcs))
+    return Plan(raw_packet, native, bought, used, len(graph.costs), len(graph.arcs), live, arcs)

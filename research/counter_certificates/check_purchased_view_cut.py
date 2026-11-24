@@ -6,7 +6,8 @@ from random import Random
 
 from dual_native_cut import Expressions
 from historical_raw_prices import Archive
-from purchased_view_cut import Terms, exact_raw, solve
+from purchased_view_cut import Terms, exact_raw, reduced_closure, solve
+from rank_integer_flow import SparseClosure
 from purchased_view_curve import supported
 from reader_raw_cover import RawCover, read_cover
 from reader_record_prices import Records
@@ -49,6 +50,32 @@ def expression(rng, n, required):
     opaque = tree.add(b'H' * 33)
     root = tree.add(b'H' * 33, b'F', (a, b, opaque))
     return Terms(tree, root, {b} if required else set(), uses)
+
+
+def check_reductions(rng):
+    for _ in range(300):
+        graph = SparseClosure()
+        n = rng.randrange(1, 10)
+        for _ in range(n):
+            graph.node(rng.randrange(-3, 4))
+        graph.arcs = [(i, j) for i in range(n) for j in range(n) if rng.randrange(8) == 0]
+        graph.fixed = [(i, rng.choice((False, True))) for i in range(n) if rng.randrange(6) == 0]
+        feasible = []
+        for assignment in product((False, True), repeat=n):
+            if all(not assignment[i] or assignment[j] for i, j in graph.arcs) and all(
+                    assignment[i] == value for i, value in graph.fixed):
+                feasible.append((sum(v for v, active in zip(graph.costs, assignment) if active), assignment))
+        if feasible:
+            price, maximal, _, _ = reduced_closure(graph)
+            best = min(v for v, _ in feasible)
+            optimal = [S for v, S in feasible if v == best]
+            assert price == best and maximal == list(map(any, zip(*optimal)))
+        else:
+            try:
+                reduced_closure(graph)
+            except ValueError:
+                continue
+            raise AssertionError('infeasible hard implications survived')
 
 
 def check():
@@ -141,7 +168,8 @@ def check():
         actual = solve(archive.query(n, required), required, native)
         flat = solve(RawCover(rows[:n], required, record_model=Records(rows[:n])), required, native)
         assert flat.raw == actual.raw and flat.native == actual.native
-    print(dict(**totals, historical_price_roots=9, two_relevant_of_1025=[small.vertices, large.vertices]))
+    check_reductions(rng)
+    print(dict(**totals, reduced_closures=300, historical_price_roots=9, two_relevant_of_1025=[small.vertices, large.vertices]))
 
 
 if __name__ == '__main__':
