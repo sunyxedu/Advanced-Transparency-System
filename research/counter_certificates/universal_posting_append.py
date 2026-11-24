@@ -12,6 +12,15 @@ from packed_digit_runs import require
 from vindex_history import fold,leaf,uint
 
 
+def insert(stack,value):
+    node=leaf(value)
+    h=0
+    while stack and stack[-1][0]==h:
+        node=TreeHash.join(stack.pop()[1],node)
+        h+=1
+    stack.append((h,node))
+
+
 def make(cut,positions,k,*,start=0,counted=False):
     """Target k future positions, or authenticate the full count for unlimited future updates."""
     return guard_proof(cut,positions,k,counted=counted,ordinal_start=start,universal=True)
@@ -35,33 +44,54 @@ class Opening:
             return 1+sum(1<<h for h in self.heights)
         return None
 
+    def resume(self):
+        stack=list(zip(self.heights,self.peaks,strict=True))
+        if self.last is not None:
+            insert(stack,self.last)
+        return Continuation(self.start,self.old_end,self.old_root,self.max_appends,stack)
+
     def roots(self,new_end,positions,cutoffs):
         """Return exact original heads at the requested nondecreasing suffix counts, including zero."""
         new=check_suffix(self.old_root,self.start,self.old_end,new_end,positions,b'')
         require(self.max_appends is None or len(new)<=self.max_appends,'suffix exceeds the certified append capacity')
         require(all(uint(k) and k<=len(new) for k in cutoffs) and
                 all(cutoffs[i-1]<=cutoffs[i] for i in range(1,len(cutoffs))),'invalid suffix count calendar')
-        stack=list(zip(self.heights,self.peaks,strict=True))
-        def append(value):
-            node=leaf(value)
-            h=0
-            while stack and stack[-1][0]==h:
-                node=TreeHash.join(stack.pop()[1],node)
-                h+=1
-            stack.append((h,node))
-        if self.last is not None:
-            append(self.last)
+        stack=self.resume().stack
         at=0
         current=self.old_root
         result=[]
         for k in cutoffs:
             if at<k:
                 for i in range(at,k):
-                    append(new[i])
+                    insert(stack,new[i])
                 current=fold([node for _,node in stack])
                 at=k
             result.append(current)
         return result
+
+
+@dataclass(slots=True)
+class Continuation:
+    """Live client state after the original opening. No old ordinal sequence is retained."""
+    start:int
+    raw_end:int
+    root:bytes|None
+    remaining:int|None
+    stack:list
+
+    def advance(self,new_end,positions):
+        new=check_suffix(self.root,self.start,self.raw_end,new_end,positions,b'')
+        require(self.remaining is None or len(new)<=self.remaining,'additional old proof required')
+        if new:
+            stack=self.stack.copy()
+            for value in new:
+                insert(stack,value)
+            self.root=fold([node for _,node in stack])
+            self.stack=stack
+            if self.remaining is not None:
+                self.remaining-=len(new)
+        self.raw_end=new_end
+        return self.root
 
 
 def decode(start,old_end,packet):

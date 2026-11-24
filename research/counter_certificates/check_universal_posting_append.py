@@ -53,6 +53,12 @@ def check():
         dates=sorted([0,0,k,span,span,*[rng.randrange(span+1) for _ in range(7)]])
         expected=[tree.at(n+d).root for d in dates]
         assert opening.roots(ps[n+span],ps[n:n+span],dates)==expected
+        active=opening.resume()
+        previous=0
+        for d,root in zip(dates,expected,strict=True):
+            assert active.advance(ps[n+d],ps[n+previous:n+d])==root
+            previous=d
+        assert active.remaining==(None if horizon is None else horizon-span)
         if horizon is not None and horizon<90:
             try:
                 opening.roots(ps[n+horizon+1],ps[n:n+horizon+1],[horizon+1])
@@ -60,6 +66,13 @@ def check():
                 pass
             else:
                 raise AssertionError('accepted suffix past the authenticated horizon')
+            before=active.root,active.raw_end,list(active.stack)
+            try:
+                active.advance(ps[n+horizon+1],[ps[n+horizon]])
+            except ValueError:
+                assert before==(active.root,active.raw_end,active.stack)
+            else:
+                raise AssertionError('cross-release continuation exceeded its old capacity')
         pairs+=len(dates)
     print(exact,'exact old counts;',limited,'bounded openings with distinct next expressions;',pairs,'native old-date roots')
 
