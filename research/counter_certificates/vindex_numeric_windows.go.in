@@ -1,0 +1,315 @@
+// Compile with the VIndex revision pinned in check_vindex_numeric_windows.py.
+// Original input signatures and the old-root archive are checked by that driver.
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"math/bits"
+	"os"
+	"path/filepath"
+
+	"github.com/transparency-dev/formats/log"
+	"github.com/transparency-dev/incubator/vindex/client"
+	"github.com/transparency-dev/incubator/vindex/internal/kvstore"
+	"github.com/transparency-dev/incubator/vindex/internal/mpt"
+	"github.com/transparency-dev/incubator/vindex/internal/wasmhost"
+	"github.com/transparency-dev/incubator/vindex/internal/wire"
+	"github.com/transparency-dev/merkle/rfc6962"
+	"github.com/transparency-dev/merkle/testonly"
+	"golang.org/x/mod/sumdb/note"
+)
+
+type sum = [32]byte
+
+func must[T any](v T, e error) T {
+	if e != nil {
+		panic(e)
+	}
+	return v
+}
+func check(e error) {
+	if e != nil {
+		panic(e)
+	}
+}
+func need(b bool, msg string) {
+	if !b {
+		panic(msg)
+	}
+}
+func hx(h []byte) string { return hex.EncodeToString(h) }
+
+type point struct {
+	Key, Endpoint string
+	Windows       bool
+}
+type frame struct {
+	Rows     [][]byte
+	Map, Raw string
+	Queries  []point
+}
+type job struct {
+	Origin string
+	Frames []frame
+}
+type answer struct {
+	Keys  []byte
+	Pages [][]byte
+}
+type result struct {
+	Size                                                                                     uint64
+	Map, Raw                                                                                 string
+	Points, Present, Missing, Same, Separate, Negative                                       int
+	NativeProofBytes, NumericProofBytes                                                      int
+	NativeDistinctPackets, NumericDistinctPackets, NativeDistinctBytes, NumericDistinctBytes int
+	Windows                                                                                  map[string]answer
+}
+
+func padded(k string, i int) byte {
+	if i < len(k) {
+		return k[i]
+	}
+	if i == len(k) {
+		return 0
+	}
+	return 255
+}
+func bit(k string, b int) byte { return (padded(k, b/8) >> (7 - b%8)) & 1 }
+func difference(k, r string) int {
+	for i := 0; i <= min(len(k), len(r)); i++ {
+		v := padded(k, i) ^ padded(r, i)
+		if v != 0 {
+			return 8*i + bits.LeadingZeros8(v)
+		}
+	}
+	panic("equal names")
+}
+
+// Membership is verified by the unchanged implementation. The prospective
+// separator of a branch with split b consists of r[:b] followed by one and
+// zeros. The first differing bit suffices to compare against every separator.
+func verifyNumeric(root sum, q, r string, value sum, proof []byte) bool {
+	if mpt.ValidateCanonicalKey([]byte(q)) != nil || mpt.VerifyKey(root, []byte(r), value, true, proof) != nil {
+		return false
+	}
+	if q == r {
+		return true
+	}
+	d := difference(q, r)
+	for len(proof) > 0 {
+		b, sz := binary.Uvarint(proof)
+		if sz <= 0 || b >= 8192 || len(proof) < sz+32 {
+			return false
+		}
+		right := bit(q, int(b)) == 1
+		if d < int(b) {
+			right = q > r
+		}
+		if right != (bit(r, int(b)) == 1) {
+			return false
+		}
+		proof = proof[sz+32:]
+	}
+	return true
+}
+func absence(k string, value sum, proof []byte) []byte {
+	out := binary.AppendUvarint(nil, uint64(len(k)))
+	out = append(out, k...)
+	out = binary.AppendUvarint(out, 32)
+	out = append(out, value[:]...)
+	return append(out, proof...)
+}
+func readKey(t *mpt.Manager, k string) ([]byte, sum, bool) {
+	p, v, ok, e := t.ProveKey([]byte(k))
+	check(e)
+	return p, v, ok
+}
+
+func selftest(dir string) {
+	t := must(mpt.Open(filepath.Join(dir, "tiny")))
+	defer t.Close()
+	vb := sha256.Sum256([]byte("b-value"))
+	vc := sha256.Sum256([]byte("c-value"))
+	root := must(t.CommitKeysWithVersion(map[string]sum{"b": vb, "c": vc}, 2))
+	p, v, ok := readKey(t, "b")
+	need(ok && verifyNumeric(root, "!", "b", v, p), "bad ordered representative")
+	need(mpt.VerifyKey(root, []byte("!"), sum{}, false, absence("b", v, p)) != nil, "ordinary negative accepted mismatching route")
+	native, _, exists := readKey(t, "!")
+	need(!exists && mpt.VerifyKey(root, []byte("!"), sum{}, false, native) == nil, "failed original absence")
+	pc, _, _ := readKey(t, "c")
+	need(bytes.Equal(native, absence("c", vc, pc)), "wrong ordinary occupant")
+	need(!verifyNumeric(root, "!", "c", vc, pc) && !verifyNumeric(root, "c", "b", vb, p), "accepted wrong authentic occupant")
+	// This fork obeys the side bits but not the canonical FIRST differing bit.
+	// Authenticating each leaf in this adversarial root does not establish the
+	// common-prefix invariant on which the new numerical absence rule relies.
+	nativeLeaf := func(k string, value sum) sum {
+		raw := []byte{0}
+		raw = binary.AppendUvarint(raw, uint64(len(k)))
+		raw = append(raw, k...)
+		raw = binary.AppendUvarint(raw, 32)
+		raw = append(raw, value[:]...)
+		return sha256.Sum256(raw)
+	}
+	lb := nativeLeaf("b", vb)
+	rq := nativeLeaf("!", vc)
+	bytesToHash := append([]byte{1, 7}, lb[:]...)
+	bytesToHash = append(bytesToHash, rq[:]...)
+	badroot := sha256.Sum256(bytesToHash)
+	pb := append([]byte{7}, rq[:]...)
+	pq := append([]byte{7}, lb[:]...)
+	check(mpt.VerifyKey(badroot, []byte("!"), vc, true, pq))
+	check(mpt.VerifyKey(badroot, []byte("b"), vb, true, pb))
+	need(verifyNumeric(badroot, "!", "b", vb, pb), "malformed-map fixture failed to separate the two trust conditions")
+
+}
+
+func main() {
+	if len(os.Args) != 3 {
+		panic("usage: executable mapper.wasm empty-work-directory")
+	}
+	area := os.Args[2]
+	selftest(area)
+	var in job
+	check(json.NewDecoder(os.Stdin).Decode(&in))
+	need(len(in.Frames) == 2, "two original cutoffs required")
+	ctx := context.Background()
+	guest := must(wasmhost.NewWASMHost(ctx, must(os.ReadFile(os.Args[1])), 1))
+	defer guest.Close(ctx)
+	store := must(kvstore.Open(filepath.Join(area, "kv"), nil))
+	defer store.Close()
+	indexer := kvstore.NewKVIndexer(store)
+	tree := must(mpt.Open(filepath.Join(area, "mpt")))
+	defer tree.Close()
+	raw := testonly.New(rfc6962.DefaultHasher)
+	output := testonly.New(rfc6962.DefaultHasher)
+	// An explicitly local output-log policy exercises VerifyKeysResponse on full
+	// upstream HTTP bytes. No external VIndex operator or witness keys are used.
+	const outputOrigin = "local.example/vindex-numeric-control"
+	s, v, e := note.GenerateKey(rand.Reader, outputOrigin)
+	check(e)
+	signer := must(note.NewSigner(s))
+	outPolicy := must(client.SingleKeyPolicy(outputOrigin, must(note.NewVerifier(v))))
+	cfg := client.Config{ExpectedInputLogOrigin: in.Origin, ExpectedOutputLogOrigin: outputOrigin, OutputLogPolicy: outPolicy}
+	var all []result
+	for _, f := range in.Frames {
+		start := raw.Size()
+		groups := map[string][]uint64{}
+		for i := 0; i < len(f.Rows); i += 64 {
+			rows := f.Rows[i:min(len(f.Rows), i+64)]
+			mapped := must(guest.MapBundle(ctx, rows))
+			need(len(mapped) == len(rows), "wrong map result count")
+			for j, keys := range mapped {
+				seen := map[string]bool{}
+				for _, k := range keys {
+					if !seen[k.Key] {
+						groups[k.Key] = append(groups[k.Key], raw.Size())
+						seen[k.Key] = true
+					}
+				}
+				raw.AppendData(rows[j])
+			}
+		}
+		end := raw.Size()
+		indexed := must(indexer.IndexMappedBatch(ctx, &kvstore.MappedBatch{StartLeafIdx: start, EndLeafIdx: end, KeyIndices: groups}, nil, end))
+		need(indexed.NewKVSize == end, "store size mismatch")
+		root := must(tree.CommitBatchAndPersist(must(mpt.PrepareBatch(indexed.ModifiedKeyValueRoots)), int64(end), nil))
+		need(f.Map == hx(root[:]) && f.Raw == hx(raw.Hash()), "native mapper or signed input root mismatch")
+		inputCP := &log.Checkpoint{Origin: in.Origin, Size: end, Hash: raw.Hash()}
+		idx := output.Size()
+		output.AppendData(wire.FormatOutputLogLeafFull(root, 0, inputCP))
+		outCP := log.Checkpoint{Origin: outputOrigin, Size: output.Size(), Hash: output.Hash()}
+		sig := must(note.Sign(&note.Note{Text: string(outCP.Marshal())}, signer))
+		path := must(output.InclusionProof(idx, output.Size()))
+		siblings := make([]sum, len(path))
+		for i, h := range path {
+			siblings[i] = sum(h)
+		}
+		packet := func(k string, p []byte, value sum, found bool) []byte {
+			var matches []wire.KeyValueRoot
+			if found {
+				matches = []wire.KeyValueRoot{{Key: k, ValueRoot: value}}
+			}
+			body := wire.FormatKeysResponseFull(sig, idx, root, 0, inputCP, siblings, "key", p, matches)
+			decoded := must(client.VerifyKeysResponse(body, k, false, cfg))
+			need(decoded.MPTRoot == root && decoded.InputSize == end && decoded.From == 0 && bytes.Equal(decoded.InputRoot[:], raw.Hash()) && len(decoded.Keys) == len(matches), "old keys response anchored differently")
+			return body
+		}
+		r := result{Size: end, Map: f.Map, Raw: f.Raw, Windows: map[string]answer{}}
+		nativePackets, numericPackets := map[string]bool{}, map[string]bool{}
+		for _, q := range f.Queries {
+			p, val, found := readKey(tree, q.Key)
+			check(mpt.VerifyKey(root, []byte(q.Key), val, found, p))
+			r.NativeProofBytes += len(p)
+			body := packet(q.Key, p, val, found)
+			member, v2, yes := readKey(tree, q.Endpoint)
+			need(yes && verifyNumeric(root, q.Key, q.Endpoint, v2, member), "invalid numerical endpoint at held native root")
+			numericalBody := packet(q.Endpoint, member, v2, true)
+			nativePackets[string(body)] = true
+			numericPackets[string(numericalBody)] = true
+			bad := v2
+			bad[0] ^= 1
+			need(!verifyNumeric(root, q.Key, q.Endpoint, bad, member), "uncertified genuine leaf payload")
+			r.Negative++
+			r.Points++
+			if found {
+				need(q.Key == q.Endpoint && v2 == val && bytes.Equal(member, p), "changed positive native proof")
+				r.Present++
+				r.NumericProofBytes += len(member)
+			} else {
+				cand := absence(q.Endpoint, v2, member)
+				r.NumericProofBytes += len(cand)
+				r.Missing++
+				accepted := mpt.VerifyKey(root, []byte(q.Key), sum{}, false, cand) == nil
+				need(accepted == bytes.Equal(cand, p), "unexpected native proof acceptance")
+				if accepted {
+					r.Same++
+				} else {
+					r.Separate++
+				}
+			}
+			if q.Windows {
+				a := answer{Keys: body}
+				if found {
+					before := end
+					expected := val
+					for {
+						page := must(store.Lookup(sha256.Sum256([]byte(q.Key)), &before, 100, end))
+						need(len(page.MatchedIndices) > 0, "missing genuine page")
+						w := wire.FormatValuesResponse(page.Preceding, page.CompactRange, page.MatchedIndices)
+						decoded := must(client.VerifyValuesResponse(w, expected, 0, before))
+						a.Pages = append(a.Pages, w)
+						wrong := expected
+						wrong[0] ^= 1
+						_, err := client.VerifyValuesResponse(w, wrong, 0, before)
+						need(err != nil, "wrong page root")
+						next, digest, ok := decoded.NextPage()
+						if !ok {
+							break
+						}
+						need(next < before, "nondecreasing native value cursor")
+						before, expected = next, digest
+					}
+				}
+				r.Windows[q.Key] = a
+			}
+		}
+		r.NativeDistinctPackets = len(nativePackets)
+		r.NumericDistinctPackets = len(numericPackets)
+		for body := range nativePackets {
+			r.NativeDistinctBytes += len(body)
+		}
+		for body := range numericPackets {
+			r.NumericDistinctBytes += len(body)
+		}
+		all = append(all, r)
+	}
+	check(json.NewEncoder(os.Stdout).Encode(all))
+	fmt.Fprintln(os.Stderr, "validated original point/page verifiers and two unchanged native map roots; local output-log signing policy")
+}
