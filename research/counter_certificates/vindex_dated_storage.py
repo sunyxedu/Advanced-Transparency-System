@@ -96,7 +96,7 @@ def direct(pairs):
     return values,[*meta,right]
 
 
-def write_map(plan,path,mode,*,leaf_hashes=True):
+def write_map(plan,path,mode,*,leaf_hashes=True,proper_hashes=True):
     if mode=='direct':
         magic=DIRECT
         routing=direct(plan.pairs)
@@ -109,7 +109,8 @@ def write_map(plan,path,mode,*,leaf_hashes=True):
         from rank_clock_archive import encode
         magic=RANK
         routing=(encode(plan.pairs,plan.site_of,plan.branch_starts,layout='local' if mode=='rank-local' else 'global'),[])
-    count=len(plan.hashes) if leaf_hashes else plan.branch_rows
+    require(proper_hashes or not leaf_hashes,'leaf-only hash section needs a different addressing scheme')
+    count=len(plan.hashes) if leaf_hashes else plan.branch_rows if proper_hashes else 0
     return _write(path,magic,[plan.identity,leaf_hashes],{
         'digests':(b''.join(plan.hashes[:count]),[]),'children':routing})
 

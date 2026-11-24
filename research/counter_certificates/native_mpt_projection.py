@@ -1,0 +1,284 @@
+"""Syndrome projections on an unchanged, possibly unbalanced historic VIndex Patricia root."""
+
+from collections import Counter,defaultdict
+from functools import cache
+
+from compact_manifest_projection import natural
+from ct_semantic_index import varint
+from monotone_graph import Reader
+from native_sibling_syndromes import moments,project,restore
+from packed_digit_runs import require
+from vindex_external_audit import EMPTY,bit,mpt_join,mpt_leaf,valid_name
+
+
+class Shape:
+    """The grafted full binary shape is public or supplied as an untrusted hint inside hidden components."""
+    def __init__(self,forks):
+        self.forks=forks
+        n=len(forks)
+        self.end=[0]*n
+        self.right=[0]*n
+        self.height=[0]*n
+        self.mass=[1]*n
+        self.layers=defaultdict(list)
+        for i in reversed(range(n)):
+            if forks[i]:
+                require(i+1<n,'missing original left child')
+                r=self.end[i+1]
+                require(r<n,'missing original right child')
+                self.right[i]=r
+                self.end[i]=self.end[r]
+                self.height[i]=1+max(self.height[i+1],self.height[r])
+                self.mass[i]=self.mass[i+1]+self.mass[r]
+            else:
+                self.end[i]=i+1
+        require(not n or self.end[0]==n,'extra data after original tree')
+        for i,h in enumerate(self.height):
+            self.layers[h].append(i)
+
+
+class Original:
+    """Only shape and leaf data come from the persistent navigation archive. A full hash bank is optional."""
+    def __init__(self,db,epoch):
+        root=db._root_id(epoch)
+        self.db=db
+        self.ids=[]
+        self.bits=[]
+        todo=[root] if root>=0 else []
+        while todo:
+            v=todo.pop()
+            self.ids.append(v)
+            if v<db.j:
+                site=db.meta.rank('branch_sites',v)-1
+                self.bits.append(db.meta.number('bits',site))
+                a,b=db._children(v)
+                todo.extend((b,a))
+            else:
+                self.bits.append(None)
+        self.tree=Shape([b is not None for b in self.bits])
+
+    def leaf(self,i):
+        k,data=self.db._leaf(self.ids[i])
+        return k,data[-1]
+
+    def coverage(self,names):
+        require(names and all(map(valid_name,names)),'invalid original name request')
+        opened=set()
+        for k in names:
+            if not self.ids:
+                continue
+            i=0
+            while True:
+                opened.add(i)
+                b=self.bits[i]
+                if b is None:
+                    break
+                i=self.tree.right[i] if bit(k,b) else i+1
+        return opened
+
+    def checks(self,maximum,read_hash):
+        """Publication pass over one original cut. Snapshot-rank changes are fully paid on rebuild."""
+        require(type(maximum) is int and maximum>=0,'negative missing-leaf budget')
+        out=[]
+        for h in range(1,max(self.tree.layers,default=0)+1):
+            ids=self.tree.layers[h]
+            sizes=sorted(self.tree.mass[i] for i in ids)
+            cumulative=0
+            r=0
+            while r<len(sizes) and cumulative+sizes[r]<=maximum:
+                cumulative+=sizes[r]
+                r+=1
+            if len(ids)>65536:
+                out.append([])
+            else:
+                out.append(moments(range(len(ids)),[read_hash(self.ids[i]) for i in ids],r) if r else [])
+        return out
+
+    def prove(self,names,maximum,checks,*,direct_hash=None,expand_leaves=False):
+        opened=self.coverage(names)
+        program=bytearray()
+        flags=[]
+        holes=[]
+        shown_leaves=0
+        i=0
+        while i<len(self.ids):
+            if i not in opened and (not expand_leaves or self.bits[i] is None):
+                program.append(0)
+                holes.append(i)
+                i=self.tree.end[i]
+            elif self.bits[i] is not None:
+                program.extend(varint(2+self.bits[i]))
+                i+=1
+            else:
+                k,v=self.leaf(i)
+                program.extend(b'\1'+varint(len(k))+k+v)
+                shown_leaves+=1
+                i+=1
+        coded=bool(not expand_leaves and holes and checks and self.tree.mass[0]-shown_leaves<=maximum
+                   and any(self.tree.forks[i] for i in holes))
+        info=Counter(visible_leaves=shown_leaves,hidden_frontiers=len(holes))
+        @cache
+        def ordinary(i):
+            if direct_hash is not None:
+                return direct_hash(self.ids[i])
+            if self.bits[i] is None:
+                info['regenerated_leaf_hashes']+=1
+                return mpt_leaf(*self.leaf(i))
+            # An iterative stack also supports highly unbalanced old tries.
+            todo=[(i,False)]
+            values=[]
+            while todo:
+                node,close=todo.pop()
+                if close:
+                    right=values.pop()
+                    values[-1]=mpt_join(self.bits[node],values[-1],right)
+                    info['regenerated_forks']+=1
+                elif self.bits[node] is None:
+                    info['regenerated_leaf_hashes']+=1
+                    values.append(mpt_leaf(*self.leaf(node)))
+                else:
+                    todo.extend(((node,True),(self.tree.right[node],False),(node+1,False)))
+            return values[0]
+        codes={}
+        if coded:
+            for i in holes:
+                flags.extend(self.tree.forks[i:self.tree.end[i]])
+            needed=set(holes)
+            for h,ids in self.tree.layers.items():
+                if not h:
+                    continue
+                want=[j for j,i in enumerate(ids) if i in needed]
+                if not want:
+                    continue
+                erased=[j for j,i in enumerate(ids) if i not in opened]
+                sums=checks[h-1]
+                if len(erased)<=len(sums):
+                    parts=project(len(ids),erased,want,sums)
+                    codes.update((ids[j],part) for j,part in zip(want,parts,strict=True))
+                    info['projected_words']+=len(parts)
+        hint=bytearray((len(flags)+7)//8)
+        for j,f in enumerate(flags):
+            if f:
+                hint[j//8]|=1<<(j%8)
+        words=b''.join(codes[i] if i in codes else ordinary(i) for i in holes)
+        packet=(b'VISP1'+bytes([coded])+varint(len(program))+program+varint(len(flags))+hint+words)
+        info.update(hint_bits=len(flags),program_bytes=len(program),sibling_bytes=len(words))
+        return bytes(packet),info
+
+
+class Opened:
+    def __init__(self,root,bits,right,term,values):
+        self.root,self.bits,self.right,self.term,self.values=root,bits,right,term,values
+
+    def lookup(self,name,*,wire=False):
+        require(valid_name(name),'bad native lookup name')
+        if not self.bits:
+            return (None,b'') if wire else None
+        i=0
+        route=[]
+        last=-1
+        while self.bits[i] is not None:
+            b=self.bits[i]
+            require(last<b<8192,'incorrect native fork order')
+            last=b
+            a,z=i+1,self.right[i]
+            i,side=(z,a) if bit(name,b) else (a,z)
+            if wire:
+                route.append(varint(b)+self.values[side])
+        require(i in self.term,'requested original name entered a hidden component')
+        other,v=self.term[i]
+        positive=other==name
+        if not wire:
+            return v if positive else None
+        tip=b'' if positive else varint(len(other))+other+b' '+v
+        return v if positive else None,tip+b''.join(reversed(route))
+
+
+def verify(root,names,packet,*,widths=None):
+    """Reconstitute a conventional visible native proof. A width policy only chooses the wire interpretation."""
+    src=Reader(packet)
+    require(src.take(5)==b'VISP1','invalid old root side-proof format')
+    coded=src.number(1)
+    require(coded in (0,1) and (not coded or widths is not None),'unknown or unconfigured coded side layout')
+    instructions=Reader(src.take(natural(src)))
+    count=natural(src)
+    hint=src.take((count+7)//8)
+    require((coded or not count) and (not count%8 or hint[-1]>>(count%8)==0),'noncanonical hidden shape')
+    if not len(instructions.data):
+        src.done()
+        require(root==EMPTY and not coded and not count,'nonempty claimed empty native tree')
+        return Opened(root,[],[],{},{}),Counter()
+    taken=0
+    term={}
+    visible=set()
+    holes=[]
+    bits=[]
+    forks=[]
+    todo=[(False,-1)]
+    while todo:
+        private,last=todo.pop()
+        i=len(bits)
+        b=None
+        if not private:
+            op=natural(instructions)
+            if not op:
+                private=True
+                holes.append(i)
+            else:
+                visible.add(i)
+                if op==1:
+                    n=natural(instructions)
+                    require(1<=n<=1024,'invalid native terminal size')
+                    k=instructions.take(n)
+                    require(valid_name(k),'invalid native terminal')
+                    term[i]=k,instructions.take(32)
+                else:
+                    b=op-2
+                    require(last<b<8192,'non-increasing native fork')
+        fork=b is not None
+        if private and coded:
+            require(taken<count,'incomplete hidden topology')
+            fork=bool((hint[taken//8]>>(taken%8))&1)
+            taken+=1
+        bits.append(b)
+        forks.append(fork)
+        if fork:
+            todo.extend(((private,b),(private,b)))
+    instructions.done()
+    require(taken==count,'unused hidden-subtree hints')
+    tree=Shape(forks)
+    symbols={i:src.take(32) for i in holes}
+    src.done()
+    values={}
+    stats=Counter()
+    for h in sorted(tree.layers):
+        ids=tree.layers[h]
+        occupied={}
+        missing=[]
+        want=[]
+        for j,i in enumerate(ids):
+            if i in visible:
+                if h:
+                    v=mpt_join(bits[i],values[i+1],values[tree.right[i]])
+                    stats['native_forks']+=1
+                else:
+                    v=mpt_leaf(*term[i])
+                    stats['native_leaves']+=1
+                occupied[j]=values[i]=v
+            else:
+                missing.append(j)
+                if i in symbols:
+                    want.append(j)
+        if want:
+            parts=[symbols[ids[j]] for j in want]
+            if coded and h and h<=len(widths) and len(missing)<=widths[h-1]:
+                recovered=restore(len(ids),occupied,missing,want,parts)
+                values.update((ids[j],v) for j,v in recovered.items())
+                stats['decoded_words']+=len(recovered)
+            else:
+                values.update((ids[j],v) for j,v in zip(want,parts,strict=True))
+    require(values.get(0)==root,'old native root differs after side decoding')
+    result=Opened(root,bits,tree.right,term,values)
+    for name in names:
+        result.lookup(name)
+    return result,stats
