@@ -27,7 +27,7 @@ from vindex_external_audit import verify_lookup
 OUT = Path('tmp/native-path-classes-2026-11-24')
 
 
-def run(case):
+def run(case, *, sparse=False):
     loc,dates,rows,raw,posts,size,pins = load(case)
     h = NativePlan(loc)
     require(h.roots == pins, 'different original root history')
@@ -38,8 +38,9 @@ def run(case):
             by_date[t].append(v)
             dates_of[v] = t
     classes, exceptions, receipt = audit(h,by_date)
-    path = OUT/case/'archive'
-    physical = write(h,classes,path)
+    output = (OUT/'sparse' if sparse else OUT)/case
+    path = output/'archive'
+    physical = write(h,classes,path,sparse=sparse)
     require(physical['words'] == 32*receipt['canonical_lower'] and sum(physical.values()) == path.stat().st_size,
             'physical digest count differs from the extraction certificate')
     public = {r-1:v for r,v in zip(h.root_ids,pins,strict=True) if 0 < r <= h.branch_rows}
@@ -97,7 +98,7 @@ def run(case):
         origin = 'go' if case in ('go','go49152') else case
         note = config('go' if origin == 'go' else 'sabre')[-1].resolve()
         accepted = detached(encode(signed),issued,origin,note,operator.resolve(),offline.resolve())
-    save_report(OUT/case/'summary.json',dict(case=case,inputs=len(rows),epochs=len(dates),original_signed_size=size,
+    save_report(output/'summary.json',dict(case=case,inputs=len(rows),epochs=len(dates),original_signed_size=size,
                 bounds=receipt,physical=physical,observed=dict(offsets),modes=dict(channels),targeted=len(mandatory),
                 rejected_changed_words=corrupted,ordinary_sha256=seal.hexdigest(),stock=accepted))
     print(case,receipt,dict(channels),len(mandatory),flush=True)
@@ -106,4 +107,6 @@ def run(case):
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('case',choices=CASES)
-    run(cli.parse_args().case)
+    cli.add_argument('--sparse',action='store_true')
+    args = cli.parse_args()
+    run(args.case,sparse=args.sparse)
