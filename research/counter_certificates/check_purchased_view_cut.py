@@ -51,7 +51,7 @@ def expression(rng, n, required):
 
 def check():
     rng = Random(1903)
-    totals = dict(scenarios=0, admissible_raw_subsets=0, native_plans=0, strict_vs_raw_first=0)
+    totals = dict(scenarios=0, admissible_raw_subsets=0, native_plans=0, strict_vs_raw_first=0, strict_vs_both_lexicographic=0)
     for n in range(1, 9):
         rows = [(b'common' * (7 + i % 3) if i % 4 else rng.randbytes(11)) for i in range(n)]
         for model in (None, Records(rows)):
@@ -73,10 +73,20 @@ def check():
                     packet, _ = terms.fixed(chosen)
                     assert len(packet) == len(pruned.fixed(chosen)[0]) == min(
                         size for size, used in native if used <= chosen)
-                expected = min(r + s for chosen, r in raw.items() for s, used in native if used <= chosen)
+                pairs = {(r, s) for chosen, r in raw.items() for s, used in native if used <= chosen}
+                expected = min(r + s for r, s in pairs)
+                r_first = min(pairs)
+                n_first = min(pairs, key=lambda pair: pair[::-1])
+                totals['strict_vs_both_lexicographic'] += expected < min(sum(r_first), sum(n_first))
                 plan = solve(cover, required, terms)
                 dense = solve(cover, required, terms, sparse=False)
                 assert len(plan.raw) + len(plan.native) == expected == len(dense.raw) + len(dense.native)
+                native_span = len(terms.fixed(required)[0]) - len(terms.fixed(range(n))[0])
+                raw_span = cover.root.all_cost - cover.cost(0)
+                lex_r = solve(cover, required, terms, raw_weight=native_span + 1)
+                lex_n = solve(cover, required, terms, native_weight=raw_span + 1)
+                assert (len(lex_r.raw), len(lex_r.native)) == r_first
+                assert (len(lex_n.raw), len(lex_n.native)) == n_first
                 if q == 0:
                     for rw, nw in ((3, 1), (1, 5)):
                         weighted = solve(cover, required, terms, raw_weight=rw, native_weight=nw)
