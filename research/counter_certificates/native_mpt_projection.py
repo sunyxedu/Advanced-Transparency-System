@@ -194,7 +194,7 @@ class Opened:
         return v if positive else None,tip+b''.join(reversed(route))
 
 
-def path_only(db,epoch,names,*,cached=None,expand_leaves=False,parent_xor=None):
+def path_only(db,epoch,names,*,cached=None,expand_leaves=False,parent_xor=None,largest=False):
     """Serve an ordinary old multiproof from its routed paths; no full-snapshot shape is constructed."""
     root=db._root_id(epoch)
     require(names and all(map(valid_name,names)),'invalid original name request')
@@ -221,20 +221,31 @@ def path_only(db,epoch,names,*,cached=None,expand_leaves=False,parent_xor=None):
             b,left,right=fork(v)
             v=right if bit(name,b) else left
     info=Counter()
+    target_bit=None
+    correction=0
     def hidden(v):
+        nonlocal correction
         stack=[(v,False)]
         labels=[]
         while stack:
             w,closing=stack.pop()
             if closing:
                 r=labels.pop()
-                labels[-1]=mpt_join(fork(w)[0],labels[-1],r)
+                b,a,z=fork(w)
+                if b==target_bit:
+                    if a<db.j:
+                        correction^=int.from_bytes(labels[-1],'little')
+                    if z<db.j:
+                        correction^=int.from_bytes(r,'little')
+                    info['corrected_hidden_forks']+=1
+                labels[-1]=mpt_join(b,labels[-1],r)
                 info['regenerated_forks']+=1
             elif w>=db.j:
                 labels.append(mpt_leaf(*terminal(w)))
                 info['regenerated_leaf_hashes']+=1
             else:
-                word=None if cached is None else cached(w)
+                # Cached roots below a shallower branch may conceal an XOR contribution.
+                word=None if cached is None or target_bit is not None and fork(w)[0]<=target_bit else cached(w)
                 if word is not None:
                     labels.append(word)
                 else:
@@ -258,10 +269,40 @@ def path_only(db,epoch,names,*,cached=None,expand_leaves=False,parent_xor=None):
             k,value=terminal(v)
             program.extend(b'\1'+varint(len(k))+k+value)
     masked=-1
+    pick=b''
     if holes and parent_xor is not None:
         require(not expand_leaves,'cannot combine a native leaf expansion with a masked branch')
         b=min(b for b,_ in holes)
         masked=next(i for i,(branch,_) in enumerate(holes) if branch==b)
+        if largest and len(holes)>1:
+            def scan(v):
+                todo=[v]
+                while todo:
+                    node=todo.pop()
+                    if node<db.j:
+                        yield node
+                        _,a,z=fork(node)
+                        todo.extend((z,a))
+            active=[(j,scan(v)) for j,(_,v) in enumerate(holes) if v<db.j]
+            winner=masked
+            while active:
+                if len(active)==1:
+                    winner=active[0][0]
+                    break
+                running=[]
+                # One unit per real fork. No old hashes or leaf bodies are read by this race.
+                winner=active[0][0]
+                for j,it in active:
+                    if next(it,None) is not None:
+                        running.append((j,it))
+                        info['extent_steps']+=1
+                active=running
+            if winner!=masked:
+                masked=winner
+                pick=varint(masked)
+                b=holes[masked][0]
+            if b!=min(h[0] for h in holes):
+                target_bit=b
         mask=int.from_bytes(parent_xor(epoch,b),'little')
     for i,(parent,v) in enumerate(holes):
         if i==masked and v<db.j:
@@ -272,14 +313,15 @@ def path_only(db,epoch,names,*,cached=None,expand_leaves=False,parent_xor=None):
             mask^=int.from_bytes(word,'little')
         added.extend(word)
     if masked>=0:
-        added[32*masked:32*(masked+1)]=mask.to_bytes(32,'little')
+        added[32*masked:32*(masked+1)]=(mask^correction).to_bytes(32,'little')
     info.update(program_bytes=len(program),sibling_bytes=len(added),hidden_frontiers=len(added)//32,
-                split_mask_words=int(masked>=0),
+                split_mask_words=int(masked>=0),selector_bytes=len(pick),
                 navigation_forks=len(nav))
-    return bytes(b'VISP1'+bytes([2 if masked>=0 else 0])+varint(len(program))+program+b'\0'+added),info
+    mode=3 if pick else 2 if masked>=0 else 0
+    return bytes(b'VISP1'+bytes([mode])+varint(len(program))+program+b'\0'+pick+added),info
 
 
-def _split_verify(tree,bits,terms,symbols):
+def _split_verify(tree,bits,terms,symbols,choice):
     """All other hidden subtrees lie strictly below the first partially opened split."""
     parents={}
     for i,b in enumerate(bits):
@@ -288,7 +330,11 @@ def _split_verify(tree,bits,terms,symbols):
                 if child in symbols:
                     parents[child]=i
     require(parents and len(parents)==len(symbols),'empty or uncontained masked side')
-    hole=min(parents,key=lambda i:(bits[parents[i]],i))
+    if choice is None:
+        hole=min(parents,key=lambda i:(bits[parents[i]],i))
+    else:
+        require(choice<len(symbols),'invalid explicit native side selector')
+        hole=list(symbols)[choice]
     parent=parents[hole]
     split=bits[parent]
     recovered=int.from_bytes(symbols[hole],'little')
@@ -328,7 +374,7 @@ def verify(root,names,packet,*,widths=None):
     src=Reader(packet)
     require(src.take(5)==b'VISP1','invalid old root side-proof format')
     coded=src.number(1)
-    require(coded in (0,1,2),'unknown coded side layout')
+    require(coded in (0,1,2,3),'unknown coded side layout')
     instructions=Reader(src.take(natural(src)))
     count=natural(src)
     hint=src.take((count+7)//8)
@@ -376,10 +422,11 @@ def verify(root,names,packet,*,widths=None):
     instructions.done()
     require(taken==count,'unused hidden-subtree hints')
     tree=Shape(forks)
+    choice=natural(src) if coded==3 else None
     symbols={i:src.take(32) for i in holes}
     src.done()
-    if coded==2:
-        values,stats=_split_verify(tree,bits,term,symbols)
+    if coded in (2,3):
+        values,stats=_split_verify(tree,bits,term,symbols,choice)
         require(values[0]==root,'old native root differs after split-XOR decoding')
         result=Opened(root,bits,tree.right,term,values)
         for name in names:
