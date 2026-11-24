@@ -29,12 +29,12 @@ SRC = Path(__file__).resolve().with_name('vindex_numeric_windows.go.in')
 CASES = {'go': (24576, 49152), 'sabre': (4096, 8192)}
 
 
-def build():
+def build(work=None):
     public = (ORIGINAL / 'incubator').resolve()
     require(run(['git', '-C', public, 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True).stdout.strip() == REV,
             'unrecognized upstream VIndex checkout')
     run(['git', '-C', public, 'diff', '--quiet', 'HEAD', '--', 'go.mod', 'go.sum', 'vindex/client', 'vindex/internal'], check=True)
-    work = AREA / 'build'
+    work = AREA / 'build' if work is None else work
     work.mkdir(parents=True, exist_ok=True)
     (work / 'go.mod').write_text('module github.com/transparency-dev/incubator/vindex/numeric-control\n\ngo 1.27.0\n\n'
                                  'require github.com/transparency-dev/incubator v0.0.0\n\n'

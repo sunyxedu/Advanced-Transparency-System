@@ -183,7 +183,7 @@ func main() {
 	selftest(area)
 	var in job
 	check(json.NewDecoder(os.Stdin).Decode(&in))
-	need(len(in.Frames) == 2, "two original cutoffs required")
+	need(len(in.Frames) >= 1, "at least one original cutoff required")
 	ctx := context.Background()
 	guest := must(wasmhost.NewWASMHost(ctx, must(os.ReadFile(os.Args[1])), 1))
 	defer guest.Close(ctx)
@@ -202,7 +202,10 @@ func main() {
 	signer := must(note.NewSigner(s))
 	outPolicy := must(client.SingleKeyPolicy(outputOrigin, must(note.NewVerifier(v))))
 	cfg := client.Config{ExpectedInputLogOrigin: in.Origin, ExpectedOutputLogOrigin: outputOrigin, OutputLogPolicy: outPolicy}
-	cold := startCold(area, in.Origin, v)
+	var cold *coldCapture
+	if len(in.Frames) == 2 {
+		cold = startCold(area, in.Origin, v)
+	}
 	var all []result
 	for _, f := range in.Frames {
 		start := raw.Size()
@@ -328,9 +331,11 @@ func main() {
 		for body := range numericPackets {
 			r.NumericDistinctBytes += len(body)
 		}
-		cold.record(area, wire.FormatOutputLogLeafFull(root, 0, inputCP), sig, r, store)
+		if cold != nil {
+			cold.record(area, wire.FormatOutputLogLeafFull(root, 0, inputCP), sig, r, store)
+		}
 		all = append(all, r)
 	}
 	check(json.NewEncoder(os.Stdout).Encode(all))
-	fmt.Fprintln(os.Stderr, "validated original point/page verifiers and two unchanged native map roots; local output-log signing policy")
+	fmt.Fprintln(os.Stderr, "validated original point/page verifiers and unchanged native map roots; local output-log signing policy")
 }
