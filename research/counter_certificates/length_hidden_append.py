@@ -63,10 +63,16 @@ def read(old_root,start,old_end,new_end,appended,packet):
     if not new:
         require(not packet,'unused opening for an unchanged value root')
         return old_root
+    old,fresh=shape_pair(start,old_end,new,packet)
+    require(old==old_root,'old posting digest or certified right-spine shape differs')
+    return fresh
+
+
+def shape_pair(start,old_end,new,packet):
+    """Caller validates the nonempty ordered raw suffix and authenticates the returned old root."""
     H=len(new).bit_length()  # ceil(log2(k+1)), k>=1
-    if old_root is None:
-        require(not packet,'unexpected old proof for an authenticated absent key')
-        return suffix_root([],[],new,[],H,None)
+    if not packet:
+        return None,suffix_root([],[],new,[],H,None)
     src=Reader(packet)
     version=src.take(4)
     require(version in (b'LHA1',b'LHA2'),'wrong length-hidden append proof')
@@ -101,8 +107,8 @@ def read(old_root,start,old_end,new_end,appended,packet):
             current=TreeHash.join(src.take(32),current)
         peaks.append(current)
     src.done()
-    require(fold([*peaks,leaf(last)])==old_root,'old posting digest or certified right-spine shape differs')
-    return suffix_root(peaks[:high],peaks[high:],chain((last,),new),heights,H,carry)
+    old=fold([*peaks,leaf(last)])
+    return old,suffix_root(peaks[:high],peaks[high:],chain((last,),new),heights,H,carry)
 
 
 def make(cut,positions,k):

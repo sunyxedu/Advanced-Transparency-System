@@ -72,6 +72,13 @@ def read_known(old_root,start,old_end,new_end,new,packet,n):
 def read_control(old_root,start,old_end,new_end,new,packet):
     new=check_suffix(old_root,start,old_end,new_end,new,packet)
     require(old_root is not None and new,'cold controls require a genuine old value and a nonempty suffix')
+    old,fresh=control_pair(start,old_end,new,packet)
+    require(old==old_root,'old posting control differs')
+    return fresh
+
+
+def control_pair(start,old_end,new,packet):
+    """Caller validates the nonempty ordered raw suffix and authenticates the returned old root."""
     src=Reader(packet)
     tag=src.take(4)
     if tag==b'CNT1':
@@ -94,8 +101,7 @@ def read_control(old_root,start,old_end,new_end,new,packet):
                 node=src.take(32)
             peaks.append(node)
         src.done()
-        require(fold([*peaks,leaf(last)])==old_root,'old count opening differs')
-        return suffix_root([],peaks,chain((last,),new),heights,0,None)
+        return fold([*peaks,leaf(last)]),suffix_root([],peaks,chain((last,),new),heights,0,None)
     if tag==b'EFA1':
         n=natural(src)
         old=ef_decode(start,old_end,n,src.take(len(packet)-src.at))
@@ -119,5 +125,5 @@ def read_control(old_root,start,old_end,new_end,new,packet):
                 h+=1
             stack.append((h,node))
         return fold([node for _,node in stack])
-    require(append(old)==old_root,'original full position history differs')
-    return append(new)
+    before=append(old)
+    return before,append(new)
