@@ -169,7 +169,15 @@ def replay_native(source,trust,notes,signed,questions,dates,rows,mapper):
 
 def cold_read(trust,image,host,notes,mapper,questions,packet):
     from shared_window_genesis import records
-    fields=transport(packet)
+    if packet[:4]==b'PBJ1':
+        reader=Reader(packet[4:])
+        source_fields=transport(reader.take(reader.number(4)))
+        payload=transport(reader.take(len(reader.data)-reader.at))
+        require(type(source_fields) is list and len(source_fields)==2 and type(payload) is list and len(payload)==2,
+                'bad separately transported original source or query')
+        fields=[payload[0],*source_fields,payload[1]]
+    else:
+        fields=transport(packet)
     require(type(fields) is list and len(fields)==4 and type(fields[1]) is bytes,'invalid original BI session')
     tag,receipt,signed,body=fields
     require(tag in (b'RBcold01',b'PBcold01',b'PBreplay1'),'different required original BI authority')
@@ -177,6 +185,9 @@ def cold_read(trust,image,host,notes,mapper,questions,packet):
     if tag==b'RBcold01':
         return native.read(source,questions,body)[0]
     if tag==b'PBcold01':
+        if body[:8] in (b'PBsweep1',b'PBsweep2'):
+            from all_cutoff_window_service import read as read_sweep
+            return read_sweep(source,trust,mapper,questions,body)
         if body[:8]==b'PBcoord1':
             from coordinate_view_routing import read as read_coordinates
             return read_coordinates(source,trust,mapper,questions,body)
@@ -187,6 +198,7 @@ def cold_read(trust,image,host,notes,mapper,questions,packet):
             from progressive_issuer_views import read as read_scopes
             return read_scopes(source,trust,mapper,questions,body)
         return read(source,trust,mapper,questions,body)
+    require(mapper is not None,'full native replay requires the original mapper')
     dates,layout,tape=body
     require(type(dates) is list and dates and source[1].index==len(dates)
             and dates[-1]==source[1].state.size,'invalid full original BI replay range')
