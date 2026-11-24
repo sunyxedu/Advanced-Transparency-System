@@ -23,6 +23,7 @@ from rank_page_cover import Directory
 from vindex_cold_windows import authenticate_raw
 from vindex_external_audit import EMPTY
 from vindex_history import leaf
+from universal_posting_append import decode as universal_decode,make as universal_make
 from vindex_signed_extension import AREA, CUTS, signed_corpus
 
 
@@ -30,7 +31,9 @@ GUARDED_COUNT=('count','gap','ef','control','gcount','gbase')
 GUARDED_SHAPE=(*GUARDED_COUNT,'shape','mix','gshape','gmix')
 COUNT_CONTROLS=(*GUARDED_COUNT,'ncount','nbase')
 SHAPE_OPTIONS=(*GUARDED_SHAPE,'ncount','nbase','nshape','nmix')
-NEW=('gcount','gshape','gbase','gmix','ncount','nshape','nbase','nmix')
+UNIVERSAL_COUNT=(*COUNT_CONTROLS,'ucount','ubase')
+UNIVERSAL_SHAPE=(*SHAPE_OPTIONS,'ucount','ubase','ushape','umix')
+NEW=('gcount','gshape','gbase','gmix','ncount','nshape','nbase','nmix','ucount','ushape','ubase','umix')
 SOURCE=('count','gap','ef','control','shape','mix')
 COMPRESS=zstandard.ZstdCompressor(level=3)
 
@@ -46,19 +49,24 @@ def verified_pair(packet,old_size,new_size,suffix):
     values=check_suffix(None,0,old_size,new_size,suffix,packet)
     if not packet or packet[:4] in (b'LHA1',b'LHA2'):
         return shape_pair(0,old_size,values,packet)
+    if packet[:4]==b'UPA1':
+        proof=universal_decode(0,old_size,packet)
+        return proof.old_root,proof.roots(new_size,values,[len(values)])[0]
     if packet[:4] in (b'GCT1',b'GSH1',b'NCT1',b'NSH1'):
         return pair(0,old_size,values,packet)
     return control_pair(0,old_size,values,packet)
 
 
-def choices(old,candidate_count,candidate_shape,numeric_count,numeric_shape):
+def choices(old,candidate_count,candidate_shape,numeric_count,numeric_shape,universal_count,universal_shape):
     # Retain the old choice on byte ties: an existing tie rule should not
     # change compression and masquerade as an improvement in a new proof.
     base=min((old['count'],old['gap'],old['ef'],candidate_count),key=len)
     gm=min((base,old['shape'],candidate_shape),key=len)
     nb=min((base,numeric_count),key=len)
+    nm=min((nb,gm,numeric_shape),key=len);ub=min((nb,universal_count),key=len)
     return dict(gcount=candidate_count,gshape=candidate_shape,gbase=base,gmix=gm,
-                ncount=numeric_count,nshape=numeric_shape,nbase=nb,nmix=min((nb,gm,numeric_shape),key=len))
+                ncount=numeric_count,nshape=numeric_shape,nbase=nb,nmix=nm,ucount=universal_count,ushape=universal_shape,
+                ubase=ub,umix=min((ub,nm,universal_shape),key=len))
 
 
 def update_stats(stat,proofs):
@@ -66,7 +74,8 @@ def update_stats(stat,proofs):
     for k,data in proofs.items():stat[k]+=len(data)
     for a,b in [('gcount','count'),('gshape','shape'),('gshape','gcount'),('gbase','control'),('gmix','gbase'),('gmix','mix'),
                 ('ncount','gcount'),('ncount','count'),('nbase','gbase'),('nshape','gshape'),('nshape','ncount'),
-                ('nmix','nbase'),('nmix','gmix')]:
+                ('nmix','nbase'),('nmix','gmix'),('ucount','ncount'),('ushape','nshape'),('ushape','ucount'),
+                ('ubase','nbase'),('umix','ubase'),('umix','nmix')]:
         symbol='lt' if len(proofs[a])<len(proofs[b]) else 'gt' if len(proofs[a])>len(proofs[b]) else 'eq'
         stat[f'{a}_{symbol}_{b}']+=1
 
@@ -104,14 +113,17 @@ def archive():
             counted=make(earlier,rows,len(fresh),counted=True);shaped=make(earlier,rows,len(fresh),counted=False)
             numeric_count=make(earlier,rows,len(fresh),counted=True,ordinal_start=0)
             numeric_shape=make(earlier,rows,len(fresh),counted=False,ordinal_start=0)
-            proofs={**old,**choices(old,counted,shaped,numeric_count,numeric_shape)}
+            universal_count=universal_make(earlier,rows,len(fresh),start=0,counted=True)
+            universal_shape=universal_make(earlier,rows,len(fresh),start=0)
+            require(universal_decode(0,s,universal_count).known_count==begin,'counted universal proof lacks the true old count')
+            proofs={**old,**choices(old,counted,shaped,numeric_count,numeric_shape,universal_count,universal_shape)}
             for witness in set(proofs.values()):require(verified_pair(witness,s,t,fresh)==ref,'wrong old or extended native per-key root')
             for k in NEW:new_packets[i][k].append(proofs[k])
             update_stats(stats['all'],proofs)
             if begin:
                 update_stats(stats['already_present'],proofs)
                 update_stats(stats['one' if len(fresh)==1 else 'several'],proofs)
-                gain=len(proofs['nbase'])-len(proofs['nmix'])
+                gain=len(proofs['ubase'])-len(proofs['umix'])
                 record=dict(key=name.decode(),raw_range=[s,t],old_occurrences=begin,new_occurrences=len(fresh),
                             saved=gain,proof_bytes={k:len(proofs[k]) for k in proofs})
                 if best is None or best['saved']<gain:best=record
@@ -148,7 +160,8 @@ def archive():
     for framing in ('aux','aux_zstd3','split_bytes','joint_bytes','split_zstd3','joint_zstd3'):
         for label,arms in [('prior_counted',('count','gap','ef','control')),('prior_with_shape',SOURCE),
                            ('guarded_strong_counted',GUARDED_COUNT),('guarded_with_shape',GUARDED_SHAPE),
-                           ('ordinal_strong_counted',COUNT_CONTROLS),('ordinal_with_shape',SHAPE_OPTIONS)]:
+                           ('ordinal_strong_counted',COUNT_CONTROLS),('ordinal_with_shape',SHAPE_OPTIONS),
+                           ('universal_strong_counted',UNIVERSAL_COUNT),('universal_with_shape',UNIVERSAL_SHAPE)]:
             schedule=[min(arms,key=lambda arm:stage['fees'][arm][framing]) for stage in charges]
             # The split/joint modes use the same original receipt as the prior
             # measured harness. Auxiliary fees are kept separate from raw data.
@@ -156,7 +169,7 @@ def archive():
             if not framing.startswith('aux'):total+=len(shared)
             menus[label+'_'+framing]=dict(bytes=total,schedule=schedule)
     result=dict(source=source,official_size=official_size,final_native=root.hex(),common_source_bytes=len(shared),
-                protocol='GCT1/GSH1 and NCT1/NSH1 with the original ordinal floor 0; same native map cut per epoch; Zstd level 3',
+                protocol='GCT1/GSH1, NCT1/NSH1 and counted/finite UPA1; ordinal floor 0; same native map cut per epoch; Zstd3',
                 keys_by_update={key:dict(v) for key,v in stats.items()},epochs=charges,menus=menus,best_example=best,best_one_example=one)
     write_bytes(DEST/'guarded-report.json',(json.dumps(result,indent=2)+'\n').encode())
     print('guarded native comparisons',stats['all']['rows'],stats['one']['rows'],{k:v['bytes'] for k,v in menus.items() if k.endswith('joint_zstd3')},flush=True)
