@@ -27,9 +27,9 @@ def present(table, section, i):
     return bool(bits >> k & 1), int.from_bytes(row[:p], 'little')+(bits & ((1 << (k+1))-1)).bit_count()
 
 
-def factor(pairs):
+def factor(pairs, proper_count=None):
     """Return a representative per proper vertex, choosing public zero in its component."""
-    j = len(pairs)
+    j = len(pairs) if proper_count is None else proper_count
     forest = [-1]*(j+1)
 
     def find(v):

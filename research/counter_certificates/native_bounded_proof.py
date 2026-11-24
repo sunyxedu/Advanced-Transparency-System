@@ -16,11 +16,15 @@ def prove(db, epoch, names, cache=None, *, side=None):
     root = db._root_id(epoch)
     if root < 0:
         return b'VISP1\0\0\0', Counter()
-    nav, leaves, rules = {}, {}, {}
+    nav, leaves, rules, literal_positions = {}, {}, {}, {}
     work = Counter()
     def rule(v):
         if v not in rules:
-            rules[v] = cache.policy(v)
+            if cache.mixed:
+                rules[v] = cache.policy(v)
+            else:
+                literal_positions[v] = cache.literal_position(v)
+                rules[v] = int(literal_positions[v] is not None)
         return rules[v]
     def fork(v):
         if v not in nav:
@@ -58,7 +62,10 @@ def prove(db, epoch, names, cache=None, *, side=None):
             elif v >= db.j:
                 result.append(primitive(v))
             elif rule(v)&1:
-                result.append(cache.word(v))
+                if cache.mixed:
+                    result.append(cache.word(v))
+                else:
+                    result.append(cache.table.digest('words',literal_positions[v]))
                 work['literal_hits'] += 1
             else:
                 test,a,b = fork(v)
