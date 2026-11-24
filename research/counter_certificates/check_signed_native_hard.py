@@ -133,6 +133,23 @@ def scope_fields(binding):
             b64decode(fields[5].removeprefix(b'mpt-root '), validate=True))
 
 
+def audit_output_prefixes(reported):
+    """Check every already signature-verified output head against one authentic append order."""
+    ledger = Directory(TreeHash, True)
+    for serial, published in enumerate(reported,1):
+        row = next(iter(published['Windows'].values()))
+        binding = b64decode(row['Keys'],validate=True).split(b'\n\n',1)[1]
+        proof, signed = binding.split(b'\n\n',1)
+        parts = proof.splitlines()
+        require(parts[2] == f'index {serial-1}'.encode(),'wrong original output issuance index')
+        statement = b64decode(parts[1].removeprefix(b'extra '), validate=True)
+        ledger.append_leaf(TreeHash.leaf(statement))
+        name, size, root = signed.splitlines()[:3]
+        require(name == b'local.example/vindex-numeric-control' and int(size) == serial and
+                ledger.root() == b64decode(root,validate=True), 'one of the old signed output scopes forked')
+    return dict(issues=ledger.count,final_root=ledger.root().hex())
+
+
 def calendar(base, height, b, k, budget, inputs, binaries):
     rows, slots, raw, wasm, mapper_clock = inputs
     native, issuer, verifier = binaries
@@ -251,7 +268,8 @@ def calendar(base, height, b, k, budget, inputs, binaries):
                  input_records=len(rows), input_bytes=sum(map(len,rows)), primitive_tape_bytes=len(primitive),
                  root_catalogue_digest_words=len(dates), expected_native_victims=len(sampled), stock_reverified=stock,
                  mapper_calls=len(rows), continuous_mapper=mapper_clock, stock_rerun=issuance, native_hash_by_phase=phase,
-                 output_public_key_sha256=sha256(pub.read_bytes()).hexdigest(), storage=archives)
+                 output_public_key_sha256=sha256(pub.read_bytes()).hexdigest(), signed_output_history=audit_output_prefixes(reported),
+                 storage=archives)
     return folder, old, jobs, stats
 
 
@@ -447,6 +465,7 @@ if __name__=='__main__':
         print(json.dumps(time_archive(int(sys.argv[2]), int(sys.argv[3]))))
     else:
         parser=argparse.ArgumentParser(description=__doc__)
+        parser.add_argument('--audit-existing',action='store_true')
         parser.add_argument('--height',type=int,default=8)
         parser.add_argument('--batch',type=int,nargs='+',default=[1,2,4])
         parser.add_argument('--keys',type=int,default=8)
@@ -455,6 +474,19 @@ if __name__=='__main__':
         a=parser.parse_args()
         base=BASE/str(1<<a.height)
         base.mkdir(parents=True,exist_ok=True)
+        if a.audit_existing:
+            from public_repair_service import unwire
+            for size in a.batch:
+                folder=base/('batch'+str(size))
+                report=folder/'verified.json'
+                data=json.loads(report.read_text())
+                captured=unwire((folder/'stock.wire').read_bytes())
+                require(sha256((folder/'output.key').read_bytes()).hexdigest()==data['output_public_key_sha256'],
+                        'registered synthetic operator changed')
+                data['signed_output_history']=audit_output_prefixes(captured)
+                report.write_text(json.dumps(data,indent=2)+'\n')
+                print(folder,data['signed_output_history'])
+            sys.exit()
         binaries=tools(base)
         inputs=generate(base,a.height,binaries[1])
         for batch in a.batch:
