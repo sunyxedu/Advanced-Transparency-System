@@ -27,12 +27,26 @@ CODECS = ('plain', 'zstd9', 'deflate9', 'brotli11', 'zstd22', 'xz9')
 ZSTD = zstandard.ZstdDecompressor()
 
 
+def wrap(packet, codec):
+    if codec == 'empty':
+        require(not packet, 'nonempty source packet')
+        return b''
+    if codec == 'plain':
+        data = packet
+    elif codec.startswith('zstd'):
+        data = zstandard.ZstdCompressor(level=int(codec[4:])).compress(packet)
+    elif codec == 'deflate9':
+        data = zlib.compress(packet, 9)
+    elif codec == 'brotli11':
+        data = brotli(packet, b'')
+    else:
+        require(codec == 'xz9', 'unknown encoder')
+        data = lzma.compress(packet, preset=9)
+    return bytes([CODECS.index(codec)]) + data
+
+
 def transports(packet):
-    if not packet:
-        return [(b'', 'empty')]
-    frames = [packet, zstandard.ZstdCompressor(level=9).compress(packet), zlib.compress(packet, 9),
-              brotli(packet, b''), zstandard.ZstdCompressor(level=22).compress(packet), lzma.compress(packet, preset=9)]
-    return [(bytes([i]) + body, CODECS[i]) for i, body in enumerate(frames)]
+    return [(wrap(packet, c), c) for c in (CODECS if packet else ('empty',))]
 
 
 def unpack(wire):
