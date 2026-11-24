@@ -135,3 +135,68 @@ class PreparedSource:
             if len(packet)<len(best[0]):
                 best=packet,tag
         return best[0],best[1],fees
+
+    def separated(self,program,hint_bytes):
+        """Detach the already self-delimiting original raw acquisition from its metadata."""
+        from monotone_graph import Reader
+        import external_prefix_caps as wire
+        r=Reader(program)
+        tag=r.take(8)
+        require(tag in (b'PBmulti2',b'PBsweep1',b'PBsweep2'),'unsupported field layout')
+        r.take(8)
+        if tag!=b'PBmulti2':
+            r.take(hint_bytes)
+        r.take(r.number(4))
+        split=r.at
+        raw=r.take(r.number(4))
+        meta=wire.encode([program[:split],program[r.at:]])
+        coded=min((b'RC1'+meta,b'RZ1'+self.compress.compress(meta)),key=len)
+        return b'PBE2'+self.prefix[4:]+frame(coded)+raw
+
+    def priced_first(self,questions,*,pair,allow_replay=False,check_all=False):
+        """Return a verified-source packet and an auditable physical lower bound for its alternatives."""
+        from progressive_issuer_views import fields
+        b=OrderedBatch(self.data,questions,raw_model='record' if self.raw_archive is not None else 'whole',
+                       raw_archive=self.raw_archive)
+        lower=len(self.prefix)+4+b.raw.cost(0)
+        fees={}
+        if allow_replay and self.replay is not None:
+            best=self.replay,'replay'
+            fees['replay']=len(self.replay)
+            if not check_all and len(self.replay)<=lower:
+                return best[0],best[1],lower,fees
+        else:
+            best=None
+        def submit(label,program):
+            nonlocal best
+            packet=self.separated(program,len(b.hints))
+            fees[label]=len(packet)
+            require(len(packet)>=lower,'violated physical raw-acquisition lower bound')
+            if best is None or len(packet)<len(best[0]):
+                best=packet,label
+
+        ends=[s.size for s in self.data.views['ordinary']]
+        earliest=[bisect_left(ends,q[2]) for q in b.qs]
+        candidates={'terminal':([b.last.index]*len(b.qs)),'earliest':earliest}
+        for label,choices in candidates.items():
+            used=defaultdict(list)
+            for e,q in zip(choices,b.qs,strict=True):
+                used[e].append(q)
+            body=bytearray(b'PBmulti2'+pack('>Q',0)+frame(b.prelude(used))+frame(b.raw.encode(0)))
+            for e in choices:
+                body.extend(e.to_bytes(b.view_width,'big'))
+            for e,sub in sorted(used.items()):
+                path,program,_=fields(self.data,e,sub)
+                body.extend(frame(path)+frame(program))
+            submit(label,bytes(body))
+        model=AllCutoffs(b,pair)
+        if allow_replay:
+            cost,h,path,_=model.bounded()
+        elif model.candidates[0]==0:
+            fee,path=model.static(0)
+            h=0;cost=model.rawfees[h]+fee
+        else:
+            return best[0],best[1],lower,fees
+        for ranked,label in ((False,'ordered'),(True,'ranked')):
+            submit(label,model.message(cost,h,path,ranked=ranked))
+        return best[0],best[1],lower,fees

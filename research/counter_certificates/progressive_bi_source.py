@@ -169,7 +169,16 @@ def replay_native(source,trust,notes,signed,questions,dates,rows,mapper):
 
 def cold_read(trust,image,host,notes,mapper,questions,packet):
     from shared_window_genesis import records
-    if packet[:4]==b'PBJ1':
+    if packet[:4]==b'PBE2':
+        reader=Reader(packet[4:])
+        source_fields=transport(reader.take(reader.number(4)))
+        sections=transport(reader.take(reader.number(4)))
+        require(type(source_fields) is list and len(source_fields)==2 and type(sections) is list
+                and len(sections)==2 and all(type(v) is bytes for v in sections),'invalid raw-separated native packet')
+        require(sections[0][:8] in (b'PBmulti2',b'PBsweep1',b'PBsweep2'),'unsupported separated native program')
+        raw=reader.take(len(reader.data)-reader.at)
+        fields=[b'PBcold01',*source_fields,sections[0]+frame(raw)+sections[1]]
+    elif packet[:4]==b'PBJ1':
         reader=Reader(packet[4:])
         source_fields=transport(reader.take(reader.number(4)))
         payload=transport(reader.take(len(reader.data)-reader.at))
