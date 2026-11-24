@@ -137,6 +137,9 @@ class Choice:
                      for v in self.wanted if self.relative.get(v) != v}
         self.seeds = len(set(self.relative.values()))
         require(len(self.paid) == len(self.wanted)-self.seeds, 'incorrect restricted native custody')
+        for known,wanted in edges:
+            word,masked = self.side(known,wanted)
+            require((xor(known,word) if masked else word) == wanted, 'unrecovered authentic legacy sibling')
 
     def side(self, known, requested):
         if requested in self.relative:
