@@ -219,22 +219,22 @@ def hardest_request(states):
 
 def posting_transition(states,bykey,parsed):
     # A separate optional transport between genuine per-key RFC roots. This
-    # prices the authenticated count and next-rank boundary when neither is
-    # already held by a reader. It certifies no arbitrary newly mapped entry.
+    # checks the independently known honest counts and next-rank boundary.
+    # An opaque native page alone need not certify the claimed numeric count.
     key='github.com/kubernetes/kubernetes';a=CUTS.index(65536);z=len(CUTS)-1
     ps=bykey[key];old=bisect_left(ps,CUTS[a]);new=bisect_left(ps,CUTS[z]);tree=Directory(TreeHash,True)
     for p in ps:tree.append_leaf(TreeHash.leaf(p.to_bytes(8,'big')))
     old_root=tree.at(old).root;new_tree=tree.at(new);new_root=new_tree.root
     older,newer=parsed[key][a][0],parsed[key][z][0]
     require(older.end==old and newer.end==new and fold(older.frontier(old)[0])==old_root and
-            fold(newer.frontier(new)[0])==new_root,'incorrect authenticated posting count')
+            fold(newer.frontier(new)[0])==new_root,'independently known count disagrees with this genuine page')
     relation=consistency_path(new_tree,old);boundary=inclusion_path(new_tree,old)
     verify_consistency(old,new,old_root,new_root,relation)
     verify_inclusion(new,old,TreeHash.leaf(ps[old].to_bytes(8,'big')),new_root,boundary)
     require(ps[old-1]<CUTS[a]<=ps[old],'wrong first appended position')
     old_page=states[key][a][2][0][0];new_page=states[key][z][2][0][0]
     return dict(key=key,old_size=CUTS[a],new_size=CUTS[z],old_postings=old,new_postings=new,last_old=ps[old-1],first_new=ps[old],
-                old_page_bytes=len(old_page),new_page_bytes=len(new_page),per_key_consistency_words=len(relation),
+                count_scope='old and new numeric counts known from the full source replay',old_page_bytes=len(old_page),new_page_bytes=len(new_page),per_key_consistency_words=len(relation),
                 next_rank_inclusion_words=len(boundary),count_pages_and_relation_cbor_bytes=len(encode([old_page,new_page,relation,ps[old],boundary])))
 
 
