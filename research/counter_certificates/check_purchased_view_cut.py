@@ -1,11 +1,13 @@
 """Exhaustively price raw subsets, native boundaries and their shared literal dependencies."""
 
+from fractions import Fraction
 from itertools import product
 from random import Random
 
 from dual_native_cut import Expressions
 from historical_raw_prices import Archive
 from purchased_view_cut import Terms, exact_raw, solve
+from purchased_view_curve import supported
 from reader_raw_cover import RawCover, read_cover
 from reader_record_prices import Records
 
@@ -87,6 +89,22 @@ def check():
                 lex_n = solve(cover, required, terms, native_weight=raw_span + 1)
                 assert (len(lex_r.raw), len(lex_r.native)) == r_first
                 assert (len(lex_n.raw), len(lex_n.native)) == n_first
+                if q < 2:
+                    # Every extreme point is the unique optimum for an open interval of slopes.
+                    # A rational midpoint between successive pairwise ties covers every such interval.
+                    steps = {0}
+                    pareto = []
+                    for p in sorted(pairs):
+                        if not pareto or p[1] < pareto[-1][1]:
+                            pareto.append(p)
+                    for a, b in product(pareto, repeat=2):
+                        if a[0] < b[0]:
+                            steps.add(Fraction(a[1] - b[1], b[0] - a[0]))
+                    steps = sorted(steps)
+                    slopes = [(l + r) / 2 for l, r in zip(steps, steps[1:])] + [steps[-1] + 1]
+                    extremes = {min(pareto, key=lambda p: slope * p[0] + p[1]) for slope in slopes}
+                    curve, _ = supported(cover, required, terms)
+                    assert set(curve) == extremes and len(curve) <= 1 + len(set(terms.purchases.values()) - required)
                 if q == 0:
                     for rw, nw in ((3, 1), (1, 5)):
                         weighted = solve(cover, required, terms, raw_weight=rw, native_weight=nw)
