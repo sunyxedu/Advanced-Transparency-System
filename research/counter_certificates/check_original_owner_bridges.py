@@ -14,6 +14,7 @@ from ct_cold_disclosure import TreeHash
 from external_prefix_caps import encode, decode
 from original_extension_indexes import build_case
 from owner_bucket_bridges import Archive, content, hashed, local_path, read_local, read_monitor, read_range, LOW, HIGH
+from owner_bucket_wire import pack, unpack
 from vindex_history import verify_raw_records
 
 
@@ -73,7 +74,12 @@ def run(case, end, profile='fixed'):
                     packet = arc.monitor(a,top,p,q,previous,independent=independent,live_only=True)
                     read_monitor(t.anchor,cap,p,q,val,decode(encode(packet)),previous,
                                  prior_tables=pins if independent else None,live_only=True)
+                    smaller = pack(t.anchor,cap,p,q,val,packet,previous)
+                    restored = unpack(t.anchor,cap,p,q,val,decode(encode(smaller)),previous)
+                    read_monitor(t.anchor,cap,p,q,val,restored,previous,
+                                 prior_tables=pins if independent else None,live_only=True)
                     counts[regime+'_'+name+'_bytes'] += size(packet)
+                    counts[regime+'_'+name+'_compact_bytes'] += size(smaller)
                     counts[regime+'_'+name+'_outer_siblings'] += sum(map(len,packet[0]))
                 plain = []
                 a0, n0 = a, top
@@ -86,6 +92,7 @@ def run(case, end, profile='fixed'):
                     n0 //= 2
                     a0 += n0 if p >= a0+n0 else 0
                 counts[regime+'_direct_sorted_bytes'] += size(plain)
+                counts[regime+'_direct_sorted_compact_bytes'] += size([x[1] for x in plain])
                 counts[regime+'_owner_contacts'] += 1
                 previous = top
 

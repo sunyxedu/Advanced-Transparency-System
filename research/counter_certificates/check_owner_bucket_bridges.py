@@ -6,6 +6,7 @@ from random import Random
 
 from external_prefix_caps import decode, encode
 from owner_bucket_bridges import Archive, LOW, HIGH, Table, audit, capacity, read_monitor, read_range
+from owner_bucket_wire import pack, unpack
 
 
 def rejected(fn):
@@ -47,6 +48,11 @@ def check():
                         proof = decode(encode(arc.monitor(a,n,p,q,old,independent=direct)))
                         read_monitor(tab.anchor,cap,p,q,v,proof,old,prior_tables=pins if direct else None)
                         checks['memberships'] += 1
+                        live = arc.monitor(a,n,p,q,old,independent=direct,live_only=True)
+                        packed = pack(tab.anchor,cap,p,q,v,live,old)
+                        restored = unpack(tab.anchor,cap,p,q,v,decode(encode(packed)),old)
+                        read_monitor(tab.anchor,cap,p,q,v,restored,old,prior_tables=pins if direct else None,live_only=True)
+                        checks['compact_live_memberships'] += 1
                 wrong = bytes(x ^ 1 for x in v)
                 rejected(lambda: read_monitor(tab.anchor,cap,p,q,wrong,arc.monitor(a,n,p,q)))
                 checks['wrong_owner_value'] += 1
@@ -86,6 +92,11 @@ def check():
         packet[0][0], packet[1][0][1] = lookup.opening(0), spoof[0]
         rejected(lambda: read_monitor(dishonest,cap,p,q,v,packet))
         checks['false_locally_audited_payload'] += 1
+        q,v = arc.rows[0]
+        compact = decode(encode(pack(tab.anchor,cap,0,q,v,arc.monitor(0,32,0,q,live_only=True))))
+        compact[1][0].append(b'extra')
+        rejected(lambda: unpack(tab.anchor,cap,0,q,v,compact))
+        checks['extra_compact_field'] += 1
     return dict(checks)
 
 
