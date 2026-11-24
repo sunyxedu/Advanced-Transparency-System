@@ -271,7 +271,7 @@ def verify(root,names,packet,*,widths=None):
                     want.append(j)
         if want:
             parts=[symbols[ids[j]] for j in want]
-            literal=widths is not None and h<=len(widths) and widths[h-1] is None
+            literal=widths is not None and 0<h<=len(widths) and widths[h-1] is None
             if coded and h and len(ids)<=65536 and not literal:
                 if widths is not None:
                     require(h<=len(widths) and len(missing)<=widths[h-1],'proof outside selected erasure policy')
