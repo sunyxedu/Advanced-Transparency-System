@@ -60,6 +60,21 @@ def _side_step(before,after,closing):
     return skipped,(len(after),sum(closing.values()))
 
 
+def _spec(m,left,right,fees,licence):
+    if type(m) is not int or m<0:
+        raise ValueError('invalid atom count')
+    p=tuple(licence)
+    if len(p)!=4 or not all(map(_amount,p)):
+        raise ValueError('invalid licence cost indexed by exact used-source mask')
+    if fees is None:
+        fees=[(0,0)]*m
+    if len(fees)!=m or any(len(values)!=2 or not all(map(_amount,values)) for values in fees):
+        raise ValueError('invalid per-atom fees')
+    track=(p[0]!=p[1] or p[2]!=p[3],p[0]!=p[2] or p[1]!=p[3])
+    ends=_endings(m,left,right)
+    return p,fees,ends,_boundaries(m,ends,track),track
+
+
 class _Leaf:
     def __init__(self,before,after,closing,fees):
         steps=[_side_step(before[c],after[c],closing[c]) for c in (0,1)]
@@ -122,21 +137,9 @@ class _Product:
 class IntervalAssignment:
     """Per-side Periods are separately billed. None forbids a color or an exact used-source mask."""
     def __init__(self,m,left,right,*,fees=None,licence=(0,0,0,0)):
-        if type(m) is not int or m<0:
-            raise ValueError('invalid atom count')
-        self.licence=tuple(licence)
-        if len(self.licence)!=4 or not all(map(_amount,self.licence)):
-            raise ValueError('invalid licence cost indexed by exact used-source mask')
-        if fees is None:
-            fees=[(0,0)]*m
-        if len(fees)!=m or any(len(values)!=2 or not all(map(_amount,values)) for values in fees):
-            raise ValueError('invalid per-atom fees')
-        p=self.licence
-        track=(p[0]!=p[1] or p[2]!=p[3],p[0]!=p[2] or p[1]!=p[3])
+        self.licence,fees,ends,cuts,track=_spec(m,left,right,fees,licence)
         self.m=m
         self.active=[True]*m
-        ends=_endings(m,left,right)
-        cuts=_boundaries(m,ends,track)
         self.max_crossing=tuple(max(len(s[c])-int(track[c]) for s in cuts) for c in (0,1))
         self.max_states=max((1+len(s[0]))*(1+len(s[1])) for s in cuts)
         self.final_masks=[int(l>0)+2*int(r>0) for l in range(1+len(cuts[m][0])) for r in range(1+len(cuts[m][1]))]
@@ -221,13 +224,17 @@ class Sweep:
     choices:tuple|None
 
 
-def sweep(expires,left,right,points,*,fees=None,licence=(0,0,0,0)):
+def sweep(expires,left,right,points,*,fees=None,licence=(0,0,0,0),compact=True,switch_tiers=None):
     """An atom is active iff expiry > h. Points give each considered (h, genuine raw acquisition cost)."""
     expires=tuple(expires)
     if any(type(h) is not int or h<0 for h in expires):
         raise ValueError('invalid expiry')
     m=len(expires)
-    machine=IntervalAssignment(m,left,right,fees=fees,licence=licence)
+    if compact or switch_tiers is not None:
+        from dynamic_predecessor_assignment import CompactIntervalAssignment
+        machine=CompactIntervalAssignment(m,left,right,fees=fees,licence=licence,switch_tiers=switch_tiers)
+    else:
+        machine=IntervalAssignment(m,left,right,fees=fees,licence=licence)
     order=sorted(range(m),key=expires.__getitem__)
     at=0
     previous=-1
@@ -236,9 +243,15 @@ def sweep(expires,left,right,points,*,fees=None,licence=(0,0,0,0)):
     for h,raw in points:
         if type(h) is not int or not previous<h or not _amount(raw):
             raise ValueError('expected increasing nonnegative cutoffs and raw prices')
+        old=at
         while at<m and expires[order[at]]<=h:
-            machine.set_active(order[at],False)
             at+=1
+        if old<at:
+            if compact or switch_tiers is not None:
+                machine.remove_many(order[old:at])
+            else:
+                for j in range(old,at):
+                    machine.set_active(order[j],False)
         native=machine.cost()
         total=None if raw is None or native is None else raw+native
         result.append((h,total))
