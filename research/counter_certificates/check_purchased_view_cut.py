@@ -76,6 +76,11 @@ def check():
                 plan = solve(cover, required, terms)
                 dense = solve(cover, required, terms, sparse=False)
                 assert len(plan.raw) + len(plan.native) == expected == len(dense.raw) + len(dense.native)
+                if q == 0:
+                    for rw, nw in ((3, 1), (1, 5)):
+                        weighted = solve(cover, required, terms, raw_weight=rw, native_weight=nw)
+                        assert rw * len(weighted.raw) + nw * len(weighted.native) == min(
+                            rw * r + nw * s for chosen, r in raw.items() for s, used in native if used <= chosen)
                 assert plan.vertices <= dense.vertices and plan.implications <= dense.implications
                 assert read_cover(n, 0, cover.root.digest, plan.raw) == {p: rows[p] for p in plan.bought}
                 raw_first = cover.encode(0)

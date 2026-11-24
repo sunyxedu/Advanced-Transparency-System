@@ -202,8 +202,10 @@ def emit_clusters(cover, cluster, positions, selected):
     return bytes(out), frozenset(bought)
 
 
-def solve(cover, required, terms=None, *, sparse=True):
+def solve(cover, required, terms=None, *, sparse=True, raw_weight=1, native_weight=1):
     """Exact combined raw and native wire bytes, before optional whole-message compression."""
+    require(type(raw_weight) is int and raw_weight > 0 and type(native_weight) is int and native_weight > 0,
+            'invalid positive wire weights')
     graph = SparseClosure()
     pos = {}
 
@@ -231,7 +233,8 @@ def solve(cover, required, terms=None, *, sparse=True):
         raw(cover.root)
     require(all(p in pos for p in required), 'missing mandatory original position')
     graph.fixed.extend((pos[p], True) for p in required)
-    constant = 1
+    graph.costs = [fee * raw_weight for fee in graph.costs]
+    constant = raw_weight
     decisions = []
     if terms is not None:
         nodes = terms.tree.nodes
@@ -239,12 +242,12 @@ def solve(cover, required, terms=None, *, sparse=True):
             (v.parent is None) == (i == terms.root) for i, v in enumerate(nodes)),
             'expected one rooted native expression')
         opaque = [len(v.opaque) if v.opaque is not None else 0 for v in nodes]
-        constant += opaque[terms.root]
+        constant += native_weight * opaque[terms.root]
         # A selected expansion replaces its opaque term by a prefix and opaque children.
         for i, v in enumerate(nodes):
             fee = (len(v.prefix) + sum(opaque[c] for c in v.children) - opaque[i]
                    if v.prefix is not None else 0)
-            decisions.append(graph.node(fee))
+            decisions.append(graph.node(native_weight * fee))
         for i, v in enumerate(nodes):
             x = decisions[i]
             if v.parent is not None:
@@ -275,6 +278,6 @@ def solve(cover, required, terms=None, *, sparse=True):
     expanded = {i for i, x in enumerate(decisions) if chosen[x]}
     native = terms.emit(expanded) if terms is not None else b''
     used = frozenset(terms.purchases[i] for i in expanded if i in terms.purchases) if terms else frozenset()
-    require(len(raw_packet) + len(native) == constant + price and used <= bought,
+    require(raw_weight * len(raw_packet) + native_weight * len(native) == constant + price and used <= bought,
             'minimum cut differs from emitted evidence')
     return Plan(raw_packet, native, bought, used, len(graph.costs), len(graph.arcs))
