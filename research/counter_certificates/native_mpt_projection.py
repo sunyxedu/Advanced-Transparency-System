@@ -194,16 +194,145 @@ class Opened:
         return v if positive else None,tip+b''.join(reversed(route))
 
 
+def path_only(db,epoch,names,*,cached=None,expand_leaves=False,parent_xor=None):
+    """Serve an ordinary old multiproof from its routed paths; no full-snapshot shape is constructed."""
+    root=db._root_id(epoch)
+    require(names and all(map(valid_name,names)),'invalid original name request')
+    nav={}
+    leaves={}
+    def fork(v):
+        if v not in nav:
+            site=db.meta.rank('branch_sites',v)-1
+            b=db.meta.number('bits',site)
+            nav[v]=(b,*db._children(v))
+        return nav[v]
+    def terminal(v):
+        if v not in leaves:
+            k,ticket=db._leaf(v)
+            leaves[v]=k,ticket[-1]
+        return leaves[v]
+    opened=set()
+    for name in names:
+        v=root
+        while v>=0:
+            opened.add(v)
+            if v>=db.j:
+                break
+            b,left,right=fork(v)
+            v=right if bit(name,b) else left
+    info=Counter()
+    def hidden(v):
+        stack=[(v,False)]
+        labels=[]
+        while stack:
+            w,closing=stack.pop()
+            if closing:
+                r=labels.pop()
+                labels[-1]=mpt_join(fork(w)[0],labels[-1],r)
+                info['regenerated_forks']+=1
+            elif w>=db.j:
+                labels.append(mpt_leaf(*terminal(w)))
+                info['regenerated_leaf_hashes']+=1
+            else:
+                word=None if cached is None else cached(w)
+                if word is not None:
+                    labels.append(word)
+                else:
+                    _,a,b=fork(w)
+                    stack.extend(((w,True),(b,False),(a,False)))
+        return labels[0]
+    program=bytearray()
+    added=bytearray()
+    holes=[]
+    todo=[(root,-1)] if root>=0 else []
+    while todo:
+        v,parent=todo.pop()
+        if v not in opened and (not expand_leaves or v>=db.j):
+            program.append(0)
+            holes.append((parent,v))
+        elif v<db.j:
+            b,a,z=fork(v)
+            program.extend(varint(b+2))
+            todo.extend(((z,b),(a,b)))
+        else:
+            k,value=terminal(v)
+            program.extend(b'\1'+varint(len(k))+k+value)
+    masked=-1
+    if holes and parent_xor is not None:
+        require(not expand_leaves,'cannot combine a native leaf expansion with a masked branch')
+        b=min(b for b,_ in holes)
+        masked=next(i for i,(branch,_) in enumerate(holes) if branch==b)
+        mask=int.from_bytes(parent_xor(epoch,b),'little')
+    for i,(parent,v) in enumerate(holes):
+        if i==masked and v<db.j:
+            added.extend(bytes(32))
+            continue
+        word=hidden(v)
+        if masked>=0 and parent==b and v>=db.j:
+            mask^=int.from_bytes(word,'little')
+        added.extend(word)
+    if masked>=0:
+        added[32*masked:32*(masked+1)]=mask.to_bytes(32,'little')
+    info.update(program_bytes=len(program),sibling_bytes=len(added),hidden_frontiers=len(added)//32,
+                split_mask_words=int(masked>=0),
+                navigation_forks=len(nav))
+    return bytes(b'VISP1'+bytes([2 if masked>=0 else 0])+varint(len(program))+program+b'\0'+added),info
+
+
+def _split_verify(tree,bits,terms,symbols):
+    """All other hidden subtrees lie strictly below the first partially opened split."""
+    parents={}
+    for i,b in enumerate(bits):
+        if b is not None:
+            for child in (i+1,tree.right[i]):
+                if child in symbols:
+                    parents[child]=i
+    require(parents and len(parents)==len(symbols),'empty or uncontained masked side')
+    hole=min(parents,key=lambda i:(bits[parents[i]],i))
+    parent=parents[hole]
+    split=bits[parent]
+    recovered=int.from_bytes(symbols[hole],'little')
+    deferred=[]
+    values={}
+    stats=Counter()
+    for i in reversed(range(len(bits))):
+        b=bits[i]
+        if b is None:
+            if i in terms:
+                values[i]=mpt_leaf(*terms[i])
+                stats['native_leaves']+=1
+            elif i!=hole:
+                values[i]=symbols[i]
+        else:
+            a,z=i+1,tree.right[i]
+            if b==split:
+                for child in (a,z):
+                    if child!=hole and (bits[child] is not None or child in symbols):
+                        require(child in values,'masked parent split is not an antichain')
+                        recovered^=int.from_bytes(values[child],'little')
+                        stats['xor_operands']+=1
+            if a in values and z in values:
+                values[i]=mpt_join(b,values[a],values[z])
+                stats['native_forks']+=1
+            else:
+                deferred.append(i)
+    values[hole]=recovered.to_bytes(32,'little')
+    for i in deferred:
+        values[i]=mpt_join(bits[i],values[i+1],values[tree.right[i]])
+        stats['native_forks']+=1
+    return values,stats
+
+
 def verify(root,names,packet,*,widths=None):
     """Reconstitute a conventional visible native proof. A width policy only chooses the wire interpretation."""
     src=Reader(packet)
     require(src.take(5)==b'VISP1','invalid old root side-proof format')
     coded=src.number(1)
-    require(coded in (0,1),'unknown coded side layout')
+    require(coded in (0,1,2),'unknown coded side layout')
     instructions=Reader(src.take(natural(src)))
     count=natural(src)
     hint=src.take((count+7)//8)
-    require((coded or not count) and (not count%8 or hint[-1]>>(count%8)==0),'noncanonical hidden shape')
+    require((coded==1 or not count) and (not count%8 or hint[-1]>>(count%8)==0),'noncanonical hidden shape')
     if not len(instructions.data):
         src.done()
         require(root==EMPTY and not coded and not count,'nonempty claimed empty native tree')
@@ -236,7 +365,7 @@ def verify(root,names,packet,*,widths=None):
                     b=op-2
                     require(last<b<8192,'non-increasing native fork')
         fork=b is not None
-        if private and coded:
+        if private and coded==1:
             require(taken<count,'incomplete hidden topology')
             fork=bool((hint[taken//8]>>(taken%8))&1)
             taken+=1
@@ -249,6 +378,13 @@ def verify(root,names,packet,*,widths=None):
     tree=Shape(forks)
     symbols={i:src.take(32) for i in holes}
     src.done()
+    if coded==2:
+        values,stats=_split_verify(tree,bits,term,symbols)
+        require(values[0]==root,'old native root differs after split-XOR decoding')
+        result=Opened(root,bits,tree.right,term,values)
+        for name in names:
+            result.lookup(name)
+        return result,stats
     values={}
     stats=Counter()
     for h in sorted(tree.layers):

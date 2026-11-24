@@ -20,11 +20,13 @@ class _Node:
 
 
 class LiveVIndex:
-    def __init__(self):
+    def __init__(self,*,split_checks=False):
         self.top=None
         self.root=EMPTY
         self.nodes={}
         self.tickets={}
+        self.split_checks=split_checks
+        self.split_delta={}
         self.stats=dict(touched=0,new_keys=0,leaf_hashes=0,fork_hashes=0,removed_forks=0)
 
     def fetch(self,digest):
@@ -73,6 +75,7 @@ class LiveVIndex:
                         mid=bisect_left(coded,bound,a,b)
                         todo.extend(((node.right,mid,b),(node.left,a,mid)))
         forks=[]
+        split_delta={}
         if keys:
             nodes=[]
             tests=[]
@@ -97,12 +100,24 @@ class LiveVIndex:
             while tests:
                 reduce()
             require(len(nodes)==1,'incomplete native VIndex publication')
+            if self.split_checks:
+                def toggle(node):
+                    if node.test is None:
+                        return
+                    for child in (node.left,node.right):
+                        if child.test is not None:
+                            split_delta[node.test]=split_delta.get(node.test,0)^int.from_bytes(child.digest,'little')
+                for h in discarded:
+                    toggle(self.nodes[h])
+                for node in forks:
+                    toggle(node)
             for digest in discarded:
                 del self.nodes[digest]
             self.nodes.update((m.digest,m) for m in (*fresh_leaves,*forks))
             self.top=nodes[0]
             self.root=self.top.digest
         self.tickets.update(updates)
+        self.split_delta={b:v.to_bytes(32,'little') for b,v in split_delta.items() if v}
         self.stats=dict(touched=len(updates),new_keys=born,leaf_hashes=len(keys),fork_hashes=len(forks),
                         removed_forks=len(discarded)-(len(keys)-born))
         return self.root
