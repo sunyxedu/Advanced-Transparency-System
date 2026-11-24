@@ -74,6 +74,14 @@ class Disclosure:
         self._learn(x)
         self.drain()
 
+    def supply(self, nodes):
+        for x in nodes:
+            require(x in self.paths.members, 'nonprivate native disclosure seed')
+            if not self.known[x]:
+                self.seeds.append(x)
+                self._learn(x)
+        self.drain()
+
     def drain(self):
         g = self.paths
         while self.queue:
@@ -120,4 +128,25 @@ class Disclosure:
             if not self.known[x]:
                 self.seed(x)
         require(len(self.steps) + len(self.seeds) == len(g.members), 'incomplete disclosure of native versions')
+        return self
+
+    def chronological(self, epochs):
+        """Supply a first-pair seed only while both children actually remain unknown."""
+        g = self.paths
+        births = [None] * g.j
+        for t, parents in enumerate(epochs):
+            for p in parents:
+                require(births[p] is None, 'native parent occurred twice in birth schedule')
+                births[p] = t
+        require(all(t is not None for t in births), 'missing immutable parent birth')
+        def order(v):
+            return births[v], g.mass[v], v
+        for nodes in g.floating.values():
+            self.seed(min(nodes, key=order))
+        for parents in epochs:
+            for p in parents:
+                a, b = g.pairs[p]
+                if max(a, b) < g.j and not self.known[a] and not self.known[b]:
+                    self.seed(min((a,b), key=order))
+        require(len(self.steps) + len(self.seeds) == len(g.members), 'historical seed schedule is incomplete')
         return self
