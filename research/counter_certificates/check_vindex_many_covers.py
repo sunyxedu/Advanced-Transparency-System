@@ -19,13 +19,20 @@ from packed_digit_runs import require
 from vindex_external_audit import ExternalAudit
 from vindex_history import Page,fold
 from vindex_numeric_windows import numeric_endpoint
-from vindex_page_cover import Demand,Offer,minimum,named_price,offers
+from vindex_page_cover import minimum as tree_minimum,named_price,offers
+from vindex_linear_cover import minimum,AppendMin
 
 AREA=Path('tmp/many-vindex-pages-2026-11-24')
 
 
 def synthetic():
     rng=Random(5793)
+    for n in (1,3,59,257,1025):
+        m=AppendMin(n)
+        for i in range(n):
+            m.append(rng.randrange(21))
+            for l in (0,rng.randrange(i+1),i):
+                assert m.argmin(l,i+1)==min(range(l,i+1),key=m.values.__getitem__)
     tests=shared=0
     for _ in range(230):
         n=rng.randrange(5,15)
@@ -46,7 +53,8 @@ def synthetic():
         options=[[None]+[s for s in items if s.view==i] for i in range(len(states))]
         for whole in (False,True):
             cost,chosen=minimum(req,items,whole=whole)
-            require(named_price(states,chosen)==cost,'selected offers still double-counted shared pages')
+            require(named_price(states,chosen)==cost==tree_minimum(req,items,whole=whole)[0],
+                    'linear interval optimizer or shared-response fee differs')
             oracle=None
             for selection in product(*options):
                 selected=tuple(o for o in selection if o is not None)
