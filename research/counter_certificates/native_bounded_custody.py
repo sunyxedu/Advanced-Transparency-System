@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from native_bounded_cache import Plan, bounds, literal_controls, prune_mixed
+from native_bounded_cache import Plan, bounds, literal_controls, prune_components, prune_mixed
 from native_parent_words import ZERO, factor, present, xor
 from packed_digit_runs import require
 from vindex_dated_storage import _Sections, _packed, _rank, _write
@@ -33,8 +33,11 @@ def write(history, path, budget, mixed):
             l,e,touched = prune_mixed(history,ls,es,budget)
             admitted = [*(pairs[v] for v in sorted(e)), *((v,j) for v in sorted(l))]
             reps = factor(admitted,j)
+            initial_rank = j+1-len(set(reps))
+            reps,component_updates = prune_components(history,reps,budget)
             rank = j+1-len(set(reps))
-            trials[name] = dict(literals=len(l),edges=len(e),rank=rank,touched=touched)
+            trials[name] = dict(literals=len(l),edges=len(e),rank=rank,touched=touched,
+                                initial_rank=initial_rank,component_updates=component_updates)
             if winner is None or rank < winner[0]:
                 winner = rank,l,e,reps
                 chosen = name

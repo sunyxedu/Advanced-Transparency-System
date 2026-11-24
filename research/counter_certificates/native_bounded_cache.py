@@ -1,6 +1,6 @@
 """Exact snapshot planning of native literals and sibling XORs with a bounded point-proof rebuild."""
 
-from collections import namedtuple
+from collections import Counter, namedtuple
 from heapq import heappop, heappush
 
 from historical_digest_cache import Terms
@@ -12,7 +12,7 @@ State = namedtuple('State', 'r q words left right edge literal')
 PRIMITIVE = State(0, 0, 0, 0, 0, False, False)
 
 
-def combine(left, right, budget, mixed):
+def combine(left, right, budget, mixed, *, head_price=1):
     """R is the cost of a full native digest; Q is the largest single-key proof cost below."""
     best = {}
     def offer(r, q, cost, a, b, edge, literal):
@@ -32,7 +32,7 @@ def combine(left, right, budget, mixed):
                 if q <= budget:
                     cost = price+edge
                     offer(min(r,budget+1), q, cost, a,b, bool(edge), False)
-                    offer(0,q,cost+1,a,b,bool(edge),True)
+                    offer(0,q,cost+head_price,a,b,bool(edge),True)
     # Sweep increasing R and Q. A cheaper preceding state within the prefix weakly dominates.
     frontier = []
     minimum = [float('inf')]*(budget+1)
@@ -140,46 +140,89 @@ def literal_controls(history, roots, budget, planned):
                                   candidates=work, chosen=best)
 
 
-def prune_mixed(history, literals, edges, budget):
-    """Greedy deletion on the actual immutable version DAG, then allow algebraic closure at encoding."""
-    j, pairs = history.branch_rows, history.pairs
-    ops = bytearray((i in literals)+2*(i in edges) for i in range(j))
-    r,q = bounds(pairs,ops)
-    require(max(q,default=0) <= budget, 'infeasible initial local archive')
-    parents, size, life = [[] for _ in range(j)], [1]*(j+1), [0]*j
-    for i in reversed(range(j)):
-        a,b = (min(v,j) for v in pairs[i])
-        size[i] = size[a]+size[b]
-        for u in {a,b}-{j}:
-            parents[u].append(i)
-    for s,first in enumerate(history.branch_starts):
-        dates = history.site_epochs[s]
-        for i,(e,end) in enumerate(zip(dates,[*dates[1:],history.epochs+1],strict=True),first):
-            life[i] = end-e
-    candidates = [(i,1) for i in literals]+[(i,2) for i in edges]
-    candidates.sort(key=lambda c:(life[c[0]],size[c[0]],c[1],c[0]))
-    edits = 0
-    for term,flag in candidates:
-        ops[term] &= ~flag
-        todo, queued, undo = [-term], {term}, []
+class Feasibility:
+    """Maintain native reconstruction and point costs through simultaneous policy deletions."""
+    def __init__(self, history, ops, budget):
+        self.ops, self.budget = ops, budget
+        self.j = history.branch_rows
+        self.pairs = [tuple(min(i,self.j) for i in pair) for pair in history.pairs]
+        self.r,self.q = bounds(self.pairs,self.ops)
+        require(max(self.q,default=0) <= budget, 'infeasible initial local archive')
+        self.parents = [[] for _ in range(self.j)]
+        self.mass, self.life = [1]*(self.j+1), [0]*self.j
+        for i in reversed(range(self.j)):
+            a,b = self.pairs[i]
+            self.mass[i] = self.mass[a]+self.mass[b]
+            for v in {a,b}-{self.j}:
+                self.parents[v].append(i)
+        for s,first in enumerate(history.branch_starts):
+            dates = history.site_epochs[s]
+            for i,(a,b) in enumerate(zip(dates,[*dates[1:],history.epochs+1],strict=True),first):
+                self.life[i] = b-a
+        self.edits = 0
+
+    def remove(self, changes):
+        previous = {v:self.ops[v] for v in changes}
+        todo, queued, undo = [], set(changes), []
+        for v,bits in changes.items():
+            self.ops[v] &= ~bits
+            heappush(todo,-v)
+        r,q = self.r,self.q
         while todo:
             v = -heappop(todo)
-            a,b = (min(u,j) for u in pairs[v])
-            edge = ops[v]&2
-            nr = 0 if ops[v]&1 else 1+(min(r[a],r[b]) if edge else r[a]+r[b])
+            a,b = self.pairs[v]
+            edge = self.ops[v]&2
+            nr = 0 if self.ops[v]&1 else 1+(min(r[a],r[b]) if edge else r[a]+r[b])
             nq = max(q[a],q[b]) if edge else max(q[a]+r[b],q[b]+r[a])
             if nr == r[v] and nq == q[v]:
                 continue
             undo.append((v,r[v],q[v]))
+            self.edits += 1
             r[v],q[v] = nr,nq
-            if nq > budget:
-                ops[term] |= flag
-                for old,oldr,oldq in undo:
-                    r[old],q[old] = oldr,oldq
-                break
-            for p in parents[v]:
+            if nq > self.budget:
+                for p,val in previous.items():
+                    self.ops[p] = val
+                for p,oldr,oldq in undo:
+                    r[p],q[p] = oldr,oldq
+                return False
+            for p in self.parents[v]:
                 if p not in queued:
                     heappush(todo,-p)
                     queued.add(p)
-        edits += len(undo)
-    return {i for i,v in enumerate(ops) if v&1}, {i for i,v in enumerate(ops) if v&2}, edits
+        return True
+
+
+def prune_mixed(history, literals, edges, budget):
+    """Greedy deletion on the actual immutable version DAG, then allow algebraic closure at encoding."""
+    ops = bytearray((i in literals)+2*(i in edges) for i in range(history.branch_rows))
+    state = Feasibility(history,ops,budget)
+    candidates = [(i,1) for i in literals]+[(i,2) for i in edges]
+    for i,flag in sorted(candidates,key=lambda c:(state.life[c[0]],state.mass[c[0]],c[1],c[0])):
+        state.remove({i:flag})
+    return {i for i,v in enumerate(ops) if v&1}, {i for i,v in enumerate(ops) if v&2}, state.edits
+
+
+def prune_components(history, reps, budget):
+    """Isolate a vertex when losing every implied incident check still meets all historical caps."""
+    j = history.branch_rows
+    color, sizes = reps[:], Counter(reps)
+    ops = bytearray(int(color[i] == color[j])+2*(color[min(a,j)] == color[min(b,j)])
+                    for i,(a,b) in enumerate(history.pairs))
+    state = Feasibility(history,ops,budget)
+    for v in sorted(range(j),key=lambda i:(state.life[i],state.mass[i],i)):
+        old = color[v]
+        if sizes[old] < 2:
+            continue
+        changes = {v:1} if ops[v]&1 else {}
+        for p in state.parents[v]:
+            a,b = state.pairs[p]
+            if a != b and ops[p]&2:
+                changes[p] = 2
+        if state.remove(changes):
+            sizes[old] -= 1
+            color[v] = -v-1
+            sizes[color[v]] = 1
+    anchor = {color[j]:j}
+    final = [anchor.setdefault(x,i) for i,x in enumerate(color)]
+    require(j+1-len(set(final)) <= j+1-len(set(reps)), 'unexpected growth after component pruning')
+    return final,state.edits
