@@ -25,28 +25,44 @@ class Curve:
 
     def __init__(self, n, positions, start=0):
         require(uint(n) and n <= len(positions) and uint(start), 'invalid old posting parameters')
+        ranks = []
+        rank = 0
+        for h in spine(n) if n else ():
+            rank += 1 << h
+            ranks.append(rank)
+        self._init(n, [positions[r - 1] for r in ranks], positions[n - 1] if n else None, start)
+
+    @classmethod
+    def from_spine(cls, n, ends, last, start=0):
+        """Use the existing old count and actual right endpoints without an addressable full occurrence vector."""
+        obj = cls.__new__(cls)
+        obj._init(n, ends, last, start)
+        return obj
+
+    def _init(self, n, ends, last, start):
+        require(uint(n) and uint(start), 'invalid old posting parameters')
         self.n = n
         self.heights = tuple(spine(n)) if n else ()
         m = len(self.heights)
-        self.last = positions[n - 1] if n else None
+        self.last = last
         self.ranks = []
-        self.ends = []
+        self.ends = tuple(ends)
         self.typed = []
         self.blocks = []
         self.tiers = []
         self.lows = []
         self.prices = []
+        require(len(self.ends) == m, 'incomplete old posting endpoints')
         if not n:
+            require(self.last is None, 'unexpected last position for empty history')
             self._add(1, None, 0, 0, None, OPAQUE)
             return
-        require(uint(self.last) and self.last >= start, 'invalid old last position')
+        require(uint(self.last) and start <= self.last < (1 << 64) - 1, 'invalid old last position')
         rank, prior = 0, start - 1
-        for h in self.heights:
+        for h, p in zip(self.heights, self.ends, strict=True):
             rank += 1 << h
-            p = positions[rank - 1]
             require(uint(p) and p < self.last and p - prior >= 1 << h, 'infeasible old ordinal gap')
             self.ranks.append(rank)
-            self.ends.append(p)
             self.typed.append(32 * (h - 1) + len(varint(p)))
             prior = p
         base = 5 + len(varint(self.last)) + 33 * m
