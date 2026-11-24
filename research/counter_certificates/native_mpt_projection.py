@@ -152,7 +152,8 @@ class Original:
                     continue
                 erased=[j for j,i in enumerate(ids) if i not in opened]
                 sums=checks[h-1]
-                if len(erased)<=len(sums):
+                if len(ids)<=65536:
+                    require(len(erased)<=len(sums),'wrong registered check extent for this native cut')
                     parts=project(len(ids),erased,want,sums)
                     codes.update((ids[j],part) for j,part in zip(want,parts,strict=True))
                     info['projected_words']+=len(parts)
@@ -199,7 +200,7 @@ def verify(root,names,packet,*,widths=None):
     src=Reader(packet)
     require(src.take(5)==b'VISP1','invalid old root side-proof format')
     coded=src.number(1)
-    require(coded in (0,1) and (not coded or widths is not None),'unknown or unconfigured coded side layout')
+    require(coded in (0,1),'unknown coded side layout')
     instructions=Reader(src.take(natural(src)))
     count=natural(src)
     hint=src.take((count+7)//8)
@@ -271,7 +272,9 @@ def verify(root,names,packet,*,widths=None):
                     want.append(j)
         if want:
             parts=[symbols[ids[j]] for j in want]
-            if coded and h and h<=len(widths) and len(missing)<=widths[h-1]:
+            if coded and h and len(ids)<=65536:
+                if widths is not None:
+                    require(h<=len(widths) and len(missing)<=widths[h-1],'proof outside selected erasure policy')
                 recovered=restore(len(ids),occupied,missing,want,parts)
                 values.update((ids[j],v) for j,v in recovered.items())
                 stats['decoded_words']+=len(recovered)
