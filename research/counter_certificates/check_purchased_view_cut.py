@@ -67,9 +67,11 @@ def check():
                         i: rows[i] for i in chosen}
                 terms = expression(rng, n, q % 2 == 0)
                 native = native_options(terms)
+                pruned = terms.prune()
                 for chosen in raw:
                     packet, _ = terms.fixed(chosen)
-                    assert len(packet) == min(size for size, used in native if used <= chosen)
+                    assert len(packet) == len(pruned.fixed(chosen)[0]) == min(
+                        size for size, used in native if used <= chosen)
                 expected = min(r + s for chosen, r in raw.items() for s, used in native if used <= chosen)
                 plan = solve(cover, required, terms)
                 dense = solve(cover, required, terms, sparse=False)

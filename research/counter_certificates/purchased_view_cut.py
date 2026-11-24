@@ -45,6 +45,26 @@ class Terms:
                 if v.prefix is not None and v.prefix[:1] == b'P'}
         return cls(view.tree, view.root, set(view.bounds), uses)
 
+    def prune(self):
+        """Discard optional subtrees dominated by an opaque reference even with every raw row free."""
+        from dual_native_cut import Expressions
+        tree = Expressions()
+        compulsory = self.tree.ancestors(self.required)
+        required = set()
+        uses = {}
+        def visit(i):
+            orig = self.tree.nodes[i]
+            if i not in compulsory and orig.opaque is not None and len(orig.opaque) == orig.closed:
+                return tree.add(orig.opaque)
+            j = tree.add(orig.opaque, orig.prefix, tuple(visit(c) for c in orig.children))
+            if i in self.required:
+                required.add(j)
+            if i in self.purchases:
+                uses[j] = self.purchases[i]
+            return j
+        root = visit(self.root)
+        return Terms(tree, root, required, uses)
+
     def emit(self, expanded):
         out = bytearray()
         stack = [self.root]
