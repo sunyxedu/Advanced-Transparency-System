@@ -1,13 +1,13 @@
 """Exhaust arbitrary candidate/context decision trees and verify matched content bucket codes."""
 
 from functools import cache
-from itertools import combinations, permutations, product
-from math import comb, factorial
+from itertools import combinations, permutations
+from math import factorial, prod
 import json
 from pathlib import Path
 from random import Random
 
-from payload_match_game import Game, budget, members, pack_class, partition_lower, read_partition
+from payload_match_game import Game, budget, greedy_owners, members, pack_class, pack_greedy, partition_lower, read_greedy, read_partition
 
 
 OUT = Path("tmp/payload-match-carriage-2026-11-23")
@@ -38,6 +38,31 @@ def all_strategies(domain, d, trials, contexts, prices=None):
                                  for outcome, group in branches.items()))
         return best
     return visit(tuple(range(len(truth))), 0, trials)
+
+
+def complete_code():
+    domain, d, trials = 5, 3, 4
+    contexts = (3, 5, 6)
+    game = Game(d, contexts)
+    count, population = game.capacity(domain, trials)
+    assignments = tuple(permutations(range(domain), d))
+    sets = {}
+    def decode(order, row):
+        return game.decode(order, lambda c, x: next((i for i in members(contexts[c]) if row[i] == x), None))[0]
+    for order in permutations(range(domain), trials):
+        good = sum(1 << i for i, row in enumerate(assignments) if decode(order, row) == row)
+        assert good.bit_count() == count
+        sets.setdefault(good, order)
+    outstanding = (1 << population) - 1
+    code = []
+    while outstanding:
+        k = max(sets, key=lambda v: (v & outstanding).bit_count())
+        code.append(sets[k])
+        outstanding &= ~k
+    for row in assignments:
+        hint = next(j for j, plan in enumerate(code) if decode(plan, row) == row)
+        assert decode(code[hint], row) == row
+    return dict(inputs=population, matches_per_plan=count, stored_plans=len(code), advice_bits=(len(code) - 1).bit_length())
 
 
 def run():
@@ -88,8 +113,23 @@ def run():
         envelopes += 1
     triangle = Game(3, (3, 5, 6))
     assert triangle.paths(7) == 4 > factorial(2) * factorial(1)
+    overlap = 0
+    for _ in range(120):
+        d, domain, trials = rng.randrange(1, 8), 31, rng.randrange(12, 31)
+        masks = [rng.randrange(1, 1 << d) for _ in range(rng.randrange(1, 8))] + [1 << i for i in range(d)]
+        values = rng.sample(range(domain), d)
+        owners = greedy_owners(d, masks)
+        bound = prod(factorial(len(items)) for _, items in owners) * prod(sum(m >> i & 1 for m in masks) for i in range(d))
+        assert Game(d, masks).paths((1 << d) - 1) <= 3 ** d * bound
+        wire = pack_greedy(domain, masks, values, trials)
+        def answer(c, x):
+            return next((i for i in members(masks[c]) if values[i] == x), None)
+        recovered, calls = read_greedy(d, domain, masks, trials, wire, answer)
+        assert recovered == tuple(values) and calls <= trials
+        overlap += 1
     return dict(exact_arbitrary_decision_trees=finite, heterogeneous_costs=weighted, source_plan_trials=realized,
                 constructive_class_envelopes=envelopes, maximum_extra_bits_per_target=worst_overhead,
+                greedy_overlapping_rosters=overlap, complete_three_item_code=complete_code(),
                 overlapping_triangle=dict(adaptive_paths=4, best_fixed_owner_paths=2))
 
 

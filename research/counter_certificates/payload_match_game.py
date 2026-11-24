@@ -2,6 +2,7 @@
 
 from itertools import combinations
 from math import comb, log2, perm
+from heapq import heapify, heappop, heappush
 
 from packed_digit_runs import require
 
@@ -20,7 +21,7 @@ class Game:
         self.d, self.full = d, (1 << d) - 1
         self.masks = tuple(masks)
         total = 0
-        for v in masks:
+        for v in self.masks:
             require(type(v) is int and 0 < v <= self.full, "invalid match context")
             total |= v
         require(total == self.full, "unmatchable required output")
@@ -107,7 +108,8 @@ def geometry(domain, count, step):
 
 def pack_class(domain, step, actual):
     count = len(actual)
-    require(count > 0 and len(set(actual)) == count and all(type(x) is int and 0 <= x < domain for x in actual),
+    require(type(step) is int and step > 0 and count > 0 and len(set(actual)) == count
+            and all(type(x) is int and 0 <= x < domain for x in actual),
             "invalid candidate class")
     if domain <= count * step:
         return b""
@@ -179,3 +181,57 @@ def partition_lower(domains, counts, trials):
             bound = sum(log2(comb(domains[i], counts[i])) for i in s) - log2(comb(trials - total + d, d))
             best = max(best, bound)
     return best
+
+
+def greedy_owners(d, masks):
+    """Partition an overlapping roster by public maximum remaining set size with deterministic context ties."""
+    masks = tuple(masks)
+    require(type(d) is int and d >= 0 and all(type(v) is int and 0 < v < (1 << d) for v in masks),
+            "invalid overlapping match roster")
+    groups = [set(members(mask)) for mask in masks]
+    owner_lists = [[] for _ in range(d)]
+    for c, g in enumerate(groups):
+        for i in g:
+            require(i < d, "unknown target identity")
+            owner_lists[i].append(c)
+    heap = [(-len(g), c) for c, g in enumerate(groups)]
+    heapify(heap)
+    out = []
+    assigned = 0
+    while assigned < d:
+        while heap and -heap[0][0] != len(groups[heap[0][1]]):
+            heappop(heap)
+        require(heap and heap[0][0] < 0, "unlicensed remaining identity")
+        _, c = heappop(heap)
+        found = tuple(sorted(groups[c]))
+        changed = set()
+        for i in found:
+            for j in owner_lists[i]:
+                groups[j].remove(i)
+                changed.add(j)
+        for j in changed:
+            if groups[j]:
+                heappush(heap, (-len(groups[j]), j))
+        assigned += len(found)
+        out.append((c, found))
+    return out
+
+
+def pack_greedy(domain, masks, values, trials):
+    require(len(set(values)) == len(values), "overlap encoding requires distinct content identities")
+    groups = greedy_owners(len(values), masks)
+    counts = [len(ids) for _, ids in groups]
+    step = budget([domain] * len(groups), counts, trials)
+    return [pack_class(domain, step, [values[i] for i in ids]) for _, ids in groups]
+
+
+def read_greedy(d, domain, masks, trials, wire, trial):
+    groups = greedy_owners(d, masks)
+    sets = [set(ids) for _, ids in groups]
+    def owned(c, x):
+        result = trial(groups[c][0], x)
+        return result if result in sets[c] else None
+    out, count = read_partition([domain] * len(groups), list(map(len, sets)), trials, wire, owned)
+    outputs = {i: v for hit in out for i, v in hit.items()}
+    require(set(outputs) == set(range(d)) and len(set(outputs.values())) == d, "incorrect shared payload identities")
+    return tuple(outputs[i] for i in range(d)), count
