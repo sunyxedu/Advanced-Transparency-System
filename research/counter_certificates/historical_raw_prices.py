@@ -73,15 +73,52 @@ class Credits:
         return cursor,prev.credit if prev else 0
 
 
+class DirectCredits:
+    """Linear-storage control. Binary search only at splits with a later recorded change."""
+    def __init__(self):
+        self.cap=1
+        self.credit={}
+        self.lists={}
+        self.events=0
+
+    @property
+    def entries(self):
+        return self.events
+
+    def grow(self,n):
+        self.cap=1<<(n-1).bit_length()
+
+    def add(self,first,i,saving):
+        width=1<<(first^i).bit_length()
+        node=i//width*width,width
+        value=self.credit.get(node,0)+saving
+        self.credit[node]=value
+        self.lists.setdefault(node,[]).append((i,value))
+        self.events+=1
+
+    def start(self,n):
+        return 1<<(n-1).bit_length(),0
+
+    def descend(self,a,width,count,right,n):
+        series=self.lists.get((a,width),())
+        if not series or series[0][0]>=n:
+            return 0,0
+        if series[-1][0]<n:
+            return 0,series[-1][1]
+        j=bisect_left(series,n,key=lambda entry:entry[0])
+        return 0,series[j-1][1]
+
+
 class Archive:
-    def __init__(self,distances=(1,4,16)):
+    def __init__(self,distances=(1,4,16),*,cascade=True):
+        distances=tuple(distances)
         require(all(type(d) is int and 0<d<1<<64 for d in distances),'invalid record-dictionary distance')
         self.distances=tuple(distances)
         self.compressor=zstandard.ZstdCompressor(level=5)
         self.rows=[]
         self.options=[]
         self.perfect={}
-        self.credits=Credits()
+        self.credits=Credits() if cascade else DirectCredits()
 
     @staticmethod
     def _parent(l,r,rebate):
@@ -92,6 +129,7 @@ class Archive:
     def append(self,raw,*,references=()):
         require(type(raw) is bytes,'expected original raw bytes')
         i=len(self.rows)
+        references=tuple(references)
         require(all(type(j) is int and 0<=j<i for j in references),'invalid earlier source record')
         distances=dict.fromkeys((*self.distances,*(i-j for j in references)))
         desc=record_options(self.rows,i,self.compressor,distances,raw=raw)
