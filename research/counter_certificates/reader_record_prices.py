@@ -53,6 +53,24 @@ def dictionary(raw):
     return zstandard.ZstdCompressionDict(raw,dict_type=zstandard.DICT_TYPE_RAWCONTENT)
 
 
+def record_options(rows,i,compressor,distances,cap=4096,*,raw=None):
+    if raw is None:
+        raw=rows[i]
+    literal=min((entry(b'L',raw),entry(b'Z',compressor.compress(raw))),key=len)
+    options=[(i,literal)]
+    for distance in distances:
+        if i<distance:
+            continue
+        base=rows[i-distance][-cap:]
+        if not base:
+            continue
+        encoded=zstandard.ZstdCompressor(level=5,dict_data=dictionary(base)).compress(raw)
+        desc=b'R'+bytes([distance])+pack('>I',len(encoded))+encoded
+        if len(desc)<len(literal):
+            options.append((i-distance,desc))
+    return options
+
+
 class Records:
     def __init__(self,rows,distances=(1,4,16),cap=4096):
         require(cap==4096 and all(0<d<256 for d in distances),'unknown dictionary profile')
@@ -61,20 +79,9 @@ class Records:
         prices=[]
         offers=[]
         for i,raw in enumerate(rows):
-            literal=min((entry(b'L',raw),entry(b'Z',compressor.compress(raw))),key=len)
-            options=[(i,literal)]
-            prices.append(len(literal))
-            for distance in distances:
-                if i<distance:
-                    continue
-                base=rows[i-distance][-cap:]
-                if not base:
-                    continue
-                encoded=zstandard.ZstdCompressor(level=5,dict_data=dictionary(base)).compress(raw)
-                desc=b'R'+bytes([distance])+pack('>I',len(encoded))+encoded
-                if len(desc)<len(literal):
-                    options.append((i-distance,desc))
-                    offers.append((i,(i-distance,),len(desc)))
+            options=record_options(rows,i,compressor,distances,cap)
+            prices.append(len(options[0][1]))
+            offers.extend((i,(j,),len(desc)) for j,desc in options[1:])
             self.records.append(options)
         self.prices=compile_prices(prices,offers)
         self.offers=len(offers)

@@ -29,6 +29,23 @@ class Node:
     hash_action: str = ''
 
 
+def raw_node_prices(v):
+    v.all_cost,v.all_action=v.full,'full'
+    if v.left:
+        v.all_cost,v.all_action=min((v.full,'full'),(1+v.left.all_cost+v.right.all_cost,'fork'))
+    if v.required:
+        v.body_cost,v.body_action=v.full,'full'
+        if v.left:
+            v.body_cost,v.body_action=min((v.full,'full'),(1+v.left.body_cost+v.right.body_cost,'fork'))
+    else:
+        v.body_cost,v.body_action=1,'skip'
+    options=[(v.full,'full'),(33+v.body_cost if v.required else 33,'hint' if v.required else 'opaque')]
+    if v.left:
+        options.append((1+v.left.hash_cost+v.right.hash_cost,'fork'))
+    v.hash_cost,v.hash_action=min(options)
+    return v
+
+
 class RawCover:
     def __init__(self, rows, needed, *, record_model=None):
         require(len(rows)>0 and all(type(p) is int and 0<=p<len(rows) for p in needed),'invalid selected positions')
@@ -56,34 +73,30 @@ class RawCover:
             mid=a+split_size(b-a)
             l,r=self._build(a,mid,needed),self._build(mid,b,needed)
             v=Node(a,b,TreeHash.join(l.digest,r.digest),l,r,full,l.required or r.required)
-        v.all_cost,v.all_action=v.full,'full'
-        if v.left:
-            v.all_cost,v.all_action=min((v.full,'full'),(1+v.left.all_cost+v.right.all_cost,'fork'))
-        if v.required:
-            v.body_cost,v.body_action=v.full,'full'
-            if v.left:
-                v.body_cost,v.body_action=min((v.full,'full'),(1+v.left.body_cost+v.right.body_cost,'fork'))
-        else:
-            v.body_cost,v.body_action=1,'skip'
-        options=[(v.full,'full'),(33+v.body_cost if v.required else 33,'hint' if v.required else 'opaque')]
-        if v.left:
-            options.append((1+v.left.hash_cost+v.right.hash_cost,'fork'))
-        v.hash_cost,v.hash_action=min(options)
-        return v
+        return raw_node_prices(v)
 
-    def _cost(self,v,h):
+    @property
+    def size(self):
+        return self.root.end
+
+    def _cost(self,v,h,actions=None):
         if v.end<=h:
             return v.all_cost
         if h<=v.start:
             return v.hash_cost
-        return min(v.full,1+self._cost(v.left,h)+self._cost(v.right,h))
+        split=1+self._cost(v.left,h,actions)+self._cost(v.right,h,actions)
+        if actions is not None:
+            actions[v.start,v.end]='full' if v.full<=split else 'fork'
+        return min(v.full,split)
 
     def cost(self,h):
-        require(type(h) is int and 0<=h<=len(self.rows),'invalid replay endpoint')
+        require(type(h) is int and 0<=h<=self.size,'invalid replay endpoint')
         return self._cost(self.root,h) if h else self.root.body_cost
 
     def encode(self,h):
-        self.cost(h)
+        require(type(h) is int and 0<=h<=self.size,'invalid replay endpoint')
+        actions={}
+        target=self._cost(self.root,h,actions) if h else self.root.body_cost
         out=bytearray()
 
         def visit(v,mode):
@@ -93,7 +106,7 @@ class RawCover:
                 elif v.start>=h:
                     mode='hash'
             if mode=='prefix':
-                action='full' if v.full<=1+self._cost(v.left,h)+self._cost(v.right,h) else 'fork'
+                action=actions[v.start,v.end]
             else:
                 action=getattr(v,mode+'_action')
             if action=='skip':
@@ -109,7 +122,7 @@ class RawCover:
                 if action=='hint':
                     visit(v,'body')
         visit(self.root,'prefix' if h else 'body')
-        require(len(out)==self.cost(h),'serialization disagrees with raw acquisition tariff')
+        require(len(out)==target,'serialization disagrees with raw acquisition tariff')
         return bytes(out)
 
 
@@ -167,7 +180,7 @@ def best_threshold(cover, deadlines, requirements, prices):
     candidates={0}
     require(len(deadlines)==len(requirements),'missing historical question')
     for end,objects in zip(deadlines,requirements,strict=True):
-        require(type(end) is int and 0<=end<=len(cover.rows),'invalid native proof deadline')
+        require(type(end) is int and 0<=end<=cover.size,'invalid native proof deadline')
         candidates.add(end)
         for obj in objects:
             require(type(prices[obj]) is int and prices[obj]>=0,'invalid encoded object tariff')
