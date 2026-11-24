@@ -13,6 +13,7 @@ from vindex_external_audit import EMPTY,NODE,U64,VALUE,bit,mpt_join,mpt_leaf,val
 
 
 ROW=Struct('>HQQ32s')
+LINKS=Struct('>HQQ')
 HEADER=Struct('>8sIQ')
 MAGIC=b'VIpage01'
 OUTSIDE=1<<63
@@ -206,8 +207,10 @@ def pack(history,owner,budget,path,*,greedy=False):
 
 class Reader:
     magic=MAGIC
+    exits=False
+    placed_hashes=False
 
-    def __init__(self,path,original_fields):
+    def __init__(self,path,original_fields,*,physical_block=None):
         self.stack=ExitStack()
         self.stats=Counter()
         self.f={}
@@ -218,6 +221,9 @@ class Reader:
             require(magic==self.magic and self.budget>=ROW.size and self.epochs>0,'invalid page archive')
             self.bits=(self.budget-1).bit_length()
             self.mask=(1<<self.bits)-1
+            require(physical_block is None or physical_block>=ROW.size,'invalid disk read granularity')
+            self.physical_block=physical_block
+            self.file_bytes=os.fstat(self.f['pages'].fileno()).st_size
         except BaseException:
             self.stack.close()
             raise
@@ -250,25 +256,41 @@ class Reader:
         if root==NOTHING:
             return EMPTY,[(None,b'',None) for _ in keys]
         cache={}
+        physical={}
         terminals={}
         def locate(ptr):
             offset=ptr&self.mask
             size=1+(ptr>>self.bits&self.mask)
             base=ptr>>(2*self.bits)
-            require(size<=self.budget and offset+ROW.size<=size,'invalid native row range')
+            minimum=LINKS.size if self.placed_hashes else ROW.size
+            require(size<=self.budget and offset+minimum<=size,'invalid native row range')
             if base not in cache:
-                cache[base]=self._take('pages',base,size)
+                width=self.physical_block
+                if width is None:
+                    cache[base]=self._take('pages',base,size)
+                else:
+                    first,last=base//width,(base+size-1)//width
+                    for j in range(first,last+1):
+                        if j not in physical:
+                            start=j*width
+                            physical[j]=self._take('pages',start,min(width,self.file_bytes-start))
+                    start=base%width
+                    cache[base]=b''.join(physical[j] for j in range(first,last+1))[start:start+size]
             page=cache[base]
             require(len(page)==size,'inconsistent immutable page extent')
             return page,offset
         initial,offset=locate(root)
+        require(offset+ROW.size<=len(initial) and not (self.placed_hashes and initial[offset]&128),
+                'unavailable historic root digest')
         output=[]
         for key in keys:
             page,at=initial,offset
             siblings=[]
             last=-1
             while True:
-                code,left,right,_=ROW.unpack_from(page,at)
+                code,left,right=LINKS.unpack_from(page,at)
+                if self.placed_hashes:
+                    code &= 0x7fff
                 if not code:
                     output.append(self.terminal(left,right,key,siblings,terminals))
                     break
@@ -278,18 +300,30 @@ class Reader:
                 side=bit(key,b)
                 child,sibling=(right,left) if side else (left,right)
                 if sibling&OUTSIDE:
-                    begin=at+ROW.size+(32 if not side and left&OUTSIDE else 0)
+                    if self.exits:
+                        begin=(sibling^OUTSIDE)+U64.size
+                    else:
+                        begin=at+ROW.size+(32 if not side and left&OUTSIDE else 0)
                     h=page[begin:begin+32]
                 else:
+                    if self.placed_hashes:
+                        require(not (page[sibling]&128),'local parent child has no digest')
                     h=page[sibling+ROW.size-32:sibling+ROW.size]
                 require(len(h)==32,'missing genuine sibling hash')
                 siblings.append(varint(b)+h)
                 if child&OUTSIDE:
-                    page,at=locate(child^OUTSIDE)
+                    ptr=child^OUTSIDE
+                    if self.exits:
+                        ptr=U64.unpack_from(page,ptr)[0]
+                    page,at=locate(ptr)
                 else:
                     at=child
-        blocks=set()
-        for base,body in cache.items():
-            blocks.update(range(base//self.budget,(base+len(body)-1)//self.budget+1))
-        self.stats['aligned_page_blocks']+=len(blocks)
+        if self.physical_block is None:
+            blocks=set()
+            for base,body in cache.items():
+                blocks.update(range(base//self.budget,(base+len(body)-1)//self.budget+1))
+            self.stats['aligned_page_blocks']+=len(blocks)
+        else:
+            self.stats['aligned_page_blocks']+=len(physical)
+        self.stats['logical_pages']+=len(cache)
         return initial[offset+ROW.size-32:offset+ROW.size],output
