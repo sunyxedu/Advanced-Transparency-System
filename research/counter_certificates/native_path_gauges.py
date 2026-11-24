@@ -53,52 +53,6 @@ class Classes:
                 self.rep[v] = group[0]
         self.words = len(paths.members)-len(self.groups)
 
-    def references(self, ordered, expanded, terminal):
-        """Resolve every hidden proper word with one earlier genuine digest on an occupied path."""
-        g = self.paths
-        if not ordered:
-            return {}
-        lead = {}
-        requests = defaultdict(list)
-        for p in reversed(ordered):
-            if p in terminal:
-                lead[p] = p
-                continue
-            a,b = g.pairs[p]
-            visible = [x for x in (a,b) if x in expanded]
-            require(visible, 'expanded fork has no genuine requested terminal')
-            lead[p] = lead[visible[0]]
-            for x in (a,b):
-                if x not in expanded and x in self.rep:
-                    requests[lead[p]].append((p,x))
-        active = {}
-        out = {}
-        stack = [(ordered[0],False,None)]
-        while stack:
-            v, leaving, old = stack.pop()
-            color = self.rep.get(v)
-            if leaving:
-                if color is not None:
-                    if old is None:
-                        del active[color]
-                    else:
-                        active[color] = old
-                continue
-            if color is not None:
-                old = active.get(color)
-                active[color] = v
-            stack.append((v,True,old))
-            if v in terminal:
-                for parent, x in requests[v]:
-                    r = active.get(self.rep[x])
-                    require(r is not None and r > parent, 'native hidden peer lacks a lower same-class reference')
-                    out[x] = r
-            else:
-                for u in reversed(g.pairs[v]):
-                    if u in expanded:
-                        stack.append((u,False,None))
-        return out
-
     def words_for(self, labels):
         """Digest-bearing state only. Geometry, issued roots and primitive attachments are separate inputs."""
         return {x:(xor(labels[x],labels[self.rep[x]]) if x in self.rep else labels[x])
@@ -136,3 +90,50 @@ class Classes:
         require(len(d.steps) <= self.words and len(d.seeds)+len(d.steps) == len(g.members),
                 'inconsistent lower or upper native disclosure certificate')
         return d, trials
+
+
+def references(ordered, expanded, children, group):
+    """Resolve each hidden word from one earlier genuine digest on one occupied path."""
+    lead, out = {}, {}
+    requests = defaultdict(list)
+    for p in reversed(ordered):
+        if p not in children:
+            lead[p] = p
+            continue
+        a,b = children[p]
+        visible = [x for x in (a,b) if x in expanded]
+        require(visible, 'expanded fork has no genuine requested terminal')
+        lead[p] = lead[visible[0]]
+        for x in (a,b):
+            color = group(x)
+            if x not in expanded and color is not None:
+                if group(visible[0]) == color:
+                    out[x] = visible[0]
+                else:
+                    requests[lead[p]].append((p,x,color))
+    active = {}
+    stack = [(ordered[0],False,None)] if ordered else []
+    while stack:
+        v, leaving, old = stack.pop()
+        color = group(v)
+        if leaving:
+            if color is not None:
+                if old is None:
+                    del active[color]
+                else:
+                    active[color] = old
+            continue
+        if color is not None:
+            old = active.get(color)
+            active[color] = v
+        stack.append((v,True,old))
+        if v not in children:
+            for parent,x,color in requests[v]:
+                r = active.get(color)
+                require(r is not None and r > parent, 'native hidden peer lacks a lower same-class reference')
+                out[x] = r
+        else:
+            for u in reversed(children[v]):
+                if u in expanded:
+                    stack.append((u,False,None))
+    return out

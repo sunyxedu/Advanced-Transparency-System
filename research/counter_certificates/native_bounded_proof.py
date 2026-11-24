@@ -11,7 +11,7 @@ from packed_digit_runs import require
 from vindex_external_audit import bit, mpt_join, mpt_leaf, valid_name
 
 
-def prove(db, epoch, names, cache=None, *, side=None):
+def prove(db, epoch, names, cache=None, *, side=None, prepare=None):
     require(names and all(map(valid_name,names)) and (cache is not None or side is not None), 'invalid original names or archive')
     root = db._root_id(epoch)
     if root < 0:
@@ -92,6 +92,8 @@ def prove(db, epoch, names, cache=None, *, side=None):
             last = b
             v = z if bit(k,b) else a
         visible.add(v)
+    if prepare is not None:
+        prepare(root,visible,nav)
     program, words = bytearray(), bytearray()
     marked = []
     todo = [(root,-1)]

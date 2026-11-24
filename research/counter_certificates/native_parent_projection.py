@@ -68,10 +68,12 @@ def verify(root, names, packet):
     src = Reader(packet)
     require(src.take(5) == b'VISP1' and names, 'invalid native presentation')
     mode = src.number(1)
-    require(mode in (0,4,6), 'wrong native parent policy')
+    require(mode in (0,4,6,7), 'wrong native parent policy')
     ops = Reader(src.take(natural(src)))
     require(natural(src) == 0 and (mode != 4 or natural(src) == 1), 'wrong native parent width or hints')
     flags = src.take(natural(src)) if mode == 6 else b''
+    selectors = Reader(src.take(natural(src))) if mode == 7 else None
+    references = {}
     if not len(ops.data):
         src.done()
         require(root == EMPTY and mode == 0 and all(map(valid_name, names)), 'invalid empty historical map')
@@ -91,6 +93,10 @@ def verify(root, names, packet):
                 require(n//8 < len(flags), 'missing native frontier decisions')
                 if flags[n//8] >> (n%8) & 1:
                     masked.add(i)
+            if selectors is not None:
+                offset = natural(selectors)
+                if offset:
+                    references[i] = offset-1
             holes[i] = src.take(32)
         elif op == 1:
             n = natural(ops)
@@ -106,12 +112,16 @@ def verify(root, names, packet):
         right.append(0)
     ops.done()
     src.done()
+    if selectors is not None:
+        selectors.done()
+        require(any(offset > 0 for offset in references.values()), 'noncanonical descendant reference')
     require(0 not in holes and (mode == 0 or holes), 'opaque root or empty parent policy')
     if mode == 6:
         n = len(holes)
         require(len(flags) == (n+7)//8 and 0 < len(masked) < n and
                 (not n%8 or not flags[-1] >> (n%8)), 'noncanonical native frontier decisions')
     values = [None]*len(tests)
+    ends = list(range(1,len(tests)+1)) if references else None
     stats = Counter()
     for i in reversed(range(len(tests))):
         b = tests[i]
@@ -121,6 +131,8 @@ def verify(root, names, packet):
                 stats['native_leaves'] += 1
             continue
         a, z = i+1, right[i]
+        if ends is not None:
+            ends[i] = ends[z]
         if a in holes or z in holes:
             h, peer = (a,z) if a in holes else (z,a)
             require(peer not in holes and values[peer] is not None, 'fork lacks an opened child')
@@ -128,6 +140,13 @@ def verify(root, names, packet):
             if (mode == 4 or h in masked) and tests[peer] is not None:
                 word = xor(word, values[peer])
                 stats['xor_operands'] += 1
+            if h in references:
+                ref = peer+references[h]
+                require(ref < ends[peer] and tests[ref] is not None and values[ref] is not None,
+                        'unavailable descendant reference in an occupied native subtree')
+                word = xor(word,values[ref])
+                stats['xor_operands'] += 1
+                stats['descendant_references'] += ref != peer
             values[h] = word
         values[i] = mpt_join(b, values[a], values[z])
         stats['native_forks'] += 1
