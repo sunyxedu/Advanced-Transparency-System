@@ -68,14 +68,15 @@ def verify(root, names, packet):
     src = Reader(packet)
     require(src.take(5) == b'VISP1' and names, 'invalid native presentation')
     mode = src.number(1)
-    require(mode in (0,4), 'wrong native parent policy')
+    require(mode in (0,4,6), 'wrong native parent policy')
     ops = Reader(src.take(natural(src)))
-    require(natural(src) == 0 and (mode == 0 or natural(src) == 1), 'wrong native parent width or hints')
+    require(natural(src) == 0 and (mode != 4 or natural(src) == 1), 'wrong native parent width or hints')
+    flags = src.take(natural(src)) if mode == 6 else b''
     if not len(ops.data):
         src.done()
         require(root == EMPTY and mode == 0 and all(map(valid_name, names)), 'invalid empty historical map')
         return Opened(root, [], [], {}, {}), Counter()
-    tests, right, terms, holes = [], [], {}, {}
+    tests, right, terms, holes, masked = [], [], {}, {}, set()
     todo = [(-1, -1)]
     while todo:
         parent_right, last = todo.pop()
@@ -85,6 +86,11 @@ def verify(root, names, packet):
         op = natural(ops)
         b = None
         if not op:
+            n = len(holes)
+            if mode == 6:
+                require(n//8 < len(flags), 'missing native frontier decisions')
+                if flags[n//8] >> (n%8) & 1:
+                    masked.add(i)
             holes[i] = src.take(32)
         elif op == 1:
             n = natural(ops)
@@ -101,6 +107,10 @@ def verify(root, names, packet):
     ops.done()
     src.done()
     require(0 not in holes and (mode == 0 or holes), 'opaque root or empty parent policy')
+    if mode == 6:
+        n = len(holes)
+        require(len(flags) == (n+7)//8 and 0 < len(masked) < n and
+                (not n%8 or not flags[-1] >> (n%8)), 'noncanonical native frontier decisions')
     values = [None]*len(tests)
     stats = Counter()
     for i in reversed(range(len(tests))):
@@ -115,7 +125,7 @@ def verify(root, names, packet):
             h, peer = (a,z) if a in holes else (z,a)
             require(peer not in holes and values[peer] is not None, 'fork lacks an opened child')
             word = holes[h]
-            if mode and tests[peer] is not None:
+            if (mode == 4 or h in masked) and tests[peer] is not None:
                 word = xor(word, values[peer])
                 stats['xor_operands'] += 1
             values[h] = word
