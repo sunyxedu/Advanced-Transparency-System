@@ -37,7 +37,7 @@ class Store:
         updates=[]
         pending={}
         with self.db:
-            for k,ps in groups.items():
+            for k,ps in sorted(groups.items()):
                 require(ps and all(uint(p) and old_end<=p<new_end for p in ps)
                         and all(a<b for a,b in zip(ps,ps[1:])),'invalid original mapped positions')
                 if k not in self.states:

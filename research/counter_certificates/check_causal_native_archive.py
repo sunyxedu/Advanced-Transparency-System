@@ -25,6 +25,7 @@ from live_vindex_release import LiveVIndex
 from native_index_transition import group
 from native_transition_transport import _History
 from online_native_pages import LiveReader,OnlinePages
+from online_slab_pages import SlabPages,SlabReader
 from online_posting_sql import Store
 from packed_digit_runs import require
 from rank_page_cover import Directory
@@ -81,7 +82,7 @@ def authority(case,dates):
     return sig,held,operator,offline
 
 
-def build(case,where):
+def build(case,where,slabs):
     _,dates,rows,_,_,signed_size,pins=load(case)
     _,trust,_,wasm,driver,_=config('go' if case in ('go','go49152') else 'sabre')
     sig,receipts,operator,offline=authority(case,dates)
@@ -92,7 +93,7 @@ def build(case,where):
     anchors=[]
     hash_work=[0,0]
     with ExitStack() as stack:
-        output=OnlinePages(where)
+        output=(SlabPages if slabs else OnlinePages)(where)
         stack.callback(output.close)
         store=Store(where/'postings.sqlite',build=True)
         stack.callback(store.close)
@@ -115,7 +116,7 @@ def build(case,where):
             output.publish(root,stock.fetch)
             # Immediate current and previous point reads occur before installing the next raw interval.
             keys=[next(iter(events),b'~fixed'),b'!missing-causal-page!']
-            reader=LiveReader(where,where,physical_block=4096)
+            reader=(SlabReader if slabs else LiveReader)(where,where,physical_block=4096)
             try:
                 for idx in sorted({e,e//2}):
                     pin,points=reader.batch(idx,keys)
@@ -129,13 +130,17 @@ def build(case,where):
             start=t
         writer_seconds=perf_counter()-stamp
         stats=dict(output.stats)
+        if slabs:
+            stats.update(output.arena.stats)
+            stats['physical_class_counts']=output.arena.count
+            stats['physical_class_capacities']=output.arena.sizes
         reserved=output.end
         live_sites=len(output.live)
         clusters=len(output.groups)
     info=dict(case=case,source_size=signed_size,raw_rows=len(rows),epochs=len(dates),map_versions=stats['versions'],
               per_release_immediate_point_checks=attestations,writer=stats,complete_build_seconds=writer_seconds,
               map_reserved_bytes=reserved,final_sites=live_sites,live_clusters=clusters,native_publisher_leaf_fork_hashes=hash_work,
-              physical_files={k:(where/k).stat().st_size for k in FILES},final_raw=anchors[-1][0].hex(),final_native=anchors[-1][1].hex())
+              physical_files={k:(where/k).stat().st_size for k in files(where)},final_raw=anchors[-1][0].hex(),final_native=anchors[-1][1].hex())
     (where/'writer.json').write_text(json.dumps(info,indent=2)+'\n')
     return where,operator,offline
 
@@ -156,7 +161,8 @@ def detached(case,where,wasm,driver,policy_hash,external,manager,offline,operato
         stack.callback(store.close)
         disk=SourceValues(where,existing=True)
         stack.callback(disk.close)
-        reader=LiveReader(where,where,physical_block=4096)
+        read_type=SlabReader if (where/'arena.meta').exists() else LiveReader
+        reader=read_type(where,where,physical_block=4096)
         stack.callback(reader.close)
         require(reader.epochs==len(dates)+1,'unexpected unregistered archive releases')
         project=stack.enter_context(policy(driver,wasm,policy_hash))
@@ -221,19 +227,24 @@ def detached(case,where,wasm,driver,policy_hash,external,manager,offline,operato
             p.write_text(json.dumps(pins))
             args=[offline,operator,p]+([] if origin=='go' else [origin])
             counts=json.loads(run(args,input=json.dumps(views).encode(),capture_output=True,check=True).stdout)
-    return dict(signed_size=signed_size,rows=start,keys=len(positions),complete_window_checks=test_count,
+    return dict(signed_size=signed_size,rows=start,keys=len(positions),complete_window_checks=test_count,archive_access=dict(reader.stats),
                 original_row_openings=hits_count,stock_signed_points_pages_continuations=counts,final_native=true[start][1].hex())
 
 
-def assay(case):
-    dest=AREA/case
+def files(where):
+    extra=['arena.meta','arena.lock',*[p.name for p in sorted(where.glob('slab-*'))]] if (where/'arena.meta').exists() else []
+    return [*FILES,*extra]
+
+
+def assay(case,slabs=False):
+    dest=AREA/(case+'-slabs' if slabs else case)
     dest.mkdir(parents=True,exist_ok=True)
-    path,operator,offline=build(case,Path(mkdtemp(prefix='run-',dir=dest)))
+    path,operator,offline=build(case,Path(mkdtemp(prefix='run-',dir=dest)),slabs)
     _,trust,_,wasm,driver,note=config('go' if case in ('go','go49152') else 'sabre')
     public=[wasm.resolve(),driver.resolve(),trust.policy.hex(),note.resolve(),(STOCK/'stock-map').resolve(),offline.resolve(),operator.resolve()]
     with TemporaryDirectory() as temporary:
         d=Path(temporary)
-        for name in FILES:
+        for name in files(path):
             (d/name).symlink_to((path/name).resolve())
         # Only this read-only bundle and installed public verifiers enter the independent receiver.
         start=perf_counter()
@@ -257,4 +268,4 @@ if __name__=='__main__':
         case,path,wasm,driver,policy_hash,note,stock,offline,operator=sys.argv[2:]
         print(json.dumps(detached(case,Path(path),Path(wasm),Path(driver),bytes.fromhex(policy_hash),note,stock,offline,operator)))
     else:
-        assay(sys.argv[1])
+        assay(sys.argv[1],slabs='--slabs' in sys.argv[2:])
