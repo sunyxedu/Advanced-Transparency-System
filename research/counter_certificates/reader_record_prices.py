@@ -54,6 +54,18 @@ def dictionary(raw):
     return zstandard.ZstdCompressionDict(raw,dict_type=zstandard.DICT_TYPE_RAWCONTENT)
 
 
+def recreate(raw,base,distance,tag,compressor):
+    if tag==b'L':
+        return entry(tag,raw)
+    if tag==b'Z':
+        return entry(tag,compressor.compress(raw))
+    require(tag in (b'R',b'V') and base,'invalid earlier-record dictionary')
+    encoded=zstandard.ZstdCompressor(level=5,dict_data=dictionary(base)).compress(raw)
+    reference=b'R'+bytes([distance]) if distance<256 else b'V'+varint(distance)
+    require(reference[:1]==tag,'incorrect reference width')
+    return reference+pack('>I',len(encoded))+encoded
+
+
 def record_options(rows,i,compressor,distances,cap=4096,*,raw=None):
     if raw is None:
         raw=rows[i]
@@ -65,9 +77,7 @@ def record_options(rows,i,compressor,distances,cap=4096,*,raw=None):
         base=rows[i-distance][-cap:]
         if not base:
             continue
-        encoded=zstandard.ZstdCompressor(level=5,dict_data=dictionary(base)).compress(raw)
-        reference=b'R'+bytes([distance]) if distance<256 else b'V'+varint(distance)
-        desc=reference+pack('>I',len(encoded))+encoded
+        desc=recreate(raw,base,distance,b'R' if distance<256 else b'V',compressor)
         if len(desc)<len(literal):
             options.append((i-distance,desc))
     return options

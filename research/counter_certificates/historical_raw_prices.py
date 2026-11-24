@@ -8,7 +8,7 @@ import zstandard
 from ct_cold_disclosure import TreeHash
 from packed_digit_runs import require
 from reader_raw_cover import Node,RawCover,raw_node_prices
-from reader_record_prices import record_options
+from reader_record_prices import record_options,recreate
 
 
 @dataclass(slots=True)
@@ -110,13 +110,14 @@ class DirectCredits:
 
 
 class Archive:
-    def __init__(self,distances=(1,4,16),*,cascade=True):
+    def __init__(self,distances=(1,4,16),*,cascade=True,keep_payloads=True):
         distances=tuple(distances)
         require(all(type(d) is int and 0<d<1<<64 for d in distances),'invalid record-dictionary distance')
         self.distances=tuple(distances)
         self.compressor=zstandard.ZstdCompressor(level=5)
         self.rows=[]
         self.options=[]
+        self.keep_payloads=keep_payloads
         self.perfect={}
         self.credits=Credits() if cascade else DirectCredits()
 
@@ -134,7 +135,7 @@ class Archive:
         distances=dict.fromkeys((*self.distances,*(i-j for j in references)))
         desc=record_options(self.rows,i,self.compressor,distances,raw=raw)
         self.rows.append(raw)
-        self.options.append(desc)
+        self.options.append(desc if self.keep_payloads else [(j,len(code),code[:1]) for j,code in desc])
         self.credits.grow(i+1)
         current=len(desc[0][1])
         for first,code in sorted(desc[1:],key=lambda item:-item[0]):
@@ -152,6 +153,9 @@ class Archive:
 
     def root(self,n):
         require(type(n) is int and 0<n<=len(self.rows),'unavailable original prefix')
+        return self._root(n)
+
+    def _root(self,n):
         cap,count=self.credits.start(n)
         def part(a,width,rank):
             if n==a+width:
@@ -168,10 +172,22 @@ class Archive:
     def query(self,n,needed):
         return Query(self,self.root(n),needed)
 
+    def quotes(self,i):
+        options=self.options[i]
+        if self.keep_payloads:
+            return [(j,len(code),code[:1]) for j,code in options]
+        return options
+
     def frame(self,a,b):
         out=bytearray(b'I')
         for i in range(a,b):
-            out.extend(min((s for j,s in self.options[i] if j>=a),key=len))
+            if self.keep_payloads:
+                out.extend(min((s for j,s in self.options[i] if j>=a),key=len))
+            else:
+                j,length,tag=min((x for x in self.quotes(i) if x[0]>=a),key=lambda x:x[1])
+                code=recreate(self.rows[i],self.rows[j][-4096:] if j<i else None,i-j,tag,self.compressor)
+                require(len(code)==length,'stored quote and installed codec differ')
+                out.extend(code)
         return bytes(out)
 
 
@@ -200,8 +216,9 @@ class Query(RawCover):
             if (v.start,v.end) not in changed:
                 return v
             self.copied+=1
-            l=overlay(v.left) if v.left else None
-            r=overlay(v.right) if v.right else None
+            left,right=v.left,v.right
+            l=overlay(left) if left else None
+            r=overlay(right) if right else None
             return raw_node_prices(Node(v.start,v.end,v.digest,l,r,v.full,True))
         self.root=overlay(root)
 

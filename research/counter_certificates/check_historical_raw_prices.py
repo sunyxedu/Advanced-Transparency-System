@@ -2,6 +2,8 @@
 
 from bisect import bisect_left
 from random import Random
+from tempfile import TemporaryFile
+from seekable_raw_prices import DiskArchive,pack_archive
 
 from historical_raw_prices import Archive,Credits
 from reader_raw_cover import RawCover,read_cover
@@ -60,6 +62,20 @@ def audit():
     d=distant.query(len(original),set())
     assert read_cover(len(original),len(original),d.root.digest,d.encode(len(original)))[324]==original[-1]
     assert distant.root(300).full==1+sum(len(x[0][1]) for x in distant.options[:300])
+    for cascading in (False,True):
+        quotes=Archive(cascade=cascading,keep_payloads=False)
+        for row in rows:
+            quotes.append(row)
+        with TemporaryFile() as f:
+            f.write(pack_archive(quotes));f.flush()
+            disk=DiskArchive(f)
+            for n in range(1,len(rows)+1):
+                target={0,n-1}
+                oracle=bank.query(n,target)
+                for alternative in (disk.query(n,target),quotes.query(n,target)):
+                    assert alternative.root.digest==oracle.root.digest
+                    for h in (0,n//2,n):
+                        assert alternative.encode(h)==oracle.encode(h)
     print(checks,'matching historical acquisitions;',bank.credits.events,bank.credits.entries,'rebates and cascade entries')
 
 
