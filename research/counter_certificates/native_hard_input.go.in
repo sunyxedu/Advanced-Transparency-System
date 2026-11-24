@@ -1,0 +1,106 @@
+// Synthetic module archive and separate local test input-log checkpoint.
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"github.com/transparency-dev/formats/log"
+	"github.com/transparency-dev/merkle/rfc6962"
+	"github.com/transparency-dev/merkle/testonly"
+	"golang.org/x/mod/module"
+	"golang.org/x/mod/sumdb/dirhash"
+	"golang.org/x/mod/sumdb/note"
+	"io"
+	"os"
+	"strings"
+)
+
+const origin = "local.example/synthetic-sumdb-input"
+
+type item struct {
+	Name    string
+	Version int
+}
+type job struct{ Items []item }
+type issued struct {
+	Rows   [][]byte
+	Public string
+	Note   []byte
+	Size   uint64
+	Raw    []byte
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+func check(ok bool) {
+	if !ok {
+		panic("invalid synthetic origin/record")
+	}
+}
+func hash(files map[string]string) string {
+	names := make([]string, 0, len(files))
+	for n := range files {
+		names = append(names, n)
+	}
+	return must(dirhash.Hash1(names, func(n string) (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(files[n])), nil }))
+}
+func verify(pub string, signed []byte) log.Checkpoint {
+	v := must(note.NewVerifier(pub))
+	check(v.Name() == origin)
+	msg := must(note.Open(signed, note.VerifierList(v)))
+	var cp log.Checkpoint
+	rest := must(cp.Unmarshal([]byte(msg.Text)))
+	check(len(rest) == 0 && cp.Origin == origin)
+	return cp
+}
+func main() {
+	if len(os.Args) == 3 && os.Args[1] == "verify" {
+		cp := verify(string(must(os.ReadFile(os.Args[2]))), must(io.ReadAll(os.Stdin)))
+		if err := json.NewEncoder(os.Stdout).Encode(cp); err != nil {
+			panic(err)
+		}
+		return
+	}
+	check(len(os.Args) == 1)
+	var req job
+	if err := json.NewDecoder(os.Stdin).Decode(&req); err != nil {
+		panic(err)
+	}
+	tree := testonly.New(rfc6962.DefaultHasher)
+	result := issued{}
+	seen := make(map[string]bool)
+	for _, r := range req.Items {
+		version := fmt.Sprintf("v1.0.%d", r.Version)
+		if err := module.Check(r.Name, version); err != nil {
+			panic(err)
+		}
+		id := r.Name + "@" + version
+		check(!seen[id])
+		seen[id] = true
+		mod := "module " + r.Name + "\n\ngo 1.20\n"
+		code := fmt.Sprintf("package example\n\nconst Counter = %d\n", r.Version)
+		zi := hash(map[string]string{id + "/go.mod": mod, id + "/fixture.go": code})
+		gm := hash(map[string]string{"go.mod": mod})
+		row := []byte(fmt.Sprintf("%s %s %s\n%s %s/go.mod %s\n", r.Name, version, zi, r.Name, version, gm))
+		tree.AppendData(row)
+		result.Rows = append(result.Rows, row)
+	}
+	secret, pub, err := note.GenerateKey(rand.Reader, origin)
+	if err != nil {
+		panic(err)
+	}
+	result.Public, result.Size, result.Raw = pub, tree.Size(), tree.Hash()
+	cp := log.Checkpoint{Origin: origin, Size: result.Size, Hash: result.Raw}
+	result.Note = must(note.Sign(&note.Note{Text: string(cp.Marshal())}, must(note.NewSigner(secret))))
+	got := verify(pub, result.Note)
+	check(got.Size == result.Size && bytes.Equal(got.Hash, result.Raw))
+	if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
+		panic(err)
+	}
+}
