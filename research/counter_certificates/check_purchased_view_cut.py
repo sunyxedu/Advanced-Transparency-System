@@ -72,7 +72,10 @@ def check():
                     assert len(packet) == min(size for size, used in native if used <= chosen)
                 expected = min(r + s for chosen, r in raw.items() for s, used in native if used <= chosen)
                 plan = solve(cover, required, terms)
-                assert len(plan.raw) + len(plan.native) == expected
+                dense = solve(cover, required, terms, sparse=False)
+                assert len(plan.raw) + len(plan.native) == expected == len(dense.raw) + len(dense.native)
+                assert plan.vertices <= dense.vertices and plan.implications <= dense.implications
+                assert read_cover(n, 0, cover.root.digest, plan.raw) == {p: rows[p] for p in plan.bought}
                 raw_first = cover.encode(0)
                 acquired = read_cover(n, 0, cover.root.digest, raw_first).keys()
                 sequential = len(raw_first) + len(terms.fixed(acquired)[0])
@@ -83,7 +86,16 @@ def check():
                 totals['strict_vs_raw_first'] += expected < sequential
                 assert len(solve(cover, required).raw) == len(raw_first)
     assert totals['strict_vs_raw_first']
-    print(totals)
+    rows = [b'common fixture ' + bytes([p % 251]) for p in range(1025)]
+    cover = RawCover(rows, {77})
+    tree = Expressions()
+    root = tree.add(b'H' * 33, b'P')
+    terms = Terms(tree, root, set(), {root: 772})
+    small = solve(cover, {77}, terms)
+    large = solve(cover, {77}, terms, sparse=False)
+    assert len(small.raw) + len(small.native) == len(large.raw) + len(large.native)
+    assert small.vertices == 5 and large.vertices == 3074 and small.implications < 10
+    print(dict(**totals, two_relevant_of_1025=[small.vertices, large.vertices]))
 
 
 if __name__ == '__main__':

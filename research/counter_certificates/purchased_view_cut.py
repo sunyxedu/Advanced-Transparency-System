@@ -1,5 +1,6 @@
 """Jointly minimize hierarchical raw purchases and expansions of one native proof expression."""
 
+from bisect import bisect_left
 from dataclasses import dataclass
 
 from packed_digit_runs import require
@@ -96,7 +97,92 @@ class Plan:
     implications: int
 
 
-def solve(cover, required, terms=None):
+@dataclass(slots=True)
+class Cluster:
+    top: object
+    fork: object
+    first: int
+    last: int
+    stop: object
+    kids: tuple
+    some: int
+    complete: int
+    price: int
+
+
+def purchase_clusters(graph, cover, positions, decisions):
+    """Collapse empty branches and unary chains of the RFC tree induced by relevant positions."""
+    def visit(top, first, last):
+        v = top
+        depth = 0
+        block_price, stop = v.full, v
+        while v.left is not None:
+            mid = bisect_left(positions, v.right.start, first, last)
+            if first < mid < last:
+                break
+            v = v.left if mid == last else v.right
+            depth += 1
+            if 2 * depth + v.full < block_price:
+                block_price, stop = 2 * depth + v.full, v
+
+        if v.left is None:
+            require(last == first + 1 and positions[first] == v.start, 'wrong contractible RFC leaf')
+            decision = graph.node(block_price - 1)
+            decisions[v.start] = decision
+            return Cluster(top, v, first, last, stop, (), decision, decision, block_price)
+        left = visit(v.left, first, mid)
+        right = visit(v.right, mid, last)
+        fork_price = 2 * depth + 1 + left.price + right.price
+        price = min(fork_price, block_price)
+        some = graph.node(2 * (depth + 1))
+        complete = graph.node(price - fork_price)
+        graph.arcs.extend(((left.some, some), (right.some, some),
+                           (complete, left.complete), (complete, right.complete)))
+        return Cluster(top, v, first, last, stop if block_price <= fork_price else None,
+                       (left, right), some, complete, price)
+
+    return visit(cover.root, 0, len(positions)) if positions else None
+
+
+def emit_clusters(cover, cluster, positions, selected):
+    if cluster is None:
+        return b'S', frozenset()
+    count = [0]
+    for p in positions:
+        count.append(count[-1] + (p in selected))
+    out = bytearray()
+    bought = set()
+
+    def visit(v):
+        size = count[v.last] - count[v.first]
+        if not size:
+            out.extend(b'S')
+            return
+        stop = v.stop if size == v.last - v.first else None
+        target = v.fork if stop is None else stop
+        def descend(node):
+            if node is target:
+                if stop is not None:
+                    out.extend(cover._full(stop.start, stop.end))
+                    bought.update(range(stop.start, stop.end))
+                else:
+                    out.extend(b'F')
+                    for child in v.kids:
+                        visit(child)
+            elif target.start < node.right.start:
+                out.extend(b'F')
+                descend(node.left)
+                out.extend(b'S')
+            else:
+                out.extend(b'FS')
+                descend(node.right)
+        descend(v.top)
+
+    visit(cluster)
+    return bytes(out), frozenset(bought)
+
+
+def solve(cover, required, terms=None, *, sparse=True):
     """Exact combined raw and native wire bytes, before optional whole-message compression."""
     graph = SparseClosure()
     pos = {}
@@ -117,7 +203,12 @@ def solve(cover, required, terms=None):
                            (complete, left_all), (complete, right_all)))
         return some, complete
 
-    raw(cover.root)
+    positions = sorted(set(required).union(terms.purchases.values() if terms else ()))
+    require(all(type(p) is int and 0 <= p < len(cover.rows) for p in positions), 'invalid raw position')
+    if sparse:
+        clusters = purchase_clusters(graph, cover, positions, pos)
+    else:
+        raw(cover.root)
     require(all(p in pos for p in required), 'missing mandatory original position')
     graph.fixed.extend((pos[p], True) for p in required)
     constant = 1
@@ -154,9 +245,14 @@ def solve(cover, required, terms=None):
     require(all(not chosen[a] or chosen[b] for a, b in graph.arcs)
             and all(chosen[i] == state for i, state in graph.fixed),
             'incompatible native proof and mandatory raw purchases')
-    bought = frozenset(p for p, i in pos.items() if chosen[i])
+    selected = frozenset(p for p, i in pos.items() if chosen[i])
+    if sparse:
+        raw_packet, bought = emit_clusters(cover, clusters, positions, selected)
+        require(bought.intersection(positions) == selected, 'purchased tracked positions differ')
+    else:
+        bought = selected
+        raw_packet = exact_raw(cover, bought)
     expanded = {i for i, x in enumerate(decisions) if chosen[x]}
-    raw_packet = exact_raw(cover, bought)
     native = terms.emit(expanded) if terms is not None else b''
     used = frozenset(terms.purchases[i] for i in expanded if i in terms.purchases) if terms else frozenset()
     require(len(raw_packet) + len(native) == constant + price and used <= bought,
