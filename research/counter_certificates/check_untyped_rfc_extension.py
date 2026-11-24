@@ -76,6 +76,53 @@ def check_guards():
     return cases, ambiguity, cross_counts
 
 
+def signature(heights, k):
+    tail = k + 1 + sum(1 << h for h in heights)
+    # The outermost true old peak is leftmost in the committed sequence.
+    for i, h in enumerate(reversed(heights)):
+        tail -= 1 << h
+        if (1 << h) < tail:
+            left = tuple(reversed(heights[:len(heights) - i]))
+            total = tail + (1 << h)
+            return i, left, (total - 1).bit_length() if i else None
+    return len(heights), (), k.bit_length() if heights else None
+
+
+def recover(term, m, k):
+    def markers(v):
+        if isinstance(v[0], str):
+            return int(v[0] == 'literal')
+        return markers(v[0]) + markers(v[1])
+    for i in range(m):
+        l, r = term
+        if l == ('old', m - 1 - i):
+            term = r
+            continue
+        d = markers(l)
+        assert 0 < d <= k and markers(r) == k + 1 - d
+        b = m - i + (d - 1).bit_count()
+        old = (1 << b) - d
+        levels = tuple(j for j in reversed(range(old.bit_length())) if old >> j & 1)
+        return i, levels, (old + k).bit_length() if i else None
+    return m, (), k.bit_length() if m else None
+
+
+def check_characteristics():
+    count = same = 0
+    for k in range(1, 34):
+        for m in range(9):
+            signatures = {}
+            skeletons = {}
+            for hs in combinations(range(8), m):
+                shape = skeleton(hs, k)
+                sig = signature(hs, k)
+                assert recover(shape, m, k) == sig
+                assert signatures.setdefault(sig, shape) == shape and skeletons.setdefault(shape, sig) == sig
+                count += 1
+            same += len(list(combinations(range(8), m))) - len(signatures)
+    return count, same
+
+
 @lru_cache(maxsize=None)
 def root(values):
     if len(values) == 1:
@@ -133,6 +180,8 @@ def check_doubling():
 
 if __name__ == '__main__':
     sig, ambiguous, cross_counts = check_guards()
+    shapes, same = check_characteristics()
     attacks, embedded, reductions = check_doubling()
     print(dict(passing_height_assignments=sig, without_all_exact_heights=ambiguous, distinct_length_pairs=cross_counts,
-               doubled_peaks=attacks, embedded_at_larger_n=embedded, marker_count_reductions=reductions))
+               doubled_peaks=attacks, embedded_at_larger_n=embedded, marker_count_reductions=reductions,
+               recovered_signatures=shapes, additional_identical_but_different_count=same))
