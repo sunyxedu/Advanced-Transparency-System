@@ -155,10 +155,11 @@ def read(source,trust,mapper,questions,packet):
     names=Names(q[0] for q in qs)
     verified=replay_answers(trust,mapper,rows,h,[(*q,False) for q in local])
     parts={q[:3]:ans for q,ans in verified.items()}
+    hashes={}
     for e,sub in zip(pair,assigned,strict=True):
         if sub:
             require(all(hi<=views[e].size for _,_,hi in sub),'source does not cover assigned window')
-            results=read_view(views[e],names,rows,r.take(r.number(4)),sub)
+            results=read_view(views[e],names,rows,r.take(r.number(4)),sub,hashes=hashes)
             parts.update(zip(sub,results,strict=True))
     seg=sorted(parts,key=lambda q:(q[0],q[1],q[2]))
     return output(questions,latest,seg,[parts[q] for q in seg])

@@ -228,11 +228,12 @@ def read(source,trust,mapper,questions,packet):
     active=[q for q in segments if q[2]>h]
     assigned=read_flags(r,len(active),tag==b'PBordr02')
     names=Names({q[0] for q in qs})
+    hashes={}
     for side,e in enumerate(pair):
         part=[q for q,i in zip(active,assigned,strict=True) if i==side]
         if part:
             require(e in views,'native proof used an unlicensed scope')
-            values=read_view(views[e],names,rows,r.take(r.number(4)),part)
+            values=read_view(views[e],names,rows,r.take(r.number(4)),part,hashes=hashes)
             results.update(zip(part,values,strict=True))
     r.done()
     return output(questions,latest,segments,[results[q] for q in segments])

@@ -203,7 +203,7 @@ class Decoded:
     empty: bool = False
 
 
-def read_view(view,names,rows,packet,segments):
+def read_view_tree(view,names,rows,packet,segments):
     """Check all returned values against the original map digest and original nested posting tree."""
     r=Reader(packet)
     width=max(1,(view.size.bit_length()+7)//8)
@@ -283,3 +283,100 @@ def read_view(view,names,rows,packet,segments):
                 stack.extend((rr,l))
         answers.append(tuple(hits))
     return answers
+
+
+def read_view(view,names,rows,packet,segments,*,hashes=None):
+    """Hash the exposed frontier and check disjoint chronological windows in native traversal order."""
+    r=Reader(packet)
+    width=max(1,(view.size.bit_length()+7)//8)
+    hashes={} if hashes is None else hashes
+    answers=[[] for _ in segments]
+    wanted=[route(name) for name,_,_ in segments]
+    for i,(_,lo,hi) in enumerate(segments):
+        require(0<=lo<hi<=view.size and (i==0 or wanted[i-1]<wanted[i]
+                or wanted[i-1]==wanted[i] and segments[i-1][2]<=lo),'unordered or invalid native intervals')
+    cursor=0
+
+    def raw_at(pos):
+        require(pos in rows,'missing original source payload')
+        if pos not in hashes:
+            hashes[pos]=TreeHash.leaf(rows[pos])
+        return hashes[pos]
+
+    def posting(start,end):
+        j=start
+        pending=[]
+        while True:
+            op=r.take(1)
+            if op==b'F':
+                pending.append(None)
+                continue
+            pos=r.number(width)
+            available=False
+            if op==b'P':
+                ref=post.atom(pos,raw_at(pos))
+                available=True
+            elif op==b'S':
+                ref=post.Ref(pos,pos,1,r.take(32))
+            else:
+                require(op==b'R','invalid original posting token')
+                ref=post.Ref(pos,r.number(width),r.number(width),r.take(32))
+            ref.encode()
+            require(ref.last<view.size,'original posting beyond native view')
+            while j<end and segments[j][2]<=ref.first:
+                j+=1
+            if j<end and segments[j][1]<=ref.last:
+                require(ref.count==1,'hidden original occurrences inside requested window')
+                require(available or post.atom(pos,raw_at(pos))==ref,'unbound actual record')
+                answers[j].append((pos,rows[pos]))
+            while pending and pending[-1] is not None:
+                ref=post.join(pending.pop(),ref)
+            if not pending:
+                return ref
+            pending[-1]=ref
+
+    def directory(parent,lower_bit,upper_bit):
+        nonlocal cursor
+        tag=r.take(1)
+        if tag==b'H':
+            return r.take(32)
+        if tag==b'E':
+            require(parent<0,'empty child of original Patricia branch')
+            cursor=len(segments)
+            return pat.EMPTY
+        if tag==b'F':
+            bit=r.number(1)
+            require(bit>parent,'unordered original Patricia splits')
+            left=directory(bit,lower_bit,bit)
+            right=directory(bit,bit,upper_bit)
+            return pat.fork_hash(bit,left,right)
+        key=names.read(r,tag)
+        lower=split_at(key,lower_bit) if lower_bit>=0 else 0
+        upper=split_at(key,upper_bit) if upper_bit>=0 else 1<<256
+        require(lower<=key<upper and (cursor==len(wanted) or wanted[cursor]>=lower),
+                'required original name hidden before this terminal')
+        # All names in this numerical basin terminate at this same authenticated occupant.
+        while cursor<len(wanted) and wanted[cursor]<key:
+            cursor+=1
+        start=cursor
+        while cursor<len(wanted) and wanted[cursor]==key:
+            cursor+=1
+        end=cursor
+        while cursor<len(wanted) and wanted[cursor]<upper:
+            cursor+=1
+        op=r.take(1)
+        if op==b'A':
+            require(start==end,'required original posting head omitted')
+            value=Head(r.number(width),r.number(width),r.take(32))
+        else:
+            require(op in (b'O',b'I'),'invalid native head encoding')
+            meta=(r.number(width),r.number(2),r.take(32)) if op==b'I' else None
+            ref=posting(start,end)
+            item=terminal.Item(meta[0],meta[1],ref,meta[2]) if meta else terminal.one(ref)
+            value=head(item)
+        return pat.leaf(key,value).digest
+
+    actual=directory(-1,-1,-1)
+    r.done()
+    require(actual==view.mapping and cursor==len(segments),'wrong native map root or hidden requested name')
+    return [tuple(v) for v in answers]

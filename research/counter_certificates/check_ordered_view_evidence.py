@@ -5,7 +5,7 @@ from random import Random
 
 from ct_balance_log import route
 from dual_native_cut import flow_schedule
-from ordered_view_evidence import Names, OrderedView, read_view
+from ordered_view_evidence import Names, OrderedView, read_view, read_view_tree
 from term_interval_portfolio import Period,optimum,price
 
 
@@ -53,6 +53,7 @@ def check(case,n):
             assert expected==len(packet)+(4 if use else 0)
             if use:
                 got=read_view(view,table,rows,packet,[segments[j] for j in use])
+                assert got==read_view_tree(view,table,rows,packet,[segments[j] for j in use])
                 assert got==[independent[j] for j in use]
             checks+=1
     print(case,n,checks,'serialized native subsets with actual latest-state heads and absent names')
