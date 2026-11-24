@@ -19,9 +19,10 @@ from check_vindex_batch_map import AREA as MAP_AREA
 from check_vindex_external_audit import AREA as ARCHIVE
 from check_vindex_numeric_windows import build
 from ct_cold_disclosure import TreeHash
-from external_prefix_caps import encode
+from external_prefix_caps import encode,decode
 from length_hidden_append import make as shape_proof
-from native_transition_transport import COUNT,KEY,MAPS,Public,encode_session,read_session
+from native_transition_columns import column_session
+from native_transition_transport import COUNT,KEY,MAPS,Public,encode_session,read_session_file
 from optimal_posting_guards import make as guard_proof
 from packed_digit_runs import require
 from posting_append_controls import count_proof,position_proofs
@@ -128,10 +129,20 @@ def generate(case):
     finally:
         db.close()
     pub=where/'operator.pub'
-    with TemporaryDirectory(dir=where) as tmp:
-        output=run([native,config('sabre')[3],tmp],input=json.dumps(dict(Origin=case,Frames=manifests)).encode(),
-                   capture_output=True,check=True,env=dict(os.environ,VINDEX_TEST_OUTPUT_VKEY=str(pub.resolve())))
-    issued=json.loads(output.stdout)
+    issuance=where/'original-issuance.cbor'
+    if issuance.exists():
+        key_bytes,issued=decode(issuance.read_bytes())
+    else:
+        with TemporaryDirectory(dir=where) as tmp:
+            key_file=(Path(tmp)/'operator.pub').resolve()
+            output=run([native,config('sabre')[3],tmp],input=json.dumps(dict(Origin=case,Frames=manifests)).encode(),
+                       capture_output=True,check=True,env=dict(os.environ,VINDEX_TEST_OUTPUT_VKEY=str(key_file)))
+            key_bytes=key_file.read_bytes()
+        issued=json.loads(output.stdout)
+        temporary=issuance.with_suffix('.part')
+        temporary.write_bytes(encode([key_bytes,issued]))
+        temporary.replace(issuance)
+    pub.write_bytes(key_bytes)
     frames=[]
     for j,(t,item) in enumerate(zip(cuts,issued,strict=True)):
         s=cuts[j-1] if j else 0
@@ -139,8 +150,18 @@ def generate(case):
         frames.append((b64decode(item['Windows'][KEY]['Keys'],validate=True),rows[s:t],choices[j]))
     cap=encode(raw_signature(case,json.loads((source/'signed').read_bytes())))
     stats={}
-    for profile,kinds in [('count',[k for k in KINDS if k in COUNT]),('shape',KINDS),('resident',())]:
+    cols=list(zip((0,*cuts[:-1]),choices,strict=True))
+    seed=[]
+    for profile,kinds in [('resident',()),('count',[k for k in KINDS if k in COUNT]),('shape',KINDS)]:
         packet,info=encode_session(cap,frames,resident=profile=='resident',allowed=kinds)
+        if profile!='resident':
+            column,trial=column_session((where/'resident.wire').read_bytes(),cols,shapes=profile=='shape',initial=seed)
+            if profile=='count':
+                seed=trial['schedule']
+            info=dict(info,interleaved_bytes=len(packet),column=trial,selected='interleaved')
+            if len(column)<len(packet):
+                packet=column
+                info.update(bytes=len(column),selected='column')
         if profile=='shape':
             counted=(where/'count.wire').read_bytes()
             if len(counted)<len(packet):
@@ -156,11 +177,10 @@ def reader(case,packet,public):
     _,trust,_,wasm,driver,notes=config('sabre')
     params=Public(wasm.resolve(),driver.resolve(),trust.policy,notes.resolve(),(AREA/'signed-scopes').resolve(),
                   Path(public).resolve(),(MAP_AREA/'stock-map').resolve(),origin=case,retain_history=False)
-    return read_session(Path(packet).read_bytes(),params,calendar(case))
+    return read_session_file(Path(packet),params,calendar(case))
 
 
-def assay(case):
-    generate(case)
+def verify(case):
     where=AREA/case
     report=json.loads((where/'producer.json').read_bytes())
     for profile in ('count','shape','resident'):
@@ -179,5 +199,8 @@ def assay(case):
 if __name__=='__main__':
     if sys.argv[1:2]==['read']:
         print(json.dumps(reader(*sys.argv[2:])))
+    elif sys.argv[1:2]==['verify']:
+        verify(sys.argv[2])
     else:
-        assay(sys.argv[1])
+        generate(sys.argv[1])
+        verify(sys.argv[1])
