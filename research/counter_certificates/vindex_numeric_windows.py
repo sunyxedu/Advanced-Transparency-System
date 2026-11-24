@@ -118,3 +118,62 @@ def union_bytes(incidence, choices):
     for costs, side in zip(incidence, choices, strict=True):
         paid.update(costs[side])
     return sum(len(k[-1]) for k in paid)
+
+
+def _paid_prefix(row, lower):
+    if lower is None:
+        return 0, []
+    keys_response, chain = row
+    count = 0
+    for _, first in chain:
+        count += 1
+        if first <= lower:
+            break
+    return len(keys_response), chain[:count]
+
+
+def _two_prefix_bytes(left, right):
+    total = sum(len(body) for chain in (left, right) for body, _ in chain)
+    i = j = 0
+    while i < len(left) and j < len(right):
+        l_body, l_first = left[i]
+        r_body, r_first = right[j]
+        if l_first == r_first:
+            if l_body == r_body:
+                total -= len(l_body)
+            i += 1
+            j += 1
+        elif l_first > r_first:
+            i += 1
+        else:
+            j += 1
+    return total
+
+
+def two_frontiers(bands, cuts, traces):
+    """Exact named-response price in linear page and band visits, given verified chains."""
+    choices, cost = [], 0
+    start = 0
+    while start < len(bands):
+        key = bands[start].key
+        end = start + 1
+        while end < len(bands) and bands[end].key == key:
+            end += 1
+        mid = start
+        while mid < end and bands[mid].hi <= cuts[0]:
+            mid += 1
+        if any(w.lo < cuts[0] for w in bands[mid:end]):
+            raise ValueError('source cutoff must be an elementary boundary')
+        right_fee, all_late = _paid_prefix(traces[1][key], bands[start].lo)
+        late_price = right_fee + sum(len(b) for b, _ in all_late)
+        left_fee, early = _paid_prefix(traces[0][key], bands[start].lo if mid > start else None)
+        later_fee, tail = _paid_prefix(traces[1][key], bands[mid].lo if mid < end else None)
+        mixed_price = left_fee + later_fee + _two_prefix_bytes(early, tail)
+        if mixed_price < late_price:
+            choices.extend([0] * (mid - start) + [1] * (end - mid))
+            cost += mixed_price
+        else:
+            choices.extend([1] * (end - start))
+            cost += late_price
+        start = end
+    return cost, choices
