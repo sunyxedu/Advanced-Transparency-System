@@ -92,25 +92,54 @@ def reverse_bits(value, width):
     return result
 
 
-def diagonal(height, batch, cardinality, epochs):
-    """Native transactions and the exact single-coordinate updates whose labels they disclose."""
+def harvest_depth(height, batch, cardinality, width):
     size = 1 << height
-    require(0 < cardinality <= size and 0 < batch <= size and not batch & (batch - 1), 'invalid archive shape')
-    length = 1 << (cardinality.bit_length() - 1)
+    require(0 < cardinality <= size and 0 < batch <= size and not batch & (batch - 1) and
+            0 < width <= cardinality and not width & (width - 1), 'invalid native transaction or write group')
+    separation = height - max(width, batch).bit_length()
+    holes = ((size - cardinality) // width + 2).bit_length() - 2
+    return max(0, min(separation, holes))
+
+
+def diagonal(height, batch, cardinality, epochs, *, width=None):
+    """Native transactions and the exact updates disclosed. Padding may greatly exceed the seed group."""
+    size = 1 << height
+    require(0 < cardinality <= size, 'invalid native transaction')
+    length = 1 << (cardinality.bit_length() - 1) if width is None else width
+    limit = harvest_depth(height, batch, cardinality, length)
     require(epochs > 0 and epochs * batch % length == 0, 'unaligned harvest horizon')
     work = epochs * batch
-    limit = height - (max(length, batch).bit_length() - 1) - 1
-    for start in range(size, size + work, length):  # a prior update cycle makes each victim noninitial
+    for start in range(size, size + work, length):  # prior overwrites make the victims noninitial
         stop = ((start + length + batch - 1) // batch) * batch - 1
         selected = [reverse_bits(t % size, height) for t in range(start, start + length)]
-        selected.extend(i ^ 1 for i in selected[:cardinality - length])
-        expected = []
-        for t in range(start, start + length):
-            slot = reverse_bits(t % size, height)
-            for j in range(1, limit + 1):
-                count = 1 << (height - j)
-                expected.append((j, (slot >> j) ^ 1, t - count // 2))
-        yield stop, selected, expected
+        targets = [(j, (slot >> j) ^ 1, start + i - ((size >> j) // 2))
+                   for i, slot in enumerate(selected) for j in range(1, limit + 1)]
+        if length < cardinality:
+            # Inside a seed's aligned cell only it and its leaf sibling lie outside its victims.
+            cell_width = 1 << (limit + 1)
+            occupied = {slot // cell_width for slot in selected}
+            selected.extend(i ^ 1 for i in selected[:cardinality - length])
+            cell = 0
+            while len(selected) < cardinality:
+                if cell not in occupied:
+                    first = cell * cell_width
+                    count = min(cell_width, cardinality - len(selected))
+                    selected.extend(range(first, first + count))
+                cell += 1
+        yield stop, selected, targets
+
+
+def coded_lower(height, batch, cardinality, budget, epochs):
+    """Finite transcript lower bound in independent digest words, and the attaining harvest width/depth."""
+    require(budget >= 0 and epochs > 0, 'invalid oracle or release budget')
+    total = epochs * batch
+    choices = [(0, 0, 0)]
+    for power in range(cardinality.bit_length()):
+        width = 1 << power
+        if total % width == 0:
+            depth = harvest_depth(height, batch, cardinality, width)
+            choices.append((total * depth - total // width * budget, width, depth))
+    return max(choices)
 
 
 def level_batches(height, j, cardinality):
