@@ -69,6 +69,16 @@ def fresh():
     print(json.dumps(dict(answer=answer_hash(answers).hex(), seconds=elapsed, cpu=total)))
 
 
+def stress_questions(case, n, data):
+    # Deterministic stress intervals selected after screening 1,500 possible all-key windows
+    # for hedging between the raw and native objectives on these same public corpora.
+    lo, hi = {('go', 189): (147, 155), ('sabre', 464): (32, 250)}[case, n]
+    e = len(data.views['ordinary']) - 1
+    latest = data.views['ordinary'][e]
+    keys = sorted({key for row in data.labels[:n] for key in row})
+    return [[e, n, latest.raw, key, lo, hi, False, latest.mapping] for key in keys]
+
+
 def run(case, n, modes):
     data, _, signed = current(case, n)
     _, _, wasm, driver, notes = public(case)
@@ -85,13 +95,7 @@ def run(case, n, modes):
     calendar_hash = sha256(wire.encode(dates)).digest()
     for kind in modes:
         if kind == 'all-key-guard':
-            # Deterministic stress intervals selected after screening 1,500 possible all-key windows
-            # for hedging between the raw and native objectives on these same public corpora.
-            lo, hi = {('go', 189): (147, 155), ('sabre', 464): (32, 250)}[case, n]
-            e = len(data.views['ordinary']) - 1
-            latest = data.views['ordinary'][e]
-            keys = sorted({key for row in data.labels[:n] for key in row})
-            qs = [[e, n, latest.raw, key, lo, hi, False, latest.mapping] for key in keys]
+            qs = stress_questions(case, n, data)
         else:
             require(kind in ('standard', 'mixed'), 'unknown historical cohort')
             qs = cohort(data, kind)
