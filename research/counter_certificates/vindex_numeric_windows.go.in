@@ -69,6 +69,7 @@ type result struct {
 	Points, Present, Missing, Same, Separate, Negative                                       int
 	NativeProofBytes, NumericProofBytes                                                      int
 	NativeDistinctPackets, NumericDistinctPackets, NativeDistinctBytes, NumericDistinctBytes int
+	BlindMemberPackets, BlindMemberBytes                                                     int
 	Windows                                                                                  map[string]answer
 }
 
@@ -242,7 +243,7 @@ func main() {
 			return body
 		}
 		r := result{Size: end, Map: f.Map, Raw: f.Raw, Windows: map[string]answer{}}
-		nativePackets, numericPackets := map[string]bool{}, map[string]bool{}
+		nativePackets, numericPackets, blindMembers := map[string]bool{}, map[string]bool{}, map[string]bool{}
 		for _, q := range f.Queries {
 			p, val, found := readKey(tree, q.Key)
 			check(mpt.VerifyKey(root, []byte(q.Key), val, found, p))
@@ -261,8 +262,18 @@ func main() {
 			if found {
 				need(q.Key == q.Endpoint && v2 == val && bytes.Equal(member, p), "changed positive native proof")
 				r.Present++
+				blindMembers[string(body)] = true
 				r.NumericProofBytes += len(member)
 			} else {
+				// A matched ordinary control sends one positive packet for the
+				// stock bit-routed occupant, then reconstructs the original
+				// negative stanza locally, still accepted for the actual key.
+				n, off := binary.Uvarint(p)
+				need(off > 0 && n <= uint64(len(p)-off), "invalid stock endpoint")
+				k := string(p[off : off+int(n)])
+				blind, vBlind, good := readKey(tree, k)
+				need(good && bytes.Equal(absence(k, vBlind, blind), p), "cannot regenerate original absence proof")
+				blindMembers[string(packet(k, blind, vBlind, true))] = true
 				cand := absence(q.Endpoint, v2, member)
 				r.NumericProofBytes += len(cand)
 				r.Missing++
@@ -299,6 +310,10 @@ func main() {
 				}
 				r.Windows[q.Key] = a
 			}
+		}
+		r.BlindMemberPackets = len(blindMembers)
+		for body := range blindMembers {
+			r.BlindMemberBytes += len(body)
 		}
 		r.NativeDistinctPackets = len(nativePackets)
 		r.NumericDistinctPackets = len(numericPackets)
