@@ -11,6 +11,13 @@ from packed_digit_runs import require
 LOW, HIGH = b'', b'\xff' * 41
 
 
+def capacity(profile, n):
+    if profile == 'online':
+        return n.bit_length() ** 2
+    require(type(profile) is int and profile > 0, 'invalid block capacity profile')
+    return profile
+
+
 def hashed(tag, *items):
     return sha256(tag + encode(items)).digest()
 
@@ -70,9 +77,8 @@ def local_path(rows, q):
     return rows[0], path
 
 
-def read_local(cell, q, proof):
+def fold_local(lo, hi, count, q, proof):
     row, path = proof
-    lo, hi, count, root, _, _ = cell
     require(lo <= q < hi and len(q) == 40, 'wrong query cell')
     for sep, side in path:
         require(count > 1 and len(sep) == 40 and lo < sep < hi and word(side), 'invalid local search')
@@ -84,6 +90,13 @@ def read_local(cell, q, proof):
     h = leaf(row)
     for sep, side in reversed(path):
         h = fork(sep, h, side) if q < sep else fork(sep, side, h)
+    return h
+
+
+def read_local(cell, q, proof):
+    h = fold_local(*cell[:3],q,proof)
+    row = proof[0]
+    root = cell[3]
     require(h == root, 'wrong local contents')
     return row[1] if row[0] == q else None
 
@@ -176,7 +189,7 @@ class Table:
         return path
 
 
-def links(bounds, child):
+def links(bounds, child, limit):
     """Compute all nonempty fence intersections in simultaneous sorted order."""
     at = 0
     for lo, hi in bounds:
@@ -188,7 +201,7 @@ def links(bounds, child):
             if hi <= child.cells[at][1]:
                 break
             at += 1
-        require(1 <= len(out) <= 2, 'a parent bucket crosses too many child buckets')
+        require(1 <= len(out) <= limit, 'a parent bucket crosses too many child buckets')
         yield tuple(out)
 
 
@@ -197,17 +210,19 @@ def audit(a, n, length, parent_cells, left_anchor=None, left_cells=(), right_anc
     if n == 1:
         require(left_anchor is right_anchor is None and all(not c[4] and not c[5] for c in parent_cells),
                 'singleton with historical links')
-        return Table(a, n, parent_cells, length).anchor
+        return Table(a, n, parent_cells, capacity(length,n)).anchor
     require(n > 1 and not n & (n-1), 'invalid chronological merge')
     old = []
+    smaller, larger = capacity(length,n//2), capacity(length,n)
     for start, pin, cells in ((a,left_anchor,left_cells), (a+n//2,right_anchor,right_cells)):
         require(isinstance(pin, Anchor) and (pin.a,pin.n) == (start,n//2), 'wrong historical source')
-        table = Table(start, n//2, cells, length, pin.left, pin.right)
+        table = Table(start, n//2, cells, smaller, pin.left, pin.right)
         require(table.anchor == pin, 'unanchored child table')
         old.append(table)
-    parent = Table(a, n, parent_cells, length, left_anchor.digest(), right_anchor.digest())
+    parent = Table(a, n, parent_cells, larger, left_anchor.digest(), right_anchor.digest())
     bounds = [(cell[0], cell[1]) for cell in parent.cells]
-    for cell, l, r in zip(parent.cells, links(bounds, old[0]), links(bounds, old[1]), strict=True):
+    limit = 1 + (larger+smaller-1)//smaller
+    for cell, l, r in zip(parent.cells, links(bounds, old[0],limit), links(bounds, old[1],limit), strict=True):
         require(tuple(map(tuple, cell[4])) == l and tuple(map(tuple, cell[5])) == r, 'false chronological bucket link')
     return parent.anchor
 
@@ -230,7 +245,7 @@ class Routing:
 class Archive:
     """Keep sorted vectors only for current peaks. Old bucket bodies use packed merge routes."""
     def __init__(self, length):
-        require(length > 0, 'nonpositive bucket capacity')
+        capacity(length, 1)
         self.length = length
         self.rows, self.active, self.tables, self.routes = [], {}, {}, {}
         self.audit_rows = self.peak_audit = self.built_rows = 0
@@ -242,7 +257,7 @@ class Archive:
         rows = [(point, value)]
         first = self.audit_rows
         while True:
-            m = self.length
+            m = capacity(self.length,n)
             lows = [LOW, *(rows[i][0] for i in range(m,n,m))]
             bounds = list(zip(lows, [*lows[1:], HIGH]))
             if n == 1:
@@ -251,13 +266,15 @@ class Archive:
             else:
                 l, r = self.tables[a,n//2], self.tables[a+n//2,n//2]
                 child_args = l.anchor, l.cells, r.anchor, r.cells
-                ls, rs = links(bounds,l), links(bounds,r)
+                smaller = capacity(self.length,n//2)
+                limit = 1+(m+smaller-1)//smaller
+                ls, rs = links(bounds,l,limit), links(bounds,r,limit)
                 self.audit_rows += len(l.cells)+len(r.cells)
             cells = []
             for i, ((lo,hi),left,right) in enumerate(zip(bounds,ls,rs,strict=True)):
                 start, stop = i*m, min((i+1)*m,n)
                 cells.append((lo,hi,stop-start,content(rows,start,stop),left,right))
-            pin = audit(a,n,m,cells,*child_args)
+            pin = audit(a,n,self.length,cells,*child_args)
             self.tables[a,n] = Table(a,n,cells,m,pin.left,pin.right)
             self.audit_rows += len(cells)
             self.built_rows += n
@@ -291,7 +308,8 @@ class Archive:
         tab = self.tables[a,n]
         i = tab.find(q)
         cell = tab.cells[i]
-        rows = [self.row(a,n,k) for k in range(i*self.length, i*self.length+cell[2])]
+        start = i*capacity(self.length,n)
+        rows = [self.row(a,n,k) for k in range(start,start+cell[2])]
         return i, cell, local_path(rows, q)
 
     def range_proof(self, a, n, window):
@@ -301,25 +319,34 @@ class Archive:
         i = table.find(u)
         while i < len(table.cells) and table.cells[i][0] < v:
             cell = table.cells[i]
-            rows = [self.row(a,n,k) for k in range(i*self.length, i*self.length+cell[2])]
+            start = i*capacity(self.length,n)
+            rows = [self.row(a,n,k) for k in range(start,start+cell[2])]
             proof.append((i,cell,table.opening(i),range_body(rows,cell[:2],window)))
             i += 1
         return proof
 
-    def monitor(self, a, n, position, q, previous=0, *, independent=False):
+    def monitor(self, a, n, position, q, previous=0, *, independent=False, live_only=False):
         require(a <= position < a+n and 0 <= previous < n, 'owner outside peak')
         steps, proofs = [], []
         while n > previous:
-            i, cell, proof = self.local(a,n,q)
-            if independent or not steps:
-                proofs.append(self.tables[a,n].opening(i))
-            steps.append((i,cell,proof))
+            tracked = not live_only or not steps or (a//n)%2 == 0
+            tab = self.tables[a,n]
+            if tracked:
+                i, cell, proof = self.local(a,n,q)
+                if independent or not steps:
+                    proofs.append(tab.opening(i))
+                steps.append((i,cell,proof))
+            elif independent:
+                steps.append(None)
+            else:
+                i = tab.find(q)
+                steps.append((i,tab.cells[i],None))
             n //= 2
             a += n if position >= a+n else 0
         return proofs, steps
 
 
-def read_monitor(anchor, length, position, q, value, packet, previous=0, *, prior_tables=None):
+def read_monitor(anchor, length, position, q, value, packet, previous=0, *, prior_tables=None, live_only=False):
     """Independent controls receive all already authentic old table roots as an additional grant."""
     proofs, steps = packet
     a, n = anchor.a, anchor.n
@@ -327,18 +354,29 @@ def read_monitor(anchor, length, position, q, value, packet, previous=0, *, prio
             'bad owner monitoring endpoints')
     index = 0
     expected = None
-    for i, cell, proof in steps:
-        require(n > previous and read_local(cell,q,proof) == value, 'missing monitored occurrence')
-        hv = cell_hash(a,n,i,cell)
-        if expected is None or prior_tables is not None:
-            root = anchor.table if expected is None else prior_tables[a,n]
-            require(check_edge((n+length-1)//length,i,hv,proofs[index]) == root, 'wrong original bucket')
-            index += 1
-        if expected is not None and prior_tables is None:
-            require((i,hv) in expected, 'historical bucket substitution')
+    for level, step in enumerate(steps):
+        require(n > previous, 'unrequested monitoring level')
         half = n//2
         right = position >= a+half
-        expected = tuple(map(tuple,cell[5 if right else 4]))
+        tracked = not live_only or level == 0 or (a//n)%2 == 0
+        if step is None:
+            require(not tracked and prior_tables is not None, 'missing historical descriptor')
+        else:
+            i, cell, proof = step
+            require(cell[0] <= q < cell[1], 'owner routed to a different range')
+            if tracked:
+                require(read_local(cell,q,proof) == value, 'missing monitored occurrence')
+            else:
+                require(proof is None, 'unexpected content at an unused level')
+            hv = cell_hash(a,n,i,cell)
+            if level == 0 or prior_tables is not None:
+                root = anchor.table if level == 0 else prior_tables[a,n]
+                cap = capacity(length,n)
+                require(check_edge((n+cap-1)//cap,i,hv,proofs[index]) == root, 'wrong original bucket')
+                index += 1
+            if level and prior_tables is None:
+                require((i,hv) in expected, 'historical bucket substitution')
+            expected = tuple(map(tuple,cell[5 if right else 4]))
         if right:
             a += half
         n = half
@@ -349,7 +387,8 @@ def read_range(anchor, length, window, proof):
     u, v = window
     require(LOW <= u < v <= HIGH and proof, 'empty range proof')
     result, prior_hi, prior_i = [], None, None
-    count = (anchor.n+length-1)//length
+    cap = capacity(length,anchor.n)
+    count = (anchor.n+cap-1)//cap
     for i, cell, path, body in proof:
         h = cell_hash(anchor.a,anchor.n,i,cell)
         require(check_edge(count,i,h,path) == anchor.table, 'different published catalogue')

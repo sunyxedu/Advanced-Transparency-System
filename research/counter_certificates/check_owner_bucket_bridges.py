@@ -5,7 +5,7 @@ from hashlib import sha256
 from random import Random
 
 from external_prefix_caps import decode, encode
-from owner_bucket_bridges import Archive, LOW, HIGH, Table, audit, read_monitor, read_range
+from owner_bucket_bridges import Archive, LOW, HIGH, Table, audit, capacity, read_monitor, read_range
 
 
 def rejected(fn):
@@ -32,7 +32,7 @@ def peaks(n):
 def check():
     rng = Random(805116)
     checks = Counter()
-    for cap in (1,3,7):
+    for cap in (1,3,7,'online'):
         arc = Archive(cap)
         for p in range(37):
             arc.append(point(rng.randrange(9),p),sha256(bytes([p])).digest())
@@ -64,7 +64,7 @@ def check():
         original = decode(encode(tab.cells))
         spoof = decode(encode(original))
         spoof[0][4][0][1] = bytes(32)
-        forged = Table(0,32,spoof,cap,l.anchor.digest(),r.anchor.digest())
+        forged = Table(0,32,spoof,capacity(cap,32),l.anchor.digest(),r.anchor.digest())
         assert forged.anchor != tab.anchor
         rejected(lambda: audit(0,32,cap,spoof,*args))
         rejected(lambda: audit(0,32,cap,original,r.anchor,r.cells,l.anchor,l.cells))
@@ -78,7 +78,7 @@ def check():
         spoof = decode(encode(original))
         spoof[0][3] = bytes(32)
         dishonest = audit(0,32,cap,spoof,*args)
-        lookup = Table(0,32,spoof,cap,l.anchor.digest(),r.anchor.digest())
+        lookup = Table(0,32,spoof,capacity(cap,32),l.anchor.digest(),r.anchor.digest())
         assert dishonest == lookup.anchor and dishonest != tab.anchor
         q, v = arc.row(0,32,0)
         p = int.from_bytes(q[-8:],'big')
