@@ -1,0 +1,58 @@
+// Independently verify signed target value roots, without consuming a position DB or mapper state.
+package main
+
+import (
+	"encoding/hex"
+	"encoding/json"
+	"github.com/transparency-dev/incubator/vindex/client"
+	"golang.org/x/mod/sumdb/note"
+	"io"
+	"os"
+)
+
+type pin struct {
+	Size     uint64
+	Map, Raw string
+}
+type lookup struct {
+	Date       int
+	Key, Value string
+	Body       []byte
+}
+
+func must[T any](v T, e error) T {
+	if e != nil {
+		panic(e)
+	}
+	return v
+}
+func need(ok bool, why string) {
+	if !ok {
+		panic(why)
+	}
+}
+func main() {
+	need(len(os.Args) == 3, "usage: verifier registered-public-key independent-raw-map-scopes")
+	v := must(note.NewVerifier(string(must(os.ReadFile(os.Args[1])))))
+	cfg := client.Config{ExpectedOutputLogOrigin: v.Name(), ExpectedInputLogOrigin: "sum.golang.org", OutputLogPolicy: must(client.SingleKeyPolicy(v.Name(), v))}
+	var pins []pin
+	need(json.Unmarshal(must(os.ReadFile(os.Args[2])), &pins) == nil, "invalid scopes")
+	read := json.NewDecoder(os.Stdin)
+	count := 0
+	for {
+		var q lookup
+		e := read.Decode(&q)
+		if e == io.EOF {
+			break
+		}
+		if e != nil {
+			panic(e)
+		}
+		need(q.Date >= 0 && q.Date < len(pins), "unregistered date")
+		p := pins[q.Date]
+		r := must(client.VerifyKeysResponse(q.Body, q.Key, false, cfg))
+		need(r.From == 0 && r.InputSize == p.Size && hex.EncodeToString(r.InputRoot[:]) == p.Raw && hex.EncodeToString(r.MPTRoot[:]) == p.Map && len(r.Keys) == 1 && r.Keys[0].Key == q.Key && hex.EncodeToString(r.Keys[0].ValueRoot[:]) == q.Value, "unrelated original key claim")
+		count++
+	}
+	need(json.NewEncoder(os.Stdout).Encode(count) == nil, "unwritable result")
+}
