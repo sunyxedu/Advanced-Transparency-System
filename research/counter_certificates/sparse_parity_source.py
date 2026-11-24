@@ -286,14 +286,19 @@ def assemble(positions, markers, needed, raw, advice):
     return tuple(out)
 
 
-def latest_only(trust, n, m, positions, end, root, signed, packet, notes):
-    """The raw-only reader with just the later original signed endpoint and caller-specified policy."""
+def pinned_only(n, m, positions, end, root, packet):
+    """Directly answer from a current raw digest the caller has independently authenticated."""
     require(type(n) is int and type(m) is int and 2 <= m <= n, 'wrong sparse policy')
     validate_positions(n,positions,end)
-    signed_link(trust.origin,signed,SimpleNamespace(size=end,raw=root),notes)
     markers, needed, _, prior, aux = joint_values(m,'two',positions,end,root,packet,{})
     require(aux == [[],b''], 'unexpected semantic state for a primitive query')
     return assemble(positions,markers,needed,prior,{})
+
+
+def latest_only(trust, n, m, positions, end, root, signed, packet, notes):
+    """Check the later operator signature before using its raw endpoint for an ordinary query."""
+    signed_link(trust.origin,signed,SimpleNamespace(size=end,raw=root),notes)
+    return pinned_only(n,m,positions,end,root,packet)
 
 
 def read(trust, authorized_pin, conf, positions, context, packet, notes):
