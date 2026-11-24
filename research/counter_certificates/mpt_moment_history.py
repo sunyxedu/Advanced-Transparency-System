@@ -58,23 +58,23 @@ class Timeline:
         self.events=[];self.vector=();self.bank=();self.stats=Counter();self.last_date=-1
 
     def append(self,date,vector,lanes,*,reference=None):
-        require(type(date) is int and date>self.last_date,'nonchronological layer update');self.last_date=date
+        require(type(date) is int and date>self.last_date,'nonchronological layer update')
         require(0<=lanes<=65536 and (not lanes or len(vector)<=65536),'unsupported GF(2^16) snapshot layer')
+        vector=tuple(vector);require(all(type(v) is bytes and len(v)==WORD for v in vector),'incorrect native vector words')
         old=self.vector;previous=self.bank;coords,diff=edits(old,vector)
-        self.stats['actual_rank_coordinate_changes']+=len(coords)
-        self.stats['coordinate_comparisons']+=max(len(old),len(vector))
+        costs=Counter(actual_rank_coordinate_changes=len(coords),coordinate_comparisons=max(len(old),len(vector)))
         changed_width=len(previous)!=lanes
-        if changed_width:self.stats['width_changes']+=1
+        if changed_width:costs['width_changes']+=1
         if not lanes:current=()
         elif not changed_width and len(coords)<len(vector):
             if not coords:current=previous
             else:
                 adjust=moments(coords,diff,lanes)
                 current=tuple(xor(a,b) for a,b in zip(previous,adjust,strict=True))
-                self.stats['update_field_vector_terms']+=lanes*len(diff)
+                costs['update_field_vector_terms']+=lanes*len(diff)
         else:
             current=tuple(moments(range(len(vector)),vector,lanes))
-            self.stats['rebuild_field_vector_terms']+=lanes*len(vector)
+            costs['rebuild_field_vector_terms']+=lanes*len(vector)
         if reference is not None:require(current==tuple(reference),'new compilation changed an original bank word')
         if current!=previous:
             full=varint(2*lanes)+b''.join(current);delta=None
@@ -82,8 +82,8 @@ class Timeline:
                 candidate=encode_edit(coords,diff)
                 if len(candidate)<len(full):delta=candidate
             self.events.append(Event(date,lanes,full,delta,len(coords)))
-        elif coords:self.stats['unchanged_bank_with_actual_edits']+=1
-        self.vector=vector;self.bank=current
+        elif coords:costs['unchanged_bank_with_actual_edits']+=1
+        self.vector=vector;self.bank=current;self.last_date=date;self.stats.update(costs)
 
 
 def segment_plan(segment,factor):
@@ -217,7 +217,13 @@ def build(timelines,heights,eligible,total,hash_at,factor,*,arm='hybrid',identit
 
 class Archive:
     def __init__(self,path):
-        self.file=Path(path).open('rb',buffering=0);self.fd=self.file.fileno();self.stats=Counter();header=self.read(0,HEAD.size,'index')
+        self.file=Path(path).open('rb',buffering=0);self.fd=self.file.fileno();self.file_size=os.fstat(self.fd).st_size;self.stats=Counter()
+        try:self._load()
+        except BaseException:
+            self.file.close();raise
+
+    def _load(self):
+        header=self.read(0,HEAD.size,'index')
         magic,self.identity,self.epochs,self.H,self.vertices,self.factor,self.mode,self.N,self.maximum,ow=HEAD.unpack(header)
         require(magic==MAGIC and self.epochs>0 and self.mode in (0,1,2),'wrong moment-history archive')
         self.hw=width(self.H);p=HEAD.size+self.epochs*self.hw;flags=self.read(p,(self.H+7)//8,'index');p+=len(flags)
@@ -236,6 +242,7 @@ class Archive:
     def read_stats(self):return self.stats
     def reset_stats(self):self.stats.clear()
     def read(self,offset,n,kind):
+        require(0<=offset<=offset+n<=self.file_size,'read outside registered moment archive')
         v=os.pread(self.fd,n,offset);require(len(v)==n,'truncated moment-history file');self.stats[kind+'_reads']+=1;self.stats[kind+'_bytes']+=n;return v
 
     def coded(self,h):return 1<=h<=self.H and not self.literal_at[h-1]
