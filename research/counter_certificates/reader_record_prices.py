@@ -3,7 +3,8 @@
 from struct import pack
 
 import zstandard
-from monotone_graph import Reader
+from ct_semantic_index import varint
+from compact_manifest_projection import natural
 from packed_digit_runs import require
 from rank_page_cover import split_size
 
@@ -65,7 +66,8 @@ def record_options(rows,i,compressor,distances,cap=4096,*,raw=None):
         if not base:
             continue
         encoded=zstandard.ZstdCompressor(level=5,dict_data=dictionary(base)).compress(raw)
-        desc=b'R'+bytes([distance])+pack('>I',len(encoded))+encoded
+        reference=b'R'+bytes([distance]) if distance<256 else b'V'+varint(distance)
+        desc=reference+pack('>I',len(encoded))+encoded
         if len(desc)<len(literal):
             options.append((i-distance,desc))
     return options
@@ -73,7 +75,7 @@ def record_options(rows,i,compressor,distances,cap=4096,*,raw=None):
 
 class Records:
     def __init__(self,rows,distances=(1,4,16),cap=4096):
-        require(cap==4096 and all(0<d<256 for d in distances),'unknown dictionary profile')
+        require(cap==4096 and all(type(d) is int and 0<d<1<<64 for d in distances),'unknown dictionary profile')
         compressor=zstandard.ZstdCompressor(level=5)
         self.records=[]
         prices=[]
@@ -101,8 +103,9 @@ def decode(reader,count):
     rows=[]
     for _ in range(count):
         op=reader.take(1)
-        if op==b'R':
-            gap=reader.number(1)
+        if op in (b'R',b'V'):
+            gap=reader.number(1) if op==b'R' else natural(reader)
+            require(op!=b'V' or gap>=256,'noncanonical distant dictionary reference')
             require(0<gap<=len(rows),'cross-boundary dictionary reference')
             d=zstandard.ZstdDecompressor(dict_data=dictionary(rows[-gap][-4096:]))
         elif op==b'Z':

@@ -75,7 +75,7 @@ class Credits:
 
 class Archive:
     def __init__(self,distances=(1,4,16)):
-        require(all(type(d) is int and 0<d<256 for d in distances),'invalid record-dictionary distance')
+        require(all(type(d) is int and 0<d<1<<64 for d in distances),'invalid record-dictionary distance')
         self.distances=tuple(distances)
         self.compressor=zstandard.ZstdCompressor(level=5)
         self.rows=[]
@@ -89,10 +89,12 @@ class Archive:
         v=Node(l.start,r.end,TreeHash.join(l.digest,r.digest),l,r,l.full+r.full-1-rebate)
         return raw_node_prices(v)
 
-    def append(self,raw):
+    def append(self,raw,*,references=()):
         require(type(raw) is bytes,'expected original raw bytes')
         i=len(self.rows)
-        desc=record_options(self.rows,i,self.compressor,self.distances,raw=raw)
+        require(all(type(j) is int and 0<=j<i for j in references),'invalid earlier source record')
+        distances=dict.fromkeys((*self.distances,*(i-j for j in references)))
+        desc=record_options(self.rows,i,self.compressor,distances,raw=raw)
         self.rows.append(raw)
         self.options.append(desc)
         self.credits.grow(i+1)

@@ -51,6 +51,15 @@ def audit():
                 answer=read_cover(n,h,direct.root.digest,a)
                 assert (need|set(range(h)))<=answer.keys()
                 checks+=1
+    distant=Archive(distances=())
+    original=[rng.randbytes(400) for _ in range(325)]
+    original[-1]=original[0]+b' delta'
+    for i,row in enumerate(original):
+        distant.append(row,references=(0,) if i==len(original)-1 else ())
+    assert distant.options[-1][-1][1][:1]==b'V'
+    d=distant.query(len(original),set())
+    assert read_cover(len(original),len(original),d.root.digest,d.encode(len(original)))[324]==original[-1]
+    assert distant.root(300).full==1+sum(len(x[0][1]) for x in distant.options[:300])
     print(checks,'matching historical acquisitions;',bank.credits.events,bank.credits.entries,'rebates and cascade entries')
 
 
