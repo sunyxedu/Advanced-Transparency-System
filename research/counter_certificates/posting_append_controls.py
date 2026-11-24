@@ -102,18 +102,26 @@ def control_pair(start,old_end,new,packet):
             peaks.append(node)
         src.done()
         return fold([*peaks,leaf(last)]),suffix_root([],peaks,chain((last,),new),heights,0,None)
-    if tag==b'EFA1':
-        n=natural(src)
-        old=ef_decode(start,old_end,n,src.take(len(packet)-src.at))
-    else:
-        require(tag==b'GAP1','unknown cold control')
-        old=[]
+    require(tag in (b'GAP1',b'EFA1'),'unknown cold control')
+    _,before,after=full_pair(start,old_end,new,src,tag)
+    return before,after
+
+
+def full_pair(start,old_end,new,src,tag):
+    """Return the actual count and both RFC roots after checking a full old-position representation."""
+    def old_positions():
+        if tag==b'EFA1':
+            n=natural(src)
+            yield from ef_decode(start,old_end,n,src.take(len(src.data)-src.at))
+            return
+        require(tag in (b'GAP1',b'RUN1'),'unknown cold control')
         previous=start-1
-        while src.at<len(packet):
-            previous+=natural(src)+1
-            require(previous<old_end,'old gap exceeds cutoff')
-            old.append(previous)
-    require(old,'missing prior values')
+        while src.at<len(src.data):
+            first=previous+natural(src)+1
+            run=natural(src)+1 if tag==b'RUN1' else 1
+            require(first+run<=old_end,'old gap exceeds cutoff')
+            yield from range(first,first+run)
+            previous=first+run-1
     # Check the old root and extend the very same compact range without rehashing old leaves.
     stack=[]
     def append(values):
@@ -124,6 +132,9 @@ def control_pair(start,old_end,new,packet):
                 node=TreeHash.join(stack.pop()[1],node)
                 h+=1
             stack.append((h,node))
-        return fold([node for _,node in stack])
-    before=append(old)
-    return before,append(new)
+    append(old_positions())
+    require(stack,'missing prior values')
+    n=sum(1<<h for h,_ in stack)
+    before=fold([node for _,node in stack])
+    append(new)
+    return n,before,fold([node for _,node in stack])
