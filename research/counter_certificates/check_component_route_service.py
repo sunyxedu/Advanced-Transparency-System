@@ -4,6 +4,7 @@ import argparse
 from collections import Counter
 from contextlib import ExitStack
 from hashlib import sha256
+import json
 import os
 from pathlib import Path
 from random import Random
@@ -71,13 +72,13 @@ def timings(calls, methods, repeats):
     return {n:dict(seconds=vals, median_ms_per_call=1000*median(vals)/len(calls)) for n,vals in times.items()}
 
 
-def run(case, budgets, repeats):
+def run(case, budgets, repeats, covers=None):
     loc,dates,rows,raw,posts,signed_size,pins = load(case)
     plan = NativePlan(loc)
     require(pins == plan.roots, 'different authenticated VIndex history')
     public = {v-1:h for v,h in zip(plan.root_ids,pins,strict=True) if 0 < v <= plan.branch_rows}
     folder = SIDE/(case+'-16')
-    output = OUT/case
+    output = (OUT/'global-cover' if covers is not None else OUT)/case
     template = decode((folder/'native.packet').read_bytes())
     require(template[0] == dates[-1] and template[1] == raw.at(dates[-1]).root and template[3] == pins[-1],
             'different authorized packet')
@@ -100,7 +101,8 @@ def run(case, budgets, repeats):
         for t in budgets:
             begin = process_time()
             path = output/f'bank-{t}'
-            costs = write(plan,path,t)
+            anchors = None if covers is None else json.loads((covers/f'{case}-{t}.json').read_bytes())['anchors']
+            costs = write(plan,path,t,anchors=anchors)
             costs['build_cpu_seconds'] = process_time()-begin
             require(costs['bytes'] == path.stat().st_size, 'physical archive size differs')
             bank = opened(st,Bank(path,plan.identity,public))
@@ -150,6 +152,7 @@ if __name__ == '__main__':
     p.add_argument('--budgets',nargs='+',type=int,default=[1,4])
     p.add_argument('--core',type=int,default=min(os.sched_getaffinity(0)))
     p.add_argument('--repeats',type=int,default=5)
+    p.add_argument('--covers',type=Path)
     args = p.parse_args()
     os.sched_setaffinity(0,{args.core})
-    run(args.case,args.budgets,args.repeats)
+    run(args.case,args.budgets,args.repeats,args.covers)

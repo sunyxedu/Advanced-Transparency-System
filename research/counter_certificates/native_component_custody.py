@@ -21,12 +21,18 @@ def guide(a, b, j, omitted):
     return min(a, b, j)
 
 
-def write(history, path, budget):
+def write(history, path, budget, *, anchors=None):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     j = history.branch_rows
     g = Components(history.pairs, (x-1 for x in history.root_ids))
-    anchors, distance, via = g.cover(budget)
+    if anchors is None:
+        anchors, distance, via = g.cover(budget)
+    else:
+        require(type(budget) is int and budget >= 0, 'invalid absolute recovery budget')
+        anchors = set(anchors)
+        _, distance, via = g.routes(anchors)
+        require(all(distance[c] <= budget for c in g.demands), 'provided anchors miss a native terminal')
     paid = anchors | {j}
     representatives = {v for c,v in via.items() if c not in paid}
     held = bytearray(v not in g.public and v not in representatives for v in range(j))
