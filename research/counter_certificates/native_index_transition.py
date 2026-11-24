@@ -9,6 +9,7 @@ from posting_append_controls import control_pair
 from universal_posting_append import decode as reusable
 from vindex_batch_map import apply
 from vindex_external_audit import valid_name
+from vindex_history import uint
 
 
 def group(first,mapped):
@@ -22,6 +23,8 @@ def group(first,mapped):
 
 def transition(old_root,start,old_end,new_end,occurrences,witnesses,map_cut):
     """The caller supplies outputs of the approved mapping of the authenticated raw interval."""
+    require(all(uint(v) for v in (start,old_end,new_end)) and start<=old_end<=new_end,
+            'invalid original raw interval for the indexed changes')
     require(len(occurrences)==len(witnesses),'wrong count of affected native values')
     updates=[]
     for key,proof in zip(sorted(occurrences),witnesses,strict=True):
