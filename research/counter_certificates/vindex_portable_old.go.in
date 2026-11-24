@@ -1,0 +1,304 @@
+// Rebuild old cursor pages and check the actual stock verifier at the old
+// root. The new checkpoint is verified as a statement about its *own* bytes.
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"github.com/transparency-dev/incubator/vindex/client"
+	"github.com/transparency-dev/incubator/vindex/internal/wire"
+	"golang.org/x/mod/sumdb/note"
+	"math/bits"
+	"os"
+	"slices"
+)
+
+type sum = [32]byte
+type nativeRow struct {
+	Keys  []byte
+	Pages [][]byte
+}
+type published struct {
+	Size     uint64
+	Raw, Map string
+	Windows  map[string]nativeRow
+}
+type prior struct {
+	From     uint64
+	Size     uint64
+	Raw, Map string
+}
+type target struct {
+	Old, New, A, B   int
+	Key              string
+	Lo, Hi           uint64
+	Steps            [][3]int
+	Digest           string
+	Direct           []byte
+	Seam, Dictionary bool
+	Residual         []byte
+}
+type tape struct {
+	from           uint64
+	positive       bool
+	root, expected sum
+	before         uint64
+	done           bool
+	opened         []*client.ValuesResponse
+}
+type access struct {
+	t int
+	k string
+}
+
+func must[T any](x T, e error) T {
+	if e != nil {
+		panic(e)
+	}
+	return x
+}
+func need(x bool, s string) {
+	if !x {
+		panic(s)
+	}
+}
+
+type block struct{ start, width uint64 }
+
+func slots(n uint64) []block {
+	var result []block
+	var a uint64
+	for h := bits.Len64(n) - 1; h >= 0; h-- {
+		w := uint64(1) << h
+		if n&w != 0 {
+			result = append(result, block{a, w})
+			a += w
+		}
+	}
+	return result
+}
+func folding(hs []sum) sum {
+	need(len(hs) > 0, "missing compact prefix")
+	r := hs[len(hs)-1]
+	for i := len(hs) - 2; i >= 0; i-- {
+		r = wire.InteriorHash(hs[i], r)
+	}
+	return r
+}
+func ordhash(i uint64) sum {
+	var input [9]byte
+	binary.BigEndian.PutUint64(input[1:], i)
+	return sha256.Sum256(input[:])
+}
+func compactSeam(donor *client.ValuesResponse, old sum) (uint64, []sum, []block) {
+	var m uint64
+	var peaks []sum
+	available := slots(donor.Preceding)
+	for i, b := range available {
+		if folding(donor.CompactRange[:i+1]) == old {
+			m = b.start + b.width
+			peaks = donor.CompactRange[:i+1]
+			available = available[:i+1]
+			break
+		}
+	}
+	need(m > 0, "no old opaque compact prefix")
+	return m, peaks, available
+}
+func seamPage(donor *client.ValuesResponse, old sum, before uint64, residual []byte, table map[sum]uint64) []byte {
+	m, peaks, available := compactSeam(donor, old)
+	last, known := table[peaks[len(peaks)-1]]
+	known = known && m&1 != 0 && last < before
+	read := func() uint64 {
+		v, n := binary.Uvarint(residual)
+		need(n > 0 && n == len(binary.AppendUvarint(nil, v)), "noncanonical residual integer")
+		residual = residual[n:]
+		return v
+	}
+	count := uint64(1)
+	if len(residual) > 0 {
+		n := read()
+		need(n < m, "invalid old suffix span")
+		count = n + 1
+	} else {
+		need(known, "last ordinal not derived")
+	}
+	a := m - count
+	oldSlots := map[block]sum{}
+	for i, b := range available {
+		oldSlots[b] = peaks[i]
+	}
+	var prefix []sum
+	for _, b := range slots(a) {
+		if h, ok := oldSlots[b]; ok {
+			prefix = append(prefix, h)
+		} else {
+			need(len(residual) >= 32, "missing partial mountain")
+			prefix = append(prefix, sum(residual[:32]))
+			residual = residual[32:]
+		}
+	}
+	literal := count
+	if known {
+		literal--
+	}
+	var ps []uint64
+	var base uint64
+	for n := uint64(0); n < literal; n++ {
+		delta := read()
+		need(base < before && delta < before-base, "invalid old position")
+		v := base + delta
+		ps = append(ps, v)
+		base = v + 1
+	}
+	if known {
+		ps = append(ps, last)
+	}
+	need(len(residual) == 0, "trailing seam bytes")
+	return wire.FormatValuesResponse(a, prefix, ps)
+}
+func main() {
+	single := len(os.Args) == 5 && os.Args[4] == "return"
+	need(len(os.Args) == 4 || single, "usage: native registered-vkey independent-pins archived-packets [return]")
+	v := must(note.NewVerifier(string(must(os.ReadFile(os.Args[1])))))
+	cfg := client.Config{ExpectedInputLogOrigin: "sum.golang.org", ExpectedOutputLogOrigin: v.Name(), OutputLogPolicy: must(client.SingleKeyPolicy(v.Name(), v))}
+	var pins []prior
+	need(json.Unmarshal(must(os.ReadFile(os.Args[2])), &pins) == nil, "invalid independent pins")
+	var views []published
+	need(json.Unmarshal(must(os.ReadFile(os.Args[3])), &views) == nil && len(views) == len(pins), "invalid archive")
+	cache := map[access]*tape{}
+	stats := [9]int{}
+	receive := func(s int, k string, required int) *tape {
+		need(s >= 0 && s < len(pins) && required >= 0, "invalid page reference")
+		id := access{s, k}
+		t := cache[id]
+		row, ok := views[s].Windows[k]
+		need(ok, "uncaptured key")
+		if t == nil {
+			binding := must(client.VerifyKeysResponse(row.Keys, k, false, cfg))
+			pin := pins[s]
+			need(binding.From == pin.From && binding.InputSize == pin.Size && hex.EncodeToString(binding.MPTRoot[:]) == pin.Map && hex.EncodeToString(binding.InputRoot[:]) == pin.Raw, "wrong native key scope")
+			t = &tape{positive: len(binding.Keys) > 0, before: pin.Size, from: pin.From}
+			if t.positive {
+				t.root = binding.Keys[0].ValueRoot
+				t.expected = t.root
+			} else {
+				t.done = true
+			}
+			cache[id] = t
+			stats[0]++
+		}
+		need(required <= len(row.Pages), "missing donated page")
+		for len(t.opened) < required {
+			need(!t.done, "donated page past its original boundary")
+			p := must(client.VerifyValuesResponse(row.Pages[len(t.opened)], t.expected, t.from, t.before))
+			t.opened = append(t.opened, p)
+			next, h, more := p.NextPage()
+			t.done = !more
+			t.before, t.expected = next, h
+			stats[1]++
+		}
+		return t
+	}
+	var returned []uint64
+	var plans []target
+	need(json.NewDecoder(os.Stdin).Decode(&plans) == nil, "bad sparse jobs")
+	var maxBefore uint64
+	wanted := map[sum]bool{}
+	table := map[sum]uint64{}
+	for _, q := range plans {
+		if q.Seam && q.Dictionary {
+			need(q.B >= 1 && q.Old >= 0 && q.Old < q.New && q.New < len(pins), "unauthorized dictionary source")
+			a := receive(q.Old, q.Key, 0)
+			b := receive(q.New, q.Key, 1)
+			m, peaks, _ := compactSeam(b.opened[0], a.root)
+			if m&1 != 0 {
+				wanted[peaks[len(peaks)-1]] = true
+				maxBefore = max(maxBefore, pins[q.Old].Size)
+			}
+		}
+	}
+	stats[8] = len(wanted)
+	for i := uint64(0); i < maxBefore && len(wanted) > 0; i++ {
+		h := ordhash(i)
+		stats[7]++
+		if wanted[h] {
+			table[h] = i
+			delete(wanted, h)
+		}
+	}
+	for _, q := range plans {
+		need(q.Old >= 0 && q.Old < q.New && q.New < len(pins) && q.Hi <= pins[q.Old].Size && pins[q.Old].From <= q.Lo && q.Lo <= q.Hi, "wrong original window")
+		a := receive(q.Old, q.Key, q.A)
+		b := receive(q.New, q.Key, q.B)
+		before := pins[q.Old].Size
+		expected := a.root
+		done := !a.positive || q.Lo == q.Hi
+		var hits []uint64
+		use := func(body []byte) {
+			need(!done, "extra projected old page")
+			p := must(client.VerifyValuesResponse(body, expected, a.from, before))
+			for _, v := range p.Indices {
+				if q.Lo <= v && v < q.Hi {
+					hits = append(hits, v)
+				}
+			}
+			next, h, more := p.NextPage()
+			done = !more || p.Indices[0] <= q.Lo
+			if !done {
+				before, expected = next, h
+			}
+			stats[2]++
+		}
+		if q.Seam {
+			need(q.B >= 1 && len(q.Steps) == 0 && q.Direct == nil, "unauthorized compact seam")
+			var dictionary map[sum]uint64
+			if q.Dictionary {
+
+				dictionary = table
+			}
+			use(seamPage(b.opened[0], a.root, before, q.Residual, dictionary))
+			stats[6]++
+		} else if q.Direct != nil {
+			need(len(q.Steps) == 0, "mixed independent direct test")
+			use(q.Direct)
+			stats[4]++
+		} else {
+			for _, step := range q.Steps {
+				side, i, stop := step[0], step[1], step[2]
+				need((side == 0 || side == 1) && i >= 0, "invalid input selector")
+				t, paid := a, q.A
+				if side == 1 {
+					t, paid = b, q.B
+					stats[3]++
+				}
+				need(i < paid, "referenced originally unacquired source page")
+				p := t.opened[i]
+				need(0 < stop && stop <= len(p.Indices), "bad clipping length")
+				use(wire.FormatValuesResponse(p.Preceding, p.CompactRange, p.Indices[:stop]))
+			}
+		}
+		need(done, "missing early side of original window")
+		slices.Sort(hits)
+		h := sha256.New()
+		var word [8]byte
+		for _, p := range hits {
+			binary.BigEndian.PutUint64(word[:], p)
+			h.Write(word[:])
+		}
+		if single {
+			need(len(plans) == 1, "expected a single detached request")
+			returned = hits
+		} else {
+			need(hex.EncodeToString(h.Sum(nil)) == q.Digest, "complete original positions changed")
+		}
+		stats[5]++
+	}
+	if single {
+		need(json.NewEncoder(os.Stdout).Encode(returned) == nil, "write failure")
+	} else {
+		need(json.NewEncoder(os.Stdout).Encode(stats) == nil, "write failure")
+	}
+}
