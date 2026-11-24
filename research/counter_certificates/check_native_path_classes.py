@@ -1,16 +1,17 @@
 """Audit arbitrary-code lower certificates and compare first differing native operands in growing tries."""
 
-from collections import Counter
 from functools import cache
-from hashlib import sha256
 from itertools import chain
 from types import SimpleNamespace
 
+from ct_cold_disclosure import TreeHash
 from native_parent_words import ZERO, xor
 from native_path_disclosure import Disclosure, Paths
 from native_path_gauges import Classes
 from packed_digit_runs import require
+from rank_page_cover import Directory
 from vindex_external_audit import bit, mpt_join, mpt_leaf, split
+from vindex_history import leaf as position_leaf
 
 
 def audit(history, dates):
@@ -61,6 +62,8 @@ def audit(history, dates):
 def growing(cells):
     """In each cell A and C exist first, B is grafted next, then a new key is grafted above A/B."""
     values = {}
+    histories = {}
+    ordinal = 0
     unique, nodes, born, hashes, masses = {},[],[],[],[]
     def intern(key, t, digest, mass):
         if key not in unique:
@@ -83,7 +86,11 @@ def growing(cells):
         for cell in range(cells):
             for i in indices:
                 k = f'{cell:04x}.'.encode()+bytes([64+i])
-                values[k] = sha256(bytes([t])+k).digest()
+                if k not in histories:
+                    histories[k] = Directory(TreeHash,False)
+                histories[k].append_leaf(position_leaf(ordinal))
+                values[k] = histories[k].root()
+                ordinal += 1
         roots.append(build(sorted(values),t))
     proper = sorted((v for v,node in enumerate(nodes) if node[0] == 'fork'),key=lambda v:(-masses[v],v))
     order = proper + [v for v,node in enumerate(nodes) if node[0] == 'leaf']
