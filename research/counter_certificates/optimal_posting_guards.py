@@ -8,6 +8,7 @@ from ct_cold_disclosure import TreeHash
 from ct_semantic_index import varint
 from length_hidden_append import constraints,suffix_root
 from monotone_graph import Reader
+import ordinal_posting_guards as ordinal
 from packed_digit_runs import require
 from vindex_cardinality import spine
 from vindex_history import fold,leaf
@@ -113,18 +114,23 @@ def layout(heights,k):
     return r,carry,constraints(len(heights),r,H,carry)
 
 
-def make(cut,positions,k,counted=False):
+def make(cut,positions,k,counted=False,*,ordinal_start=None):
     n=cut.n
     require(0<=n<=len(positions) and 0<k<1<<64,'invalid native append sizes')
     if not n:
         return b''
     heights=spine(n)
     if counted:
-        packet=bytearray(b'GCT1'+varint(n)+varint(positions[n-1]))
+        tag=b'GCT1' if ordinal_start is None else b'NCT1'
+        packet=bytearray(tag+varint(n)+varint(positions[n-1]))
         needs=[('equal',h) for h in heights]
+        s=bound=0
     else:
-        r,carry,(_,_,needs)=layout(heights,k)
-        packet=bytearray(b'GSH1'+varint(positions[n-1])+bytes([len(heights)])+varint(r))
+        r,carry,(high,_,needs)=layout(heights,k)
+        s=high-(carry or 0)
+        bound=k.bit_length()+(carry+1 if carry is not None else 0)
+        tag=b'GSH1' if ordinal_start is None else b'NSH1'
+        packet=bytearray(tag+varint(positions[n-1])+bytes([len(heights)])+varint(r))
         if carry is not None:
             packet.append(carry)
     ranks=[]
@@ -132,7 +138,9 @@ def make(cut,positions,k,counted=False):
     for h in heights:
         end+=1<<h
         ranks.append(end)
-    guards=plan(heights,[positions[p-1] for p in ranks],needs)
+    endpoints=[positions[p-1] for p in ranks]
+    guards=(plan(heights,endpoints,needs) if ordinal_start is None else
+            ordinal.plan(heights,endpoints,s,bound,ordinal_start))
     for h,end,(kind,d) in zip(heights,ranks,guards,strict=True):
         equal=kind=='equal'
         packet.append(2*d+1 if equal else 2*d)
@@ -149,8 +157,9 @@ def pair(start,old_end,new,packet):
     """Caller must authenticate the returned old digest and validate its nonempty new position list."""
     src=Reader(packet)
     form=src.take(4)
-    counted=form==b'GCT1'
-    require(counted or form==b'GSH1','unknown native depth-guard protocol')
+    counted=form in (b'GCT1',b'NCT1')
+    numeric=form in (b'NCT1',b'NSH1')
+    require(counted or form in (b'GSH1',b'NSH1'),'unknown native depth-guard protocol')
     n=natural(src) if counted else None
     last=natural(src)
     require(start<=last<old_end,'incorrect prior record window')
@@ -170,6 +179,7 @@ def pair(start,old_end,new,packet):
         high,heights,needs=constraints(m,r,H,carry)
     peaks=[]
     guards=[]
+    endpoints=[]
     prior=start-1
     for _ in range(m):
         code=src.number(1)
@@ -183,11 +193,14 @@ def pair(start,old_end,new,packet):
             prior=at
             node=leaf(at)
         else:
+            at=None
             node=src.take(32)
+        endpoints.append(at)
         for _ in range(d):
             node=TreeHash.join(src.take(32),node)
         peaks.append(node)
     src.done()
-    require(entails(guards,needs),'insufficient old peak heights')
+    sufficient=ordinal.entails(guards,needs,start,last,endpoints) if numeric else entails(guards,needs)
+    require(sufficient,'insufficient old peak heights')
     old=fold([*peaks,leaf(last)])
     return old,suffix_root(peaks[:high],peaks[high:],chain((last,),new),heights,H,carry)
