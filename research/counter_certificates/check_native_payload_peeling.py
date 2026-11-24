@@ -1,14 +1,16 @@
 """Independently enumerate triangular native decoding witnesses and authenticate repeated contents under both original trees."""
 
 from hashlib import sha256
+from functools import cache
 from itertools import combinations, permutations, product
 import json
+from math import comb
 from random import Random
 
 from check_payload_match_game import OUT
 from ct_cold_disclosure import TreeHash
 import nested_postings as native
-from native_payload_peeling import Anchor, exact_count, plan, recover, split_byte
+from native_payload_peeling import Anchor, exact_count, plan, rank_bound, recover, reduce_bound, split_byte
 from rank_page_cover import Directory
 
 
@@ -27,6 +29,27 @@ def maximum_ur(d, edges):
     return 0
 
 
+def arbitrary_group_trials(d, edges, alphabet, grants):
+    """One message may end by guessing the whole tuple. Every adaptive equality test may try a complete multi-item root."""
+    source = tuple(product(range(alphabet), repeat=d))
+    tests = set()
+    for row in edges:
+        ids = sorted(row)
+        for vv in product(range(alphabet), repeat=len(ids)):
+            tests.add(sum(1 << j for j, x in enumerate(source) if tuple(x[i] for i in ids) == vv))
+    @cache
+    def decision(pool, left):
+        if not pool or not left or pool.bit_count() == 1:
+            return int(bool(pool))
+        best = 1
+        for matches in tests:
+            yes = pool & matches
+            if yes and yes != pool:
+                best = max(best, decision(yes, left - 1) + decision(pool ^ yes, left - 1))
+        return best
+    return decision((1 << len(source)) - 1, grants)
+
+
 def run():
     rng = Random(8152)
     graphs = []
@@ -36,15 +59,22 @@ def run():
     for _ in range(120):
         n = rng.randrange(3, 6)
         graphs.append((n, [{p for p in range(n) if rng.randrange(3) == 0} for _ in range(n)]))
-    for n, edges in graphs:
+    joint_trials = 0
+    for case, (n, edges) in enumerate(graphs):
         minimum = exact_count(n, edges)
         assert minimum == n - maximum_ur(n, edges)
+        assert reduce_bound(n, edges)[:2] == (n - minimum, n - minimum) and n - minimum <= rank_bound(n, edges)
         schedule = plan(n, edges)
         pending = set(range(n))
         for p, e in schedule:
             assert e is None or pending & edges[e] == {p}
             pending.remove(p)
         assert not pending and sum(e is None for _, e in schedule) >= minimum
+        if n <= 3 and case % 3 == 0:
+            for q in (1, 2, 3, 4):
+                covered = arbitrary_group_trials(n, edges, 2, q)
+                assert covered <= sum(comb(q, i) for i in range(min(n - minimum, q) + 1))
+                joint_trials += 1
         # One original whole-frame RFC root does not change peelability when every item already has an original group.
         if set().union(*edges) == set(range(n)):
             assert minimum == exact_count(n, [*edges, set(range(n))])
@@ -66,7 +96,7 @@ def run():
                     value, h, trials, _ = recover(part, back, constraint, selected, hashes)
                     assert value == hidden and h == TreeHash.leaf(hidden) and trials <= 256
                     checked += 1
-    return dict(graphs=len(graphs), genuine_raw_and_posting_peels=checked)
+    return dict(graphs=len(graphs), genuine_raw_and_posting_peels=checked, adaptive_multi_unknown_root_games=joint_trials)
 
 
 if __name__ == "__main__":

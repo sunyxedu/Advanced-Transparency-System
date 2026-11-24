@@ -136,6 +136,78 @@ def exact_count(d, edges):
     return optimum((1 << d) - 1)
 
 
+def rank_bound(d, edges):
+    """Every triangular submatrix has determinant one modulo two, so this upper-bounds any peeling matching."""
+    basis = {}
+    for edge in edges:
+        row = sum(1 << i for i in set(edge))
+        require(row.bit_length() <= d, "unknown incidence")
+        while row:
+            high = row.bit_length() - 1
+            if high not in basis:
+                basis[high] = row
+                break
+            row ^= basis[high]
+    return len(basis)
+
+
+def reduce_bound(d, edges, limit=14):
+    """Strip forced recoveries, isolated variables and true twin seed requirements, then certify small components."""
+    unknown = set(range(d))
+    active = [set(edge) for edge in edges]
+    free = twins = isolated = 0
+    while True:
+        active = [r & unknown for r in active]
+        active = [set(g) for g in set(map(frozenset, active)) if g]
+        singles = set().union(*(r for r in active if len(r) == 1))
+        if singles:
+            free += len(singles)
+            unknown -= singles
+            continue
+        seen = defaultdict(list)
+        neighbors = defaultdict(list)
+        for j, row in enumerate(active):
+            for i in row:
+                neighbors[i].append(j)
+        for i in sorted(unknown):
+            seen[tuple(neighbors[i])].append(i)
+        none = seen.pop((), [])
+        isolated += len(none)
+        out = set(none)
+        for group in seen.values():
+            out.update(group[1:])
+            twins += len(group) - 1
+        if not out:
+            break
+        unknown -= out
+    upper = lower = free
+    components = []
+    while unknown:
+        seed = unknown.pop()
+        component, queue, visited = {seed}, [seed], set()
+        while queue:
+            for j in neighbors[queue.pop()]:
+                if j in visited:
+                    continue
+                visited.add(j)
+                fresh = active[j] - component
+                component.update(fresh)
+                unknown.difference_update(fresh)
+                queue.extend(fresh)
+        ids = {v:i for i,v in enumerate(sorted(component))}
+        contracted = [{ids[i] for i in active[j]} for j in visited]
+        n = len(ids)
+        if n <= limit:
+            a = b = n - exact_count(n, contracted)
+        else:
+            a = sum(m is not None for _,m in plan(n, contracted))
+            b = rank_bound(n, contracted)
+        lower += a
+        upper += b
+        components.append((n, a, b))
+    return lower, upper, dict(free=free, forced_twin_seeds=twins, isolated_seeds=isolated, remaining=components)
+
+
 def split_byte(body, back):
     offset = max(0, len(body) - 1 - back)
     return body[:offset] + body[offset + 1:], body[offset:offset + 1]
