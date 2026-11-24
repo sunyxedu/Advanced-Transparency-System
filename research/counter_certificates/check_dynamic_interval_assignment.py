@@ -2,12 +2,15 @@
 
 from bisect import bisect_left,bisect_right
 from itertools import product
+import gc
 import json
 from pathlib import Path
 from random import Random
 from time import process_time
+import tracemalloc
 
 from dynamic_interval_assignment import IntervalAssignment,sweep
+from dynamic_predecessor_assignment import CompactIntervalAssignment
 from packed_digit_runs import require
 from term_interval_portfolio import Period,optimum
 
@@ -99,12 +102,12 @@ def random_cases():
     return points
 
 
-def static(expires,h,left,right,fees,used,common=0):
+def static(expires,h,left,right,fees,used,common=0,*,reconstruct=False):
     """Repeated reference algorithm. Fixed native charges are payable once per nonempty used side."""
     active=[i for i,e in enumerate(expires) if e>h]
     m=len(active)
     if not m:
-        return common
+        return (common,tuple([None]*len(expires))) if reconstruct else common
     inf=1+sum(p.weight for p in (*left,*right))+sum(sum(x or 0 for x in costs) for costs in fees)+sum(used)
     pay=[tuple(inf if v is None else v for v in fees[i]) for i in active]
     sides=[]
@@ -119,7 +122,15 @@ def static(expires,h,left,right,fees,used,common=0):
             cut[c,-1]=Period(0,m-1,used[c])
         sides.append(cut)
     ans=optimum(m,*sides,fees=pay)
-    return None if ans.cost>=inf else common+ans.cost
+    value=None if ans.cost>=inf else common+ans.cost
+    if not reconstruct:
+        return value
+    if value is None:
+        return None,None
+    choices=[None]*len(expires)
+    for i,color in zip(active,ans.choices,strict=True):
+        choices[i]=color
+    return value,tuple(choices)
 
 
 def bench(m,left,right,expires,fees,used,raw):
@@ -149,13 +160,37 @@ def bench(m,left,right,expires,fees,used,raw):
     before=process_time()
     optimum=sweep(expires,left,right,raw,fees=fees,licence=licence)
     full_sweep=process_time()-before
+    before=process_time()
+    large=sweep(expires,left,right,raw,fees=fees,licence=licence,compact=False)
+    large_time=process_time()-before
+    small=CompactIntervalAssignment(m,left,right,fees=fees,licence=licence)
+    small_entries=small.entries()
+    small_build=small.relaxations
+    for i in by:
+        small.set_active(i,False)
     require(curve==gold==list(optimum.curve),'different repeated-static skyline or sweep curve')
+    require(large.curve==optimum.curve and (large.cutoff,large.cost)==(optimum.cutoff,optimum.cost),
+            'compressed and general boundary sweeps disagree')
     if optimum.cost is not None:
         require(price(optimum.choices,left,right,fees,licence)+dict(raw)[optimum.cutoff]==optimum.cost,'recovered a different native plan')
+    allocations={}
+    for label,implementation in [('full',IntervalAssignment),('compact',CompactIntervalAssignment)]:
+        gc.collect()
+        tracemalloc.start()
+        measured=implementation(m,left,right,fees=fees,licence=licence)
+        gc.collect()
+        live,peak=tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+        require(measured.cost()==static(expires,-1,left,right,fees,used),'memory measurement constructed a different initial assignment')
+        allocations[label]=dict(retained_python_bytes=live,peak_python_bytes=peak)
+        del measured
     return optimum,dict(atoms=m,intervals=len(left)+len(right),points=len(raw),crossing_starts=machine.max_crossing,
                         max_boundary_states=machine.max_states,initial_entries=initial_entries,
                         build_combinations=at_build,update_combinations=machine.relaxations-at_build,
-                        setup_cpu=setup,sweep_cpu=updates,full_sweep_with_plan_cpu=full_sweep,repeated_static_cpu=repeated)
+                        compact_initial_entries=small_entries,compact_max_states=small.max_states,
+                        compact_build_combinations=small_build,compact_update_combinations=small.relaxations-small_build,
+                        setup_cpu=setup,sweep_cpu=updates,full_boundary_sweep_with_plan_cpu=large_time,
+                        full_sweep_with_plan_cpu=full_sweep,repeated_static_cpu=repeated,planner_allocations=allocations)
 
 
 def timing():

@@ -6,12 +6,14 @@ from hashlib import sha256
 import json
 
 from binary_historical_control import verify_source
-from check_dynamic_interval_assignment import AREA,bench
+from check_dynamic_interval_assignment import AREA,bench,price
 from check_extended_source_queries import native,cold
 from check_lifetime_fused_source import current
 from check_progressive_bi_source import cohort
 from check_shared_window_service import wanted
 from ct_balance_log import route
+from ct_semantic_index import varint
+from dynamic_interval_assignment import sweep
 import external_prefix_caps as wire
 from packed_digit_runs import require
 from progressive_issuer_views import at_view,fields
@@ -144,13 +146,22 @@ def verify_plan(s,views,menu,qs,expected,atoms,raw,plan):
 
 def run(case,n,mode='standard'):
     s,_,signed=current(case,n)
-    require(mode in ('standard','mixed'),'unknown genuine source cohort')
-    qs=cohort(s,mode)
+    require(mode in ('standard','mixed','split'),'unknown genuine source cohort')
+    if mode=='split':
+        early=s.views['ordinary'][1]
+        late=s.views['ordinary'][-1]
+        old_names={k for row in s.labels[:early.size] for k in row}
+        new_names=sorted({k for row in s.labels[early.size:] for k in row}-old_names,key=route)
+        qs=[[1,early.size,early.raw,k,0,early.size,False,early.mapping] for k in new_names[:16]]
+        p=max(i for i,row in enumerate(s.labels[:n]) if row)
+        qs.append([len(s.views['ordinary'])-1,n,late.raw,s.labels[p][0],p,p+1,False,late.mapping])
+    else:
+        qs=cohort(s,mode)
     expected=tuple(wanted(s,qs))
     require(tuple(cold(s,'ordinary',qs,native(s,'ordinary',qs)))==expected,'unchanged genuine original native control differs')
     source=verify_source(s.trust,s.images['ordinary'],[s.receipts['ordinary']],s.host,signed,s.notes)
     last=source[1].index
-    menu=(last-1,last)
+    menu=(1 if mode=='split' else last-1,last)
     ids=sorted(set(menu)|{q[0] for q in qs})
     proof=s.catalogues['ordinary'].prove(ids)
     views=shared_issuance_cover.verify(source,ids,proof)
@@ -174,11 +185,34 @@ def run(case,n,mode='standard'):
     require(all(a<=b for a,b in zip(stats['crossing_starts'],(dl+pl+1,dr+pr+1))),
             'distinct crossing starts exceed genuine directory/terminal/posting depth')
     verified=verify_plan(s,views,menu,qs,expected,atoms,raw,best)
+    # A self-framed, fixed-width u32 section length plus first color, then just the
+    # absolute base-128 ranks of actual switches; a known empty assignment needs no section.
+    switch_common=common-(len(atoms)+7)//8
+    switch_prices=[(h,switch_common+raw.cost(h)) for h in range(n+1)]
+    tiers=[(0,1)]
+    threshold=128
+    while threshold<len(atoms):
+        tiers.append((threshold,1+len(tiers)))
+        threshold*=128
+    switched=sweep([p+1 for _,p in atoms],left,right,switch_prices,fees=fees,licence=(0,38,38,71),switch_tiers=tiers)
+    colors=[c for c in switched.choices if c is not None]
+    assignment=b''
+    if colors:
+        body=bytes([colors[0]])+b''.join(varint(i) for i in range(1,len(colors)) if colors[i]!=colors[i-1])
+        assignment=len(body).to_bytes(4,'big')+body
+    require(switched.cost==switch_common+raw.cost(switched.cutoff)+len(assignment)+
+            price(switched.choices,left,right,fees,(0,33,33,66)),'absolute switch fields differ from planned actual lengths')
+    if switched.choices!=best.choices or switched.cutoff!=best.cutoff:
+        verify_plan(s,views,menu,qs,expected,atoms,raw,switched)
     output=dict(stats,case=case,n=n,cohort=mode,requested=len(qs),size=[views[e].size for e in menu],verified_sha256=sha256(wire.encode(expected)).hexdigest(),
         mandatory_common_tariff=common,old_raw_pins=len(pins),old_native_pins=len(views),heights=[(dl,pl),(dr,pr)],
         cost=best.cost,cutoff=best.cutoff,classified=dict(replay=best.choices.count(None),left=best.choices.count(0),right=best.choices.count(1)),
         verified_ranked_directory_and_posting_bytes=verified,actual_raw_acquisition_bytes=raw.cost(best.cutoff),curve=best.curve,
-        atoms=[[k.hex(),p] for k,p in atoms],choices=best.choices)
+        atoms=[[k.hex(),p] for k,p in atoms],choices=best.choices,
+        input=dict(left=[(v.first,v.last,v.weight) for v in left],right=[(v.first,v.last,v.weight) for v in right],
+                   fees=fees,raw_cutoff_prices=prices,licence=(0,33,33,66)),
+        switched=dict(cost=switched.cost,cutoff=switched.cutoff,choices=switched.choices,curve=switched.curve,
+                      serialized_assignment=assignment.hex(),tiers=tiers))
     AREA.mkdir(exist_ok=True,parents=True)
     suffix='' if mode=='standard' else '-'+mode
     (AREA/(case+str(n)+suffix+'.json')).write_text(json.dumps(output,indent=2)+'\n')
