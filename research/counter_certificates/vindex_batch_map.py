@@ -1,13 +1,14 @@
 """Stateless simultaneous inserts/replacements under the original VIndex v1 Torchwood Patricia hash."""
 
 from dataclasses import dataclass
+from bisect import bisect_left
 from heapq import merge
 from io import BytesIO
 
 from ct_semantic_index import varint
 from native_reorder_tape import natural,take
 from packed_digit_runs import require
-from vindex_external_audit import Cursor,EMPTY,VALUE,bit,mpt_join,mpt_leaf,valid_name
+from vindex_external_audit import Cursor,EMPTY,VALUE,bit,mpt_join,mpt_leaf,split,valid_name
 
 
 OPAQUE=0
@@ -15,6 +16,7 @@ FORK=1
 GUARD=2
 PRESENT=3
 MAGIC=b'VIcut001'
+FULL=b'VIall001'
 MAX_BIT=8191
 
 
@@ -153,7 +155,22 @@ def apply(old_map_root,changes,proof):
     if not updates:
         require(proof==b'' and type(proof) is bytes,'unexpected no-op witness')
         return old_map_root
-    unchanged=_old_units(old_map_root,updates,proof)
+    require(type(proof) is bytes,'invalid original map witness')
+    if proof.startswith(FULL):
+        unchanged=[]
+        source=BytesIO(proof[len(FULL):])
+        last=b''
+        while source.tell()<len(proof)-len(FULL):
+            length=natural(source)
+            require(1<=length<=1024,'invalid disclosed native key length')
+            key,value=take(source,length),take(source,32)
+            require(valid_name(key) and last<key and key not in updates,'incorrect explicitly disclosed native leaf')
+            unchanged.append(_leaf_unit(key,mpt_leaf(key,value)))
+            last=key
+        affected=(_leaf_unit(k,mpt_leaf(k,updates[k][0])) for k in sorted(updates) if updates[k][0] is not None)
+        require(_fold(merge(unchanged,affected,key=lambda u:u[0]))==old_map_root,'different whole old VIndex map')
+    else:
+        unchanged=_old_units(old_map_root,updates,proof)
     fresh=(_leaf_unit(k,mpt_leaf(k,updates[k][1])) for k in sorted(updates))
     return _fold(merge(unchanged,fresh,key=lambda u:u[0]))
 
@@ -163,6 +180,9 @@ class DiskView:
     """Expose only old archived native nodes to the cut generator."""
     archive:object
     root:int
+
+    def hash(self,idx):
+        return Cursor(self.archive.tape,idx).v[-1]
 
     def node(self,idx):
         row=Cursor(self.archive.tape,idx).v
@@ -183,10 +203,11 @@ def cut(view,changes):
     todo=[(view.root,list(updates))]
     while todo:
         idx,keys=todo.pop()
-        h,b,a,z=view.node(idx)
         if not keys:
-            out.extend(bytes([OPAQUE])+h)
-        elif b is not None:
+            out.extend(bytes([OPAQUE])+(view.hash(idx) if hasattr(view,'hash') else view.node(idx)[0]))
+            continue
+        _,b,a,z=view.node(idx)
+        if b is not None:
             left=[]
             right=[]
             for key in keys:
@@ -201,6 +222,199 @@ def cut(view,changes):
     return bytes(out)
 
 
-def prove(archive,old_epoch,changes):
+def prove(archive,old_epoch,changes,*,strategy='blind',memo=None):
     idx,_=archive.root(old_epoch)
-    return cut(DiskView(archive,idx),changes)
+    view=DiskView(archive,idx)
+    if strategy=='blind':
+        return cut(view,changes)
+    require(strategy in ('prefix','whole','shorter'),'unknown VIndex map witness')
+    prepared=Prepared(view,memo)
+    if strategy=='prefix':
+        return prepared.prove(changes)
+    if strategy=='whole':
+        return prepared.whole(changes)
+    changes=tuple(changes)
+    return min((prepared.prove(changes),prepared.whole(changes)),key=len)
+
+
+def from_lookups(root,changes,proofs):
+    """Assemble a complete authenticated transition cut from ordinary stock same-snapshot point proofs."""
+    require(_digest(root),'invalid old original map root')
+    updates=_changes(changes)
+    nodes={}
+    for key,p in zip(sorted(updates),proofs,strict=True):
+        require(type(p) is bytes,'invalid original lookup proof')
+        value=updates[key][0]
+        if root==EMPTY:
+            require(value is None and not p,'incorrect old empty proof')
+            continue
+        source=BytesIO(p)
+        found=key
+        if value is None:
+            size=natural(source)
+            require(1<=size<=1024,'invalid old lookup guard')
+            found=take(source,size)
+            require(valid_name(found) and found!=key and natural(source)==32,'incorrect old absence guard')
+            value=take(source,32)
+        h=mpt_leaf(found,value)
+        leaf=(None,found,value)
+        require(nodes.setdefault(h,leaf)==leaf,'incompatible old leaf openings')
+        prev=MAX_BIT+1
+        while source.tell()<len(p):
+            b=natural(source)
+            sibling=take(source,32)
+            require(b<prev and bit(found,b)==bit(key,b),'invalid original old lookup direction')
+            a,z=(sibling,h) if bit(key,b) else (h,sibling)
+            fork=(b,a,z)
+            h=mpt_join(b,a,z)
+            require(nodes.setdefault(h,fork)==fork,'incompatible old native branch openings')
+            prev=b
+        require(h==root,'different old root in original lookup batch')
+    if not updates or root==EMPTY:
+        return b''
+    out=bytearray(MAGIC)
+    seen=set()
+    todo=[root]
+    while todo:
+        h=todo.pop()
+        if h not in nodes:
+            out.extend(bytes([OPAQUE])+h)
+            continue
+        require(h not in seen,'repeated element in original native tree')
+        seen.add(h)
+        b,a,z=nodes[h]
+        if b is not None:
+            out.extend(bytes([FORK])+varint(b))
+            todo.extend((z,a))
+        elif a in updates:
+            require(z==updates[a][0],'incorrect previously covered value root')
+            out.append(PRESENT)
+        else:
+            out.extend(bytes([GUARD])+varint(len(a))+a+z)
+    return bytes(out)
+
+
+def point_apply(root,key,old,new,proof):
+    """Derive a genuine next root using one unchanged upstream lookup proof at the rolling old root."""
+    require(_digest(root) and valid_name(key) and _digest(new) and (old is None or _digest(old)) and
+            type(proof) is bytes,'invalid old native point transition')
+    fresh=mpt_leaf(key,new)
+    if root==EMPTY:
+        require(old is None and not proof,'nonempty point proof against empty map')
+        return fresh
+    source=BytesIO(proof)
+    other=key
+    graft=None
+    if old is None:
+        length=natural(source)
+        require(1<=length<=1024,'invalid earlier native guard length')
+        other=take(source,length)
+        require(valid_name(other) and other!=key and natural(source)==32,'incorrect previous native absence')
+        old=take(source,32)
+        graft=split(key,other)
+    before=mpt_leaf(other,old)
+    after=before if graft is not None else fresh
+    prev=MAX_BIT+1
+    def join_insert(cur,b):
+        return mpt_join(b,cur,fresh) if bit(key,b) else mpt_join(b,fresh,cur)
+    while source.tell()<len(proof):
+        b=natural(source)
+        sibling=take(source,32)
+        require(b<prev and bit(other,b)==bit(key,b),'incorrect original native point path')
+        if graft is not None and b<graft:
+            after=join_insert(after,graft)
+            graft=None
+        if bit(key,b):
+            before=mpt_join(b,sibling,before)
+            after=mpt_join(b,sibling,after)
+        else:
+            before=mpt_join(b,before,sibling)
+            after=mpt_join(b,after,sibling)
+        prev=b
+    require(before==root,'unbound original map point')
+    return join_insert(after,graft) if graft is not None else after
+
+
+def _range(rep,b):
+    if b==0:
+        return b'',None
+    length=(b+7)//8
+    clear=(-b)%8
+    raw=(rep+b'\0')[:length]
+    require(len(raw)==length,'native node lacks an in-range representative')
+    lower=(int.from_bytes(raw,'big')>>clear)<<clear
+    upper=lower+(1<<clear)
+    return lower.to_bytes(length,'big'),upper.to_bytes(length,'big') if upper.bit_length()<=8*length else None
+
+
+class Prepared:
+    """Provider-only minimum single-guard costs. Build once per retained subtree identity."""
+    def __init__(self,view,memo=None):
+        self.view=view
+        self.root=view.root
+        self.memo={} if memo is None else memo
+        todo=[(view.root,False)] if view.root else []
+        while todo:
+            idx,finish=todo.pop()
+            if idx in self.memo:
+                continue
+            value=view.node(idx) if finish is False else finish
+            h,b,a,z=value
+            if b is None:
+                self.memo[idx]=(value,a,1+len(varint(len(a)))+len(a)+32,False)
+            elif finish is False:
+                todo.extend(((idx,value),(z,False),(a,False)))
+            else:
+                _,la,lc,_=self.memo[a]
+                _,ra,rc,_=self.memo[z]
+                side=rc<lc
+                self.memo[idx]=(value,ra if side else la,1+len(varint(b))+33+min(lc,rc),side)
+
+    def node(self,idx):
+        return self.memo[idx][0]
+
+    def hash(self,idx):
+        return self.node(idx)[0]
+
+    def prove(self,changes):
+        updates=_changes(changes)
+        if not updates or not self.root:
+            return b''
+        ordered=sorted(k+b'\0' for k in updates)
+        out=bytearray(MAGIC)
+        todo=[(self.root,0,len(ordered),False)]
+        while todo:
+            idx,start,stop,need_anchor=todo.pop()
+            (h,b,a,z),rep,_,side=self.memo[idx]
+            if start==stop and not need_anchor:
+                out.extend(bytes([OPAQUE])+h)
+            elif b is None:
+                if a in updates:
+                    require(z==updates[a][0],'incorrect earlier source value')
+                    out.append(PRESENT)
+                else:
+                    out.extend(bytes([GUARD])+varint(len(a))+a+z)
+            else:
+                out.extend(bytes([FORK])+varint(b))
+                lo,hi=_range(rep,b)
+                start=bisect_left(ordered,lo,start,stop)
+                stop=bisect_left(ordered,hi,start,stop) if hi is not None else stop
+                mid=bisect_left(ordered,_prefix_unit(rep,b,1,h)[0],start,stop)
+                anchor=start==stop
+                todo.extend(((z,mid,stop,anchor and side),(a,start,mid,anchor and not side)))
+        return bytes(out)
+
+    def whole(self,changes):
+        """Strong stateless full-old-map control: prior touched (key,value) inputs are already paid."""
+        updates=_changes(changes)
+        if not updates or not self.root:
+            return b''
+        out=bytearray(FULL)
+        todo=[self.root]
+        while todo:
+            _,b,a,z=self.node(todo.pop())
+            if b is not None:
+                todo.extend((z,a))
+            elif a not in updates:
+                out.extend(varint(len(a))+a+z)
+        return bytes(out)
