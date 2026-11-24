@@ -209,6 +209,7 @@ class Reader:
     magic=MAGIC
     exits=False
     placed_hashes=False
+    append_only_roots=False
 
     def __init__(self,path,original_fields,*,physical_block=None):
         self.stack=ExitStack()
@@ -218,6 +219,9 @@ class Reader:
             for k,p in (('pages',path),('roots',path),('keys',original_fields),('values',original_fields)):
                 self.f[k]=self.stack.enter_context((Path(p)/k).open('rb',buffering=0))
             magic,self.budget,self.epochs=HEADER.unpack(self.f['roots'].read(HEADER.size))
+            if self.append_only_roots:
+                require(self.epochs==0,'invalid live directory header')
+                self.epochs=(os.fstat(self.f['roots'].fileno()).st_size-HEADER.size)//U64.size
             require(magic==self.magic and self.budget>=ROW.size and self.epochs>0,'invalid page archive')
             self.bits=(self.budget-1).bit_length()
             self.mask=(1<<self.bits)-1
@@ -250,6 +254,28 @@ class Reader:
         tip=b'' if found else varint(len(other))+other+b' '+value
         return value if found else None,tip+b''.join(reversed(siblings)),data if found else None
 
+    def _locate(self,ptr,cache,physical):
+        offset=ptr&self.mask
+        size=1+(ptr>>self.bits&self.mask)
+        base=ptr>>(2*self.bits)
+        minimum=LINKS.size if self.placed_hashes else ROW.size
+        require(size<=self.budget and offset+minimum<=size,'invalid native row range')
+        if base not in cache:
+            width=self.physical_block
+            if width is None:
+                cache[base]=self._take('pages',base,size)
+            else:
+                first,last=base//width,(base+size-1)//width
+                for j in range(first,last+1):
+                    if j not in physical:
+                        start=j*width
+                        physical[j]=self._take('pages',start,min(width,self.file_bytes-start))
+                start=base%width
+                cache[base]=b''.join(physical[j] for j in range(first,last+1))[start:start+size]
+        page=cache[base]
+        require(len(page)==size,'inconsistent immutable page extent')
+        return page,offset
+
     def batch(self,epoch,keys):
         require(0<=epoch<self.epochs and all(map(valid_name,keys)),'invalid historic key query')
         root=U64.unpack(self._take('roots',HEADER.size+epoch*8,8))[0]
@@ -258,28 +284,7 @@ class Reader:
         cache={}
         physical={}
         terminals={}
-        def locate(ptr):
-            offset=ptr&self.mask
-            size=1+(ptr>>self.bits&self.mask)
-            base=ptr>>(2*self.bits)
-            minimum=LINKS.size if self.placed_hashes else ROW.size
-            require(size<=self.budget and offset+minimum<=size,'invalid native row range')
-            if base not in cache:
-                width=self.physical_block
-                if width is None:
-                    cache[base]=self._take('pages',base,size)
-                else:
-                    first,last=base//width,(base+size-1)//width
-                    for j in range(first,last+1):
-                        if j not in physical:
-                            start=j*width
-                            physical[j]=self._take('pages',start,min(width,self.file_bytes-start))
-                    start=base%width
-                    cache[base]=b''.join(physical[j] for j in range(first,last+1))[start:start+size]
-            page=cache[base]
-            require(len(page)==size,'inconsistent immutable page extent')
-            return page,offset
-        initial,offset=locate(root)
+        initial,offset=self._locate(root,cache,physical)
         require(offset+ROW.size<=len(initial) and not (self.placed_hashes and initial[offset]&128),
                 'unavailable historic root digest')
         output=[]
@@ -315,7 +320,7 @@ class Reader:
                     ptr=child^OUTSIDE
                     if self.exits:
                         ptr=U64.unpack_from(page,ptr)[0]
-                    page,at=locate(ptr)
+                    page,at=self._locate(ptr,cache,physical)
                 else:
                     at=child
         if self.physical_block is None:

@@ -58,6 +58,8 @@ class OnlinePages:
     New writes only fill an unused reservation suffix. A release root is appended last. An interrupted
     build keeps earlier published roots readable; replay into a fresh folder to reconstruct writer state.
     """
+    magic=MAGIC
+
     def __init__(self,path,*,physical=4096,logical=2048,interval_bits=3,inverse_slack=3,durable=False):
         safe_snapshot=EXIT.size+(ROW.size+EXIT.size)*((1<<interval_bits)-1) if 0<interval_bits<=16 else 0
         require(safe_snapshot and 2<=inverse_slack and safe_snapshot*inverse_slack<=logical<=physical,
@@ -69,7 +71,7 @@ class OnlinePages:
             path.mkdir(exist_ok=True,parents=True)
             for k in ('pages','keys','values','roots'):
                 self.f[k]=self.files.enter_context((path/k).open('xb+',buffering=0))
-            self.f['roots'].write(HEADER.pack(MAGIC,logical,0)+U64.pack(NOTHING))
+            self.f['roots'].write(HEADER.pack(self.magic,logical,0)+U64.pack(NOTHING))
         except BaseException:
             self.files.close()
             raise
@@ -88,6 +90,18 @@ class OnlinePages:
 
     def close(self):
         self.files.close()
+
+    def _reserve(self,pool,live_upper):
+        reservation=live_upper*self.inverse_slack
+        require(0<reservation<=self.logical,'live address band outgrew its declared cap')
+        if self.end%self.physical+reservation>self.physical:
+            self.end+=self.physical-self.end%self.physical
+        pool.base=self.end
+        pool.reserved=reservation
+        self.end+=reservation
+
+    def _pin(self,pool,pos):
+        return _locator(pool.base,pool.reserved,pos,self.bits)
 
     def _new(self,root,fetch):
         fresh={}
@@ -228,13 +242,7 @@ class OnlinePages:
             self.stats['input_bytes']+=new_bytes
             if pool.used+new_bytes>pool.reserved:
                 live_upper=pool.rows*ROW.size+pool.exits*EXIT.size
-                reservation=live_upper*self.inverse_slack
-                require(0<reservation<=self.logical,'live address band outgrew its declared cap')
-                if self.end%self.physical+reservation>self.physical:
-                    self.end+=self.physical-self.end%self.physical
-                pool.base=self.end
-                pool.reserved=reservation
-                self.end+=reservation
+                self._reserve(pool,live_upper)
                 pool.used=0
                 tokens=tuple(pool.slots)
                 self.stats['reservations']+=1
@@ -247,13 +255,16 @@ class OnlinePages:
                 pool.used+=width(token)
                 outside,h=token
                 if not outside and self.live[h].home is None:
-                    self.live[h].home=_locator(pool.base,pool.reserved,pos,self.bits)
+                    self.live[h].home=self._pin(pool,pos)
             require(pool.used<=pool.reserved,'incomplete live reservation')
             if tokens:
                 stages.append((pool,start,tokens))
-        page_file=self.f['pages']
-        if os.fstat(page_file.fileno()).st_size<self.end:
-            os.ftruncate(page_file.fileno(),self.end)
+        home=NOTHING if root==EMPTY else self.live[root].home
+        self._commit(self._payloads(stages),home)
+        self.root=root
+        self.stats.update(versions=len(fresh),releases=1)
+
+    def _payloads(self,stages):
         for pool,start,tokens in stages:
             data=bytearray()
             for outside,h in tokens:
@@ -273,18 +284,22 @@ class OnlinePages:
                 if row.own:
                     data.extend(h)
             require(len(data)==pool.used-start,'bad live page suffix')
-            write_at(page_file.fileno(),pool.base+start,data)
             self.stats['written_bytes']+=len(data)
+            yield pool,start,bytes(data)
+
+    def _commit(self,chunks,home):
+        page_file=self.f['pages']
+        if os.fstat(page_file.fileno()).st_size<self.end:
+            os.ftruncate(page_file.fileno(),self.end)
+        for pool,start,data in chunks:
+            write_at(page_file.fileno(),pool.base+start,data)
         if self.durable:
             for k in ('pages','keys','values'):
                 os.fsync(self.f[k].fileno())
         f=self.f['roots']
-        home=NOTHING if root==EMPTY else self.live[root].home
         write_at(f.fileno(),os.fstat(f.fileno()).st_size,U64.pack(home))
         if self.durable:
             os.fsync(f.fileno())
-        self.root=root
-        self.stats.update(versions=len(fresh),releases=1)
 
     def publish(self,root,fetch):
         require(digest(root) and not self.failed,'invalid or interrupted live page writer')
