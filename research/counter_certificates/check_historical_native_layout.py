@@ -5,6 +5,7 @@ from itertools import combinations
 from random import Random
 
 from historical_native_layout import NativeTopology,page_ranges
+from native_block_shelves import shelves
 
 
 def tree(n,rng):
@@ -109,6 +110,32 @@ def temporal():
     return count,strict
 
 
+def physical():
+    rng=Random(951)
+    wins=0
+    for _ in range(550):
+        n=rng.randrange(1,10)
+        sizes=[rng.randrange(1,10) for _ in range(n)]
+        asks=[set(rng.sample(range(8),rng.randrange(8))) for _ in range(n)]
+        cap=rng.randrange(max(sizes),21)
+        fee=rng.randrange(1,40)
+        def objective(groups):
+            return cap*len(groups)+fee*sum(len(set.union(*asks[l:r])) for l,r in groups)
+        best=None
+        for mask in range(1<<(n-1)):
+            cuts=[0,*[i for i in range(1,n) if mask>>(i-1)&1],n]
+            groups=list(zip(cuts,cuts[1:]))
+            if all(sum(sizes[l:r])<=cap for l,r in groups):
+                cost=objective(groups)
+                best=cost if best is None else min(cost,best)
+        groups,price=shelves(sizes,asks,cap,fee)
+        assert price==best==objective(groups)
+        wins+=shelves(sizes,asks,cap,fee,greedy=True)[1]>price
+    assert wins
+    return 550,wins
+
+
 if __name__=='__main__':
     print('spatial optima / strict old-edge gains',spatial())
     print('temporal optima / strict gains over maximal pages',temporal())
+    print('physical optima / strict gains over next-fit',physical())
