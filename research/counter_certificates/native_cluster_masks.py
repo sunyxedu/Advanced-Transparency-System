@@ -28,7 +28,8 @@ class GroupHistory:
         self.series={}
 
     def append(self,deltas):
-        require(all(0<=b<8192 and type(p) is bytes and 8*len(p)>=b-b%self.width and digest(v)
+        require(all(type(b) is int and 0<=b<8192 and type(p) is bytes
+                    and len(p)==(b-b%self.width+7)//8 and digest(v)
                     for (b,p),v in deltas.items()),'invalid connected split event')
         self.epoch+=1
         for key,v in deltas.items():
@@ -65,7 +66,7 @@ class GroupHistory:
             p=src.take((b-b%store.width+7)//8)
             key=b,p
             n=natural(src)
-            require(n and key not in store.series,'repeated or empty split history')
+            require(0<n<=store.epoch and key not in store.series,'repeated or empty split history')
             clock=0
             ts,values=[],[]
             for _ in range(n):
