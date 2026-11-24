@@ -101,3 +101,50 @@ def best_native_old(positions,end,low,tree):
         if start&(1<<h):peaks.append(cut.subroot(offset,1<<h));offset+=1<<h
     body=render(start,peaks,positions[start:]);require(len(body)==size,'native size estimator mismatch')
     return body
+
+
+class PrefixIndex:
+    """Index every nonempty clip by its native root; no old or new cardinality is assumed trusted."""
+    def __init__(self,material):
+        from ct_cold_disclosure import TreeHash
+        from vindex_history import leaf
+        self.material=tuple(material)
+        self.by_root={}
+        self.variants=0
+        self.joins=0
+        for i,m in enumerate(self.material):
+            p=m.page;peaks=list(p.peaks)
+            for stop,position in enumerate(p.positions,1):
+                node=leaf(position);count=p.preceding+stop-1
+                while count&1:
+                    node=TreeHash.join(peaks.pop(),node);self.joins+=1;count>>=1
+                peaks.append(node);root=fold(peaks);self.joins+=len(peaks)-1
+                self.by_root.setdefault(root,[]).append((position,i,stop));self.variants+=1
+        for group in self.by_root.values():group.sort()
+
+    def recover(self,old_root,old_before,low,*,allowed=None):
+        """Shortest number of native rechecks in the supplied prefix-clipping grammar."""
+        from collections import deque
+        require(0<=low<old_before,'old window outside source')
+        if old_root is None:return ()
+        initial=(old_root,old_before);queue=deque([initial]);parent={initial:None};reached={}
+        while queue:
+            state=queue.popleft();root,before=state
+            group=self.by_root.get(root,());index=reached.get(root,0)
+            while index<len(group) and group[index][0]<before:
+                _,i,stop=group[index];index+=1
+                if allowed is not None and i not in allowed:continue
+                p=self.material[i].page;step=Slice(i,stop)
+                if not p.preceding or p.positions[0]<=low:
+                    result=[step]
+                    while parent[state] is not None:
+                        state,edge=parent[state];result.append(edge)
+                    return tuple(reversed(result))
+                older=(fold(p.peaks),p.positions[0])
+                if older not in parent:
+                    parent[older]=(state,step);queue.append(older)
+            # A larger future before can release more of this same bucket. An
+            # edge already traversed has a fixed successor independent of the
+            # caller's before, so it never needs to be processed twice.
+            reached[root]=index
+        return None
