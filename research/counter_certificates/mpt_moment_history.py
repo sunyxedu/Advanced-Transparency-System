@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from struct import Struct
 import os
+import zstandard
 
 from compact_manifest_projection import natural
 from ct_semantic_index import varint
@@ -124,6 +125,36 @@ def series(events,factor,epochs):
     return SERIES.pack(len(events),total)+bytes(directory)+b''.join(chunks),stats
 
 
+
+def blocked_series(events,factor,epochs):
+    """Optimally partition equal-width complete banks for bounded independent decompression."""
+    if not events:return b'',Counter()
+    n=len(events);limit=factor+1;compress=zstandard.ZstdCompressor(level=9)
+    def block(a,b):
+        lanes=events[a].lanes;plain=b''.join(e.full[len(varint(2*lanes)):] for e in events[a:b]);z=compress.compress(plain)
+        if len(z)<len(plain):tag=2*lanes+1;body=z
+        else:tag=2*lanes;body=plain
+        return varint(tag)+varint(b-a)+varint(len(body))+body
+    cost=[0]*(n+1);prev=[-1]*(n+1)
+    for end in range(1,n+1):
+        best=None
+        for a in reversed(range(max(0,end-limit),end)):
+            if events[a].lanes!=events[end-1].lanes:break
+            length=cost[a]+len(block(a,end))
+            if best is None or length<best:best=length;prev[end]=a
+        cost[end]=best
+    groups=[];b=n
+    while b:
+        a=prev[b];groups.append((a,b));b=a
+    ew=width(epochs-1);ow=width(cost[n]);bw=width(n-1);directory=bytearray();payload=bytearray();stats=Counter()
+    for a,b in reversed(groups):
+        part=block(a,b)
+        for e in events[a:b]:directory.extend(uint(e.date,ew)+uint(len(payload),ow)+uint(a,bw))
+        payload.extend(part);stats['full_blocks']+=1;stats['included_full_words']+=(b-a)*events[a].lanes
+    require(len(payload)==cost[n] and n<1<<63,'incorrect complete-block payload')
+    stats.update(index_bytes=len(directory),record_bytes=len(payload),events=n)
+    return SERIES.pack(n|(1<<63),len(payload))+bytes(directory)+bytes(payload),stats
+
 def bitmask(ids,total):
     field=width(total);block=64*field;ids=set(ids);seen=0;data=bytearray()
     for base in range(0,total,block):
@@ -136,12 +167,16 @@ def bitmask(ids,total):
 
 def build(timelines,heights,eligible,total,hash_at,factor,*,arm='hybrid',identity=ZERO,maximum=0,mandatory_literal=()):
     """Construct the complete navigable file. `eligible[h]` contains actual proper native version IDs."""
-    require(arm in ('hybrid','moments','literal','full') and factor>=0 and heights and type(identity) is bytes and len(identity)==32 and maximum>=0,'unknown archival policy')
+    require(arm in ('hybrid','moments','literal','full','blocks','all') and factor>=0 and heights and type(identity) is bytes and len(identity)==32 and maximum>=0,'unknown archival policy')
     H=max(heights);E=len(heights);require(len(timelines)==len(eligible)==H,'incorrect level count')
     mandatory={h-1 for h in mandatory_literal};require(all(0<=h<H for h in mandatory),'invalid mandatory literal height')
     series_data=[];stats=[]
     for t in timelines:
-        w,info=series(t.events,0 if arm=='full' else factor,E);series_data.append(w);stats.append(info)
+        w,info=series(t.events,0 if arm=='full' else factor,E)
+        if arm in ('blocks','all'):
+            candidate,alternate=blocked_series(t.events,factor,E)
+            if arm=='blocks' or len(candidate)<len(w):w,info=candidate,alternate
+        series_data.append(w);stats.append(info)
     seen=set()
     for layer in eligible:
         require(seen.isdisjoint(layer),'native immutable version occurs at two different heights');seen.update(layer)
@@ -154,7 +189,7 @@ def build(timelines,heights,eligible,total,hash_at,factor,*,arm='hybrid',identit
         if mode and not any(eligible[i] for i in literal):mode=0
         size=sum((fee*len(eligible[i]) if i in literal else len(series_data[i])) for i in flat)+(mask_bytes if mode==2 else 0)
         return size,mode,literal
-    if arm in ('moments','full'):_,mode,literal=choice(0)
+    if arm in ('moments','full','blocks'):_,mode,literal=choice(0)
     else:_,mode,literal=min((choice(i) for i in ((1,2) if arm=='literal' or mandatory else (0,1,2))),key=lambda v:v[0])
     literal=set(literal);ids=sorted(j for i in literal for j in eligible[i]);parts=[];offsets=[0]
     for i in flat:
@@ -210,7 +245,7 @@ class Archive:
         if self.literal_at[i]:return ()
         p=self.offsets[i]
         if p==self.offsets[i+1]:return ()
-        count,total=SERIES.unpack(self.read(p,SERIES.size,'index'))
+        tag,total=SERIES.unpack(self.read(p,SERIES.size,'index'));blocked=bool(tag>>63);count=tag&((1<<63)-1)
         ow=width(total);bw=width(max(0,count-1));stride=self.ew+ow+bw;start=p+SERIES.size;payload=start+count*stride
         require(payload+total==self.offsets[i+1],'wrong layer length')
         def entry(j):return self.read(start+j*stride,stride,'index')
@@ -221,6 +256,15 @@ class Archive:
             else:hi=m
         if not lo:return ()
         last=lo-1;row=entry(last);base=num(row[self.ew+ow:]);require(base<=last,'misdirected reconstruction anchor')
+        if blocked:
+            offset=num(row[self.ew:self.ew+ow]);require(offset<total,'invalid complete-block position')
+            head=Reader(self.read(payload+offset,min(30,total-offset),'index'));tag=natural(head);r,codec=divmod(tag,2);group=natural(head);stored=natural(head)
+            require(r<=65536 and 1<=group<=self.factor+1 and last-base<group and stored<=r*group*WORD and offset+head.at+stored<=total,'invalid bounded complete block')
+            packed=self.read(payload+offset+head.at,stored,'payload')
+            values=zstandard.ZstdDecompressor().decompress(packed,max_output_size=max(1,r*group*WORD)) if codec else packed
+            require(len(values)==group*r*WORD,'lossy complete layer block');at=(last-base)*r*WORD
+            self.stats['complete_block_decoded_words']+=group*r;self.stats['decoded_layers']+=1
+            return tuple(values[j:j+WORD] for j in range(at,at+r*WORD,WORD))
         a=num(entry(base)[self.ew:self.ew+ow]);z=num(entry(lo)[self.ew:self.ew+ow]) if lo<count else total
         require(a<z<=total,'invalid old snapshot slice')
         first_tag=natural(Reader(self.read(payload+a,min(3,z-a),'index')))
