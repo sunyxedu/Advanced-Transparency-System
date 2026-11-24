@@ -1,0 +1,83 @@
+// An offline client for archived stock /keys and /values responses. The input
+// and original-map roots come from an independent replay of the signed source.
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"github.com/transparency-dev/incubator/vindex/client"
+	"golang.org/x/mod/sumdb/note"
+	"os"
+)
+
+type point struct {
+	Keys  []byte
+	Pages [][]byte
+}
+type frame struct {
+	Size     uint64
+	Raw, Map string
+	Windows  map[string]point
+}
+type pin struct {
+	Size     uint64
+	Raw, Map string
+}
+
+func must[T any](v T, e error) T {
+	if e != nil {
+		panic(e)
+	}
+	return v
+}
+func check(b bool, reason string) {
+	if !b {
+		panic(reason)
+	}
+}
+func main() {
+	check(len(os.Args) == 3, "usage: verifier registered-public-key independent-scope-file")
+	key := string(must(os.ReadFile(os.Args[1])))
+	registered := must(note.NewVerifier(key))
+	const origin = "local.example/vindex-numeric-control"
+	policy := must(client.SingleKeyPolicy(origin, registered))
+	cfg := client.Config{ExpectedInputLogOrigin: "sum.golang.org", ExpectedOutputLogOrigin: origin, OutputLogPolicy: policy}
+	var pins []pin
+	check(json.Unmarshal(must(os.ReadFile(os.Args[2])), &pins) == nil, "unreadable independent original scopes")
+	var views []frame
+	check(json.NewDecoder(os.Stdin).Decode(&views) == nil && len(views) == len(pins), "wrong number of original states")
+	stats := [3]int{}
+	for i, s := range views {
+		expected := pins[i]
+		check(s.Size == expected.Size && s.Raw == expected.Raw && s.Map == expected.Map, "unexpected published scope")
+		for name, row := range s.Windows {
+			v := must(client.VerifyKeysResponse(row.Keys, name, false, cfg))
+			check(v.From == 0 && v.InputSize == s.Size && hex.EncodeToString(v.MPTRoot[:]) == s.Map && hex.EncodeToString(v.InputRoot[:]) == s.Raw, "different authenticated prior")
+			stats[0]++
+			if len(v.Keys) == 0 {
+				check(len(row.Pages) == 0, "pages on an absent key")
+				continue
+			}
+			root := v.Keys[0].ValueRoot
+			before := s.Size
+			done := false
+			for _, body := range row.Pages {
+				check(!done, "trailing native values")
+				p := must(client.VerifyValuesResponse(body, root, 0, before))
+				stats[1]++
+				next, h, more := p.NextPage()
+				if more {
+					stats[2]++
+					check(next < before && !bytes.Equal(h[:], make([]byte, sha256.Size)), "invalid real continuation")
+					before, root = next, h
+				} else {
+					done = true
+				}
+			}
+			check(done, "truncated original values chain")
+		}
+	}
+	check(json.NewEncoder(os.Stdout).Encode(stats) == nil, "write failed")
+}
