@@ -2,6 +2,7 @@
 
 from ct_cold_disclosure import TreeHash
 from length_hidden_append import make,read
+from posting_append_controls import count_proof,known_count_proof,position_proofs,read_control,read_known
 from rank_page_cover import Directory
 from vindex_history import leaf
 
@@ -20,6 +21,11 @@ def check():
             new=positions[n:n+k]
             result=read(old,0,positions[n],positions[n+k],new,w)
             assert result==(data.at(n+k).root if n+k else None)
+            if k<=4 or n<=12:
+                assert result==read_known(old,0,positions[n],positions[n+k],new,known_count_proof(cut),n)
+                if n and k:
+                    options=(count_proof(cut,positions),*position_proofs(cut,positions,0,positions[n]))
+                    assert all(result==read_control(old,0,positions[n],positions[n+k],new,p) for p in options)
             count+=1
             if w and (k==1 or n<12):
                 bad=bytearray(w)

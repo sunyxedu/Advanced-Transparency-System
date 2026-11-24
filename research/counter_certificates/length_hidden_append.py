@@ -1,5 +1,8 @@
 """Authenticate canonical append to an original RFC posting digest without a trusted old count."""
 
+from collections.abc import Sequence
+from itertools import chain
+
 from ct_cold_disclosure import TreeHash
 from ct_semantic_index import varint
 from compact_manifest_projection import natural
@@ -46,12 +49,17 @@ def suffix_root(high,low,values,heights,H,carry):
     return fold([*high,*tail])
 
 
-def read(old_root,start,old_end,new_end,appended,packet):
+def check_suffix(old_root,start,old_end,new_end,appended,packet):
     require((old_root is None or digest(old_root)) and all(uint(x) for x in (start,old_end,new_end))
             and start<=old_end<=new_end and type(packet) is bytes,'invalid original posting range')
-    new=tuple(appended)
+    new=appended if isinstance(appended,Sequence) else tuple(appended)
     require(all(uint(v) and old_end<=v<new_end for v in new) and
-            all(a<b for a,b in zip(new,new[1:])),'unordered or out-of-range appended position')
+            all(new[i-1]<new[i] for i in range(1,len(new))),'unordered or out-of-range appended position')
+    return new
+
+
+def read(old_root,start,old_end,new_end,appended,packet):
+    new=check_suffix(old_root,start,old_end,new_end,appended,packet)
     if not new:
         require(not packet,'unused opening for an unchanged value root')
         return old_root
@@ -60,8 +68,11 @@ def read(old_root,start,old_end,new_end,appended,packet):
         require(not packet,'unexpected old proof for an authenticated absent key')
         return suffix_root([],[],new,[],H,None)
     src=Reader(packet)
-    require(src.take(4)==b'LHA1','wrong length-hidden append proof')
-    last=src.number(8)
+    version=src.take(4)
+    require(version in (b'LHA1',b'LHA2'),'wrong length-hidden append proof')
+    def position():
+        return src.number(8) if version==b'LHA1' else natural(src)
+    last=position()
     m=src.number(1)
     r=natural(src)
     require(start<=last<old_end and m<=(last-start).bit_length(),'old rightmost position or spine is impossible')
@@ -80,7 +91,7 @@ def read(old_root,start,old_end,new_end,appended,packet):
             require(flag<=1,'unknown height lower-bound witness')
             at_leaf=bool(flag)
         if at_leaf:
-            p=src.number(8)
+            p=position()
             require(prior<p<last,'old peak endpoint outside authentic order')
             prior=p
             current=leaf(p)
@@ -91,20 +102,20 @@ def read(old_root,start,old_end,new_end,appended,packet):
         peaks.append(current)
     src.done()
     require(fold([*peaks,leaf(last)])==old_root,'old posting digest or certified right-spine shape differs')
-    return suffix_root(peaks[:high],peaks[high:],[last,*new],heights,H,carry)
+    return suffix_root(peaks[:high],peaks[high:],chain((last,),new),heights,H,carry)
 
 
 def make(cut,positions,k):
     """An honest original archive supplies cut.subroot(start,width) and the true posting ordinals."""
-    n=len(positions)
-    require(type(k) is int and 0<=k<1<<64 and n==cut.n,'invalid original issuance or append extent')
+    n=cut.n
+    require(type(k) is int and 0<=k<1<<64 and n<=len(positions),'invalid original issuance or append extent')
     if not n or not k:
         return b''
     H=k.bit_length()
     B=1<<H
     r=(n-1)%B
     heights=spine(n)
-    packet=bytearray(b'LHA1'+positions[-1].to_bytes(8,'big')+bytes([len(heights)])+varint(r))
+    packet=bytearray(b'LHA2'+varint(positions[n-1])+bytes([len(heights)])+varint(r))
     carry=None
     if r+k+1>B:
         carry=0
@@ -125,7 +136,7 @@ def make(cut,positions,k):
             packet.append(int(d==height))
         base=height-d
         if not base:
-            packet.extend(positions[end-1].to_bytes(8,'big'))
+            packet.extend(varint(positions[end-1]))
         else:
             packet.extend(cut.subroot(end-(1<<base),1<<base))
         for j in range(base,height):
