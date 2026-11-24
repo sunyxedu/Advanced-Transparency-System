@@ -177,6 +177,9 @@ def cold_read(trust,image,host,notes,mapper,questions,packet):
     if tag==b'RBcold01':
         return native.read(source,questions,body)[0]
     if tag==b'PBcold01':
+        if body[:8] in (b'PBordr01',b'PBordr02'):
+            from ordered_batch_reader import read as read_ordered
+            return read_ordered(source,trust,mapper,questions,body)
         if body[:8] in (b'PBmulti1',b'PBmulti2'):
             from progressive_issuer_views import read as read_scopes
             return read_scopes(source,trust,mapper,questions,body)
