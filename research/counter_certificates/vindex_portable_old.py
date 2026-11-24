@@ -17,9 +17,10 @@ def render(preceding,peaks,positions):
 
 class Material:
     """This object makes no semantic assertion about its source. All outputs must verify at the old root."""
-    def __init__(self,body,before):
+    def __init__(self,body,before,start=0):
         self.body=body
-        self.page=Page.parse(body,0,before)
+        self.start=start
+        self.page=Page.parse(body,start,before)
         self.roots={}
         self.before=before
 
@@ -41,14 +42,14 @@ class Slice:
     end:int
 
 
-def recover(material,old_root,old_before,low,*,search=False):
+def recover(material,old_root,old_before,low,*,start=0,search=False):
     """Return a splice recipe or None. The native receiver must check every reconstituted page.
 
     The usual right clip is the first withheld ordinal. Optional exhaustive
     search also locates any earlier matching old root embedded in a page with
     extra ordinals below the old time cutoff. Numeric page ranks are hints.
     """
-    require(0<=low<old_before,'old full window is out of scope')
+    require(0<=start<=low<old_before and all(m.start==start for m in material),'old window or donated indexed range differs')
     if old_root is None:return ()
     @cache
     def visit(expected,before):
@@ -66,9 +67,9 @@ def recover(material,old_root,old_before,low,*,search=False):
     return visit(old_root,old_before)
 
 
-def rights(steps,material,root,before,low,high):
+def rights(steps,material,root,before,low,high,*,start=0):
     """Independent reader check, additionally exercised by the original Go client in the driver."""
-    require(0<=low<=high<=before and steps is not None,'invalid old request')
+    require(0<=start<=low<=high<=before and steps is not None,'invalid old request')
     if root is None or low==high:
         require(not steps,'extra empty-window page');return ()
     found=[];complete=False
@@ -76,7 +77,7 @@ def rights(steps,material,root,before,low,high):
         require(not complete and 0<=step.material<len(material),'incorrect material reference')
         m=material[step.material]
         require(1<=step.end<=len(m.page.positions),'incorrect source-page clipping')
-        raw=m.to_wire(step.end);p=Page.parse(raw,0,before)
+        raw=m.to_wire(step.end);p=Page.parse(raw,start,before)
         require(fold(p.frontier(p.end)[0])==root,'projected bytes do not match the old value root')
         found.extend(v for v in p.positions if low<=v<high)
         complete=p.preceding==0 or p.positions[0]<=low
@@ -85,9 +86,9 @@ def rights(steps,material,root,before,low,high):
     return tuple(sorted(found))
 
 
-def best_native_old(positions,end,low,tree):
-    """Shortest single stock page for the old full window, including all mandatory later ordinals."""
-    require(positions and positions[-1]<end and 0<=low<end,'no genuine old list')
+def best_native_old(positions,end,low,tree,*,start_index=0):
+    """Shortest single honestly ranked native page for this old full window, including later ordinals."""
+    require(positions and start_index<=positions[0]<=positions[-1]<end and 0<=start_index<=low<end,'no genuine old list')
     oldest=max(0,bisect_right(positions,low)-1)
     lengths=[len(str(p))+1 for p in positions]
     remaining=sum(lengths);best=None
@@ -109,7 +110,9 @@ class PrefixIndex:
         from ct_cold_disclosure import TreeHash
         from vindex_history import leaf
         self.material=tuple(material)
+        self.starts={m.start for m in self.material}
         self.by_root={}
+        self.prior=[fold(m.page.peaks) if m.page.preceding else None for m in self.material]
         self.variants=0
         self.joins=0
         for i,m in enumerate(self.material):
@@ -122,10 +125,10 @@ class PrefixIndex:
                 self.by_root.setdefault(root,[]).append((position,i,stop));self.variants+=1
         for group in self.by_root.values():group.sort()
 
-    def recover(self,old_root,old_before,low,*,allowed=None):
+    def recover(self,old_root,old_before,low,*,allowed=None,start=0):
         """Shortest number of native rechecks in the supplied prefix-clipping grammar."""
         from collections import deque
-        require(0<=low<old_before,'old window outside source')
+        require(0<=start<=low<old_before and self.starts.issubset({start}),'old window or source configuration differs')
         if old_root is None:return ()
         initial=(old_root,old_before);queue=deque([initial]);parent={initial:None};reached={}
         while queue:
@@ -140,7 +143,7 @@ class PrefixIndex:
                     while parent[state] is not None:
                         state,edge=parent[state];result.append(edge)
                     return tuple(reversed(result))
-                older=(fold(p.peaks),p.positions[0])
+                older=(self.prior[i],p.positions[0])
                 if older not in parent:
                     parent[older]=(state,step);queue.append(older)
             # A larger future before can release more of this same bucket. An
@@ -148,3 +151,34 @@ class PrefixIndex:
             # caller's before, so it never needs to be processed twice.
             reached[root]=index
         return None
+
+
+
+def two_prefixes(index,left,right,old_root,before,low,*,prepaid=(0,0),start=0):
+    """Minimum extra named-page bytes from two required donor-prefix chains in the indexed clip grammar.
+
+    Prefix licensing/keys are external. `left` and `right` contain IDs in one
+    PrefixIndex, using the same ID for byte-identical pages of the same key.
+    """
+    m,n=len(left),len(right);a,b=prepaid
+    require(0<=a<=m and 0<=b<=n,'invalid prepaid chain length')
+    initial=set(left[:a])|set(right[:b]);best=None;checks=0
+    j=n
+    for i in range(a,m+1):
+        def test(bound):
+            nonlocal checks
+            checks+=1
+            return index.recover(old_root,before,low,allowed=set(left[:i])|set(right[:bound]),start=start)
+        answer=test(j)
+        if answer is None:continue
+        while j>b:
+            reduced=test(j-1)
+            if reduced is None:break
+            j-=1;answer=reduced
+        needed=(set(left[:i])|set(right[:j]))-initial
+        cost=sum(len(index.material[k].body) for k in needed)
+        key=cost,i+j,i,j
+        if best is None or key<best[0]:best=key,answer
+    if best is None:return None,checks
+    pair,answer=best
+    return (pair[0],pair[2],pair[3],answer),checks
