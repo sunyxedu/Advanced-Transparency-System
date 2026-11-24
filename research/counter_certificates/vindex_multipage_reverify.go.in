@@ -38,12 +38,16 @@ func check(b bool, reason string) {
 	}
 }
 func main() {
-	check(len(os.Args) == 3, "usage: verifier registered-public-key independent-scope-file")
+	check(len(os.Args) == 3 || len(os.Args) == 4, "usage: verifier registered-public-key independent-scope-file [expected-input-origin]")
 	key := string(must(os.ReadFile(os.Args[1])))
 	registered := must(note.NewVerifier(key))
 	const origin = "local.example/vindex-numeric-control"
 	policy := must(client.SingleKeyPolicy(origin, registered))
-	cfg := client.Config{ExpectedInputLogOrigin: "sum.golang.org", ExpectedOutputLogOrigin: origin, OutputLogPolicy: policy}
+	inputOrigin := "sum.golang.org"
+	if len(os.Args) == 4 {
+		inputOrigin = os.Args[3]
+	}
+	cfg := client.Config{ExpectedInputLogOrigin: inputOrigin, ExpectedOutputLogOrigin: origin, OutputLogPolicy: policy}
 	var pins []pin
 	check(json.Unmarshal(must(os.ReadFile(os.Args[2])), &pins) == nil, "unreadable independent original scopes")
 	var views []frame
