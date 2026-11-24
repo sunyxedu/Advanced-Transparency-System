@@ -77,3 +77,61 @@ def make_first(data,questions,*,pair=None,raw_archive=None,allow_replay=False,ca
             submit('replay-'+str(layout),b'PBreplay1',[calendar,layout,genesis.record_tape(raw,layout)])
     require(winner is not None,'no valid original source response')
     return winner[2],winner[1],fees
+
+
+class PreparedSource:
+    """Keep immutable source transport at the publisher; all cold clients still receive the full source."""
+    def __init__(self,data,*,raw_archive=None,prepare_replay=True):
+        import zstandard
+        self.data=data
+        self.raw_archive=raw_archive
+        self.compress=zstandard.ZstdCompressor(level=3)
+        self.cert=data.receipts['ordinary'].read_bytes()
+        self.signed=data.signature
+        packed,_=best_transport([self.cert,self.signed])
+        self.prefix=b'PBJ1'+frame(packed)
+        self.replay=None
+        if prepare_replay:
+            dates=[s.size for s in data.views['ordinary'][1:]]
+            for layout in range(3):
+                body=[dates,layout,genesis.record_tape(data.raw[:dates[-1]],layout)]
+                piece,_=best_transport([b'PBreplay1',body])
+                whole,_=best_transport([b'PBreplay1',self.cert,self.signed,body])
+                value=min((self.prefix+piece,whole),key=len)
+                if self.replay is None or len(value)<len(self.replay):
+                    self.replay=value
+
+    def pack(self,tag,body):
+        import external_prefix_caps as wire
+        data=wire.encode([tag,body])
+        piece=min((b'RC1'+data,b'RZ1'+self.compress.compress(data)),key=len)
+        return self.prefix+piece
+
+    def native(self,questions):
+        body,_=native.build(self.data,questions)
+        return self.pack(b'RBcold01',body)
+
+    def first(self,questions,*,pair,allow_replay=False):
+        standard=self.native(questions)
+        best=standard,'native'
+        fees={'native':len(standard)}
+        if allow_replay and self.replay is not None:
+            fees['replay']=len(self.replay)
+            if len(self.replay)<len(best[0]):
+                best=self.replay,'replay'
+        b=OrderedBatch(self.data,questions,raw_model='record' if self.raw_archive is not None else 'whole',
+                       raw_archive=self.raw_archive)
+        model=AllCutoffs(b,pair)
+        if allow_replay:
+            amount,h,path,_=model.bounded()
+        else:
+            if model.candidates[0]!=0:
+                return best[0],best[1],fees
+            charge,path=model.static(0)
+            h=0;amount=model.rawfees[0]+charge
+        for ranked,tag in ((False,'ordered'),(True,'original-rank')):
+            packet=self.pack(b'PBcold01',model.message(amount,h,path,ranked=ranked))
+            fees[tag]=len(packet)
+            if len(packet)<len(best[0]):
+                best=packet,tag
+        return best[0],best[1],fees
