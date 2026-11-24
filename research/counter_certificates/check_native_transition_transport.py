@@ -14,7 +14,7 @@ from check_native_index_transition import DEST,PREFIX
 from check_shared_window_genesis import config
 from check_vindex_batch_map import AREA as MAP_AREA
 import external_prefix_caps as caps
-from native_transition_transport import COUNT,KINDS,MAPS,Public,encode_session,read_session
+from native_transition_transport import COUNT,KINDS,MAPS,Public,encode_session,read_session_file
 from packed_digit_runs import require
 from vindex_signed_extension import AREA,CUTS
 
@@ -72,6 +72,28 @@ def write(profile):
     print(profile,'priced',len(packet),stats['transport'],allowed,flush=True)
 
 
+def columns(profile):
+    from native_transition_columns import column_session
+    require(profile in ('column-base','column-shape'),'unknown column mode')
+    shapes=profile=='column-shape'
+    available=[f for f in KINDS if all((DEST/f'{f}-{i}').exists() for i in range(len(CUTS)))]
+    frames=((CUTS[i-1] if i else 0,choices) for i,(_,_,choices) in enumerate(frame_inputs(available,False)))
+    raw=(OUT/'resident.packet').read_bytes()
+    base=OUT/'column-base-price.json'
+    initial=json.loads(base.read_bytes())['schedule'] if shapes and base.exists() else ()
+    packet,stats=column_session(raw,frames,shapes=shapes,initial=initial)
+    if shapes and base.exists():
+        counted=(OUT/'column-base.packet').read_bytes()
+        if len(counted)<len(packet):
+            packet=counted
+            stats=json.loads(base.read_bytes())
+            stats['method']='inherited complete count-only auxiliary schedule'
+    stats.update(available=available,sha256=sha256(packet).hexdigest())
+    (OUT/(profile+'.packet')).write_bytes(packet)
+    (OUT/(profile+'-price.json')).write_text(json.dumps(stats,indent=2)+'\n')
+    print(profile,'priced',stats,flush=True)
+
+
 def child():
     load=lambda name:Path(name).read_bytes()
     digest,requested,retain=caps.decode(load('request'))
@@ -79,7 +101,7 @@ def child():
                Path('operator.pub').resolve(),Path('resident').resolve(),retain_history=retain)
     timing=os.times()
     before=perf_counter()
-    result=read_session(load('packet'),pub,requested)
+    result=read_session_file('packet',pub,requested)
     after=os.times()
     result['wall']=perf_counter()-before
     result['cpu']=sum(after[:4])-sum(timing[:4])
@@ -126,6 +148,9 @@ if __name__=='__main__':
         write(sys.argv[2])
     elif sys.argv[1]=='read':
         detached(sys.argv[2])
+    elif sys.argv[1].startswith('column-'):
+        columns(sys.argv[1])
+        detached(sys.argv[1])
     else:
         write(sys.argv[1])
         detached(sys.argv[1])

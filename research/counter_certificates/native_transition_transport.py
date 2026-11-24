@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 from subprocess import PIPE,Popen,run
 from tempfile import TemporaryDirectory
@@ -29,6 +30,8 @@ from vindex_history import leaf,fold
 
 
 MAGIC=b'VIaudit1'
+COLUMN=b'VIcols01'
+AUX=b'VIauxm01'
 KINDS=('count','gap','ef','control','shape','mix','gcount','gshape','gbase','gmix','ncount','nshape','nbase','nmix',
        'ucount','ushape','ubase','umix')
 COUNT=frozenset(('count','gap','ef','control','gcount','gbase','ncount','nbase','ucount','ubase'))
@@ -67,6 +70,55 @@ def unbox(reader):
     out=zstandard.ZstdDecompressor().decompress(value,max_output_size=MAX_BLOCK,allow_extra_data=False)
     require(len(out)==n,'bad native frame expansion')
     return out
+
+
+class _Limited:
+    def __init__(self,stream,size):
+        self.stream=stream
+        self.remaining=size
+
+    def read(self,n):
+        amount=min(n,self.remaining)
+        out=take(self.stream,amount)
+        self.remaining-=amount
+        return out
+
+
+class _Inflate:
+    """Validate one physical Zstd frame while retaining only a bounded input chunk and current output."""
+    def __init__(self,compressed):
+        self.input=compressed
+        self.first=compressed.read(18)
+        self.expected=zstandard.frame_content_size(self.first)
+        require(0<=self.expected<=MAX_BLOCK,'unknown or oversized complete session')
+        self.decoder=zstandard.ZstdDecompressor().decompressobj()
+        self.total=0
+        self.buffer=b''
+        self.at=0
+        self.done=False
+
+    def read(self,n):
+        out=bytearray()
+        while len(out)<n:
+            if self.at<len(self.buffer):
+                stop=min(len(self.buffer),self.at+n-len(out))
+                out.extend(self.buffer[self.at:stop])
+                self.at=stop
+            elif self.done:
+                break
+            else:
+                raw=self.first or self.input.read(256)
+                self.first=b''
+                require(raw,'truncated complete Zstd frame')
+                self.buffer=self.decoder.decompress(raw)
+                self.at=0
+                self.total+=len(self.buffer)
+                require(self.total<=self.expected,'incorrect session expansion')
+                if self.decoder.eof:
+                    require(not self.decoder.unused_data and self.input.remaining==0 and self.total==self.expected,
+                            'extra compressed frames or incorrect session length')
+                    self.done=True
+        return bytes(out)
 
 
 def common_body(receipt,rows,layout):
@@ -190,13 +242,66 @@ class _History:
 
 
 def read_session(packet,config,expected_cuts):
-    """Only the transported packet, the caller's requested dates, and installed public configuration enter this reader."""
-    require(type(packet) is bytes and packet.startswith(MAGIC),'wrong native source transport')
-    outer=BytesIO(packet[len(MAGIC):])
-    inner=BytesIO(unbox(outer))
-    require(not outer.read(1),'trailing cold transport fields')
+    """Verify a byte-string message; file consumers can avoid storing the whole wire using read_session_file."""
+    require(type(packet) is bytes,'native session must be a byte string')
+    def separate(offset):
+        src=BytesIO(packet)
+        src.seek(offset)
+        return src
+    return _read_message(BytesIO(packet),len(packet),config,expected_cuts,separate)
+
+
+class _Pread:
+    def __init__(self,fd,offset):
+        self.fd=fd
+        self.at=offset
+
+    def tell(self):
+        return self.at
+
+    def read(self,n):
+        value=os.pread(self.fd,n,self.at)
+        self.at+=len(value)
+        return value
+
+
+def read_session_file(path,config,expected_cuts):
+    """Sequential opening from the one delivered file and the independently installed public configuration."""
+    path=Path(path)
+    with path.open('rb') as f:
+        return _read_message(f,os.fstat(f.fileno()).st_size,config,expected_cuts,lambda offset:_Pread(f.fileno(),offset))
+
+
+def _body_stream(outer,after_magic):
+    start=outer.tell()
+    form=take(outer,1)[0]
+    n=natural(outer)
+    require(form in (0,1) and n==after_magic-(outer.tell()-start) and n<=MAX_BLOCK,'incorrect complete transport length')
+    inner=_Limited(outer,n)
+    return _Inflate(inner) if form else inner
+
+
+def _read_message(outer,packet_size,config,expected_cuts,separate):
+    tag=take(outer,len(MAGIC))
+    auxiliary=None
+    if tag==COLUMN:
+        size=natural(outer)
+        after_raw=outer.tell()+size
+        require(len(MAGIC)<size<=MAX_BLOCK and after_raw<packet_size,'invalid signed original column length')
+        other=separate(after_raw)
+        aux_size=natural(other)
+        require(len(AUX)<aux_size==packet_size-other.tell() and take(other,len(AUX))==AUX,'invalid native auxiliary column')
+        auxiliary=_body_stream(other,aux_size-len(AUX))
+        require(natural(auxiliary)==len(expected_cuts),'wrong number of native auxiliary frames')
+        require(take(outer,len(MAGIC))==MAGIC,'unrecognized signed-original column')
+        inner=_body_stream(outer,size-len(MAGIC))
+    else:
+        require(tag==MAGIC,'wrong native source transport')
+        inner=_body_stream(outer,packet_size-len(MAGIC))
     profile=take(inner,1)[0]
-    require(profile in (0,1) and natural(inner)==len(expected_cuts) and expected_cuts,'unexpected number of native releases')
+    require(profile in (0,1) and (auxiliary is None or profile==1) and natural(inner)==len(expected_cuts) and expected_cuts,
+            'unexpected number or profile of native releases')
+    retained=bool(profile) and auxiliary is None
     signed,path=caps.decode(unbox(inner))
     require(sha256(config.wasm.read_bytes()).digest()==config.policy,'unapproved original mapper')
     raw=Directory(TreeHash,False)
@@ -207,7 +312,7 @@ def read_session(packet,config,expected_cuts):
     store=None
     with ExitStack() as stack:
         project=stack.enter_context(policy(config.driver,config.wasm,config.policy))
-        if profile:
+        if retained:
             manager=stack.enter_context(Popen([config.resident,'stream'],stdin=PIPE,stdout=PIPE,text=True))
             stack.callback(manager.stdin.close)
             store=_History(manager,config.retain_history)
@@ -216,6 +321,10 @@ def read_session(packet,config,expected_cuts):
             require(layout in (0,1,2),'wrong original row layout')
             if profile:
                 original=unbox(inner)
+                if auxiliary is not None:
+                    family,mapmode=take(auxiliary,2)
+                    require(family<len(KINDS) and mapmode<len(MAPS),'unknown auxiliary source projection')
+                    aux=unbox(auxiliary)
             else:
                 family,mapmode,form=take(inner,3)
                 require(family<len(KINDS) and mapmode<len(MAPS) and form in (0,1),'unknown source proof selector')
@@ -242,7 +351,7 @@ def read_session(packet,config,expected_cuts):
                 for k,positions in group(start+first,labels).items():
                     events[k].extend(positions)
             tic=process_time()
-            if profile:
+            if retained:
                 current=store.update(t,rows,events)
             else:
                 cut,witnesses=caps.decode(aux)
@@ -270,11 +379,12 @@ def read_session(packet,config,expected_cuts):
             pin=dict(Size=t,Raw=raw.root().hex(),Map=current.hex())
             points.append(dict(**pin,Windows={KEY:dict(Keys=b64encode(receipt).decode(),Pages=[])}))
             pins.append(pin)
-    require(not inner.read(1),'undeclared frames in first-reader packet')
+    require(not inner.read(1) and (auxiliary is None or not auxiliary.read(1)),'undeclared frames in first-reader packet')
     signed_size=authenticate_raw(config.origin,raw.count,raw.root(),[signed,[path] if config.origin=='go' else path],config.note)
     _check_issued(config,points,pins)
-    return dict(profile='retained' if profile else 'stateless',cuts=pins,external_size=signed_size,
-                approved_policy=config.policy.hex(),stages=stats,transport_bytes=len(packet),
+    return dict(profile='retained' if retained else 'stateless',cuts=pins,external_size=signed_size,
+                columns=2 if auxiliary is not None else 1,
+                approved_policy=config.policy.hex(),stages=stats,transport_bytes=packet_size,
                 retained_keys=len(store.counts) if store else 0,retained_value_peaks=sum(map(len,store.peaks.values())) if store else 0,
                 retained_native_mpt_nodes=max(0,2*len(store.counts)-1) if store else 0,
                 retained_original_rows=len(store.raw) if store else 0,retained_value_positions=(
