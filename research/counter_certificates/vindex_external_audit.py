@@ -202,22 +202,37 @@ class ExternalAudit:
                 if at(j)<t:a=j+1
                 else:z=j
             return a
-        a=lower(hi if latest else lo);z=lower(hi);left=max(0,a-1);right=min(n,z+1)
         def perfect(s,w):
             if w&(w-1):
                 half=split_size(w);return TreeHash.join(perfect(s,half),perfect(s+half,w-half))
             end=s+w;rank=2*(end-1)-(end-1).bit_count()+w.bit_length()-1
             return self._take('perfect',hstart+32*rank,32)
-        hidden=[];ops=bytearray()
-        def visit(s,w):
-            if s+w<=left or s>=right:
-                ops.append(LEFT if s+w<=left else RIGHT);hidden.append(perfect(s,w))
-            elif w==1:ops.append(OPEN)
-            else:
-                k=split_size(w);visit(s,k);visit(s+k,w-k);ops.append(JOIN)
-        visit(0,n)
-        hits=tuple(v[0] for v in U64.iter_unpack(self._take('positions',pstart+a*8,(z-a)*8)))
-        return Opening(at(a-1) if a else None,hits,at(z) if z<n else None,tuple(hidden),bytes(ops))
+        def values(a,z):
+            return tuple(v[0] for v in U64.iter_unpack(self._take('positions',pstart+a*8,(z-a)*8)))
+        return indexed_window(n,lo,hi,latest,lower,at,values,perfect)
+
+
+def indexed_window(n,lo,hi,latest,lower,at,values,subroot):
+    """Build the same original RFC window from offline arrays or an online ordinal index."""
+    a=lower(hi if latest else lo)
+    z=lower(hi)
+    left=max(0,a-1)
+    right=min(n,z+1)
+    hidden=[]
+    ops=bytearray()
+    def visit(s,w):
+        if s+w<=left or s>=right:
+            ops.append(LEFT if s+w<=left else RIGHT)
+            hidden.append(subroot(s,w))
+        elif w==1:
+            ops.append(OPEN)
+        else:
+            k=split_size(w)
+            visit(s,k)
+            visit(s+k,w-k)
+            ops.append(JOIN)
+    visit(0,n)
+    return Opening(at(a-1) if a else None,values(a,z),at(z) if z<n else None,tuple(hidden),bytes(ops))
 
 
 class SourceValues:
