@@ -3,6 +3,7 @@
 from collections import defaultdict
 
 from length_hidden_append import check_suffix,shape_pair
+from optimal_posting_guards import pair as guard_pair
 from packed_digit_runs import require
 from posting_append_controls import control_pair
 from vindex_batch_map import apply
@@ -27,6 +28,8 @@ def transition(old_root,start,old_end,new_end,occurrences,witnesses,map_cut):
         require(values and valid_name(key),'unused posting proof or malformed touched key')
         if not proof or proof[:4] in (b'LHA1',b'LHA2'):
             old,new=shape_pair(start,old_end,values,proof)
+        elif proof[:4] in (b'GCT1',b'GSH1'):
+            old,new=guard_pair(start,old_end,values,proof)
         else:
             old,new=control_pair(start,old_end,values,proof)
         updates.append((key,old,new))
