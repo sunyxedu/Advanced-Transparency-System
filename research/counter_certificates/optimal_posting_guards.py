@@ -114,7 +114,7 @@ def layout(heights,k):
     return r,carry,constraints(len(heights),r,H,carry)
 
 
-def make(cut,positions,k,counted=False,*,ordinal_start=None):
+def make(cut,positions,k,counted=False,*,ordinal_start=None,universal=False):
     n=cut.n
     require(0<=n<=len(positions) and 0<k<1<<64,'invalid native append sizes')
     if not n:
@@ -141,6 +141,9 @@ def make(cut,positions,k,counted=False,*,ordinal_start=None):
     endpoints=[positions[p-1] for p in ranks]
     guards=(plan(heights,endpoints,needs) if ordinal_start is None else
             ordinal.plan(heights,endpoints,s,bound,ordinal_start))
+    if universal:
+        require(ordinal_start is not None,'a reusable opening requires its original raw range')
+        packet=bytearray(b'UPA1'+varint(positions[n-1])+bytes([len(heights)]))
     for h,end,(kind,d) in zip(heights,ranks,guards,strict=True):
         equal=kind=='equal'
         packet.append(2*d+1 if equal else 2*d)
@@ -177,6 +180,14 @@ def pair(start,old_end,new,packet):
         r=natural(src)
         carry=src.number(1) if r+len(new)+1>1<<H else None
         high,heights,needs=constraints(m,r,H,carry)
+    peaks,guards,endpoints=read_peaks(src,m,start,last)
+    sufficient=ordinal.entails(guards,needs,start,last,endpoints) if numeric else entails(guards,needs)
+    require(sufficient,'insufficient old peak heights')
+    old=fold([*peaks,leaf(last)])
+    return old,suffix_root(peaks[:high],peaks[high:],chain((last,),new),heights,H,carry)
+
+
+def read_peaks(src,m,start,last):
     peaks=[]
     guards=[]
     endpoints=[]
@@ -200,7 +211,4 @@ def pair(start,old_end,new,packet):
             node=TreeHash.join(src.take(32),node)
         peaks.append(node)
     src.done()
-    sufficient=ordinal.entails(guards,needs,start,last,endpoints) if numeric else entails(guards,needs)
-    require(sufficient,'insufficient old peak heights')
-    old=fold([*peaks,leaf(last)])
-    return old,suffix_root(peaks[:high],peaks[high:],chain((last,),new),heights,H,carry)
+    return peaks,guards,endpoints

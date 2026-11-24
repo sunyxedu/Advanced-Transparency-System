@@ -6,6 +6,7 @@ from length_hidden_append import check_suffix,shape_pair
 from optimal_posting_guards import pair as guard_pair
 from packed_digit_runs import require
 from posting_append_controls import control_pair
+from universal_posting_append import decode as reusable
 from vindex_batch_map import apply
 from vindex_external_audit import valid_name
 
@@ -28,6 +29,10 @@ def transition(old_root,start,old_end,new_end,occurrences,witnesses,map_cut):
         require(values and valid_name(key),'unused posting proof or malformed touched key')
         if not proof or proof[:4] in (b'LHA1',b'LHA2'):
             old,new=shape_pair(start,old_end,values,proof)
+        elif proof[:4]==b'UPA1':
+            opening=reusable(start,old_end,proof)
+            old=opening.old_root
+            new=opening.roots(new_end,values,[len(values)])[0]
         elif proof[:4] in (b'GCT1',b'GSH1',b'NCT1',b'NSH1'):
             old,new=guard_pair(start,old_end,values,proof)
         else:

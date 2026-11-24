@@ -7,18 +7,18 @@ from packed_digit_runs import require
 OPAQUE=('min',0)
 
 
-def entails(guards,needs,start,last,endpoints):
-    """Decide the requested heights in every structural completion of these disclosed positions."""
+def possible_heights(guards,start,last,endpoints):
+    """Return the minimum old heights and an exactness flag for each, or None if impossible."""
     m=len(guards)
-    if m!=len(needs) or m!=len(endpoints) or last<start:
-        return False
+    if m!=len(endpoints) or last<start:
+        return None
     minimum=[0]*m
     following=-1
     for i in reversed(range(m)):
         kind,depth=guards[i]
         h=max(following+1,depth)
         if kind=='equal' and h!=depth:
-            return False
+            return None
         minimum[i]=following=h
     slack=[0]*m
     previous=start-1
@@ -29,32 +29,42 @@ def entails(guards,needs,start,last,endpoints):
             occupied+=1<<minimum[i]
             p=endpoints[i]
             if (p is not None)!=(guards[i][0]=='equal'):
-                return False
+                return None
             if p is None:
                 continue
             if not previous<p<last:
-                return False
+                return None
             stop=i+1
         else:
             p=last-1
             stop=m
         remaining=p-previous-occupied
         if remaining<0:
-            return False
+            return None
         for j in range(left,stop):
             slack[j]=remaining
         left,previous,occupied=stop,p,0
     rise=0
     anchored=False
-    for i,(kind,h) in enumerate(needs):
+    fixed=[]
+    for i in range(m):
         if not i or minimum[i-1]!=minimum[i]+1:
             rise=0
             anchored=False
         anchored|=guards[i][0]=='equal'
         rise+=1<<minimum[i]
-        if minimum[i]<h or (kind=='equal' and (minimum[i]!=h or not anchored and rise<=slack[i])):
-            return False
-    return True
+        fixed.append(anchored or rise>slack[i])
+    return minimum,fixed
+
+
+def entails(guards,needs,start,last,endpoints):
+    """Decide the requested heights in every structural completion of these disclosed positions."""
+    outcome=possible_heights(guards,start,last,endpoints)
+    if outcome is None or len(guards)!=len(needs):
+        return False
+    minimum,fixed=outcome
+    return all(minimum[i]>=h and (kind!='equal' or minimum[i]==h and fixed[i])
+               for i,(kind,h) in enumerate(needs))
 
 
 def plan(heights,ends,first_exact,bound,start):
