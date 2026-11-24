@@ -80,6 +80,14 @@ class Forest:
                 check(stack,'premature tree end');u=stack.pop();self.size[u]=len(self.child)-u;self.close[u]=p
         check(not stack,'unclosed ordinal tree')
 
+    def from_right(self,u,f):
+        check(1<=f<=len(self.child[u]),'unavailable insertion successor')
+        return self.child[u][-f]
+
+    def subtree_size(self,u):return self.size[u]
+
+    def closing(self,u):return self.close[u]
+
 
 def forest_from(dates):
     # DFS preorder is the original chain order. Ties in activation dates are
@@ -191,13 +199,13 @@ class Router:
             fi=u-v['leaves'].rank(u);first=self.R+self.bounds(u)[0];offset=first+rank
             sentinel=side==1;chain=fi+1 if sentinel else v['leaves'].rank(u);x=self.head(chain) if sentinel else u+1
         prefix=v['count_side' if side else 'count_preferred'];f=total(prefix,offset+1)-total(prefix,first)
-        children=self.forest.child[x];check(0<=f<=len(children),'unavailable successor')
-        if f:child=children[-f]-1
+        check(f>=0,'invalid successor rank')
+        if f:child=self.forest.from_right(x,f)-1
         elif sentinel:child=v['leaves'].select(1,chain)
-        else:child=u+self.forest.size[x]
+        else:child=u+self.forest.subtree_size(x)
         lo,hi=self.bounds(child);base=0
         if not f and not sentinel:
-            z=v['fork_closes'].rank(self.forest.close[x]);g=v['groups'].rank(z+1)-1;a=v['groups'].select(1,g)
+            z=v['fork_closes'].rank(self.forest.closing(x));g=v['groups'].rank(z+1)-1;a=v['groups'].select(1,g)
             delta=total(v['birth_base'],z+1)-total(v['birth_base'],a);base=hi-lo-delta-1
         resets=v['reset_side' if side else 'reset_preferred'];adv=v['advance_side' if side else 'advance_preferred'];s=resets.select(1,resets.rank(offset+1)-1)
         k=base+adv.rank(offset+1)-adv.rank(s+1);check(first<=s<=offset and 0<=k<hi-lo,'incorrect ordinal inside old child')
