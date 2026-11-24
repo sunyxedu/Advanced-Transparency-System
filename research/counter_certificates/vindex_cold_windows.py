@@ -9,6 +9,7 @@ from subprocess import run
 
 from check_ct_certified_service import policy
 from ct_cold_disclosure import TreeHash
+from ct_public_prefix import LOGS
 from external_prefix_caps import encode
 from packed_digit_runs import require
 from rank_page_cover import split_size
@@ -31,7 +32,8 @@ def raw_signature(case, data):
     head = data['SignedHead']
     if case == 'go':
         return [unpack(head), [[unpack(v) for v in data['ToHead']]]]
-    return [pack_head(case, head), [[unpack(v) for v in data[k]] for k in ('ToPinned', 'AfterPinned')]]
+    paths=('ToHead',) if head['tree_size']==LOGS[case].size else ('ToPinned','AfterPinned')
+    return [pack_head(case, head), [[unpack(v) for v in data[k]] for k in paths]]
 
 
 def authenticate_raw(case, end, root, fields, go_verifier):
