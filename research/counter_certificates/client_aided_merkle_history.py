@@ -16,10 +16,12 @@ class Stage:
     hidden:tuple
     erased:tuple
     coded:bool
+    sketch:object=None
+    steps:tuple|None=None
 
 
 class Policy:
-    def __init__(self,height,missing,edits,*,mode='hybrid'):
+    def __init__(self,height,missing,edits,*,mode='hybrid',sketches=None):
         require(type(height) is int and 0<=height<=63 and 0<=missing<1<<height and edits>0 and
                 mode in ('hybrid','coded','literal','leaves'),'invalid native proof archival policy')
         self.height=height
@@ -27,12 +29,16 @@ class Policy:
         self.missing=missing
         self.edits=edits
         self.mode=mode
+        self.sketches=sketches or {}
         self.kinds=['leaves']
         self.widths=[0]
         for j in range(1,height):
             n=self.size>>j
             r=missing>>j
-            coded=mode in ('hybrid','coded') and (n<=65536 or not r) and (mode=='coded' or r<min(edits,n))
+            sketch=self.sketches.get(j)
+            require(sketch is None or r and sketch.n==n,'incorrect registered sparse layout')
+            price=r+(sketch.rows if sketch is not None else 0)
+            coded=mode in ('hybrid','coded') and (n<=65536 or not r) and (mode=='coded' or price<min(edits,n))
             self.kinds.append('checks' if coded else 'leaves' if mode=='leaves' else 'literal')
             self.widths.append(r if coded else 0)
 
@@ -48,7 +54,9 @@ class Policy:
             parents=tuple(sorted({v>>1 for v in active}))
             coded=bool(hidden) and self.kinds[j]=='checks' and n-len(active)<=self.widths[j]
             erased=tuple(i for i in range(n) if i not in sites) if coded else ()
-            result.append(Stage(n,parents,hidden,erased,coded))
+            sketch=self.sketches.get(j) if coded and len(erased)>1 else None
+            steps=None if sketch is None else sketch.schedule(erased,hidden)
+            result.append(Stage(n,parents,hidden,erased,coded,sketch,None if steps is None else tuple(steps)))
             active=parents
         return result
 
@@ -59,6 +67,7 @@ class History:
         self.policy=policy
         self.literal=[{} for _ in range(policy.height)]
         self.checks=[[] for _ in range(policy.height)]
+        self.xors=[[] for _ in range(policy.height)]
         self.epoch=-1
         self.stats=Counter()
 
@@ -80,6 +89,14 @@ class History:
                 self.stats['publisher_vector_terms']+=r*len(changed)
             self.checks[j].append(last)
             self.stats['coded_words']+=r
+            sketch=self.policy.sketches.get(j)
+            if sketch is not None:
+                extra=self.xors[j][-1] if epoch else (bytes(32),)*sketch.rows
+                if indices:
+                    update=sketch.sums(indices,delta)
+                    extra=tuple(xor(a,b) for a,b in zip(extra,update,strict=True))
+                self.xors[j].append(extra)
+                self.stats['sparse_words']+=len(extra)
 
     def prove(self,epoch,plan,old_leaf,join):
         require(0<=epoch<=self.epoch and len(plan)==self.policy.height,'unknown old release')
@@ -101,7 +118,9 @@ class History:
             hashes+=1
             return join(j,i,left,right)
         for j,s in enumerate(plan):
-            if s.coded:
+            if s.steps is not None:
+                data.extend(s.sketch.masked(s.steps,s.hidden,self.xors[j][epoch]))
+            elif s.coded:
                 data.extend(project(s.size,s.erased,s.hidden,self.checks[j][epoch]))
             else:
                 data.extend(actual(j,i) for i in s.hidden)
@@ -171,7 +190,12 @@ def verify_plan(root,leaves,plan,packet,join,*,collect=False):
         end=start+32*len(s.hidden)
         words=[packet[p:p+32] for p in range(start,end,32)]
         start=end
-        if s.coded:
+        if s.steps is not None:
+            known=s.sketch.sums(current.keys(),current.values())
+            masked=s.sketch.masked(s.steps,s.hidden,known)
+            decoded={i:xor(a,b) for i,a,b in zip(s.hidden,words,masked,strict=True)}
+            checked['sparse_siblings']+=len(decoded)
+        elif s.coded:
             decoded=restore(s.size,current,s.erased,s.hidden,words)
             checked['coded_siblings']+=len(decoded)
         else:
