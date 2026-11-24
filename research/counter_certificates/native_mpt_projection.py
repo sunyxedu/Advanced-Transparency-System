@@ -119,12 +119,7 @@ class Original:
         info=Counter(visible_leaves=shown_leaves,hidden_frontiers=len(holes))
         @cache
         def ordinary(i):
-            if direct_hash is not None:
-                return direct_hash(self.ids[i])
-            if self.bits[i] is None:
-                info['regenerated_leaf_hashes']+=1
-                return mpt_leaf(*self.leaf(i))
-            # An iterative stack also supports highly unbalanced old tries.
+            # Literal hash caches may contain only the proper versions needed by small complements.
             todo=[(i,False)]
             values=[]
             while todo:
@@ -133,11 +128,15 @@ class Original:
                     right=values.pop()
                     values[-1]=mpt_join(self.bits[node],values[-1],right)
                     info['regenerated_forks']+=1
-                elif self.bits[node] is None:
-                    info['regenerated_leaf_hashes']+=1
-                    values.append(mpt_leaf(*self.leaf(node)))
                 else:
-                    todo.extend(((node,True),(self.tree.right[node],False),(node+1,False)))
+                    ready=direct_hash(self.ids[node]) if direct_hash is not None else None
+                    if ready is not None:
+                        values.append(ready)
+                    elif self.bits[node] is None:
+                        info['regenerated_leaf_hashes']+=1
+                        values.append(mpt_leaf(*self.leaf(node)))
+                    else:
+                        todo.extend(((node,True),(self.tree.right[node],False),(node+1,False)))
             return values[0]
         codes={}
         if coded:

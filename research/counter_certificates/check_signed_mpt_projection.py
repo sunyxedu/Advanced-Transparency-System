@@ -18,7 +18,6 @@ import zstandard
 from check_causal_native_archive import authority
 from check_shared_window_genesis import config
 from check_version_page_service import load
-from compact_manifest_projection import natural
 from external_prefix_caps import encode,decode
 from native_mpt_projection import Original,verify
 from packed_digit_runs import require
@@ -26,7 +25,7 @@ from rfc_catalog_query import inclusion_path,verify_inclusion
 from ct_cold_disclosure import TreeHash
 from vindex_cold_windows import authenticate_raw
 from vindex_dated_plan import NativePlan
-from vindex_dated_storage import Archive,write_common,write_map
+from vindex_dated_storage import Archive,_Sections,_rank,_write,write_common,write_map
 from vindex_external_audit import U64,verify_lookup
 from vindex_history import HEADER,Opening,verify_positions
 
@@ -60,10 +59,14 @@ class Issued:
 def compile_bank(plan,budget,where):
     writer=Issued(plan)
     counts=Counter()
+    eligible=bytearray(plan.branch_rows)
     with (where/'sides').open('wb') as stream,(where/'dates').open('wb') as index:
         index.write(U64.pack(0))
         for e in range(plan.epochs+1):
             tree=Original(writer,e)
+            for i,site in enumerate(tree.ids):
+                if i and site<plan.branch_rows and tree.tree.mass[i]<=budget:
+                    eligible[site]=1
             levels=tree.checks(budget,plan.hashes.__getitem__)
             counts['scanned_native_nodes']+=len(tree.ids)
             counts['stored_check_words']+=sum(map(len,levels))
@@ -72,6 +75,11 @@ def compile_bank(plan,budget,where):
             stream.write(data)
             index.write(U64.pack(stream.tell()))
     counts['physical_check_archive']=(where/'sides').stat().st_size+(where/'dates').stat().st_size
+    selected=[i for i,v in enumerate(eligible) if v]
+    _write(where/'small-native',b'VIsmall1',[budget,plan.identity],{
+        'mask':_rank(eligible),'hashes':(b''.join(plan.hashes[i] for i in selected),[])})
+    counts['threshold_native_words']=len(selected)
+    counts['threshold_native_bytes']=(where/'small-native').stat().st_size
     return counts
 
 
@@ -159,7 +167,11 @@ def assay(case,budget):
     require(plan.roots==pins,'independent original source/root mismatch')
     write_common(plan,where/'common')
     write_map(plan,where/'rank-local-derived','rank-local',leaf_hashes=False,proper_hashes=False)
-    write_map(plan,where/'rank-local','rank-local',leaf_hashes=True)
+    # All alternatives pay the same extraction cost for an unrequested primitive leaf.
+    proper=where/'all-proper'
+    proper.mkdir(exist_ok=True)
+    (proper/'common').write_bytes((where/'common').read_bytes())
+    write_map(plan,proper/'rank-local-derived','rank-local',leaf_hashes=False)
     prefix=perf_counter()
     cost=compile_bank(plan,budget,where)
     cost['bulk_seconds']=perf_counter()-prefix
@@ -171,7 +183,14 @@ def assay(case,budget):
     frequent=max((k for k,ps in posts.items() if ps[-1]>=dates[-1]//2),key=lambda k:len(posts[k]))
     extra=sorted(set([*extra,frequent,b'!!unregistered:numeric-window!!']))
     nohash=Archive(where,source,'rank-local',leaf_hashes=False,mapped=True,meter=False)
-    literal=Archive(where,source,'rank-local',leaf_hashes=True,mapped=True,meter=False)
+    literal=Archive(proper,source,'rank-local',leaf_hashes=False,mapped=True,meter=False)
+    small=_Sections(where/'small-native',(b'VIsmall1',),mapped=True,meter=False)
+    def threshold(idx):
+        if idx>=nohash.j:
+            return None
+        end=small.rank('mask',idx)
+        before=small.rank('mask',idx-1) if idx else 0
+        return small.digest('hashes',end-1) if before!=end else None
     report={}
     try:
         require(nohash.map.tables['digests'][1]==0,'coded producer has an unpriced native hash bank')
@@ -182,7 +201,9 @@ def assay(case,budget):
             for family,queries in panels(old,budget,extra).items():
                 amounts={}
                 golden=None
-                for kind,checks,direct,expand in [('native',(),literal._hash,False),('leaf_rebuild',(),None,False),
+                def native(idx):
+                    return literal._hash(idx) if idx<literal.j else None
+                for kind,checks,direct,expand in [('native',(),native,False),('threshold',(),threshold,False),('leaf_rebuild',(),None,False),
                                                    ('projected',levels,None,False),('client_full',(),None,True)]:
                     tic=process_time()
                     wire,gen=old.prove(queries,budget,checks,direct_hash=direct,expand_leaves=expand)
@@ -239,9 +260,10 @@ def assay(case,budget):
     finally:
         nohash.close()
         literal.close()
+        small.close()
     info=dict(case=case,source_size=signed_size,raw_records=len(rows),epochs=len(dates),budget=budget,bank=cost,
               navigation=(where/'rank-local-derived').stat().st_size,metadata=(where/'common').stat().st_size,
-              full_map=(where/'rank-local').stat().st_size,measurements=report,
+              full_map=(proper/'rank-local-derived').stat().st_size,measurements=report,
               scope='Archive contains checks for every old native map. Primitive leaf data and all raw/posting histories are common. Measured cold query response covers all requested map values and the declared additional posting windows. Original raw operator signatures and local VIndex issuer policy are verified; full mapper replay occurred in the independent source audit.')
     (where/'report.json').write_text(json.dumps(info,indent=2)+'\n')
     print(case,budget,cost,flush=True)
