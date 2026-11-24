@@ -8,14 +8,16 @@ from length_hidden_append import check_suffix,suffix_root
 from monotone_graph import Reader
 from packed_digit_runs import require
 from posting_append_controls import full_pair,known_count_proof
-from vindex_history import digest,fold,uint
+from vindex_external_audit import verify_lookup
+from vindex_history import digest,fold,uint,verify_positions
 
 
 def value(n,root):
+    require(uint(n),'invalid posting count')
     if n==0:
         require(root is None,'nonempty posting root at zero count')
         return None
-    require(uint(n) and digest(root),'invalid counted posting binding')
+    require(digest(root),'invalid counted posting binding')
     return sha256(b'CT-counted-posting-1'+varint(n)+root).digest()
 
 
@@ -44,3 +46,9 @@ def pair(start,old_end,new_end,new,packet):
     else:
         n,old,after=full_pair(start,old_end,new,src,tag)
     return value(n,old),value(n+len(new),after)
+
+
+def window(map_root,name,n,original_root,point,start,end,lo,hi,latest,opening):
+    require(uint(n) and n<=end-start,'impossible indexed posting count')
+    verify_lookup(map_root,name,value(n,original_root),point)
+    return verify_positions(original_root,start,end,lo,hi,latest,opening)
