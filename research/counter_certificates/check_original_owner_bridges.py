@@ -1,6 +1,6 @@
 """Run bucket monitoring on genuine approved Go/Sabre projections and historical raw answers."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -13,8 +13,9 @@ from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
 from external_prefix_caps import encode, decode
 from original_extension_indexes import build_case
-from owner_bucket_bridges import Archive, content, hashed, local_path, read_local, read_monitor, read_range, LOW, HIGH
+from owner_bucket_bridges import Anchor, Archive, content, hashed, local_path, read_local, read_monitor, read_range, LOW, HIGH
 from owner_bucket_wire import pack, unpack
+from owner_bucket_first import absence, read_absence
 from vindex_history import verify_raw_records
 
 
@@ -25,6 +26,49 @@ def size(obj):
 
 def portable(anchor):
     return [anchor.a, anchor.n, anchor.table, anchor.left, anchor.right]
+
+
+def first_absence(arc, count, p, q):
+    roots = [arc.tables[c].anchor for c in peaks(count)]
+    openings, queries = [], []
+    def make(anchor):
+        if anchor.a >= p:
+            return
+        if anchor.a+anchor.n <= p:
+            queries.append(arc.range_proof(anchor.a,anchor.n,q))
+            return
+        half = anchor.n//2
+        for child in (anchor.a,anchor.a+half):
+            if child < p:
+                older = arc.tables[child,half].anchor
+                openings.append(portable(older))
+                make(older)
+    for root in roots:
+        make(root)
+    return [openings,queries],roots
+
+
+def check_first(cap, roots, p, q, packet):
+    opened, answers = map(iter,packet)
+    hops = 0
+    def visit(anchor):
+        nonlocal hops
+        if anchor.a >= p:
+            return
+        if anchor.a+anchor.n <= p:
+            assert not read_range(anchor,cap,q,next(answers))
+            hops += 1
+            return
+        half = anchor.n//2
+        for offset,hv in ((anchor.a,anchor.left),(anchor.a+half,anchor.right)):
+            if offset < p:
+                child = Anchor(*next(opened))
+                assert (child.a,child.n)==(offset,half) and child.digest()==hv
+                visit(child)
+    for root in roots:
+        visit(root)
+    assert next(opened,None) is None and next(answers,None) is None
+    return hops
 
 
 def run(case, end, profile='fixed'):
@@ -58,9 +102,19 @@ def run(case, end, profile='fixed'):
     sorted_rows = {c: [arc.row(*c,i) for i in range(c[1])] for c in arc.tables}
     plain_heads = {c:content(rows) for c,rows in sorted_rows.items()}
     counts = Counter()
+    firsts = set()
+    pooled = defaultdict(list)
     for p, (q, val) in enumerate(events):
         raw_pos = int.from_bytes(q[-8:],'big')
         assert val == TreeHash.leaf(d.raw[raw_pos])
+        first = q[:32] not in firsts
+        if first:
+            firsts.add(q[:32])
+            release = next(n for _,n,_,_ in snapshots if p<n)
+            query = q[:32]+bytes(8), q[:32]+b'\xff'*8
+            packet, roots = first_absence(arc,release,p,query)
+            counts['first_absence_catalogues'] += check_first(cap,roots,p,query,decode(encode(packet)))
+            counts['first_absence_anchored_bytes'] += size(packet)
         for regime, sizes in [('once',[len(events)]),('original_cuts',[s[1] for s in snapshots])]:
             previous = 0
             for n in sizes:
@@ -70,6 +124,12 @@ def run(case, end, profile='fixed'):
                 if previous == top:
                     continue
                 t = arc.tables[a,top]
+                if first and raw_pos:
+                    guard_window = (q[:32]+bytes(8),q)
+                    guard = absence(arc,a,top,p,guard_window,previous)
+                    read_absence(t.anchor,cap,p,guard_window,decode(encode(guard)),previous)
+                    counts[regime+'_earlier_value_guard_bytes'] += size(guard)
+                    counts[regime+'_earlier_value_guards'] += 1
                 for name, independent in [('links',False),('independent_same',True)]:
                     packet = arc.monitor(a,top,p,q,previous,independent=independent,live_only=True)
                     read_monitor(t.anchor,cap,p,q,val,decode(encode(packet)),previous,
@@ -80,6 +140,8 @@ def run(case, end, profile='fixed'):
                                  prior_tables=pins if independent else None,live_only=True)
                     counts[regime+'_'+name+'_bytes'] += size(packet)
                     counts[regime+'_'+name+'_compact_bytes'] += size(smaller)
+                    if regime=='once':
+                        pooled[q[:32],name].append(smaller)
                     counts[regime+'_'+name+'_outer_siblings'] += sum(map(len,packet[0]))
                 plain = []
                 a0, n0 = a, top
@@ -93,8 +155,12 @@ def run(case, end, profile='fixed'):
                     a0 += n0 if p >= a0+n0 else 0
                 counts[regime+'_direct_sorted_bytes'] += size(plain)
                 counts[regime+'_direct_sorted_compact_bytes'] += size([x[1] for x in plain])
+                if regime=='once':
+                    pooled[q[:32],'direct_sorted'].append([x[1] for x in plain])
                 counts[regime+'_owner_contacts'] += 1
                 previous = top
+    for (_,name),packets in pooled.items():
+        counts['once_'+name+'_whole_owner_bundle_bytes'] += size(packets)
 
     selected = Counter(k for labels in d.labels for k in set(labels))
     names = list(dict.fromkeys([selected.most_common(1)[0][0], min(selected), max(selected), b'absent-owner-probe']))

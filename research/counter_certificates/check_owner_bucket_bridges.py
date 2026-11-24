@@ -7,6 +7,7 @@ from random import Random
 from external_prefix_caps import decode, encode
 from owner_bucket_bridges import Archive, LOW, HIGH, Table, audit, capacity, read_monitor, read_range
 from owner_bucket_wire import pack, unpack
+from owner_bucket_first import absence, read_absence
 
 
 def rejected(fn):
@@ -97,6 +98,21 @@ def check():
         compact[1][0].append(b'extra')
         rejected(lambda: unpack(tab.anchor,cap,0,q,v,compact))
         checks['extra_compact_field'] += 1
+        clean, changed = Archive(cap), Archive(cap)
+        for i in range(32):
+            value = sha256(bytes([i])).digest()
+            clean.append(point(777 if i==20 else i,i),value)
+            changed.append(point(777 if i in (3,20) else i,i),value)
+        q,v = clean.rows[20]
+        window = (point(777,0),q)
+        clean_root, changed_root = (ar.tables[0,32].anchor for ar in (clean,changed))
+        check = absence(clean,0,32,20,window)
+        read_absence(clean_root,cap,20,window,decode(encode(check)))
+        # The true later registration is still a member after the injected older value.
+        read_monitor(changed_root,cap,20,q,v,changed.monitor(0,32,20,q))
+        rejected(lambda: read_absence(changed_root,cap,20,window,absence(changed,0,32,20,window)))
+        rejected(lambda: read_absence(changed_root,cap,20,window,check))
+        checks['reintroduced_earlier_owner_value'] += 2
     return dict(checks)
 
 
