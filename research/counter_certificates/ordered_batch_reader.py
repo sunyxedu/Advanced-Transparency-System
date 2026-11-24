@@ -1,6 +1,6 @@
 """Assign ordered historical evidence windows to two genuine BI views after an optional genesis replay."""
 
-from bisect import bisect_left
+from bisect import bisect_left,bisect_right
 from collections import defaultdict
 from struct import pack
 
@@ -103,8 +103,53 @@ def read_flags(r,m,runs):
     return result
 
 
+def posting_inputs(archive,size,questions):
+    """Derive the distinct required raw positions from existing true posting trees."""
+    roots={}
+    latest={}
+    for q in questions:
+        name,lo,hi,last=q
+        if name not in roots:
+            dates,versions=archive.versions.get(route(name),((),()))
+            at=bisect_right(dates,size)-1
+            roots[name]=versions[at].history if at>=0 else None
+        if last:
+            n=roots[name]
+            if n is not None and lo<=n.ref.last and n.ref.first<hi:
+                while n.children:
+                    left,right=n.children
+                    n=right if right.ref.first<hi else left
+                latest[q]=n.ref.first if n.ref.first>=lo else None
+            else:
+                latest[q]=None
+    ranges=defaultdict(list)
+    for name,lo,hi in elementary(questions,latest,()):
+        row=ranges[name]
+        if row and row[-1][1]==lo:
+            row[-1]=(row[-1][0],hi)
+        else:
+            row.append((lo,hi))
+    positions=set()
+    for name,row in ranges.items():
+        n=roots[name]
+        stack=[n] if n is not None else []
+        j=0
+        while stack and j<len(row):
+            n=stack.pop()
+            while j<len(row) and row[j][1]<=n.ref.first:
+                j+=1
+            if j==len(row) or row[j][0]>n.ref.last:
+                continue
+            if n.children:
+                l,r=n.children
+                stack.extend((r,l))
+            else:
+                positions.add(n.ref.first)
+    return latest,positions
+
+
 class OrderedBatch:
-    def __init__(self,data,questions,*,raw_model='whole'):
+    def __init__(self,data,questions,*,raw_model='whole',raw_archive=None):
         self.data=data
         self.questions=questions
         self.qs=distinct(questions)
@@ -114,30 +159,22 @@ class OrderedBatch:
         self.size=self.last.state.size
         self.view_width=max(1,(self.last.index.bit_length()+7)//8)
         self.pos_width=max(1,(self.size.bit_length()+7)//8)
-        positions={q[0]:[] for q in self.qs}
-        for p,names in enumerate(data.labels[:self.size]):
-            for k in set(names)&positions.keys():
-                positions[k].append(p)
-        self.latest={}
-        for q in self.qs:
-            k,lo,hi,last=q
-            if last:
-                ps=positions[k];idx=bisect_left(ps,hi)-1
-                self.latest[q]=ps[idx] if idx>=0 and ps[idx]>=lo else None
+        self.latest,self.pool=posting_inputs(data.ordinary,self.size,self.qs)
         self.hints=b''.join((0 if self.latest[q] is None else 1+self.latest[q]).to_bytes(self.pos_width,'big')
                             for q in self.qs if q[3])
-        self.pool=set()
-        for k,lo,hi in elementary(self.qs,self.latest,()):
-            ps=positions[k]
-            self.pool.update(ps[bisect_left(ps,lo):bisect_left(ps,hi)])
         free=defaultdict(list)
         for p in sorted(self.pool):
             for k in {route(name) for name in data.labels[p]}:
                 free[k].append(p)
         self.free_by_key=free
-        rows=data.raw[:self.size]
-        model=Records(rows) if raw_model=='record' else None
-        self.raw=RawCover(rows,self.pool,record_model=model)
+        require(raw_model in ('record','whole'),'unknown raw acquisition codec')
+        if raw_archive is not None:
+            require(raw_model=='record','this historical price archive contains record descriptions')
+            self.raw=raw_archive.query(self.size,self.pool)
+        else:
+            rows=data.raw[:self.size]
+            model=Records(rows) if raw_model=='record' else None
+            self.raw=RawCover(rows,self.pool,record_model=model)
         require(self.raw.root.digest==self.last.state.raw,'original raw authority differs')
         self.preludes={}
 
