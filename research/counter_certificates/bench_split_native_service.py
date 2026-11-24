@@ -17,6 +17,7 @@ from check_split_native_release import AREA as SPLITS, target_sets
 from check_version_page_service import load
 from external_prefix_caps import decode, encode
 from native66_shared_opening import prove
+from native_mass_retention import make as build_mass_control
 from native_mpt_projection import Original as SnapshotShape, path_only, verify
 from native_split_history import SplitHistory
 from packed_digit_runs import require
@@ -46,13 +47,29 @@ def request_shape(db, epoch, extra):
         while search:
             i, parent = search.pop()
             if i not in seen:
-                holes.append((parent, shape.bits[i] is None, shape.tree.mass[i]))
+                holes.append((parent, i, shape.tree.mass[i]))
             elif shape.bits[i] is not None:
                 search.extend(((shape.tree.right[i], shape.bits[i]), (i+1, shape.bits[i])))
         b = min((parent for parent, _, _ in holes), default=-1)
+        first = next((j for j, h in enumerate(holes) if h[0] == b), None)
+        proper = [j for j, h in enumerate(holes) if h[2] > 1]
+        winner = max(proper, key=lambda j: holes[j][2]) if proper else first
+        chosen = holes[winner][0] if winner is not None else b
+        correction = forks = 0
+        if chosen != b:
+            for j, (_, i, _) in enumerate(holes):
+                if j == winner:
+                    continue
+                for u in range(i, shape.tree.end[i]):
+                    if shape.bits[u] == chosen:
+                        forks += 1
+                        correction += int(shape.bits[u+1] is not None) + int(shape.bits[shape.tree.right[u]] is not None)
         out[label] = names, dict(hidden_leaves=sum(size for _, _, size in holes), hidden=len(holes),
                                  largest_hidden=max((size for _, _, size in holes), default=0),
-                                 split_enc_xors=sum(parent == b and is_leaf for parent, is_leaf, _ in holes))
+                                 frontier_masses=[size for _, _, size in holes],
+                                 split_enc_xors=sum(parent == b and size == 1 for parent, _, size in holes),
+                                 largest_enc_xors=correction+sum(parent == chosen and size == 1 for parent, _, size in holes),
+                                 largest_corrected_forks=forks)
     return out
 
 
@@ -63,7 +80,7 @@ def measure(fn, n):
     return result, (process_time_ns()-cpu)/n/1000, (perf_counter_ns()-wall)/n/1000
 
 
-def serving(stack, loc, case):
+def serving(stack, loc, case, mass=None):
     folder = LITERAL / (case+'-16')
     nohash = opened(stack, Archive(folder, loc, 'rank-local', leaf_hashes=False, mapped=True, meter=False))
     full = opened(stack, Archive(folder/'all-proper', loc, 'rank-local', leaf_hashes=False, mapped=True, meter=False))
@@ -76,10 +93,12 @@ def serving(stack, loc, case):
     require(nohash.map.tables['digests'][1] == 0 and full.map.tables['digests'][1] == 32*full.j,
             'different native primitive custody')
 
+    def retained(table, i):
+        now = table.rank('mask', i)
+        prior = table.rank('mask', i-1) if i else 0
+        return table.digest('hashes', now-1) if now > prior else None
     def threshold(i):
-        now = small.rank('mask', i)
-        prior = small.rank('mask', i-1) if i else 0
-        return small.digest('hashes', now-1) if now > prior else None
+        return retained(small, i)
 
     modes = {'old66': lambda e, k: prove(legacy, e, k),
              'proper': lambda e, k: path_only(full, e, k, cached=full._hash),
@@ -97,10 +116,19 @@ def serving(stack, loc, case):
                  all_proper_words=full.j, threshold_words=small.tables['hashes'][1]//32,
                  threshold_archive_bytes=small.size, split_archive_bytes=len(data), split_open_cpu_us=bank_us,
                  split_values=sum(len(dates) for dates, _ in bank.series.values()))
+    if mass is not None:
+        large = opened(stack, _Sections(mass[0], (b'VIsmall1',), mapped=True, meter=False))
+        require(large.config == [mass[1]['threshold'], nohash.meta.config[0]], 'incorrect native mass table')
+        def large_hash(i):
+            return retained(large, i)
+        modes['large-literal'] = lambda e, k: path_only(nohash, e, k, cached=large_hash)
+        modes['split-largest'] = lambda e, k: path_only(nohash, e, k, parent_xor=bank.get, largest=True)
+        sizes.update({'large-literal':base+large.size, 'split-largest':sizes['split']})
+        costs['large_literal'] = mass[1]
     return modes, legacy, costs
 
 
-def assay(epoch, names, geometry, root, modes, legacy, repeats, target_us, seed):
+def assay(epoch, names, geometry, root, modes, legacy, repeats, target_us, seed, mass_threshold=None):
     gold = [legacy.lookup(epoch, k)[:2] for k in names]
     for k, (v, point) in zip(names, gold, strict=True):
         verify_lookup(root, k, v, point)
@@ -109,7 +137,7 @@ def assay(epoch, names, geometry, root, modes, legacy, repeats, target_us, seed)
     samples, expected, calls = {}, {}, {}
     for mode, serve in modes.items():
         wire, work = serve(epoch, names)
-        require(len(wire) == len(original) and (mode.startswith('split') or wire == original),
+        require(len(wire) == len(original)+work['selector_bytes'] and (mode.startswith('split') or wire == original),
                 'changed native literal packet')
         view, checks = verify(root, names, wire)
         require([view.lookup(k, wire=True) for k in names] == gold and work['hidden_frontiers'] == geometry['hidden'],
@@ -121,9 +149,17 @@ def assay(epoch, names, geometry, root, modes, legacy, repeats, target_us, seed)
             return tuple(v.lookup(k) for k in names)
         def authenticate(packet=wire):
             return verify(root, names, packet)[0].root
+        choose = mode == 'split-largest'
+        if choose:
+            require(work['corrected_hidden_forks'] == geometry['largest_corrected_forks'], 'incorrect hidden correction scope')
+        if mode == 'large-literal':
+            missing = [v for v in geometry['frontier_masses'] if v < mass_threshold]
+            require(work['regenerated_forks'] == sum(v-1 for v in missing) and
+                    work['regenerated_leaf_hashes'] == sum(missing), 'native rebuild differs from exact mass tariff')
+        xor_key = 'largest_enc_xors' if choose else 'split_enc_xors'
         samples[mode] = dict(server=dict(work), receiver=dict(checks), bytes=len(wire),
                              packet_sha256=sha256(wire).hexdigest(),
-                             sender_xors=geometry['split_enc_xors'] if work['split_mask_words'] else 0,
+                             sender_xors=geometry[xor_key] if work['split_mask_words'] else 0,
                              receiver_xors=checks['xor_operands'], measurements={})
         for phase, fn, target in [('server', create, wire), ('receiver', receive, answers),
                                   ('verify', authenticate, root)]:
@@ -151,7 +187,7 @@ def assay(epoch, names, geometry, root, modes, legacy, repeats, target_us, seed)
                 original_point_sha256=sha256(encode(gold)).hexdigest(), geometry=geometry, modes=samples)
 
 
-def run(case, core, repeats, target_us, latest_only):
+def run(case, core, repeats, target_us, latest_only, large_control=False):
     os.sched_setaffinity(0, {core})
     loc, dates, rows, raw, _, signed_size, pins = load(case)
     folder = LITERAL / (case+'-16')
@@ -168,15 +204,24 @@ def run(case, core, repeats, target_us, latest_only):
     require(requests[len(dates)]['largest_one_hole'][0] == decode((SPLITS/case/'request').read_bytes()),
             'different public large-hole request')
     panels = {}
+    mass = None
+    if large_control:
+        OUT.mkdir(parents=True, exist_ok=True)
+        path = OUT/(case+'-large-native')
+        mass = path, build_mass_control(loc, path, (SPLITS/case/'split.bank').stat().st_size)
     with ExitStack() as stack:
-        modes, legacy, costs = serving(stack, loc, case)
+        modes, legacy, costs = serving(stack, loc, case, mass)
         for e in epochs:
             for family, (names, kind) in requests[e].items():
-                study = assay(e, names, kind, pins[e], modes, legacy, repeats, target_us, e+98)
+                cutoff = mass[1]['threshold'] if mass is not None else None
+                study = assay(e, names, kind, pins[e], modes, legacy, repeats, target_us, e+98, cutoff)
                 panels[f'{dates[e-1]}/{family}'] = study
                 print(case, dates[e-1], family, len(names),
                       {mode: round(study['modes'][mode]['median_us']['server']['cpu_us']) for mode in modes},
                       flush=True)
+    costs['shared_raw_files'] = {k: (loc.parent/k).stat().st_size for k in ('raw.frames','raw.offsets','raw.perfect')}
+    raw_bytes = sum(costs['shared_raw_files'].values())
+    costs['complete_server_files'] = {k: v+raw_bytes for k, v in costs['original_posting_and_map_files'].items()}
     report = dict(case=case, signed_source_size=signed_size, raw_rows=len(rows), epoch_count=len(dates),
                   core=core, repetitions=repeats, target_us=target_us, costs=costs, panels=panels,
                   scope='Same archived root, native point opening and named answers. The literal old66 control also '
@@ -184,8 +229,10 @@ def run(case, core, repeats, target_us, latest_only):
                         'derive all hidden leaf digests. All timed servers start from the historical root slot. '
                         'Receiver includes verifying the root and returning all named values. Verify-only includes '
                         'the existing mandatory route checks. The approved source, signatures and request creation '
-                        'are outside these intervals. Retained split words are loaded on open, priced separately.')
-    save_report(OUT/(case+'.json'), report)
+                        'are outside these intervals. Retained split words are loaded on open, priced separately. '
+                        'Sender XOR counts input digest operands. The largest-hole implementation separately '
+                        'combines the folded correction with its mask even if the correction is zero.')
+    save_report(OUT/(case+('-large' if large_control else '')+'.json'), report)
 
 
 if __name__ == '__main__':
@@ -195,6 +242,7 @@ if __name__ == '__main__':
     cli.add_argument('--repeats', type=int, default=7)
     cli.add_argument('--target-us', type=int, default=12000)
     cli.add_argument('--latest-only', action='store_true')
+    cli.add_argument('--large-control', action='store_true')
     args = cli.parse_args()
     require(args.repeats > 0 and args.target_us > 0, 'invalid timing schedule')
-    run(args.case, args.core, args.repeats, args.target_us, args.latest_only)
+    run(args.case, args.core, args.repeats, args.target_us, args.latest_only, args.large_control)
