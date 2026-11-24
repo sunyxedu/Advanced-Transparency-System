@@ -42,6 +42,8 @@ type request struct {
 	Root   string
 	Proofs map[string]api.LookupResponse
 	Path   [][]byte
+	Notes  [][]byte
+	Source bool
 }
 type result struct {
 	Input, Output         uint64
@@ -55,6 +57,39 @@ func main() {
 	check(json.NewDecoder(os.Stdin).Decode(&req))
 	sv := must(note.NewVerifier(inKey))
 	ov := must(note.NewVerifier(outKey))
+	if req.Mode == "link-fetch" || req.Mode == "link-verify" {
+		need := func(ok bool) {
+			if !ok {
+				panic("invalid pair of public checkpoint notes")
+			}
+		}
+		need(len(req.Notes) == 2)
+		verifier := ov
+		origin := "vindex.gopherwatch.org"
+		directory := "outputlog"
+		if req.Source {
+			verifier = sv
+			origin = "go.sum database tree"
+			directory = "inputlog"
+		}
+		a, _, _, e := log.ParseCheckpoint(req.Notes[0], origin, verifier)
+		check(e)
+		b, _, _, e := log.ParseCheckpoint(req.Notes[1], origin, verifier)
+		check(e)
+		need(a.Size < b.Size)
+		path := req.Path
+		if req.Mode == "link-fetch" {
+			ctx, stop := context.WithTimeout(context.Background(), 45*time.Second)
+			defer stop()
+			u := must(url.Parse("https://vindex.gopherwatch.org/" + directory + "/"))
+			f := must(tess.NewHTTPFetcher(u, &http.Client{Timeout: 15 * time.Second}))
+			pb := must(tess.NewProofBuilder(ctx, b.Size, f.ReadTile))
+			path = must(pb.ConsistencyProof(ctx, a.Size, b.Size))
+		}
+		check(proof.VerifyConsistency(rfc6962.DefaultHasher, a.Size, b.Size, path, a.Hash, b.Hash))
+		check(json.NewEncoder(os.Stdout).Encode(path))
+		return
+	}
 	small := must(hex.DecodeString(req.Root))
 	if len(small) != 32 || len(req.Proofs) == 0 {
 		panic("missing caller pin or official response")
@@ -94,6 +129,12 @@ func main() {
 		if len(res.Positions[key]) == 0 {
 			res.Positions[key] = []uint64{}
 		}
+	}
+	// The caller separately verifies consistency between both authenticated
+	// input and output notes and the original caller pin under the earlier note.
+	if req.Mode == "linked" {
+		check(json.NewEncoder(os.Stdout).Encode(res))
+		return
 	}
 	if req.Mode == "fetch" {
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
