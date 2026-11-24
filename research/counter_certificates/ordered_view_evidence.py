@@ -43,7 +43,7 @@ class Names:
 
 class OrderedView:
     """Elementary windows are sorted by original routed key and are disjoint for each key."""
-    def __init__(self,archive,epoch,segments,pool,names,*,coordinates=False):
+    def __init__(self,archive,epoch,segments,pool,names,*,coordinates=False,free_by_key=None,prune=True):
         self.tree=Expressions()
         self.segments=tuple(segments)
         keys=[route(k) for k,_,_ in segments]
@@ -78,7 +78,8 @@ class OrderedView:
                     self.periods[i]=Period(first,last-1,fee)
             return i
 
-        def posting(obj,begin,end):
+        all_free=sorted(pool) if free_by_key is None else ()
+        def posting(obj,begin,end,free):
             ref=obj.ref
             first=bisect_right(highs,ref.first,begin,end)
             last=bisect_right(lows,ref.last,begin,end)
@@ -88,13 +89,20 @@ class OrderedView:
                 # A singleton ref can itself be compared to the hash of its requested body.
                 return node(scalar,full,(),0,0)
             scalar=b'R'+num(ref.first)+num(ref.last)+num(ref.count)+ref.root
+            if prune and first==last:
+                at=bisect_left(free,ref.first)
+                if at==len(free) or free[at]>ref.last:
+                    return node(scalar,None,(),0,0)
             left,right=obj.children
-            kids=posting(left,begin,end),posting(right,begin,end)
+            kids=posting(left,begin,end,free),posting(right,begin,end,free)
             return node(scalar,b'F',kids,first,last,clip=ref)
 
         def directory(obj,begin,end):
             if obj is None:
                 return node(None,b'E',(),begin,end)
+            if prune and id(obj) not in reached:
+                require(begin==end,'unvisited native directory demand')
+                return node(b'H'+obj.digest,None,(),0,0)
             if isinstance(obj,pat.Branch):
                 split=split_at(representatives[id(obj)],obj.bit)
                 mid=bisect_left(keys,split,begin,end)
@@ -109,22 +117,50 @@ class OrderedView:
             stored=versions[at]
             item=stored.item
             require(head(item)==obj.head and item.ref==stored.history.ref,'wrong original terminal')
-            historian=posting(stored.history,a,b)
+            free=all_free if free_by_key is None else free_by_key.get(key,())
+            historian=posting(stored.history,a,b,free)
             scalar=b'A'+num(obj.head.last)+num(obj.head.count)+obj.head.posting
             header=b'O' if item.inputs==1 else b'I'+num(item.inputs)+item.height.to_bytes(2,'big')+item.root
             # A publicly reconstructible singleton form can replace an opaque Head even on a negative lookup.
             leaf=node(scalar,header,(historian,),a,b)
             return node(b'H'+obj.digest,names.label(key),(leaf,),begin,end)
 
+        root=archive.native[epoch]
         representatives={}
-        def representative(v):
-            if isinstance(v,pat.Branch):
+        reached=set()
+        if root is not None and prune:
+            for k in names.routes:
+                v=root
+                first_path=[]
+                while isinstance(v,pat.Branch):
+                    side=pat.direction(k,v.bit)
+                    first_path.append((v,side))
+                    v=v.right if side else v.left
+                occupant=v.key
+                for branch,side in first_path:
+                    reached.add(id(branch))
+                    representatives[id(branch)]=occupant
+                    numeric=int(k>=split_at(occupant,branch.bit))
+                    if numeric!=side:
+                        v=branch.right if numeric else branch.left
+                        tail=[]
+                        while isinstance(v,pat.Branch):
+                            tail.append(v)
+                            v=v.right if numeric else v.left
+                        for fork in tail:
+                            reached.add(id(fork))
+                            representatives[id(fork)]=v.key
+                        break
+                reached.add(id(v))
+        else:
+            def representative(v):
+                if not isinstance(v,pat.Branch):
+                    return v.key if v is not None else None
                 key=representative(v.left)
                 representative(v.right)
                 representatives[id(v)]=key
                 return key
-            return v.key if v is not None else None
-        representative(archive.native[epoch])
+            representative(root)
         self.root=directory(archive.native[epoch],0,len(keys))
         if keys:
             # Every use must transmit even the cheapest closed root; the directory frame has a four-byte length.

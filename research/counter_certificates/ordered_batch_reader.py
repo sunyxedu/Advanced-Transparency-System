@@ -130,6 +130,11 @@ class OrderedBatch:
         for k,lo,hi in elementary(self.qs,self.latest,()):
             ps=positions[k]
             self.pool.update(ps[bisect_left(ps,lo):bisect_left(ps,hi)])
+        free=defaultdict(list)
+        for p in sorted(self.pool):
+            for k in {route(name) for name in data.labels[p]}:
+                free[k].append(p)
+        self.free_by_key=free
         rows=data.raw[:self.size]
         model=Records(rows) if raw_model=='record' else None
         self.raw=RawCover(rows,self.pool,record_model=model)
@@ -158,7 +163,7 @@ class OrderedBatch:
         active=[q for q in seg if q[2]>h]
         if any(q[2]>sizes[1] for q in active):
             return None
-        trees=[OrderedView(self.data.ordinary,e,active,self.pool,self.names) for e in pair]
+        trees=[OrderedView(self.data.ordinary,e,active,self.pool,self.names,free_by_key=self.free_by_key) for e in pair]
         periods=[{(i,k):v for k,v in tree.periods.items()} for i,tree in enumerate(trees)]
         m=len(active)
         run_width=max(1,(m.bit_length()+7)//8)

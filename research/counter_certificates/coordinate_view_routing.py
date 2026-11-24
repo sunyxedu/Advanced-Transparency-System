@@ -43,7 +43,7 @@ def coordinate_plan(batch,pair,h):
     _,active=clipped(batch.qs,batch.latest,h,sizes)
     if any(q[2]>sizes[-1] for q in active):
         return None
-    views=[OrderedView(batch.data.ordinary,e,active,batch.pool,batch.names,coordinates=True) for e in pair]
+    views=[OrderedView(batch.data.ordinary,e,active,batch.pool,batch.names,coordinates=True,free_by_key=batch.free_by_key) for e in pair]
     offsets=[0,*accumulate(b-a for _,a,b in active)]
     extent=offsets[-1]
     edges=set(offsets)

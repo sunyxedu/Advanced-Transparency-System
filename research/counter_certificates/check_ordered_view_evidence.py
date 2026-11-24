@@ -41,12 +41,14 @@ def check(case,n):
         pool=set(range(view.size))
         table=Names(names)
         d=OrderedView(s.ordinary,e,segments,pool,table)
+        old=OrderedView(s.ordinary,e,segments,pool,table,prune=False)
         # Independent literal original rows. Returning an opaque positive interior is not sufficient.
         rows=dict(enumerate(s.raw[:view.size]))
         independent=[tuple((p,rows[p]) for p in range(lo,hi) if k in s.labels[p]) for k,lo,hi in segments]
         for mask in range(1<<len(segments)):
             use=[j for j in range(len(segments)) if mask>>j&1]
             packet=d.encode(use)
+            assert packet==old.encode(use)
             expected=sum(w.weight for w in d.periods.values() if any(w.first<=j<=w.last for j in use))
             assert expected==len(packet)+(4 if use else 0)
             if use:
