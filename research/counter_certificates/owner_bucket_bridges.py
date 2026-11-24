@@ -88,6 +88,36 @@ def read_local(cell, q, proof):
     return row[1] if row[0] == q else None
 
 
+def range_body(rows, fences, window):
+    lo, hi = fences
+    u, v = window
+    if hi <= u or v <= lo:
+        return content(rows)
+    if len(rows) == 1:
+        return rows[0]
+    m = len(rows)//2
+    sep = rows[m][0]
+    return (sep, range_body(rows[:m],(lo,sep),window), range_body(rows[m:],(sep,hi),window))
+
+
+def open_range(count, fences, window, proof, out):
+    lo, hi = fences
+    u, v = window
+    if hi <= u or v <= lo:
+        require(word(proof), 'bad hidden search interval')
+        return proof
+    if count == 1:
+        key, value = proof
+        require(len(key) == 40 and lo <= key < hi and word(value), 'row outside routed range')
+        if u <= key < v:
+            out.append((key,value))
+        return leaf(proof)
+    sep, left, right = proof
+    require(len(sep) == 40 and lo < sep < hi, 'invalid range separator')
+    m = count//2
+    return fork(sep, open_range(m,(lo,sep),window,left,out), open_range(count-m,(sep,hi),window,right,out))
+
+
 def cell_hash(a, n, i, cell):
     return hashed(b'ObCell01', a, n, i, *cell)
 
@@ -264,6 +294,18 @@ class Archive:
         rows = [self.row(a,n,k) for k in range(i*self.length, i*self.length+cell[2])]
         return i, cell, local_path(rows, q)
 
+    def range_proof(self, a, n, window):
+        u, v = window
+        require(LOW <= u < v <= HIGH, 'invalid requested interval')
+        table, proof = self.tables[a,n], []
+        i = table.find(u)
+        while i < len(table.cells) and table.cells[i][0] < v:
+            cell = table.cells[i]
+            rows = [self.row(a,n,k) for k in range(i*self.length, i*self.length+cell[2])]
+            proof.append((i,cell,table.opening(i),range_body(rows,cell[:2],window)))
+            i += 1
+        return proof
+
     def monitor(self, a, n, position, q, previous=0, *, independent=False):
         require(a <= position < a+n and 0 <= previous < n, 'owner outside peak')
         steps, proofs = [], []
@@ -301,3 +343,22 @@ def read_monitor(anchor, length, position, q, value, packet, previous=0, *, prio
             a += half
         n = half
     require(n <= previous and index == len(proofs), 'incomplete owner monitoring')
+
+
+def read_range(anchor, length, window, proof):
+    u, v = window
+    require(LOW <= u < v <= HIGH and proof, 'empty range proof')
+    result, prior_hi, prior_i = [], None, None
+    count = (anchor.n+length-1)//length
+    for i, cell, path, body in proof:
+        h = cell_hash(anchor.a,anchor.n,i,cell)
+        require(check_edge(count,i,h,path) == anchor.table, 'different published catalogue')
+        lo, hi = cell[:2]
+        if prior_hi is None:
+            require(lo <= u < hi, 'uncovered range start')
+        else:
+            require(i == prior_i+1 and lo == prior_hi and lo < v, 'skipped or extra bucket')
+        require(open_range(cell[2],(lo,hi),window,body,result) == cell[3], 'wrong range contents')
+        prior_hi, prior_i = hi, i
+    require(v <= prior_hi, 'uncovered range end')
+    return result
