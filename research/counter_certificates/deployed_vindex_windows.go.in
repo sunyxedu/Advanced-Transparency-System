@@ -1,0 +1,112 @@
+// This verifies the public GopherWatch deployment's legacy v0.1.0 API.
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"github.com/transparency-dev/formats/log"
+	"github.com/transparency-dev/incubator/vindex/api"
+	legacy "github.com/transparency-dev/incubator/vindex/client"
+	"github.com/transparency-dev/merkle/proof"
+	"github.com/transparency-dev/merkle/rfc6962"
+	tess "github.com/transparency-dev/tessera/client"
+	"golang.org/x/mod/sumdb/note"
+	"net/http"
+	"net/url"
+	"os"
+	"time"
+)
+
+const outKey = "vindex.gopherwatch.org+af4f4f3a+AYlEp21ErzmKZa+aqhjC8BQteyEtsVwmLzblkzHxn8et"
+const inKey = "sum.golang.org+033de0ae+Ac4zctda0e5eza+HJyk9SxEdh+s3Ux18htTTAD8OuAn8"
+
+func must[T any](v T, e error) T {
+	if e != nil {
+		panic(e)
+	}
+	return v
+}
+func check(e error) {
+	if e != nil {
+		panic(e)
+	}
+}
+
+type request struct {
+	Mode   string
+	Cut    uint64
+	Root   string
+	Proofs map[string]api.LookupResponse
+	Path   [][]byte
+}
+type result struct {
+	Input, Output         uint64
+	InputRoot, OutputRoot string
+	Positions             map[string][]uint64
+	Path                  [][]byte
+}
+
+func main() {
+	var req request
+	check(json.NewDecoder(os.Stdin).Decode(&req))
+	sv := must(note.NewVerifier(inKey))
+	ov := must(note.NewVerifier(outKey))
+	small := must(hex.DecodeString(req.Root))
+	if len(small) != 32 || len(req.Proofs) == 0 {
+		panic("missing caller pin or official response")
+	}
+	var last *log.Checkpoint
+	var head, source []byte
+	res := result{Positions: map[string][]uint64{}}
+	for key, packet := range req.Proofs {
+		ps, cp, err := legacy.VerifyLookupResponse(sha256.Sum256([]byte(key)), packet, ov)
+		check(err)
+		in, _, _, e := log.ParseCheckpoint(cp, "go.sum database tree", sv)
+		check(e)
+		out, _, _, e := log.ParseCheckpoint(packet.OutputLogCP, "vindex.gopherwatch.org", ov)
+		check(e)
+		if last != nil && (!bytes.Equal(head, packet.OutputLogCP) || !bytes.Equal(source, cp)) {
+			panic("different genuine deployment scopes within the same view")
+		}
+		if in.Size < req.Cut {
+			panic("covered source ends too early")
+		}
+		head, source = packet.OutputLogCP, cp
+		last = in
+		res.Input = in.Size
+		res.Output = out.Size
+		res.InputRoot = hex.EncodeToString(in.Hash)
+		res.OutputRoot = hex.EncodeToString(out.Hash)
+		old := uint64(0)
+		for j, p := range ps {
+			if (j > 0 && old >= p) || p >= in.Size {
+				panic("invalid position ordering")
+			}
+			if p < req.Cut {
+				res.Positions[key] = append(res.Positions[key], p)
+			}
+			old = p
+		}
+		if len(res.Positions[key]) == 0 {
+			res.Positions[key] = []uint64{}
+		}
+	}
+	if req.Mode == "fetch" {
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		url := must(url.Parse("https://vindex.gopherwatch.org/inputlog/"))
+		f := must(tess.NewHTTPFetcher(url, &http.Client{Timeout: 15 * time.Second}))
+		pb := must(tess.NewProofBuilder(ctx, last.Size, f.ReadTile))
+		res.Path = must(pb.ConsistencyProof(ctx, req.Cut, last.Size))
+	} else if req.Mode == "offline" {
+		res.Path = req.Path
+	} else {
+		panic(fmt.Sprintf("unknown mode %q", req.Mode))
+	}
+	check(proof.VerifyConsistency(rfc6962.DefaultHasher, req.Cut, last.Size, res.Path, small, last.Hash))
+	check(json.NewEncoder(os.Stdout).Encode(res))
+}
