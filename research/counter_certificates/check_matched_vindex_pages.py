@@ -10,6 +10,7 @@ from pathlib import Path
 from random import Random
 from statistics import median
 from struct import Struct
+from tempfile import NamedTemporaryFile
 from time import perf_counter, process_time
 from unittest.mock import patch
 
@@ -34,6 +35,20 @@ PAGED = {'old-edges': ExitReader, 'placed-hashes': PlacedReader, 'aligned-shelve
          'by-native-id': PointerReader, 'cluster-clock-with-boundaries': PointerReader}
 BASELINES = ('old-66', 'old-66-sliced', *MODES)
 FIELDS = Struct('>HQQ')
+
+
+def save_report(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode='w', dir=path.parent, prefix='.'+path.name+'.', delete=False) as out:
+        temp = Path(out.name)
+        try:
+            json.dump(data, out, indent=2)
+            out.write('\n')
+            out.flush()
+            os.fsync(out.fileno())
+            os.replace(temp, path)
+        finally:
+            temp.unlink(missing_ok=True)
 
 
 class Points:
@@ -230,8 +245,7 @@ def run(case, repeats, core):
                         'Fixed archive format headers persist; opener billed separately. No OS-cache eviction. '
                         'Point proofs and original posting offsets checked on every transaction. '
                         'Raw provenance, signature, posting windows and stock output validation performed outside timing.')
-    OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / (case + '.json')).write_text(json.dumps(report, indent=2) + '\n')
+    save_report(OUT / (case + '.json'), report)
 
 
 if __name__ == '__main__':

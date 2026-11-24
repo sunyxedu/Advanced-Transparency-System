@@ -2,7 +2,7 @@
 
 import json
 
-from check_matched_vindex_pages import CASES, DATED, MODES, OUT, PAGED, PAGES
+from check_matched_vindex_pages import CASES, DATED, MODES, OUT, PAGED, PAGES, save_report
 from packed_digit_runs import require
 
 
@@ -80,7 +80,7 @@ def case_summary(case):
 
 if __name__ == '__main__':
     report = {case: case_summary(case) for case in CASES}
-    (OUT / 'summary.json').write_text(json.dumps(report, indent=2) + '\n')
+    save_report(OUT / 'summary.json', report)
     for name, row in report.items():
         print(name, row['transactions'], row['queries'])
         for mode, r in row['methods'].items():
