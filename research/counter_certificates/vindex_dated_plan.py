@@ -26,6 +26,7 @@ class NativePlan:
                 todo.extend((b,a))
             else:
                 leaves.append(i)
+        require(len(branches)==max(0,len(leaves)-1),'the nonempty final native map is not a full binary tree')
         ordered=[]
         self.site_of=[]
         self.branch_starts=[]

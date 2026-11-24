@@ -19,6 +19,7 @@ from rfc_catalog_query import consistency_path
 from vindex_cold_windows import authenticate_raw,raw_signature
 from vindex_dated_plan import NativePlan
 from vindex_dated_storage import Archive,write_common,write_map
+import vindex_calendar_lca as calendar
 from vindex_external_audit import ExternalAudit,SourceValues,verify_lookup
 from vindex_history import Page,fold,verify_at_checkpoint,verify_positions
 from vindex_signed_extension import AREA as LONG,CUTS,signed_corpus
@@ -27,7 +28,13 @@ from vindex_signed_extension import AREA as LONG,CUTS,signed_corpus
 AREA=Path('tmp/dated-native-navigation-2026-11-24')
 OLD=Path('tmp/trillian-external-audit-2026-11-23')
 LARGE=Path('tmp/vindex-stateless-map-2026-11-24/native')
-MODES=('direct','block','rank','rank-local')
+MODES=('direct','block','rank','rank-local','calendar')
+
+
+def reader(folder,source,mode,*,leaf_hashes=True,**kwargs):
+    if mode=='calendar':
+        return calendar.Archive(folder,source,leaf_hashes=leaf_hashes,**kwargs)
+    return Archive(folder,source,mode,leaf_hashes=leaf_hashes,**kwargs)
 
 
 def prepare(name):
@@ -36,25 +43,33 @@ def prepare(name):
     folder.mkdir(parents=True,exist_ok=True)
     p=NativePlan(source)
     common=write_common(p,folder/'common')
+    reduced=write_common(p,folder/'calendar-common',calendar=True)
     stats={}
     for mode in MODES:
         for precomputed in (True,False):
             variant=mode+('' if precomputed else '-derived')
-            stats[variant]=write_map(p,folder/variant,mode,leaf_hashes=precomputed)
-            a=Archive(folder,source,mode,leaf_hashes=precomputed)
-            require(all(a._children(i)==pair for i,pair in enumerate(p.pairs)),'incorrect true historical child version')
+            if mode=='calendar':
+                stats[variant]=calendar.write(p,folder/variant,leaf_hashes=precomputed)
+            else:
+                stats[variant]=write_map(p,folder/variant,mode,leaf_hashes=precomputed)
+            a=reader(folder,source,mode,leaf_hashes=precomputed,mapped=True,meter=False)
+            if mode=='calendar':
+                if precomputed:
+                    a.verify_source_links(p)
+            else:
+                require(all(a._children(i)==pair for i,pair in enumerate(p.pairs)),'incorrect true historical child version')
             require(all(a.root(i)==h for i,h in enumerate(p.roots)),'different historical map root')
             a.close()
     old={f.name:f.stat().st_size for f in source.iterdir() if f.is_file()}
     J,G,D=p.branch_rows,len(p.counts),len(p.key_offsets)
     require(sum(old.values())==66*(J+G)+8*(1+p.epochs)+sum(old[k] for k in ('keys','values','positions','perfect')),
             'unexpected fields in retained original index')
-    result=dict(J=J,G=G,D=D,E=p.epochs,original=old,common=common,maps=stats,root_only=len(p.root_only),
+    result=dict(J=J,G=G,D=D,E=p.epochs,original=old,common=common,calendar_common=reduced,maps=stats,root_only=len(p.root_only),
         structural_sites=2*D-1 if D else 0,subsequent_attachments=p.superseded_edges,
         change_pattern={str(v):n for v,n in p.changes.items()},aliased_perfect_values=G-len(p.other_values),
         map_roots_fingerprint=p.identity.hex(),source_directory=str(source))
     (folder/'storage.json').write_text(json.dumps(result,indent=2)+'\n')
-    print(name,'child section',{k:stats[k]['children'] for k in MODES},flush=True)
+    print(name,'child section',{k:stats[k]['children'] for k in MODES if k!='calendar'},flush=True)
     return source,folder,p,result
 
 
@@ -95,8 +110,11 @@ def corpus(name,folder):
                 require(record['Key']==q['key'],'different old issuer query')
                 cases.append((e,q['key'].encode(),bytes.fromhex(record['Value']) if record['Found'] else None,
                               b64decode(record['Proof'] or '',validate=True),q))
-        return area,signed_size,dates,roots,maps,cases
-    rows,tree,signed,_,proof=signed_corpus()
+        authority=dict(kind='externally signed raw and locally independently replayed canonical maps',
+                       external_signature_bundle_json_bytes=(area/'signed').stat().st_size,
+                       installed_calendar_bytes=(area/'calendar').stat().st_size)
+        return area,signed_size,dates,roots,maps,cases,authority
+    rows,tree,signed,consistency,proof=signed_corpus()
     raw_area=folder/'source'
     raw_area.mkdir(exist_ok=True)
     require(_original_frame_file(rows,raw_area)==tree.root(),'different uniformly priced source store')
@@ -142,7 +160,12 @@ def corpus(name,folder):
                    bodies=sha256(caps.encode([(p,rows[p]) for p in hits])).hexdigest())
             cases.append((e,key.encode(),digest,path,q))
     require(len(signed)>0,'missing trusted Go note')
-    return raw_area,proof['signed_size'],dates,roots,maps,cases
+    receipts=[b64decode(v['Windows']['!!unregistered:numeric-window!!']['Keys'],validate=True) for v in records]
+    authority=dict(kind='genuine signed Go input and separately verified local test VIndex output issuer',
+                   external_signature_and_consistency_cbor_bytes=len(caps.encode([signed,consistency])),
+                   verified_native_release_receipt_bytes=sum(map(len,receipts)),
+                   installed_test_issuer_key_bytes=(LONG/'all-multi-operator.pub').stat().st_size)
+    return raw_area,proof['signed_size'],dates,roots,maps,cases,authority
 
 
 def check_window(a,data,v,e,q,dates,raw_roots,rawdb):
@@ -164,7 +187,7 @@ def check_window(a,data,v,e,q,dates,raw_roots,rawdb):
 
 def check(name):
     source,folder,p,storage=prepare(name)
-    raw_area,signed,dates,roots,maps,cases=corpus(name,folder)
+    raw_area,signed,dates,roots,maps,cases,authority=corpus(name,folder)
     require(maps==p.roots,'different stock native chronology')
     db=ExternalAudit(source,existing=True)
     rawdb=SourceValues(raw_area,existing=True)
@@ -177,7 +200,7 @@ def check(name):
         result={}
         for mode in MODES:
             for precomputed in (True,False):
-                a=Archive(folder,source,mode,leaf_hashes=precomputed)
+                a=reader(folder,source,mode,leaf_hashes=precomputed)
                 stats=Counter()
                 try:
                     for (e,key,want,original,q),data in zip(cases,answers,strict=True):
@@ -199,8 +222,10 @@ def check(name):
     common=sum(storage['common'].values())
     content=sum(storage['original'][k] for k in ('keys','positions','perfect'))
     raw_data={k:(raw_area/k).stat().st_size for k in ('raw.frames','raw.offsets','raw.perfect')}
-    service={k:common+content+sum(v.values()) for k,v in storage['maps'].items()}
+    service={k:sum((storage['calendar_common'] if k.startswith('calendar') else storage['common']).values())+
+               content+sum(v.values()) for k,v in storage['maps'].items()}
     out=dict(source_size=dates[-1],signed_size=signed,epochs=len(dates)-1,requests=len(cases),results=result,raw_data=raw_data,
+             authority=authority,
              shared_metadata_bytes=common,shared_names_postings_bytes=content,native_and_postings_bytes=service,
              full_with_original_raw={k:v+sum(raw_data.values()) for k,v in service.items()},
              map_root_sha256=sha256(b''.join(maps)).hexdigest())

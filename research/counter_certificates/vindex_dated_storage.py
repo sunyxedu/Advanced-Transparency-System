@@ -1,6 +1,6 @@
 """Bit-packed, random-access storage for exact original VIndex historical point proofs."""
 
-from collections import Counter
+import mmap
 from pathlib import Path
 from struct import pack,unpack
 import os
@@ -73,21 +73,21 @@ def _write(path,magic,config,sections):
     return {'header':len(magic)+len(header)+4,**{k:v[1] for k,v in offsets.items()}}
 
 
-def write_common(plan,path):
+def write_common(plan,path,*,calendar=False):
     """Shared native topology sites, old values, direct root addresses and original posting file locations."""
     j,g=plan.branch_rows,len(plan.counts)
-    return _write(path,COMMON,[plan.identity,j,g,plan.epochs],{
-        'root_ids':_packed(plan.root_ids),
-        'branch_sites':_rank(_flags(j,plan.branch_starts)),
-        'bits':_packed(plan.splits),
-        'leaf_sites':_rank(_flags(g,plan.leaf_starts)),
+    sections={
         'name_offsets':_packed(plan.key_offsets),
         'position_starts':_packed(plan.position_starts),
         'perfect_starts':_packed(plan.perfect_starts),
         'counts':_packed(plan.counts),
         'nonperfect':_rank(plan.nonperfect),
         'nonperfect_values':(b''.join(plan.other_values),[]),
-    })
+    }
+    if not calendar:
+        sections=dict(root_ids=_packed(plan.root_ids),branch_sites=_rank(_flags(j,plan.branch_starts)),
+                      bits=_packed(plan.splits),leaf_sites=_rank(_flags(g,plan.leaf_starts)),**sections)
+    return _write(path,COMMON,[plan.identity,j,g,plan.epochs],sections)
 
 
 def direct(pairs):
@@ -115,9 +115,11 @@ def write_map(plan,path,mode,*,leaf_hashes=True):
 
 
 class Source:
-    def __init__(self,path):
+    def __init__(self,path,*,mapped=False,meter=True):
         self.file=Path(path).open('rb')
         self.size=os.fstat(self.file.fileno()).st_size
+        self.meter=meter
+        self.mapping=mmap.mmap(self.file.fileno(),0,access=mmap.ACCESS_READ) if mapped and self.size else None
         self.reset()
 
     def reset(self):
@@ -128,20 +130,23 @@ class Source:
         require(0<=at<=self.size and 0<=n<=self.size-at,'historical archive read outside file')
         if not n:
             return b''
-        self.calls+=1
-        self.bytes+=n
-        self.pages.update(range(at//4096,(at+n-1)//4096+1))
-        data=os.pread(self.file.fileno(),n,at)
+        if self.meter:
+            self.calls+=1
+            self.bytes+=n
+            self.pages.update(range(at//4096,(at+n-1)//4096+1))
+        data=self.mapping[at:at+n] if self.mapping is not None else os.pread(self.file.fileno(),n,at)
         require(len(data)==n,'truncated historical native file')
         return data
 
     def close(self):
+        if self.mapping is not None:
+            self.mapping.close()
         self.file.close()
 
 
 class _Sections(Source):
-    def __init__(self,path,permitted):
-        super().__init__(path)
+    def __init__(self,path,permitted,**settings):
+        super().__init__(path,**settings)
         self.magic=self.take(0,8)
         require(self.magic in permitted,'unknown native history file')
         n=unpack('>I',self.take(self.size-4,4))[0]
@@ -172,14 +177,14 @@ class _Sections(Source):
 class Archive:
     window=ExternalAudit.window
 
-    def __init__(self,folder,source,mode,*,leaf_hashes=True):
+    def __init__(self,folder,source,mode,*,leaf_hashes=True,mapped=False,meter=True):
         p=Path(folder)
-        self.meta=_Sections(p/'common',(COMMON,))
-        self.map=_Sections(p/(mode+('' if leaf_hashes else '-derived')),(DIRECT,RANK,BLOCK))
+        self.meta=_Sections(p/'common',(COMMON,),mapped=mapped,meter=meter)
+        self.map=_Sections(p/(mode+('' if leaf_hashes else '-derived')),(DIRECT,RANK,BLOCK),mapped=mapped,meter=meter)
         identity,self.j,self.g,self.epochs=self.meta.config
         require(self.map.config==[identity,leaf_hashes],'different original native history catalogs')
         self.leaf_hashes=leaf_hashes
-        self.store={name:Source(Path(source)/name) for name in ('keys','positions','perfect')}
+        self.store={name:Source(Path(source)/name,mapped=mapped,meter=meter) for name in ('keys','positions','perfect')}
         self.hash_calls=0
         self.cut_reads=0
         if self.map.magic==RANK:
@@ -224,9 +229,9 @@ class Archive:
         p=self.map.number('children',i)
         return p>>right,p&((1<<right)-1)
 
-    def _leaf(self,i,requested=None):
+    def _leaf(self,i,requested=None,*,key_id=None):
         v=i-self.j
-        k=self.meta.rank('leaf_sites',v)-1
+        k=self.meta.rank('leaf_sites',v)-1 if key_id is None else key_id
         offset=self.meta.number('name_offsets',k)
         names=self.store['keys']
         size=int.from_bytes(names.take(offset,2),'big')
