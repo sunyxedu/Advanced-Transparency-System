@@ -26,9 +26,11 @@ from vindex_history import leaf
 from vindex_signed_extension import AREA, CUTS, signed_corpus
 
 
-COUNT_CONTROLS=('count','gap','ef','control','gcount','gbase')
-SHAPE_OPTIONS=(*COUNT_CONTROLS,'shape','mix','gshape','gmix')
-NEW=('gcount','gshape','gbase','gmix')
+GUARDED_COUNT=('count','gap','ef','control','gcount','gbase')
+GUARDED_SHAPE=(*GUARDED_COUNT,'shape','mix','gshape','gmix')
+COUNT_CONTROLS=(*GUARDED_COUNT,'ncount','nbase')
+SHAPE_OPTIONS=(*GUARDED_SHAPE,'ncount','nbase','nshape','nmix')
+NEW=('gcount','gshape','gbase','gmix','ncount','nshape','nbase','nmix')
 SOURCE=('count','gap','ef','control','shape','mix')
 COMPRESS=zstandard.ZstdCompressor(level=3)
 
@@ -44,32 +46,35 @@ def verified_pair(packet,old_size,new_size,suffix):
     values=check_suffix(None,0,old_size,new_size,suffix,packet)
     if not packet or packet[:4] in (b'LHA1',b'LHA2'):
         return shape_pair(0,old_size,values,packet)
-    if packet[:4] in (b'GCT1',b'GSH1'):
+    if packet[:4] in (b'GCT1',b'GSH1',b'NCT1',b'NSH1'):
         return pair(0,old_size,values,packet)
     return control_pair(0,old_size,values,packet)
 
 
-def choices(old,candidate_count,candidate_shape):
+def choices(old,candidate_count,candidate_shape,numeric_count,numeric_shape):
     # Retain the old choice on byte ties: an existing tie rule should not
     # change compression and masquerade as an improvement in a new proof.
     base=min((old['count'],old['gap'],old['ef'],candidate_count),key=len)
-    return dict(gcount=candidate_count,gshape=candidate_shape,gbase=base,
-                gmix=min((base,old['shape'],candidate_shape),key=len))
+    gm=min((base,old['shape'],candidate_shape),key=len)
+    nb=min((base,numeric_count),key=len)
+    return dict(gcount=candidate_count,gshape=candidate_shape,gbase=base,gmix=gm,
+                ncount=numeric_count,nshape=numeric_shape,nbase=nb,nmix=min((nb,gm,numeric_shape),key=len))
 
 
 def update_stats(stat,proofs):
     stat['rows']+=1
     for k,data in proofs.items():stat[k]+=len(data)
-    for a,b in [('gcount','count'),('gshape','shape'),('gshape','gcount'),('gbase','control'),('gmix','gbase'),('gmix','mix')]:
+    for a,b in [('gcount','count'),('gshape','shape'),('gshape','gcount'),('gbase','control'),('gmix','gbase'),('gmix','mix'),
+                ('ncount','gcount'),('ncount','count'),('nbase','gbase'),('nshape','gshape'),('nshape','ncount'),
+                ('nmix','nbase'),('nmix','gmix')]:
         symbol='lt' if len(proofs[a])<len(proofs[b]) else 'gt' if len(proofs[a])>len(proofs[b]) else 'eq'
         stat[f'{a}_{symbol}_{b}']+=1
 
 
-def price(scope,data):
-    common=decode(scope)
-    return dict(aux=len(data),aux_zstd3=len(COMPRESS.compress(data)),
-                split_zstd3=len(COMPRESS.compress(scope))+len(COMPRESS.compress(data)),
-                joint_zstd3=len(COMPRESS.compress(encode([common,data]))))
+def price(common,scope_size,compressed_scope,data):
+    compressed_aux=len(COMPRESS.compress(data));joint=encode([common,data])
+    return dict(aux=len(data),aux_zstd3=compressed_aux,split_bytes=scope_size+len(data),joint_bytes=len(joint),
+                split_zstd3=compressed_scope+compressed_aux,joint_zstd3=len(COMPRESS.compress(joint)))
 
 
 def archive():
@@ -97,14 +102,16 @@ def archive():
             require(old['control']==min((old[k] for k in ('count','gap','ef')),key=len) and old['mix']==min((old['control'],old['shape']),key=len),
                     'old source portfolio wire differs from the published choice')
             counted=make(earlier,rows,len(fresh),counted=True);shaped=make(earlier,rows,len(fresh),counted=False)
-            proofs={**old,**choices(old,counted,shaped)}
+            numeric_count=make(earlier,rows,len(fresh),counted=True,ordinal_start=0)
+            numeric_shape=make(earlier,rows,len(fresh),counted=False,ordinal_start=0)
+            proofs={**old,**choices(old,counted,shaped,numeric_count,numeric_shape)}
             for witness in set(proofs.values()):require(verified_pair(witness,s,t,fresh)==ref,'wrong old or extended native per-key root')
             for k in NEW:new_packets[i][k].append(proofs[k])
             update_stats(stats['all'],proofs)
             if begin:
                 update_stats(stats['already_present'],proofs)
                 update_stats(stats['one' if len(fresh)==1 else 'several'],proofs)
-                gain=len(proofs['gbase'])-len(proofs['gmix'])
+                gain=len(proofs['nbase'])-len(proofs['nmix'])
                 record=dict(key=name.decode(),raw_range=[s,t],old_occurrences=begin,new_occurrences=len(fresh),
                             saved=gain,proof_bytes={k:len(proofs[k]) for k in proofs})
                 if best is None or best['saved']<gain:best=record
@@ -117,15 +124,15 @@ def archive():
     root=EMPTY;output=Directory(TreeHash,False);issued=[];pins=[];charges=[]
     for i,t in enumerate(CUTS):
         s=CUTS[i-1] if i else 0
-        scope=(DEST/f'raw-{i}').read_bytes();receipt,rows=decode(scope)
+        scope=(DEST/f'raw-{i}').read_bytes();common=decode(scope);receipt,rows=common;compressed_scope=len(COMPRESS.compress(scope))
         require(rows==raw[s:t] and len(occ[i])==len(previous[i]['count']),'wrong original raw or changed-key extent')
         r=expected[i];target=bytes.fromhex(r['map']);payment={}
         for kind in NEW:
             proofs=new_packets[i][kind]
             require(transition(root,0,s,t,occ[i],proofs,cuts[i])==target,'guarded full transition does not match the signed original map')
             aux=encode([cuts[i],proofs]);write_bytes(DEST/f'{kind}-{i}',aux)
-            payment[kind]=price(scope,aux)
-        for kind in SOURCE:payment[kind]=price(scope,(DEST/f'{kind}-{i}').read_bytes())
+            payment[kind]=price(common,len(scope),compressed_scope,aux)
+        for kind in SOURCE:payment[kind]=price(common,len(scope),compressed_scope,(DEST/f'{kind}-{i}').read_bytes())
         root=target
         chunks=receipt.split(b'\n\n');fields=chunks[1].splitlines();note_lines=chunks[2].splitlines()
         require(fields[2]==f'index {i}'.encode(),'unexpected native chronological position')
@@ -138,17 +145,18 @@ def archive():
     require(signed==note and tuple(official)==proof,'different original endpoint or consistency path')
     official_size=authenticate_raw('go',tree.count,tree.root(),[signed,[official]],config('go')[-1]);scopes(issued,pins)
     menus={}
-    for framing in ('aux','aux_zstd3','split_zstd3','joint_zstd3'):
+    for framing in ('aux','aux_zstd3','split_bytes','joint_bytes','split_zstd3','joint_zstd3'):
         for label,arms in [('prior_counted',('count','gap','ef','control')),('prior_with_shape',SOURCE),
-                           ('guarded_strong_counted',COUNT_CONTROLS),('guarded_with_shape',SHAPE_OPTIONS)]:
+                           ('guarded_strong_counted',GUARDED_COUNT),('guarded_with_shape',GUARDED_SHAPE),
+                           ('ordinal_strong_counted',COUNT_CONTROLS),('ordinal_with_shape',SHAPE_OPTIONS)]:
             schedule=[min(arms,key=lambda arm:stage['fees'][arm][framing]) for stage in charges]
             # The split/joint modes use the same original receipt as the prior
             # measured harness. Auxiliary fees are kept separate from raw data.
             total=sum(stage['fees'][arm][framing] for stage,arm in zip(charges,schedule,strict=True))
-            if framing in ('split_zstd3','joint_zstd3'):total+=len(shared)
+            if not framing.startswith('aux'):total+=len(shared)
             menus[label+'_'+framing]=dict(bytes=total,schedule=schedule)
     result=dict(source=source,official_size=official_size,final_native=root.hex(),common_source_bytes=len(shared),
-                protocol='GCT1 and GSH1; the same native map cut per epoch; Zstd level 3',
+                protocol='GCT1/GSH1 and NCT1/NSH1 with the original ordinal floor 0; same native map cut per epoch; Zstd level 3',
                 keys_by_update={key:dict(v) for key,v in stats.items()},epochs=charges,menus=menus,best_example=best,best_one_example=one)
     write_bytes(DEST/'guarded-report.json',(json.dumps(result,indent=2)+'\n').encode())
     print('guarded native comparisons',stats['all']['rows'],stats['one']['rows'],{k:v['bytes'] for k,v in menus.items() if k.endswith('joint_zstd3')},flush=True)
