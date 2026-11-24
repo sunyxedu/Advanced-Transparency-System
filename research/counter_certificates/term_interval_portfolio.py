@@ -71,12 +71,14 @@ class StartScores:
             self.best += amount
 
 
-def optimum(epochs, left, right, *, fees=None, switch=0):
+def optimum(epochs, left, right, *, fees=None, switch=0, switch_at=None):
     """Keys identify immutable terms. Each layout supplies one inclusive 0-indexed interval per key."""
     if type(epochs) is not int or epochs < 0 or type(switch) is not int or switch < 0:
         raise ValueError("invalid publication count or switch price")
     if fees is not None and (len(fees)!=epochs or any(len(pair)!=2 or any(type(x) is not int or x<0 for x in pair) for pair in fees)):
         raise ValueError("invalid per-publication tariffs")
+    if switch_at is not None and (len(switch_at)!=epochs or any(type(x) is not int or x<0 for x in switch_at)):
+        raise ValueError("invalid run-boundary prices")
     ends = [[] for _ in range(epochs+1)]
     total = mandatory = 0
     for key in left.keys() | right.keys():
@@ -100,7 +102,7 @@ def optimum(epochs, left, right, *, fees=None, switch=0):
     for t in range(1,epochs+1):
         before = state[0].best,state[1].best
         for c in range(2):
-            state[c].append(t,0 if t==1 else before[1-c]-switch)
+            state[c].append(t,0 if t==1 else before[1-c]-(switch if switch_at is None else switch_at[t-1]))
         for c,l,w in ends[t]:
             state[c].reward(l,w)
         if fees is not None:
@@ -119,7 +121,7 @@ def optimum(epochs, left, right, *, fees=None, switch=0):
     return Schedule(total-score,mandatory,score,choices)
 
 
-def price(choices,left,right,*,fees=None,switch=0):
+def price(choices,left,right,*,fees=None,switch=0,switch_at=None):
     prefix = [0]
     for c in choices:
         if c not in (0,1):
@@ -131,7 +133,7 @@ def price(choices,left,right,*,fees=None,switch=0):
             ones = prefix[v.last+1]-prefix[v.first]
             if (ones if side else v.last-v.first+1-ones):
                 paid[k]=v.weight
-    return (sum(paid.values())+sum(switch for a,b in zip(choices,choices[1:]) if a!=b)
+    return (sum(paid.values())+sum(switch if switch_at is None else switch_at[i] for i,(a,b) in enumerate(zip(choices,choices[1:]),1) if a!=b)
             +(sum(f[c] for f,c in zip(fees,choices,strict=True)) if fees is not None else 0))
 
 

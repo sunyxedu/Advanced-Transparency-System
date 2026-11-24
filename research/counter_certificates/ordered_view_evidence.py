@@ -43,7 +43,7 @@ class Names:
 
 class OrderedView:
     """Elementary windows are sorted by original routed key and are disjoint for each key."""
-    def __init__(self,archive,epoch,segments,pool,names):
+    def __init__(self,archive,epoch,segments,pool,names,*,coordinates=False):
         self.tree=Expressions()
         self.segments=tuple(segments)
         keys=[route(k) for k,_,_ in segments]
@@ -52,15 +52,24 @@ class OrderedView:
         require(keys==sorted(keys) and all(lo<hi for lo,hi in zip(lows,highs))
                 and all(keys[i]!=keys[i-1] or highs[i-1]<=lows[i] for i in range(1,len(keys))),
                 'elementary windows overlap or have a different ordering')
+        edges=[0]
+        for _,lo,hi in segments:
+            edges.append(edges[-1]+(hi-lo if coordinates else 1))
+        self.extent=edges[-1]
         size=archive.states[epoch].state.size
         self.periods={}
         self.bounds={}
         width=max(1,(size.bit_length()+7)//8)
         def num(x):
             return x.to_bytes(width,'big')
-        def node(opaque,prefix,children,first,last):
+        def node(opaque,prefix,children,first,last,*,clip=None):
             i=self.tree.add(opaque,prefix,children)
             if first<last:
+                a,b=edges[first],edges[last]
+                if coordinates and clip is not None:
+                    a+=max(0,clip.first-lows[first])
+                    b-=max(0,highs[last-1]-(clip.last+1))
+                first,last=a,b
                 v=self.tree.nodes[i]
                 require(v.expand_cost is not None,'required native expansion lacks its body')
                 self.bounds[i]=(first,last)
@@ -81,7 +90,7 @@ class OrderedView:
             scalar=b'R'+num(ref.first)+num(ref.last)+num(ref.count)+ref.root
             left,right=obj.children
             kids=posting(left,begin,end),posting(right,begin,end)
-            return node(scalar,b'F',kids,first,last)
+            return node(scalar,b'F',kids,first,last,clip=ref)
 
         def directory(obj,begin,end):
             if obj is None:
@@ -119,7 +128,7 @@ class OrderedView:
         self.root=directory(archive.native[epoch],0,len(keys))
         if keys:
             # Every use must transmit even the cheapest closed root; the directory frame has a four-byte length.
-            self.periods['use']=Period(0,len(keys)-1,4+self.tree.nodes[self.root].closed)
+            self.periods['use']=Period(0,self.extent-1,4+self.tree.nodes[self.root].closed)
 
     def encode(self, selected):
         if not selected:
@@ -129,6 +138,18 @@ class OrderedView:
         for i,(a,b) in self.bounds.items():
             j=bisect_left(ids,a)
             if j<len(ids) and ids[j]<b:
+                forced.add(i)
+        return self.tree.emit(self.root,forced)
+
+    def encode_ranges(self,ranges):
+        if not ranges:
+            return b''
+        starts=[a for a,_ in ranges]
+        ends=[b for _,b in ranges]
+        forced=set()
+        for i,(a,b) in self.bounds.items():
+            j=bisect_right(ends,a)
+            if j<len(starts) and starts[j]<b:
                 forced.add(i)
         return self.tree.emit(self.root,forced)
 
