@@ -199,6 +199,9 @@ func main() {
 	const outputOrigin = "local.example/vindex-numeric-control"
 	s, v, e := note.GenerateKey(rand.Reader, outputOrigin)
 	check(e)
+	if path := os.Getenv("VINDEX_TEST_OUTPUT_VKEY"); path != "" {
+		check(os.WriteFile(path, []byte(v), 0644))
+	}
 	signer := must(note.NewSigner(s))
 	outPolicy := must(client.SingleKeyPolicy(outputOrigin, must(note.NewVerifier(v))))
 	cfg := client.Config{ExpectedInputLogOrigin: in.Origin, ExpectedOutputLogOrigin: outputOrigin, OutputLogPolicy: outPolicy}
