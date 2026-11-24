@@ -9,13 +9,21 @@ from check_ct_certified_service import policy
 from check_shared_window_genesis import config
 from check_signed_aided_archive import stock
 from check_signed_native_hard import BASE, ORIGIN, audit_output_prefixes, read_packet, scope_fields, service_packet
-from coded_singleton_cones import best_bound, cone, requests
+from coded_singleton_cones import best_bound, cone, pruned_bound, requests
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as cbor
 from native_archive_orbit import boundaries, reverse_bits
 from native_signed_archive import Issued, layout, temporal
 from public_repair_service import unwire
 from rank_page_cover import Directory
+
+
+def remaining(history, warm, end, j, i, depth):
+    if depth == 0 or temporal(history[j][i], end)[1] in warm:
+        return 0
+    left = remaining(history, warm, end, j-1, 2*i, depth-1)
+    right = remaining(history, warm, end, j-1, 2*i+1, depth-1)
+    return 1 + left + right
 
 
 def check(height=8):
@@ -70,12 +78,13 @@ def check(height=8):
     for budget in (height+1, 2*height):
         for disjoint in (False, True):
             plan = best_bound(height, 2*size, budget, disjoint_paths=disjoint)
-            hidden, path_outputs = set(), set()
+            hidden, path_outputs, costs = set(), set(), []
             body_bytes = wire_bytes = 0
             for t, slot, targets in requests(height, 2*size, plan.depth, disjoint_paths=disjoint):
                 end = size + t + 1
                 r, m, binding = contexts[end]
                 for root in targets:
+                    costs.append(remaining(old.hist, warm, end, *root, plan.depth))
                     for j, i, birth in cone(height, t, root, plan.depth):
                         _, value, actual = temporal(old.hist[j][i], end)
                         assert actual == size + birth and value not in hidden
@@ -93,6 +102,7 @@ def check(height=8):
             assert not disjoint or hidden.isdisjoint(path_outputs)
             results.append(dict(T=budget, disjoint_paths=disjoint, **asdict(plan),
                                 distinct_hidden=len(hidden), already_at_warm=len(warm & hidden),
+                                words_with_full_warm=pruned_bound(costs, plan.queries*budget),
                                 original_record_bytes=body_bytes, complete_response_bytes=wire_bytes))
     verified = list(native_frames.values())
     held = [{key: frame[key] for key in ('Size','Map','Raw')} for frame in verified]

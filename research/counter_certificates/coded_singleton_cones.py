@@ -42,6 +42,23 @@ def best_bound(height, updates, total_calls, *, disjoint_paths=False):
                key=lambda bound: (bound.words, -bound.depth))
 
 
+def pruned_bound(costs, total_calls):
+    """Lower after granting literal warm nodes in disjoint challenge subtrees.
+
+    Each cost counts only the surviving native gates above a free stopping
+    node. With no first-use disclosure in that subtree every such gate consumes
+    an oracle call somewhere in the joint transcript.
+    """
+    costs = sorted(costs)
+    if total_calls < 0 or any(c < 0 for c in costs):
+        raise ValueError('negative native work')
+    for offset, cost in enumerate(costs):
+        if cost > total_calls:
+            return len(costs) - offset
+        total_calls -= cost
+    return 0
+
+
 def requests(height, updates, depth, *, disjoint_paths=False):
     """Yield (issue time, slot, native side roots) for the disjoint-subtree packing."""
     plan = cone_bound(height, updates, 0, depth, disjoint_paths=disjoint_paths)

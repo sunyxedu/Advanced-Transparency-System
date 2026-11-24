@@ -1,10 +1,10 @@
 """Check version packing and replay a coded, cross-date singleton oracle transcript."""
 
 from collections import defaultdict
-from itertools import chain, product
+from itertools import chain, combinations, product
 
 from check_native_archive_orbit import digest, replay, verify_frontier
-from coded_singleton_cones import best_bound, cone, cone_bound, requests
+from coded_singleton_cones import best_bound, cone, cone_bound, pruned_bound, requests
 
 
 class History:
@@ -194,6 +194,11 @@ def check():
     # At T>h the simultaneous direct-disclosure lower for a singleton vanishes.
     finite = best_bound(64, 1 << 18, 80)
     assert (finite.depth, finite.stride, finite.words) == (3, 5, 501821)
+    for costs in product(range(4), repeat=4):
+        for budget in range(sum(costs)+1):
+            affordable = max(len(group) for n in range(5) for group in combinations(costs, n)
+                             if sum(group) <= budget)
+            assert pruned_bound(costs, budget) == len(costs) - affordable
     print(dict(packing_cases=cases, authenticated_samples=dates, disjoint_versions=nodes,
                restored_traces=traces, oracle_calls=trials, annotated_hits=events_count,
                first_used_words=recovered, h64_T80=finite))
