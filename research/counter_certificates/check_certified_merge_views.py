@@ -12,13 +12,18 @@ from certified_merge_views import complete, geometry, guard_ranks, produce, rece
 from authenticated_merge_ranks import Merge, Sequence
 from ct_cold_disclosure import TreeHash
 from check_authenticated_merge_service import bill
+from check_extension_crossover import brotli_bytes
+import check_extended_source_queries as original_queries
 from check_online_slot_dictionary import infrastructure
 from ct_semantic_index import verified_journal
+from detached_graph_read import signed_link
 from external_prefix_caps import decode,encode
 import flat_sorted_source as flat
 from original_extension_indexes import build_case
 from packed_digit_runs import require
 from snapshot_hash_archive import Archive
+import shared_window_genesis as genesis
+import shared_window_genesis_head as head_link
 
 
 BASE=Path('tmp').resolve()
@@ -71,6 +76,18 @@ def check(case,end):
     image=(SOURCE/'approved/flat_sorted_source.id').read_text().strip()
     journal=verified_journal(data.host,image,receipt)
     chosen=[next(i for i,h in enumerate(material.cuts) if h.size==128),len(material.cuts)-1]
+    calendar=[h.size for h in material.cuts[1:]]
+    external,_=signed_link(data.trust.origin,data.signature,material.cuts[-1],data.notes)
+    raw_packets={}
+    for e in chosen:
+        size=material.cuts[e].size
+        link=head_link.prove(data.trust.origin,data.signature,data.tree,size,data.notes)
+        baseline,_=genesis.pack(link,data.raw[:size],None)
+        brotli=min((b'GRB'+bytes([layout])+brotli_bytes(encode([link,genesis.record_tape(data.raw[:size],layout),None]),
+                    compress=True) for layout in range(3)),key=len)
+        canonical=genesis.TAG+brotli[3:4]+brotli_bytes(brotli[4:],compress=False)
+        require(genesis.unpack(baseline,size)==genesis.unpack(canonical,size),'incorrect raw replay control')
+        raw_packets[e]=baseline,min(len(baseline),len(brotli))
     roles=[]
     checked=negative=process=bad_process=0
     for kind in ('ordinary','grouped'):
@@ -88,6 +105,13 @@ def check(case,end):
             rows=sorted((p,s,i) for s,k in enumerate(names) for i,p in enumerate(
                 p for p,ks in enumerate(data.labels[:cut.size]) if k in ks))
             require(rows,'no true source occurrences')
+            qs=[[e,cut.size,cut.raw,name,0,cut.size,False,old] for name in names]
+            truth=tuple(tuple((p,data.raw[p]) for p,s,_ in rows if s==j) for j in range(len(names)))
+            verified,raw_work=genesis.read(data.trust,kind,calendar,qs,raw_packets[e][0],
+                                          data.reader,data.wasm,data.notes,transport_batch=256)
+            require(tuple(verified)==truth and raw_work['external_signed_size']==external,
+                    'raw genesis replay does not reproduce the protected native source')
+            native_control=original_queries.checked(data,kind,qs,original_queries.native(data,kind,qs),truth)
             total=len(rows)
             queries=[['rank',total//2,total//2+1],['rank',0,min(total,4)],
                      ['key',cut.size//2,min(cut.size,cut.size//2+8)],['latest',0,cut.size]]
@@ -162,15 +186,16 @@ def check(case,end):
                 checked+=1
                 measures.append(dict(request=query,occurrences=len(wanted),raw_bytes=sum(map(len,payload[-1])),
                                      original_bplus_tokens=len(payload[2]),evidence=bill(payload),full_cold=bill(full),
+                                     request_and_cold_with_pins=bill([expected,full]),
                                      all_selected_postings_cold=full_control))
             roles.append(dict(kind=kind,epoch=e,cut=cut.size,original_occurrences=cut.count,
                               source_rows_in_union=total,queries=measures,altered_parent_fault=fault,
-                              original_raw_bodies_without_authority=bill(list(data.raw[:cut.size]))))
-    result=dict(case=case,cut=end,raw_signed_scope=data.signature[0],roles=roles,
+                              original_raw_bodies_without_authority=bill(list(data.raw[:cut.size])),
+                              full_checked_raw_replay_bytes=raw_packets[e][1],
+                              full_native_existing_return_api_bytes=native_control['response_bytes']))
+    result=dict(case=case,cut=end,external_signed_size=external,roles=roles,
                 receipt_bytes=len(proof_bytes),approved_image=image,checked=checked,rejected=negative,
                 separate_process_validations=process,detached_parent_refutations=bad_process)
-    # The signed authority may represent its log identifier as bytes.
-    result['raw_signed_scope']=str(result['raw_signed_scope'])[:120]
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/f'certified-{case}{end}.json').write_text(json.dumps(result,indent=2)+'\n')
     print(case,end,checked,negative,process,bad_process,flush=True)
