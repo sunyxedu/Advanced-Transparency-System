@@ -41,6 +41,41 @@ def lean_radix(dest):
     return sum((dest/k).stat().st_size for k in ("row-roots","names","lean-values","wavelet"))
 
 
+def write_budget(layout,path,base,limit):
+    forks = layout.branch_rows
+    rows = [1]*len(layout.hashes)
+    for i in range(1,len(rows)+1):
+        own = layout.id_by_old[i]
+        if own<forks:
+            l,r = layout.pairs[own]
+            rows[own] = rows[l]+rows[r]
+    block = 256
+    blocks = (forks+block-1)//block
+    addr = bytes_for(forks)
+    fixed = 27+(forks+7)//8+(blocks+1)*addr
+    if limit < base+fixed:
+        raise ValueError("no nonnegative original word budget under the proposed new point archive")
+    amount = min(forks,(limit-base-fixed)//32)
+    ranked = sorted(range(forks),key=lambda i:(-rows[i],i))
+    keep = set(ranked[:amount])
+    bitmap = bytearray((forks+7)//8)
+    for i in keep:
+        bitmap[i//8] |= 1 << (i%8)
+    count = 0
+    with path.open("wb") as f:
+        f.write(pack(">8sQQBH",b"VPBUD001",forks,amount,addr,block))
+        f.write(bitmap)
+        for i in range(blocks+1):
+            f.write(integer(count,addr))
+            count += sum(j in keep for j in range(i*block,min((i+1)*block,forks)))
+        f.writelines(layout.hashes[i] for i in sorted(keep))
+    budget_archive = base+path.stat().st_size
+    assert count==amount and budget_archive<=limit
+    return dict(comparison_budget=limit,matched_original_point_archive=budget_archive,paid_branch_words=amount,
+                largest_omitted_subtree_leaves=max([rows[i] for i in ranked[amount:]],default=1),
+                smallest_saved_subtree_leaves=min([rows[i] for i in keep],default=None))
+
+
 def stage(case):
     dest = AREA/case
     old = LARGE if case=="go" else OLD/NAMES[case]/"dated"
@@ -77,43 +112,13 @@ def stage(case):
     native = EXISTING/case
     base = (sum((native/f).stat().st_size for f in ("routing/common","routing/rank-derived","post/keys"))
             +(dest/"vpoint-values").stat().st_size)
-    forks = layout.branch_rows
-    rows = [1]*len(layout.hashes)
-    for i in range(1,len(rows)+1):
-        own = layout.id_by_old[i]
-        if own<forks:
-            l,r = layout.pairs[own]
-            rows[own] = rows[l]+rows[r]
-    block = 256
-    blocks = (forks+block-1)//block
-    addr = bytes_for(forks)
-    fixed = 27+(forks+7)//8+(blocks+1)*addr
-    if limit < base+fixed:
-        raise ValueError("no nonnegative original word budget under the proposed new point archive")
-    amount = min(forks,(limit-base-fixed)//32)
-    ranked = sorted(range(forks),key=lambda i:(-rows[i],i))
-    keep = set(ranked[:amount])
-    bitmap = bytearray((forks+7)//8)
-    for i in keep:
-        bitmap[i//8] |= 1 << (i%8)
-    count = 0
-    with (dest/"vpoint-budget").open("wb") as f:
-        f.write(pack(">8sQQBH",b"VPBUD001",forks,amount,addr,block))
-        f.write(bitmap)
-        for i in range(blocks+1):
-            f.write(integer(count,addr))
-            count += sum(j in keep for j in range(i*block,min((i+1)*block,forks)))
-        f.writelines(layout.hashes[i] for i in sorted(keep))
-    budget_archive = base+(dest/"vpoint-budget").stat().st_size
-    assert count==amount and budget_archive<=limit
+    budget=write_budget(layout,dest/"vpoint-budget",base,limit)
     j = dict(supplied_perfect_post_values=len(perfect),unique_perfect_post_values=len(words),pool_deduplicated=dedup,
              branch_versions=layout.branch_rows,leaf_versions=len(layout.counts),
              reused_nonperfect_values=sum(layout.nonperfect),value_file_bytes=(dest/"vpoint-values").stat().st_size,
              branches_file_bytes=len(branch_data),identity=layout.identity.hex(),
              value_file_sha256=sha256((dest/"vpoint-values").read_bytes()).hexdigest(),
-             comparison_budget=limit,matched_original_point_archive=budget_archive,paid_branch_words=amount,
-             largest_omitted_subtree_leaves=max([rows[i] for i in ranked[amount:]],default=1),
-             smallest_saved_subtree_leaves=min([rows[i] for i in keep],default=None))
+             **budget)
     (dest/"vpoint-files.json").write_text(json.dumps(j,indent=2)+"\n")
     print(case,j,flush=True)
 

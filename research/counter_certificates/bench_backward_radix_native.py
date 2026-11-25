@@ -33,7 +33,7 @@ FLAGS = ["-O3","-march=native","-std=c++20","-Wall","-Wextra","-Werror","-Wno-de
 
 def build():
     local = Path(__file__).resolve().parent
-    files = [local/name for name in ("backward_radix_native_bench.cpp","backward_radix_native_files.hpp","vindex_pointonly_native.hpp",
+    files = [local/name for name in ("backward_radix_native_bench.cpp","historical_name_wire.hpp","backward_radix_native_files.hpp","vindex_pointonly_native.hpp",
                                      "vindex_native_lifetime_reader.hpp")]
     fingerprint = sha256(b"".join(p.read_bytes() for p in files)+repr(FLAGS).encode()+
                          subprocess.check_output(["c++","--version"])).hexdigest()

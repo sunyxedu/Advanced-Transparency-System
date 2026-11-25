@@ -200,6 +200,19 @@ public:
         }
     }
     U buffers()const{return planes.capacity()*sizeof(Plane);}
+    U previous(U through,unsigned z,U prefix,Metric& m)const {
+        test(through<=n,"unknown historical wavelet extent");
+        if(z>=height)return prefix?0:through;
+        unsigned depth=height-z;
+        if(bwidth(prefix)>depth)return 0;
+        U lo=0,hi=through;
+        for(unsigned i=0;i<depth && lo<hi;++i){
+            U a=one(i,lo,m),b=one(i,hi,m);
+            if((prefix>>(depth-1-i))&1){lo=planes[i].zeros+a;hi=planes[i].zeros+b;}
+            else{lo-=a;hi-=b;}
+        }
+        return lo<hi?original(hi-1,depth,prefix,m):0;
+    }
     std::pair<U,U> row(U i,Metric& m)const {
         U here=i-1,lo=0,hi=i,slot=0,largest=0;
         for(unsigned lev=0;lev<height;++lev){
