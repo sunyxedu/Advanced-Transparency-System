@@ -86,7 +86,7 @@ def alternatives_for(ctx,db,e,qs,answers,checks):
         freq0.append(min((v for _,v in alternatives(ctx.bank,snap,k,lo,hi,last,original)),key=cheap))
         orig,ps,_=avl.serve(pin,tree,ctx.positions,n,k,lo,hi,latest=last)
         require(ps==gold,'different original AVL posting')
-        avl0.append(orig)
+        avl0.append(min((orig,avl_compact(pin,lo,hi,last,orig)),key=cheap))
     arms['fq']=[[0,freq0],[1,fq_prove(ctx.bank,snap,qs)]]
     arms['avl']=[[0,avl0],[1,avl_prove(tree,ctx.positions,qs)]]
     return arms

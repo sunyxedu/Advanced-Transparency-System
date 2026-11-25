@@ -62,6 +62,7 @@ def prepare(case):
     qs=schedule(dates,posts,raw);(folder/'schedule').write_bytes(encode(qs))
     facts=[]
     for e in sorted({q[1] for q in qs}):
+        (folder/f'public-{e}.cfg').write_bytes(encode(configuration(case,dates[:e])))
         inp=auth_packet(case,dates,raw,rows,e)
         rawdoc=encode(inp);data,codec=compress(inp,major=True)
         (folder/f'source-{e}').write_bytes(data)

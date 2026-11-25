@@ -33,21 +33,24 @@ def configuration(case,dates):
 def auth_packet(case,dates,raw,rows,end):
     paid=dates[end-1]
     signature=authority(case,dates)[0]
-    return [dates,paid,rows[:paid],raw.at(dates[-1]).root,signature,list(consistency_path(raw.at(dates[-1]),paid))]
+    material=[dates[:end],paid,rows[:paid],raw.at(dates[-1]).root,signature,list(consistency_path(raw.at(dates[-1]),paid))]
+    if paid<dates[-1]:material.append(dates[-1])
+    return material
 
 
 def check_input(cfg,source):
     origin,wasm,approved,driver,note,dates_hash=cfg
-    dates,n,rows,terminal,sig,bridge=source
-    require(sha256(encode(dates)).digest()==dates_hash and len(rows)==n and n in dates and
+    dates,n,rows,terminal,sig,bridge,*anchor=source
+    end=anchor[0] if anchor else n
+    require(len(anchor)<=1 and n<=end and sha256(encode(dates)).digest()==dates_hash and len(rows)==n and dates[-1]==n and
             all(a<b for a,b in zip([0,*dates],dates)), 'wrong original history calendar')
     require(sha256(Path(wasm).read_bytes()).digest()==approved,'unregistered raw program')
     start=perf_counter()
     native=Directory(TreeHash,True)
     for r in rows:
         require(type(r) is bytes,'invalid original raw row');native.append_leaf(TreeHash.leaf(r))
-    verify_consistency(n,dates[-1],native.root(),terminal,tuple(bridge))
-    signed=authenticate_raw(origin,dates[-1],terminal,sig,note)
+    verify_consistency(n,end,native.root(),terminal,tuple(bridge))
+    signed=authenticate_raw(origin,end,terminal,sig,note)
     checked=[]
     with mapper(driver,wasm,approved) as project:
         for a in range(0,n,128):
