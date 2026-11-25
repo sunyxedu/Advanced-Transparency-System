@@ -4,7 +4,7 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 
 from epoch_owner_groups import EMPTY, Map, join, per_epoch, read_lookup
-from epoch_owner_timing import Auditor, appointment, closure, fallback_slot, hashed, slots, verify_ticket, word
+from epoch_owner_timing import Auditor, appointment, closure, fallback_slot, hashed, hold, slots, verify_ticket, word
 from packed_digit_runs import require
 
 
@@ -37,6 +37,25 @@ class Column:
         a,b=divmod(i,64)
         v=self.words[a]
         return (v>>b)&1,self.total[a]+(v & ((1<<b)-1)).bit_count()
+
+
+def sorted_union(left,right):
+    i=j=0
+    out=[]
+    while i<len(left) and j<len(right):
+        if left[i]<right[j]:
+            out.append(left[i])
+            i+=1
+        elif left[i]>right[j]:
+            out.append(right[j])
+            j+=1
+        else:
+            out.append(left[i])
+            i+=1
+            j+=1
+    out.extend(left[i:])
+    out.extend(right[j:])
+    return out
 
 
 class Slices:
@@ -157,6 +176,41 @@ def fallback_fence(latest,end,span,index,key,f,proof):
     return f[2]
 
 
+class Appointments:
+    """An owner's current appointments only. Accepted tips come from its original gossip policy."""
+    def __init__(self,scope,key):
+        self.scope,self.key=scope,key
+        self.pending={}
+
+    def reserve(self,now,end,span,index,expected_ref,original_epoch_ids):
+        require(now==end and (end,span) not in self.pending and 0<=index<slots(span) and original_epoch_ids>0,
+                'missing, invalid or repeated registration-time hint')
+        # The index is deliberately untrusted until opened. It determines just
+        # one date, so withholding or a redirect is detectable without scanning.
+        due=appointment(end,span,index)
+        self.pending[end,span]=(due,index,tuple(expected_ref),original_epoch_ids,False)
+        return due
+
+    def receive(self,pin,accepted,end,span,f,opening,local):
+        due,index,expected,rows,seen=self.pending[end,span]
+        require(not seen and pin.epoch==due,'missed or duplicated appointed release')
+        hold(pin,self.scope,accepted)
+        kind='atom' if span==1 else 'cell'
+        require(verify_ticket(pin,(kind,end,span,index),opening)==fence_hash(f) and f is not None and
+                f[0]<=self.key<f[1],'appointment withheld or routed to another ID')
+        budget=(32*(span.bit_length()**4)*rows).bit_length()+2
+        require(read_slices(f[2],self.key,local,max_steps=budget)==expected,'incorrect provisional owner history')
+        self.pending[end,span]=(due,index,expected,rows,True)
+
+    def resolve(self,latest,accepted,end,span):
+        hold(latest,self.scope,accepted)
+        require(latest.epoch>=closure(end,span),'owner used an unfinished provisional table')
+        _,_,expected,_,seen=self.pending[end,span]
+        require(seen,'missing original appointment; an ordinary current-root proof is required')
+        del self.pending[end,span]
+        return expected
+
+
 class Compact:
     """Serve old proofs from compact local routing, shared occurrence nodes and upper block hashes."""
     def __init__(self,epochs):
@@ -179,7 +233,7 @@ class Compact:
                 if (e//s)%2:
                     break
                 old_ids,old_groups,old_weights,old_scale=active.pop((e-s,s))
-                merged=sorted(old_groups.keys()|groups.keys())
+                merged=sorted_union(old_ids,ids)
                 self.routes[e,2*s]=Column([q in old_groups for q in merged]),Column([q in groups for q in merged])
                 new_scale=max(scale,old_scale)
                 next_groups,next_weights={},{}

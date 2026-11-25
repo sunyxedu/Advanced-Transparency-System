@@ -5,7 +5,7 @@ from random import Random
 
 from check_epoch_owner_groups import pending_before
 from check_epoch_owner_timing import Replay, rejects
-from epoch_owner_fences import Compact,FenceAudit,fallback_fence,fence_hash,read_slices,slot_licensed
+from epoch_owner_fences import Appointments,Compact,FenceAudit,fallback_fence,fence_hash,read_slices,slot_licensed
 from epoch_owner_groups import owner_truth,prove_window,read_window
 from epoch_owner_timing import appointment,closure,hashed,hold,ready_cover,slots,ticket
 
@@ -21,11 +21,11 @@ def ordinary(clock,t,e,s,q,i,f):
     return fallback_fence(clock.tips[t],e,s,i,q,f,fb),fb
 
 
-def scheduled(clock,t,e,s,q,i,f):
+def scheduled(clock,t,e,s,q,i,f,accepted):
     when=appointment(e,s,i)
     prior=clock.tips[when]
     receipt=ticket(prior,clock.rows[when],('atom' if s==1 else 'cell',e,s,i))
-    hold(prior,clock.scope,prior.digest())
+    hold(prior,clock.scope,accepted[when])
     return slot_licensed(clock.tips[t],prior,e,s,i,q,f,receipt),receipt
 
 
@@ -47,13 +47,15 @@ def test():
     arc=Compact(epochs)
     clock=clock_for(arc,hashed(b'source-scope',1),lambda t:(t,hashed(b'raw',t)))
     ops=Counter()
+    held={}
     for t in range(1,len(epochs)+1):
         clock.advance(t)
+        held[t]=clock.tips[t].digest()
         q=names[t%len(names)]
         for e,s in ready_cover(t):
             i,f,group,proof=arc.lookup(e,s,q)
             top,fb=ordinary(clock,t,e,s,q,i,f)
-            top2,tk=scheduled(clock,t,e,s,q,i,f)
+            top2,tk=scheduled(clock,t,e,s,q,i,f,held)
             assert top==top2
             ref=read_slices(top,q,proof)
             want=owner_truth(gs[q],e,s)
@@ -82,6 +84,35 @@ def test():
     packet=ticket(clock.tips[when],clock.rows[when],('cell',e,s,i))
     rejects(lambda: slot_licensed(clock.tips[when],clock.tips[when],e,s,i,q,f,packet))
     rejects(lambda: slot_licensed(clock.tips[len(epochs)],clock.tips[when+1],e,s,i,q,f,packet))
+    owner=Appointments(clock.scope,q)
+    _,_,group,local=arc.lookup(e,s,q)
+    original=owner_truth(gs[q],e,s)
+    assert group.ref==original.ref
+    n=min(len(epochs[k-1]) for k in gs[q] if e-s<k<=e)
+    assert owner.reserve(e,e,s,i,original.ref,n)==when
+    rejects(lambda: owner.resolve(clock.tips[e+s],held[e+s],e,s))
+    rejects(lambda: owner.receive(clock.tips[when+1],held[when+1],e,s,f,packet,local))
+    owner.receive(clock.tips[when],held[when],e,s,f,packet,local)
+    rejects(lambda: owner.resolve(clock.tips[when],held[when],e,s))
+    assert owner.resolve(clock.tips[e+s],held[e+s],e,s)==original.ref and not owner.pending
+    test_slot=('cell',e,s,i)
+    declared={}
+    detached=FenceAudit(clock.scope,lambda v,h,k:declared[v,h,k])
+    for t in range(1,when+1):
+        real=clock.rows[t]
+        for (kind,end,width,index),hv in real:
+            if kind in ('cell','atom'):
+                declared[end,width,index]=arc.fences[end,width][index]
+        if t==when:
+            for fake in ((b'',f[1],f[2]),None):
+                declared[e,s,i]=fake
+                # Even when the untrusted publisher rehashes its false openings,
+                # the auditor's already accepted preceding fence prevents them.
+                tampered=[(c,fence_hash(fake) if c==test_slot else v) for c,v in real]
+                rejects(lambda: detached.accept(t,*clock.raw(t),tampered))
+                assert detached.epoch==t-1
+            declared[e,s,i]=f
+        assert detached.accept(t,*clock.raw(t),real).digest()==held[t]
     return dict(epochs=len(epochs),positions=p,**ops,largest_closed_slot_count=max(slots(s) for _,s in clock.closed),
                 distinct_shared_positive_heads=len(arc.incarnations),**clock.counts)
 
