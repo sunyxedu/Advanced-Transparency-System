@@ -17,6 +17,7 @@ from catalog_splice_epoch import peak_sizes,untouched
 from check_causal_cochange_origin import cuts,location,physical,public,raw_prefix
 from check_ct_certified_service import policy
 from check_flat_sorted_source import env
+from check_extension_crossover import brotli_bytes
 from ct_cold_disclosure import TreeHash
 from ct_semantic_index import verified_journal
 from detached_graph_read import signed_link
@@ -171,6 +172,35 @@ def run_host(args,log,threads,*,okay=True):
     return dict(wall_seconds=elapsed,returncode=p.returncode,output=log.read_text(errors='replace')[-1300:])
 
 
+def full_replay(case,baseline,expected):
+    _,trust,wasm,driver,notes=public(case)
+    dates=cuts(case)[:len(expected)]
+    link,raw,_=genesis.unpack(baseline,dates[-1])
+    tree=Directory(TreeHash,True)
+    for row in raw:
+        tree.append_leaf(TreeHash.leaf(row))
+    signed,_,_=raw_head.read(trust.origin,tree.at(len(raw)),link,notes)
+    base=0
+    peaks=[]
+    verified=[]
+    with policy(driver,wasm,trust.policy) as engine:
+        for stop in dates:
+            labels=engine(raw[base:stop])
+            incoming=[leaf(k,p,TreeHash.leaf(raw[p])) for p,names in enumerate(labels,base) for k in sorted(set(names))]
+            peaks,_,_=publish(peaks,incoming,'published-splice')
+            verified.append((stop,tree.at(stop).root,[(v.head.n,digest(v)) for v in peaks]))
+            base=stop
+    require(verified==expected,'raw-only source replay changed a publicly attested original peak')
+    return signed
+
+
+def compressed_sizes(data):
+    import zstandard
+    return dict(plain=len(data),zstd3=len(zstandard.ZstdCompressor(level=3).compress(data)),
+                zstd19=len(zstandard.ZstdCompressor(level=19).compress(data)),
+                brotli11=len(brotli_bytes(data,compress=True)))
+
+
 def run(case,action,threads):
     data=prepare(case)
     folder=AREA/(case+str(cuts(case)[-1]))
@@ -212,8 +242,14 @@ def run(case,action,threads):
         (folder/'proof.json').write_text(json.dumps(meta,indent=2)+'\n')
     checked=verified_journal(HOST,ID.read_text().strip(),receipt)
     require(checked==data.expected,'different statement after fresh native verification')
-    _,external=read_journal(checked,data.trust,data.signed,data.notes)
+    views,external=read_journal(checked,data.trust,data.signed,data.notes)
+    stock=run_host(['verify',ID.read_text().strip(),receipt,folder/'stock.verified'],folder/'standalone-verify.log',threads)
+    require((folder/'stock.verified').read_bytes()==data.expected,'stock independent verification output differs')
+    wrong=bytearray.fromhex(ID.read_text().strip());wrong[0]^=1
+    run_host(['verify',bytes(wrong).hex(),receipt,folder/'wrong-image'],folder/'wrong-image.log',threads,okay=False)
+    run_host(['verify',ID.read_text().strip(),physical(case),folder/'wrong-parent'],folder/'wrong-parent.log',threads,okay=False)
     results=[]
+    first_per_source=[]
     for epoch,(stage,peaks) in enumerate(zip(data.stages,data.heads,strict=True),1):
         n=stage['size'];pin=data.tree.at(n).root
         frequency=Counter(k for row in data.labels[:n] for k in set(row))
@@ -227,6 +263,13 @@ def run(case,action,threads):
                       query_packet(peaks,key,lo,hi,latest=latest),[data.raw[p] for p in positions]]
                 value=receive(case,query,wire)
                 require(value==[external,[[p,data.raw[p]] for p in positions]],'cold original source semantics differ')
+                if len(first_per_source)<epoch:
+                    response=encode(wire)
+                    compressed=compressed_sizes(response)
+                    tic=perf_counter()
+                    require(receive(case,query,decode(response))==value,'fresh verification changed')
+                    first_per_source.append(dict(epoch=epoch,cut=n,returned=len(positions),catalogue_proof=len(wire[3]),
+                                                 cold_compression=compressed,cold_wall_seconds=perf_counter()-tic))
                 if not results:
                     public_file=folder/'example.request'
                     public_file.write_bytes(encode(query))
@@ -235,16 +278,38 @@ def run(case,action,threads):
                     child=subprocess.run([sys.executable,Path(__file__).resolve(),'--receive',case,public_file],
                                          input=payload,capture_output=True,check=True)
                     require(decode(child.stdout)==value,'isolated stock cold receiver disagreed')
+                    altered=list(query);altered[2]=bytes([pin[0]^1])+pin[1:]
+                    for false_query,false_wire in [(altered,wire),(query,[*wire[:-1],[wire[-1][0]+b'!',*wire[-1][1:]]])]:
+                        try:
+                            receive(case,false_query,false_wire)
+                        except (ValueError,AssertionError):
+                            pass
+                        else:
+                            raise ValueError('different original pin or raw answer passed')
+                    example_sizes=compressed_sizes(payload)
                 results.append(dict(epoch=epoch,name=key.hex(),lo=lo,hi=hi,latest=latest,
                                     rows=len(positions),proof_bytes=len(wire[3]),cbor=len(encode(wire))))
-    link=raw_head.prove(data.trust.origin,data.signed,data.tree,len(data.raw),data.notes)
-    baseline,_=genesis.pack(link,data.raw,None)
+    for i,measurement in enumerate(first_per_source):
+        n=measurement['cut']
+        link=raw_head.prove(data.trust.origin,data.signed,data.tree,n,data.notes)
+        baseline,_=genesis.pack(link,data.raw[:n],None)
+        br=min((b'GRB'+bytes([layout])+brotli_bytes(encode([link,genesis.record_tape(data.raw[:n],layout),None]),compress=True)
+                for layout in range(3)),key=len)
+        canonical=genesis.TAG+br[3:4]+brotli_bytes(br[4:],compress=False)
+        require(genesis.unpack(canonical,n)==genesis.unpack(baseline,n),'different raw replay transport')
+        stamp=perf_counter()
+        require(full_replay(case,baseline,views[:i+1])==external,'raw replay used a different external source')
+        replay_elapsed=perf_counter()-stamp
+        measurement.update(raw_replay_bytes=min(len(baseline),len(br)),raw_replay_wall_seconds=replay_elapsed)
     result=dict(external_signed_size=external,rounds=data.stages,approved_catalog_image=ID.read_text().strip(),
                 approved_original_image=data.trust.raw_image.hex(),receipt_bytes=receipt.stat().st_size,
                 receipt_sha256=sha256(receipt.read_bytes()).hexdigest(),prior_receipt_bytes=physical(case).stat().st_size,
                 prior_receipt_sha256=sha256(physical(case).read_bytes()).hexdigest(),queries=results,
                 original_raw_replay_packet_bytes=len(baseline),raw_records=len(data.raw),
-                original_raw_body_bytes=sum(map(len,data.raw)))
+                original_raw_body_bytes=sum(map(len,data.raw)),full_raw_replay_best_bytes=min(len(baseline),len(br)),
+                full_raw_replay_seconds=replay_elapsed,example_transports=example_sizes,stock_verify_seconds=stock['wall_seconds'],
+                matched_issuances=first_per_source,
+                public_negatives=['wrong_program','prior_receipt_as_new_proof','wrong_raw_pin','altered_raw_result'])
     (folder/'verified.json').write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps({k:v for k,v in result.items() if k not in ('rounds','queries')}),flush=True)
 
