@@ -3,10 +3,10 @@
 from bisect import bisect_left
 
 from backward_radix_joint import Words
-from batch_spine_hashes import (BRANCH,COL,LEAF,NIL,SPINE_EXIT,Head,column_shape,column_split,empty,fork,
+from batch_spine_hashes import (BRANCH,COL,LEAF,NIL,SPINE_EXIT,Head,column_shape,column_split,empty,fork,join,
                                  layout_for,leaf,recover_columns,recover_table,require,spine,uint,word)
-from batch_spine_history import normalize
-from batch_spine_transition import supports
+from batch_spine_history import change_tree,normalize
+from batch_spine_transition import Patch,supports
 from compact_manifest_projection import natural as take_int
 from ct_semantic_index import varint
 from monotone_graph import Reader
@@ -26,10 +26,18 @@ def outside(n,keys,columns=False):
 
 
 class Codec:
-    def __init__(self,head,changes,proof,wire):
+    def __init__(self,head,changes,proof,wire,*,direct=False):
         self.head=head
+        self.direct=direct
+        self.patches={}
+        self.virtual={}
+        self.found=set()
+        require(uint(head.epoch+1),"exhausted issued epoch counter")
         self.changes=changes
         entries,slots=normalize(((s,b) for s,(_,b) in changes.items()),head.slots)
+        self.entries,self.slots=entries,slots
+        require(all((old is not None)==(n<head.slots) and (old is None or word(old))
+                    for n,(old,_) in changes.items()),"inconsistent proposed old body")
         self.layout,self.bounds=layout_for(slots,head.profile)
         self.idx={z:i for i,z in enumerate(self.bounds)}
         self.touches=supports(entries,self.layout) if entries else {}
@@ -91,9 +99,12 @@ class Codec:
             require(bi<ti and sample<self.head.slots,"bad encoded spine")
             bottom=self.bounds[bi]
         stopped=False
+        gaps=[]
+        restore=[]
         while top<entry:
             require(prefix==0,"invalid zero extension")
             z,_=self.layout[self.idx[entry]-1]
+            if self.direct:gaps.append((entry,0))
             if 0 not in self.touches[entry,0]:
                 stopped=True;break
             entry=z
@@ -102,6 +113,10 @@ class Codec:
                     "old transition prefix disagreement")
         if kind==LEAF:
             slot=(self.integer(r[2] if r else None) if stopped else prefix)
+            if self.direct and not stopped:
+                require(slot in self.changes and self.changes[slot][0] is not None and slot not in self.found,
+                        "incorrect old semantic leaf")
+                self.found.add(slot)
             supplied=self.changes.get(slot,(None,None))[0]
             if supplied is not None:body=self.words.remember(supplied)
             else:body=self.words.get(r[3] if r else None)
@@ -117,6 +132,7 @@ class Codec:
                 sides=self.pieces(1<<b,keys,data[1] if data else None,base=p<<b,z=z)
                 vs={c:self.enter(z,(p<<b)+c,epoch,'at_most') for c in keys}
                 root=recover_table(b,vs,sides)
+                if self.direct:self.patches[top,p]=Patch(b,vs,sides)
                 self.put(1,i,[list(vs.values()),sides],data)
             obj=[kind,epoch,top,p,root];digest=fork(epoch,top,p,root)
         else:
@@ -131,23 +147,38 @@ class Codec:
                     touched=self.touches[z+b,p]
                     keys=sorted(set(touched)|{own})
                     i,data=self.record(1)
-                    sides=self.pieces(1<<b,keys,data[1] if data else None,base=p<<b,z=z)
-                    tables.append((j,z,b,p,own,keys,i,data,sides))
+                    if self.direct and keys==[own]:
+                        if self.writing:require(data[0]==[NIL],"unmasked old native direction")
+                        v=recover_table(b,{own:NIL},data[1]) if self.writing else None
+                        fixed=self.words.get(v)
+                        sides=None
+                    else:
+                        fixed=None
+                        sides=self.pieces(1<<b,keys,data[1] if data else None,base=p<<b,z=z)
+                    tables.append((j,z,b,p,own,keys,i,data,sides,fixed))
                     if own not in touched:through=False;break
                 col_i,col_old=self.record(2)
                 choices={j-bi for j,*_ in tables}
                 frontier=self.pieces(ti-bi,choices,col_old,columns=True)
                 selected={}
-                for j,z,b,p,own,keys,row_i,data,sides in tables:
+                for j,z,b,p,own,keys,row_i,data,sides,fixed in tables:
+                    if fixed is not None:
+                        self.patches[z+b,p]=(own,fixed)
+                        selected[j-bi]=fixed
+                        continue
                     vals={c:NIL if c==own else self.enter(z,(p<<b)+c,epoch,'less') for c in keys}
                     selected[j-bi]=recover_table(b,vals,sides)
                     self.put(1,row_i,[list(vals.values()),sides],data)
+                    if self.direct:restore.append((z,b,p,own,vals,sides))
                 self.put(2,col_i,frontier,col_old)
                 child=self.enter(bottom,sample>>bottom,epoch,'equal') if through else self.words.get(r[5] if r else None)
                 cols=recover_columns(column_shape(ti-bi),selected,frontier)
             obj=[kind,epoch,top,bottom,sample,child,cols]
             digest=spine(epoch,top,bottom,sample,child,cols)
         self.put(0,pos,obj,r)
+        for key in gaps:self.virtual[key]=digest
+        for z,b,p,own,vals,sides in restore:
+            self.patches[z+b,p]=Patch(b,{**vals,own:child if z==bottom else digest},sides)
         return self.words.remember(digest)
 
     def run(self):
@@ -157,7 +188,44 @@ class Codec:
             require(all(next(source,None) is None for source in self.src),"unused native update fields")
             return [bytes(self.meta),bytes(self.words.tags),bytes(self.words.literals)]
         self.meta.done();self.words.tags.done();self.words.literals.done()
+        if self.direct:
+            require(self.found=={s for s,(old,_) in self.changes.items() if old is not None},
+                    "old authenticated preimages do not cover all changes")
+            return self.apply()
         return self.native
+
+    def patch(self,z,b,p,updates):
+        key=z+b,p
+        stored=self.patches.get(key)
+        if isinstance(stored,Patch):return stored.root(updates,join)
+        if stored is not None:
+            own,v=stored
+            require(updates=={own:NIL},"fixed masked table used for an incompatible assignment")
+            return v
+        known=dict(updates)
+        if key in self.virtual:
+            known.setdefault(0,self.virtual[key])
+        else:
+            require((p<<(z+b))>=self.head.slots,"missing authenticated old table")
+        sides=[empty(size.bit_length()-1) for _,size in outside(1<<b,known)]
+        return recover_table(b,known,sides)
+
+    def apply(self):
+        from batch_spine_hashes import directory
+        epoch=self.head.epoch+1
+        def build(top,node):
+            slot=node.sample
+            if top>node.top:
+                cols=[self.patch(z,b,slot>>(z+b),{(slot>>z)&((1<<b)-1):NIL})
+                      for z,b in self.layout[self.idx[node.top]:self.idx[top]]]
+                v=directory(column_shape(len(cols)),cols,join)[0]
+                return spine(epoch,top,node.top,slot,build(node.top,node),v)
+            if top==0:return leaf(epoch,slot,node.body)
+            z,b=self.layout[self.idx[top]-1]
+            edits={(v.sample>>z)&((1<<b)-1):build(z,v) for v in node.children}
+            return fork(epoch,top,slot>>top,self.patch(z,b,slot>>top,edits))
+        root=build(self.bounds[-1],change_tree(self.entries,self.layout)) if self.entries else self.head.token
+        return Head(epoch,self.slots,self.head.profile,root)
 
 
 def pack(head,changes,proof):
@@ -168,3 +236,13 @@ def pack(head,changes,proof):
 def unpack(head,changes,wire):
     require(isinstance(head,Head),"bad old publication")
     return Codec(head,changes,None,wire).run()
+
+
+def compact_transition(head,changes,native):
+    """Transport a whole old masked scalar when every changing slot uses the same digit."""
+    return Codec(head,changes,native,None,direct=True).run()
+
+
+def apply_transition(head,changes,wire):
+    """Check the old root and all required semantic bodies, then publish the newly scoped root once."""
+    return Codec(head,changes,None,wire,direct=True).run()

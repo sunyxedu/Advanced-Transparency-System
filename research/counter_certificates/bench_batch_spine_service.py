@@ -81,9 +81,9 @@ def questions(case,writer,known,folder):
     return result
 
 
-def run(case,role,core,use_compact=False):
+def run(case,role,core,use_compact=False,direct=False):
     os.sched_setaffinity(0,{core})
-    folder=OUT/case/('compact' if use_compact else '');folder.mkdir(parents=True,exist_ok=True)
+    folder=OUT/case/('direct' if direct else 'compact' if use_compact else '');folder.mkdir(parents=True,exist_ok=True)
     ends,frames,pins,source=records(case)
     archive=Archive()
     old=archive.history.heads[0]
@@ -100,7 +100,9 @@ def run(case,role,core,use_compact=False):
             a=assignments(old.slots,start,end,groups,hints)
             changes={s:new for s,(_,new) in a.items()}
             w=bridge.make(archive.history,e-1,changes)
-            packet=wrap(encode([pack_hints(groups,hints),compact.pack(old,a,w) if use_compact else w]))
+            if direct:w=compact.compact_transition(old,a,w)
+            elif use_compact:w=compact.pack(old,a,w)
+            packet=wrap(encode([pack_hints(groups,hints),w]))
             witness_cpu=process_time()-at
             at=process_time()
             new=archive.publish(end,groups)
@@ -113,9 +115,13 @@ def run(case,role,core,use_compact=False):
             h,w=decode(unwrap(packet))
             a=assignments(old.slots,start,end,groups,unpack_hints(groups,h))
             changes={s:new for s,(_,new) in a.items()}
-            if use_compact:w=compact.unpack(old,a,w)
-            new,preceding,work=bridge.verify(old,changes,w)
-            require(all(preceding[s]==prior for s,(prior,_) in a.items()),"unlicensed genuine literal or posting state")
+            if direct:
+                new=compact.apply_transition(old,a,w)
+                work={}
+            else:
+                if use_compact:w=compact.unpack(old,a,w)
+                new,preceding,work=bridge.verify(old,changes,w)
+                require(all(preceding[s]==prior for s,(prior,_) in a.items()),"unlicensed genuine literal or posting state")
             require([end,pins[e-1][1],new.wire()]==heads[e-1],"bad native authorized issue head")
             exec_cpu=process_time()-at
             witness_cpu=0
@@ -143,5 +149,5 @@ def run(case,role,core,use_compact=False):
 
 if __name__=='__main__':
     c=argparse.ArgumentParser();c.add_argument('case');c.add_argument('role',choices=('issue','audit'))
-    c.add_argument('--core',type=int,required=True);c.add_argument('--compact',action='store_true')
-    a=c.parse_args();run(a.case,a.role,a.core,a.compact)
+    c.add_argument('--core',type=int,required=True);c.add_argument('--compact',action='store_true');c.add_argument('--direct',action='store_true')
+    a=c.parse_args();run(a.case,a.role,a.core,a.compact,a.direct)

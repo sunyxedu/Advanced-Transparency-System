@@ -35,7 +35,11 @@ def main():
                     refuses(wire.unpack,head,changes,corrupt);bad+=1
                 actual,old,_=bridge.verify(head,new,decoded)
                 assert all(old[s]==v[0] for s,v in changes.items())
-                assert actual==history.publish(new)
+                direct=decode(encode(wire.compact_transition(head,changes,packet)))
+                assert actual==wire.apply_transition(head,changes,direct)==history.publish(new)
+                for j in range(3):
+                    corrupt=deepcopy(direct);corrupt[j]+=b"!"
+                    refuses(wire.apply_transition,head,changes,corrupt);bad+=1
                 values.update(new);checks+=1
     print(checks,"exact root-only expansions and public transitions,",bad,"alterations rejected")
 
