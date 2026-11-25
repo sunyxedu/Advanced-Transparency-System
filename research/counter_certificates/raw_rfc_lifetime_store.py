@@ -1,0 +1,216 @@
+"""Serve the unmodified RFC raw tree from original frames/offsets and selected native digest words."""
+
+from bisect import bisect_left
+from collections import Counter
+from hashlib import sha256
+import os
+from pathlib import Path
+
+from ct_cold_disclosure import TreeHash
+from external_prefix_caps import encode
+from native_parent_words import present
+from packed_digit_runs import require
+from rank_page_cover import split_size
+from raw_rfc_lifetimes import perfect_address,suffix_address
+from vindex_dated_storage import _Sections,_packed,_rank,_write
+
+
+MAGIC=b"RFClife1"
+
+
+class RawRows:
+    """The selected-digest reader owns only original record bytes and their offsets."""
+    def __init__(self,folder):
+        self.frames=open(Path(folder)/"raw.frames","rb")
+        self.offsets=open(Path(folder)/"raw.offsets","rb")
+        self.reset()
+
+    def reset(self):
+        self.pages=set();self.bytes=self.calls=0
+
+    def _get(self,file,at,n,label):
+        if n:self.pages.update((label,i) for i in range(at//4096,(at+n-1)//4096+1))
+        self.calls+=1;self.bytes+=n
+        data=os.pread(file.fileno(),n,at);require(len(data)==n,"truncated original record material")
+        return data
+
+    def row(self,p):
+        off=int.from_bytes(self._get(self.offsets,8*p,8,"offsets"),"big")
+        n=int.from_bytes(self._get(self.frames,off,4,"frames"),"big")
+        return self._get(self.frames,off+4,n,"frames")
+
+    def close(self):self.frames.close();self.offsets.close()
+
+
+def identity(dates,roots):
+    return sha256(encode([MAGIC,list(dates),list(roots)])).digest()
+
+
+def _index(universe,ids):
+    positions=sorted(ids)
+    if not positions:return "empty",_packed([])
+    if len(positions)==universe:return "full",_packed([])
+    bits=bytearray(universe)
+    for i in positions:bits[i]=1
+    dense=_rank(bits)
+    chosen=_packed(positions)
+    holes=_packed(i for i,b in enumerate(bits) if not b)
+    return min((("rank",dense),("present",chosen),("absent",holes)),key=lambda v:len(v[1][0]))
+
+
+def write(plan,kept,path):
+    selected=set(kept)
+    require(selected.isdisjoint(plan.pin_ids) and all(i==plan.canon[i] for i in selected),
+            "retained words must be unique and not already in the paid public heads")
+    ids=sorted(selected);total=len(plan.canon)
+    lookup,encoded=_index(total,ids)
+    repeat=[i for i,v in enumerate(plan.canon) if i!=v]
+    alias_mode,alias=_index(total,repeat)
+    sections=dict(dates=_packed(plan.dates),spine=_packed(plan.spine_starts),root_id=_packed(plan.root_ids),
+                  presence=encoded,alias=alias,alias_id=_packed(plan.canon[i] for i in repeat),
+                  words=(b"".join(plan.values[i] for i in ids),[]))
+    header=[identity(plan.dates,plan.roots),plan.n,plan.perfect_count,total,lookup,alias_mode]
+    sizes=_write(Path(path),MAGIC,header,sections)
+    return dict(file_bytes=sum(sizes.values()),selected_words=len(ids),sections=sizes,index=lookup,
+                alias_index=alias_mode,duplicate_coordinates=len(repeat))
+
+
+class Index:
+    def __init__(self,table,key,mode):
+        self.table,self.key,self.mode=table,key,mode
+        # These are explicit file-backed metadata loaded once per service instance, not cached hash words.
+        self.list=([table.number(key,i) for i in range(table.tables[key][2])]
+                   if mode in ("present","absent") else None)
+
+    def at(self,i):
+        if self.mode=="empty":return False,0
+        if self.mode=="full":return True,i
+        if self.mode=="rank":
+            yes,rank=present(self.table,self.key,i)
+            return yes,rank-int(yes)
+        j=bisect_left(self.list,i)
+        found=j<len(self.list) and self.list[j]==i
+        return (found,j) if self.mode=="present" else (not found,i-j)
+
+
+class Store:
+    def __init__(self,folder,file,dates,pins):
+        self.table=_Sections(Path(file),(MAGIC,),mapped=True,meter=True)
+        self.raw=RawRows(folder)
+        try:
+            ident,self.n,self.perfect,self.total,keep,alias=self.table.config
+            self.dates=tuple(dates);self.pins=tuple(pins)
+            require(ident==identity(dates,pins) and len(dates)==len(pins) and
+                    list(dates)==[self.table.number("dates",i) for i in range(len(dates))],
+                    "different already authenticated original calendar")
+            self.spine=[self.table.number("spine",i) for i in range(len(dates)+1)]
+            self.held={self.table.number("root_id",i):v for i,v in enumerate(pins)}
+            self.keep=Index(self.table,"presence",keep);self.alias=Index(self.table,"alias",alias)
+        except BaseException:
+            self.close();raise
+        self.reset()
+
+    def close(self):self.raw.close();self.table.close()
+
+    def reset(self):
+        self.table.reset();self.raw.reset();self.memo={};self.work=Counter()
+
+    def cut(self,epoch):
+        require(0<=epoch<len(self.dates),"unissued original raw date")
+        return Cut(self,epoch)
+
+    def cost(self):
+        return dict(self.work,word_file_bytes_read=self.table.bytes,word_file_calls=self.table.calls,
+                    word_file_pages=len(self.table.pages),raw_source_bytes_read=self.raw.bytes,
+                    raw_source_calls=self.raw.calls,raw_source_pages=len(self.raw.pages))
+
+    def identified(self,address):
+        duplicate,ix=self.alias.at(address)
+        return self.table.number("alias_id",ix) if duplicate else address
+
+    def value(self,cut,start,size):
+        address=cut.address(start,size)
+        key=self.identified(address)
+        h=self.memo.get(key)
+        if h is not None:return h
+        if key in self.held:
+            h=self.held[key];self.work["pin_reads"]+=1
+        else:
+            retained,ix=self.keep.at(key)
+            if retained:
+                h=self.table.digest("words",ix);self.work["native_digest_reads"]+=1
+            elif size==1:
+                row=self.raw.row(start);h=TreeHash.leaf(row)
+                self.work["leaf_hashes"]+=1;self.work["raw_leaf_payload_bytes"]+=len(row)
+                self.work["sha_blocks"]+=(1+len(row)+9+63)//64
+            else:
+                k=split_size(size)
+                h=TreeHash.join(self.value(cut,start,k),self.value(cut,start+k,size-k))
+                self.work["join_hashes"]+=1;self.work["sha_blocks"]+=2
+        self.memo[key]=h
+        return h
+
+
+class Cut:
+    def __init__(self,store,epoch):
+        self.store,self.epoch,self.n=store,epoch,store.dates[epoch]
+        self.root=store.pins[epoch]
+
+    def address(self,a,w):
+        require(0<=a and 0<w and a+w<=self.n,"invalid raw tree coordinate")
+        if not w&(w-1):
+            require(not a%w,"unaligned original raw subtree")
+            return perfect_address(a+w,w.bit_length()-1)
+        return self.store.perfect+self.store.spine[self.epoch]+suffix_address(self.n,a,w)
+
+    def subroot(self,a,w):return self.store.value(self,a,w)
+
+    def restore(self):
+        # Materialize EVERY native term, even below an already available root and below hits.
+        for p in range(self.n):
+            self.subroot(p,1);width=2
+            while (p+1)%width==0:
+                self.subroot(p+1-width,width);width*=2
+        size=0
+        for h in range(self.n.bit_length()):
+            part=1<<h
+            if self.n&part:
+                size+=part
+                if size!=part:self.subroot(self.n-size,size)
+        return self.subroot(0,self.n)
+
+
+class AllPerfect:
+    """The unmodified dense arithmetic perfect file. The required nonperfect right tail is computed per query."""
+    def __init__(self,folder,dates,pins):
+        self.file=open(Path(folder)/"raw.perfect","rb")
+        self.raw=RawRows(folder);self.dates=tuple(dates);self.pins=tuple(pins)
+        self.paid=dict(zip(dates,pins,strict=True))
+        self.reset()
+
+    def close(self):self.file.close();self.raw.close()
+
+    def reset(self):self.memo={};self.raw.reset();self.pages=set();self.work=Counter()
+
+    def cut(self,epoch):return Cut(self,epoch)
+
+    def value(self,cut,start,size):
+        key=(start,size)
+        if key in self.memo:return self.memo[key]
+        if start==0 and size in self.paid:
+            h=self.paid[size];self.work["pin_reads"]+=1
+        elif size&(size-1):
+            left=split_size(size)
+            h=TreeHash.join(self.value(cut,start,left),self.value(cut,start+left,size-left))
+            self.work["join_hashes"]+=1;self.work["sha_blocks"]+=2
+        else:
+            require(start%size==0,"misaligned dense control")
+            idx=perfect_address(start+size,size.bit_length()-1);at=32*idx
+            h=os.pread(self.file.fileno(),32,at);require(len(h)==32,"missing native perfect word")
+            self.pages.add(at//4096);self.work["native_digest_reads"]+=1
+        self.memo[key]=h;return h
+
+    def cost(self):
+        return dict(self.work,word_file_bytes_read=32*self.work["native_digest_reads"],
+                    word_file_pages=len(self.pages),raw_source_bytes_read=self.raw.bytes,
+                    raw_source_calls=self.raw.calls,raw_source_pages=len(self.raw.pages))
