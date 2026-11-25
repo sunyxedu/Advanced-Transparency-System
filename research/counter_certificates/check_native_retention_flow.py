@@ -104,7 +104,7 @@ def run():
     # when every existing interval is omitted. Dropping that arc is unsound.
     rejected(lambda: flow.verify_optimality([(0, 0)], [10**100], [0], [0], [1, 0]))
     print(schedules, "exhaustive or randomized labelled instances;",
-          cert["exact_augmentations"], "exact augmentations on a 20,001-bit objective; 13 rejections")
+          cert["exact_augmentations"], "exact augmentations with weights over 20,000 bits; 13 rejections")
 
 
 def scale():
