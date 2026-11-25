@@ -8,7 +8,9 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from certified_merge_views import geometry, produce, receive
+from certified_merge_views import complete, geometry, guard_ranks, produce, receive, refutation
+from authenticated_merge_ranks import Merge, Sequence
+from ct_cold_disclosure import TreeHash
 from check_authenticated_merge_service import bill
 from check_online_slot_dictionary import infrastructure
 from ct_semantic_index import verified_journal
@@ -23,6 +25,7 @@ BASE=Path('tmp').resolve()
 SOURCE=BASE/'flat-sorted-source-2026-11-22'
 OUT=BASE/'authenticated-merge-ranks-2026-11-25'
 TAG=b'BHmerge1'
+BAD=b'BHbad001'
 
 
 def original_cut(approved,expected,attachment):
@@ -35,7 +38,7 @@ def original_cut(approved,expected,attachment):
 
 def detached(case,kind,expected,packet):
     tag,receipt,journal,signed,attachment,payload=packet
-    require(tag==TAG,'wrong merged-source protocol')
+    require(tag in (TAG,BAD),'wrong merged-source protocol')
     _,trust,previous,host,notes=infrastructure(case,kind,BASE)
     image=(SOURCE/'approved/flat_sorted_source.id').read_text().strip()
     with TemporaryDirectory() as folder:
@@ -43,7 +46,20 @@ def detached(case,kind,expected,packet):
         path.write_bytes(receipt)
         approved=flat.cold(kind,trust,image,path,previous,journal,signed,host,notes)
     cut=original_cut(approved,expected,attachment)
+    if tag==BAD:
+        kind,rank,n,root=expected[5]
+        require(kind=='bad','unregistered parent challenge')
+        return refutation(cut,expected[4],(n,root),rank,payload)
     return receive(cut,expected[4],expected[5],payload)
+
+
+def independent_process(case,kind,expected,wire):
+    with TemporaryDirectory() as folder:
+        question=Path(folder)/'public'
+        question.write_bytes(encode(expected))
+        cmd=[sys.executable,Path(__file__).resolve(),'--read',case,kind,question]
+        response=subprocess.run(cmd,input=wire,capture_output=True,check=True)
+    return decode(response.stdout)
 
 
 def check(case,end):
@@ -56,7 +72,7 @@ def check(case,end):
     journal=verified_journal(data.host,image,receipt)
     chosen=[next(i for i,h in enumerate(material.cuts) if h.size==128),len(material.cuts)-1]
     roles=[]
-    checked=negative=process=0
+    checked=negative=process=bad_process=0
     for kind in ('ordinary','grouped'):
         prior=verified_journal(data.host,data.images[kind],data.receipts[kind])
         approved=flat.bind(kind,data.trust,data.images[kind],prior,journal,data.signature,data.notes)
@@ -91,16 +107,13 @@ def check(case,end):
                 full_parts=[(0,v-u) for u,v in payload[0]]
                 full_ranks=geometry(cut,names,payload[0],full_parts)
                 broad_payload=[payload[0],snapshot._cut(full_ranks),payload[-1]]
+                require(complete(bound,names,query,broad_payload)==actual,'complete same-root control answered differently')
                 full_control=bill([*full[:-1],broad_payload])
                 if n==0:
                     # No raw corpus, directory publisher, or actual source openings
                     # are inputs to this independent receiving process.
-                    with TemporaryDirectory() as folder:
-                        question=Path(folder)/'public'
-                        question.write_bytes(encode(expected))
-                        cmd=[sys.executable,Path(__file__).resolve(),'--read',case,kind,question]
-                        resp=subprocess.run(cmd,input=packet,capture_output=True,check=True)
-                    require(decode(resp.stdout)==[list(v) for v in wanted],'isolated source reader disagreed')
+                    require(independent_process(case,kind,expected,packet)==[list(v) for v in wanted],
+                            'isolated source reader disagreed')
                     process+=1
                     tampered=deepcopy(payload)
                     if wanted:
@@ -121,20 +134,46 @@ def check(case,end):
                         negative+=1
                     else:
                         raise ValueError('truncated certified key run accepted')
+                    arrays=[Sequence(p.to_bytes(8,'big')+TreeHash.leaf(data.raw[p])
+                                     for p,t,_ in rows if t==s) for s in range(len(names))]
+                    merge=Merge(arrays,key=lambda row:row[:8]); truth=merge.materialize()
+                    forged=list(truth.rows)
+                    badrank=query[1]
+                    forged[badrank]=forged[badrank][:-1]+bytes([forged[badrank][-1]^1])
+                    invalid=Sequence(forged)
+                    entry,side,witnesses=merge.refute(invalid,badrank)
+                    guards=[[s,*payload[0][s],i] for s,i,_ in witnesses]
+                    frontier=snapshot._cut(guard_ranks(bound,guards))
+                    bad_proof=[entry,side,guards,frontier]
+                    require(refutation(bound,names,invalid.pin,badrank,bad_proof),'source-authorized fault was missed')
+                    try:
+                        refutation(bound,names,truth.pin,badrank,bad_proof)
+                    except ValueError:
+                        negative+=1
+                    else:
+                        raise ValueError('correct materialization was falsely refuted')
+                    public_bad=[*expected[:-1],['bad',badrank,*invalid.pin]]
+                    bad_wire=[BAD,*full[1:-1],bad_proof]
+                    require(independent_process(case,kind,public_bad,encode(bad_wire)) is True,
+                            'independent source-bound refutation failed')
+                    bad_process+=1
+                    fault=dict(parent=invalid.pin[1].hex(),children=len(guards),evidence=bill(bad_proof),
+                               full_cold=bill(bad_wire),native_tokens=len(frontier))
                 checked+=1
                 measures.append(dict(request=query,occurrences=len(wanted),raw_bytes=sum(map(len,payload[-1])),
                                      original_bplus_tokens=len(payload[2]),evidence=bill(payload),full_cold=bill(full),
                                      all_selected_postings_cold=full_control))
             roles.append(dict(kind=kind,epoch=e,cut=cut.size,original_occurrences=cut.count,
-                              source_rows_in_union=total,queries=measures))
+                              source_rows_in_union=total,queries=measures,altered_parent_fault=fault,
+                              original_raw_bodies_without_authority=bill(list(data.raw[:cut.size]))))
     result=dict(case=case,cut=end,raw_signed_scope=data.signature[0],roles=roles,
                 receipt_bytes=len(proof_bytes),approved_image=image,checked=checked,rejected=negative,
-                separate_process_validations=process)
+                separate_process_validations=process,detached_parent_refutations=bad_process)
     # The signed authority may represent its log identifier as bytes.
     result['raw_signed_scope']=str(result['raw_signed_scope'])[:120]
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/f'certified-{case}{end}.json').write_text(json.dumps(result,indent=2)+'\n')
-    print(case,end,checked,negative,process,flush=True)
+    print(case,end,checked,negative,process,bad_process,flush=True)
 
 
 if __name__=='__main__':
