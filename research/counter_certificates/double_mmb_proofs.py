@@ -68,8 +68,8 @@ def path(n, index):
 
 
 class Bank:
-    def __init__(self, original_leaf_digests):
-        self.atoms = [keccak256(b'\0'+v) for v in original_leaf_digests]
+    def __init__(self, inputs, *, prepared_atoms=False):
+        self.atoms = list(inputs) if prepared_atoms else [keccak256(b'\0'+v) for v in inputs]
         self.words = {}
         self.calls = 0
 

@@ -1,18 +1,23 @@
 ;; Wrap the pinned authors' ordinary linked-peaks manager. The only optional
 ;; shortcut supplies the exact Keccak value of two previously available peaks.
 (require '[linked-peaks :as stock] '[state :as st] '[hashing :as h] '[clojure.string :as str])
-(import '[java.io BufferedOutputStream DataOutputStream FileOutputStream BufferedWriter FileWriter]
-        '[java.nio.file Files Paths] '[java.util HexFormat Arrays])
+(import '[java.io BufferedInputStream FileInputStream BufferedOutputStream DataOutputStream FileOutputStream BufferedWriter FileWriter]
+        '[java.util HexFormat])
 
 (let [[source cnt prefix mode query-path] *command-line-args*
       n (Long/parseLong cnt)
-      leaves (when-not (= source "scale") (Files/readAllBytes (Paths/get source (make-array String 0))))
+      input (when-not (= source "scale") (BufferedInputStream. (FileInputStream. source)))
       hex (HexFormat/of)
       at (fn [i]
-           (let [msg (byte-array 33)]
-             (System/arraycopy leaves (* 32 (dec i)) msg 1 32)
+           (let [raw (.readNBytes ^BufferedInputStream input 32) msg (byte-array 33)]
+             (assert (= 32 (alength raw)))
+             (System/arraycopy raw 0 msg 1 32)
              (.formatHex hex (h/keccak256 msg))))
-      tags (if leaves (into-array String (map at (range 1 (inc n)))) nil)
+      tags (when input (make-array String n))
+      allowed (volatile! 1)
+      offer (fn [i] (when tags (when-not (aget tags (dec i)) (aset tags (dec i) (at i))))
+                       (vreset! allowed i))
+      _ (offer 1)
       queries (group-by first (map #(mapv parse-long (str/split % #" ")) (str/split-lines (slurp query-path))))
       ordinary stock/hash-union
       stock-leaf h/leaf-hash
@@ -25,13 +30,17 @@
                  (apply ordinary xs)))
       early (= mode "early")]
   (h/with-backend :keccak
-    (with-redefs [h/leaf-hash (if tags (fn [i] (aget tags (dec i))) stock-leaf)
+    (with-redefs [h/leaf-hash (if tags
+                                    (fn [i] (assert (<= 1 i @allowed)) (or (aget tags (dec i))
+                                                                            (throw (Exception. "future leaf"))))
+                                    stock-leaf)
                   stock/hash-union (if early cached ordinary)]
       (stock/reset-all)
       (with-open [roots (BufferedOutputStream. (FileOutputStream. (str prefix ".roots")))
                   prices (DataOutputStream. (BufferedOutputStream. (FileOutputStream. (str prefix ".work"))))
                   paths (BufferedWriter. (FileWriter. (str prefix ".paths")))]
         (doseq [i (range 1 (inc n))]
+          (offer i)
           (reset! st/hash-count 0)
           (vreset! consumed 0)
           (let [started (System/nanoTime)
@@ -58,4 +67,5 @@
           (doseq [[_ pos] (get queries i)]
             (let [p (stock/membership-proof-leaf (inc pos) (st/current-atom-states))
                   cs (remove h/phantom? (:co-path p))]
-              (.write paths (str i " " pos " " (:node p) " " (str/join "," cs) "\n")))))))))
+              (.write paths (str i " " pos " " (:node p) " " (str/join "," cs) "\n"))))))))
+  (when input (assert (= -1 (.read ^BufferedInputStream input))) (.close ^BufferedInputStream input)))
