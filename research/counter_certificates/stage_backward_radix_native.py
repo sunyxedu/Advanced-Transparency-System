@@ -28,6 +28,20 @@ from vindex_external_audit import verify_lookup
 AREA = Path("tmp/backward-radix-native-cpu-2026-11-25")
 
 
+def name_requests(folder):
+    data = (folder/"requests").read_bytes()
+    assert data[:8] == b"RdCPUq01"
+    result = bytearray(b"RdCPUq02"+data[8:12])
+    cursor = 12
+    for _ in range(int.from_bytes(data[8:12],"big")):
+        length = int.from_bytes(data[cursor+20:cursor+22],"big")
+        result.extend(data[cursor:cursor+12])
+        result.extend(data[cursor+20:cursor+22+length])
+        cursor += 22+length
+    assert cursor == len(data)
+    (folder/"named-requests").write_bytes(result)
+
+
 def save_full(path, bank, tables):
     dictionary = {}
     offsets = [0]
@@ -132,6 +146,7 @@ def stage(case):
     finally:
         original.close()
     (dest/"requests").write_bytes(request)
+    name_requests(dest)
     bank = arc.bank
     write_bank(dest/"bank",bank)
     coord_width = bytes_for(bank[-1].slots)

@@ -69,17 +69,21 @@ static void proof_wire(const std::vector<Frame>& frames,Bytes& out){
         head(out,4,f.tp);for(unsigned j=0;j<f.tp;++j)hash_field(out,f.table_path[j]);
     }
 }
-struct Question {U epoch,seq,slot;std::string_view key;};
+struct Question {U epoch,seq,slot;std::string_view key;bool has_slot;};
 class Questions {
     File file;
 public:
     std::vector<Question> items;
     explicit Questions(const std::string& path):file(path){
-        auto r=file.bytes;magic(r,"RdCPUq01");U n=be(r.at(8,4),4),p=12;items.reserve(n);
+        auto r=file.bytes;bool has_slot=!std::memcmp(r.at(0,8),"RdCPUq01",8);
+        if(!has_slot)magic(r,"RdCPUq02");
+        U n=be(r.at(8,4),4),p=12;items.reserve(n);
         for(U j=0;j<n;++j){
-            U e=be(r.at(p,4),4),seq=be(r.at(p+4,8),8),slot=be(r.at(p+12,8),8),size=be(r.at(p+20,2),2);p+=22;
+            U e=be(r.at(p,4),4),seq=be(r.at(p+4,8),8);p+=12;
+            U slot=0;if(has_slot){slot=be(r.at(p,8),8);p+=8;}
+            U size=be(r.at(p,2),2);p+=2;
             auto key=std::string_view(reinterpret_cast<const char*>(r.at(p,size)),size);p+=size;
-            items.push_back({e,seq,slot,key});
+            items.push_back({e,seq,slot,key,has_slot});
         }
         test(p==r.n,"trailing original questions");
     }
@@ -90,11 +94,11 @@ struct Scratch {
     std::vector<U> ids;
     std::vector<WaveRange> parts,next;
     std::vector<Frame> frames;
-    Bytes wire;
+    Bytes wire,body_input;
     U footprint()const{
         return (terms.capacity()+leaves.capacity())*sizeof(Hash)+live.capacity()+
             ids.capacity()*sizeof(U)+(parts.capacity()+next.capacity())*sizeof(WaveRange)+
-            frames.capacity()*sizeof(Frame)+wire.capacity();
+            frames.capacity()*sizeof(Frame)+wire.capacity()+body_input.capacity();
     }
 };
 class Producer {
@@ -106,6 +110,7 @@ class Producer {
     std::unique_ptr<File> columns;
     std::unique_ptr<Names> names;
     std::unique_ptr<Values> values;
+    bool lean;
     std::vector<Layout> layouts;
     std::vector<std::vector<Hash>> defaults;
     Hash empty=nil();
@@ -148,7 +153,8 @@ class Producer {
         }
     }
 public:
-    explicit Producer(const std::string& path,const std::string& mode):bank(path+"/bank"){
+    explicit Producer(const std::string& path,const std::string& mode):
+        bank(path+(mode.find("lean")!=std::string::npos?"/row-roots":"/bank")),lean(mode.find("lean")!=std::string::npos){
         if(mode.find("self")==std::string::npos)coords=std::make_unique<Coords>(path+"/coords",bank.n);
         if(mode.starts_with("wave"))wave=std::make_unique<Wave>(path+"/wavelet",bank.n);
         else literal=std::make_unique<Literal>(path+"/literal",bank.n);
@@ -158,7 +164,7 @@ public:
         }
         if(mode.find("names")!=std::string::npos||mode.find("point")!=std::string::npos)
             names=std::make_unique<Names>(path+"/names");
-        if(mode.find("point")!=std::string::npos)values=std::make_unique<Values>(path+"/values",bank.n);
+        if(mode.find("point")!=std::string::npos)values=std::make_unique<Values>(path+(lean?"/lean-values":"/values"),bank.n);
         Metric init;unsigned maxbits=std::max(1u,bwidth(metadata(bank.n,init).second-1));
         std::vector<Hash> zero{empty};
         for(unsigned i=0;i<8;++i)zero.push_back(pair_hash("RdTab001",zero.back(),zero.back(),init));
@@ -169,16 +175,26 @@ public:
             defaults.push_back(std::move(z));
         }
     }
-    U name_ram()const{return names?names->ram():0;}
+    U prepared_bytes()const{
+        U bytes=layouts.capacity()*sizeof(Layout)+defaults.capacity()*sizeof(defaults[0]);
+        for(const auto& l:layouts)bytes+=l.buffers();
+        for(const auto& z:defaults)bytes+=z.capacity()*sizeof(Hash);
+        return bytes+(names?names->ram():0)+(wave?wave->buffers():0);
+    }
     void prove(const Question& q,Scratch& w,Metric& m)const{
         w.frames.clear();U seq=q.seq,target=q.slot;
-        if(names){target=names->predecessor(q.key,metadata(seq,m).second);test(target==q.slot,"wrong historical predecessor");}
+        if(names){
+            test(!q.has_slot,"a complete name query must not supply its numeric slot");
+            target=names->predecessor(q.key,metadata(seq,m).second);
+        }else test(q.has_slot,"missing numerical slot request");
         while(seq){
             auto [y,size]=metadata(seq,m);test(y<size&&size<=seq,"bad original state geometry");
             unsigned bits=std::max(1u,bwidth(size-1));
             test(bits<=layouts.size(),"unexpected allocated width");const auto& l=layouts[bits-1];
             w.frames.emplace_back();auto& f=w.frames.back();++m.hops;
-            f.i=seq;f.y=y;f.slots=size;f.body=bank.body(seq);f.terminal=(target==y||target>=size);
+            f.i=seq;f.y=y;f.slots=size;
+            f.body=lean?body_digest(values->read(seq,y,*names),w.body_input,m):bank.body(seq);
+            f.terminal=(target==y||target>=size);
             if(f.terminal&&columns){
                 f.columns=hash_at(columns->bytes,32*(seq-1));++m.stored;break;
             }
@@ -252,8 +268,14 @@ public:
         for(unsigned bits=1;bits<=64;++bits)layouts.emplace_back(bits);
         Metric setup;post_empty=digest(nullptr,0,setup);
     }
+    U prepared_bytes()const{
+        U bytes=layouts.capacity()*sizeof(Layout);
+        for(const auto& l:layouts)bytes+=l.buffers();
+        return bytes;
+    }
     void check(const Question& q,Region wire,Scratch& w,Metric& m,bool named)const{
         auto pin=pins.bytes.cut(12+72*q.epoch,72);test(be(pin.at(0,8),8)==q.seq,"wrong old publication");
+        test(named!=q.has_slot,"incorrect old-query interface");
         w.frames.clear();Parse p(wire);U target=q.slot;std::optional<Hash> reference;
         if(named){
             test(p.number(4)==3,"bad name opening");target=p.number(0);test(p.number(4)==4,"bad original body");
@@ -359,6 +381,7 @@ static void old_wire(std::ostream& dest,const OldReply& r,const Bytes& proof){
         output(dest,r.pos,8);output(dest,r.base,8);output(dest,r.count,8);}
     send(dest,proof);
 }
+#include "vindex_pointonly_native.hpp"
 static void check_vindex(const Question& q,Region proof,const Hash& root,bool found,Hash value,Metric& m,Bytes& buf){
     std::string_view key=q.key;U pos=0;Hash current{};
     valid_name(key);
@@ -386,9 +409,11 @@ int main(int argc,char** argv)try{
     std::string base=argv[1],mode=argv[2];auto start=Clock::now();Scratch w;
     std::unique_ptr<Producer> producer;std::unique_ptr<Verifier> verifier;std::unique_ptr<File> feed,pins;
     std::unique_ptr<OriginalFiles> original;
+    std::unique_ptr<PointArchive> point_only;
     if(mode=="verify-radix"||mode=="verify-point"){verifier=std::make_unique<Verifier>(base+"/pins");feed=std::make_unique<File>(argv[6]);}
     else if(mode=="verify-vindex"){pins=std::make_unique<File>(base+"/pins");feed=std::make_unique<File>(argv[6]);}
     else if(mode=="raw-vindex")original=std::make_unique<OriginalFiles>(argv[6]);
+    else if(mode.starts_with("vpoint-"))point_only=std::make_unique<PointArchive>(base,argv[6],mode);
     else producer=std::make_unique<Producer>(base,mode);
     U init=delta(start),pos=0;Questions qs(argv[3]);std::ofstream work(argv[4],std::ios::binary),reply;
     if(std::string_view(argv[5])!="-")reply.open(argv[5],std::ios::binary);
@@ -405,22 +430,26 @@ int main(int argc,char** argv)try{
         }
         OldReply old_reply{};auto wall=Clock::now();U before=cpu();
         if(producer)producer->prove(q,w,m);
-        else if(original)old_reply=original->lookup(q,w.wire,m);
+        else if(original){test(!q.has_slot,"unexpected VIndex result hint");old_reply=original->lookup(q,w.wire,m);}
+        else if(point_only){test(!q.has_slot,"unexpected VIndex result hint");old_reply=point_only->lookup(q,w.wire,m);}
         else if(verifier)verifier->check(q,bytes,w,m,mode=="verify-point");
         else{
+            test(!q.has_slot,"unexpected VIndex result hint");
             test(root==hash_at(pins->bytes,12+72*q.epoch+40),"unlicensed original VIndex root");
             check_vindex(q,bytes,root,found,value,m,w.wire);
         }
-        U taken=cpu()-before,lat=delta(wall);U size=producer||original?w.wire.size():bytes.n;
+        U taken=cpu()-before,lat=delta(wall);U size=producer||original||point_only?w.wire.size():bytes.n;
         for(U x:{taken,lat,m.hops,m.sha,m.blocks,m.ordinals,m.rank,m.select,m.stored,size})output(work,x,8);
         if(reply.is_open()){
-            if(original)old_wire(reply,old_reply,w.wire);else send(reply,w.wire);
+            if(original||point_only)old_wire(reply,old_reply,w.wire);else send(reply,w.wire);
         }
     }
     if(feed)test(pos==feed->bytes.n,"unconsumed verifier inputs");
     rusage info{};getrusage(RUSAGE_SELF,&info);
     U highwater=0;std::ifstream status("/proc/self/status");std::string line;
     while(std::getline(status,line))if(line.starts_with("VmHWM:")){highwater=std::stoull(line.substr(6));break;}
-    std::cout<<init<<' '<<w.footprint()+(original?original->scratch():0)<<' '<<(producer?producer->name_ram():0)<<' '<<info.ru_maxrss
+    U extra=point_only?point_only->scratch():(original?original->scratch():0);
+    U prepared=point_only?point_only->ram():(producer?producer->prepared_bytes():(verifier?verifier->prepared_bytes():0));
+    std::cout<<init<<' '<<w.footprint()+extra<<' '<<prepared<<' '<<info.ru_maxrss
              <<' '<<info.ru_minflt<<' '<<info.ru_majflt<<' '<<highwater<<'\n';return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

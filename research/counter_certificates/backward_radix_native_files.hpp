@@ -50,6 +50,11 @@ struct Layout {
             if(bit<levels[i].z+levels[i].b)return i;
         throw std::runtime_error("unrepresentable historical slot");
     }
+    U buffers()const{
+        U n=levels.capacity()*sizeof(Level)+dir.capacity()*sizeof(DirFork)+paths.capacity()*sizeof(paths[0]);
+        for(const auto& path:paths)n+=path.capacity()*sizeof(unsigned);
+        return n;
+    }
 };
 inline unsigned digit(U slot,const Level& l){return unsigned((slot>>l.z)&(l.n-1));}
 inline U parent_prefix(U slot,const Level& l){return l.z+l.b>=64?0:slot>>(l.z+l.b);}
@@ -58,15 +63,16 @@ inline unsigned valid(U slots,U slot,const Level& l){
     return unsigned(std::min<U>(l.n,((slots-1)>>l.z)+1-base));
 }
 class Bank {
-    File f;
+    File f;bool roots_only;
 public:
     U n;
     explicit Bank(const std::string& path):f(path){
-        auto r=f.bytes;magic(r,"BRBANK01");n=be(r.at(8,8),8);
-        test(n && r.n==16+64*n,"invalid digest planes");
+        auto r=f.bytes;roots_only=!std::memcmp(r.at(0,8),"RdOnly01",8);
+        if(!roots_only)magic(r,"BRBANK01");
+        n=be(r.at(8,8),8);test(n && r.n==16+(roots_only?32:64)*n,"invalid digest planes");
     }
     Hash root(U i)const{test(i && i<=n,"bad row digest index");return hash_at(f.bytes,16+32*(i-1));}
-    Hash body(U i)const{test(i && i<=n,"bad row body index");return hash_at(f.bytes,16+32*(n+i-1));}
+    Hash body(U i)const{test(!roots_only&&i&&i<=n,"bad row body index");return hash_at(f.bytes,16+32*(n+i-1));}
 };
 class Coords {
     File f;unsigned a;U n;
@@ -193,6 +199,7 @@ public:
             planes.push_back({c,d,n-le(c.at(blocks*a,a),a)});
         }
     }
+    U buffers()const{return planes.capacity()*sizeof(Plane);}
     std::pair<U,U> row(U i,Metric& m)const {
         U here=i-1,lo=0,hi=i,slot=0,largest=0;
         for(unsigned lev=0;lev<height;++lev){
@@ -267,15 +274,22 @@ struct Body {
     Hash post;
 };
 class Values {
-    File file;unsigned a,b;U n;
+    File file;unsigned a,b,bits=0;U n;bool lean;Region scalars{},ids{},pool{};
 public:
     Values(const std::string& path,U rows):file(path){
-        auto r=file.bytes;magic(r,"RdVal001");n=be(r.at(8,8),8);a=*r.at(16,1);b=*r.at(17,1);
-        test(n==rows&&a&&a<=8&&b&&b<=8&&r.n==18+n*(a+b+32),"wrong original value plane");
+        auto r=file.bytes;lean=!std::memcmp(r.at(0,8),"RdVal002",8);if(!lean)magic(r,"RdVal001");
+        n=be(r.at(8,8),8);a=*r.at(16,1);b=*r.at(17,1);
+        test(n==rows&&a&&a<=8&&b&&b<=8,"wrong original value plane");
+        if(!lean){test(r.n==18+n*(a+b+32),"invalid interleaved value bytes");return;}
+        U unique=be(r.at(18,8),8);bits=*r.at(26,1);test(bits<=64&&unique<=n,"bad indexed POST roots");
+        scalars=r.cut(27,n*(a+b));U start=27+scalars.n;
+        ids=r.cut(start,(bits*n+7)/8);pool=r.cut(start+ids.n,32*unique);
+        test(start+ids.n+pool.n==r.n,"bad indexed value bounds");
     }
     Body read(U seq,U slot,const Names& names)const{
-        auto r=file.bytes.cut(18+(seq-1)*(a+b+32),a+b+32);
-        return {names.name(slot),names.name(le(r.at(0,a),a)),le(r.at(a,b),b),hash_at(r,a+b)};
+        auto r=lean?scalars.cut((seq-1)*(a+b),a+b):file.bytes.cut(18+(seq-1)*(a+b+32),a+b+32);
+        Hash post=lean?hash_at(pool,32*(bits?field(ids,seq-1,bits):seq-1)):hash_at(r,a+b);
+        return {names.name(slot),names.name(le(r.at(0,a),a)),le(r.at(a,b),b),post};
     }
 };
 }

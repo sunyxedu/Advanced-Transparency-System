@@ -22,6 +22,9 @@ ARMS = ("raw-vindex","vindex-full","vindex-full-expanded","vindex-global",
         "full","literal","literal-columns","wavelet","wavelet-columns","wavelet-self","wavelet-self-columns",
         "full-point","literal-columns-point","wavelet-columns-point","wavelet-self-columns-point",
         "verify-vindex","verify-radix","verify-point")
+POINT_ARMS = ("raw-vindex","full-point","wavelet-self-point","wavelet-self-columns-point",
+              "wavelet-self-lean-point","wavelet-self-lean-columns-point","vpoint-full","vpoint-full-hot",
+              "vpoint-branches","vpoint-branches-hot","vpoint-global-hot","vpoint-budget","vpoint-budget-hot")
 FIELDS = ("cpu_ns","wall_ns","hops","fresh_sha","sha_blocks","ordinal_fields",
           "wavelet_rank","wavelet_select","stored_words","proof_bytes")
 MEASURE = Struct(">10Q")
@@ -30,7 +33,7 @@ FLAGS = ["-O3","-march=native","-std=c++20","-Wall","-Wextra","-Werror","-Wno-de
 
 def build():
     local = Path(__file__).resolve().parent
-    files = [local/name for name in ("backward_radix_native_bench.cpp","backward_radix_native_files.hpp",
+    files = [local/name for name in ("backward_radix_native_bench.cpp","backward_radix_native_files.hpp","vindex_pointonly_native.hpp",
                                      "vindex_native_lifetime_reader.hpp")]
     fingerprint = sha256(b"".join(p.read_bytes() for p in files)+repr(FLAGS).encode()+
                          subprocess.check_output(["c++","--version"])).hexdigest()
@@ -50,7 +53,7 @@ def doubled(data):
 
 
 def protocol(arm):
-    if "vindex" in arm:
+    if "vindex" in arm or arm.startswith("vpoint-"):
         return "vindex"
     if "point" in arm:
         return "point"
@@ -74,13 +77,25 @@ def physical(arm,case,base,current):
         return dict(pins_bytes=sizes["pins"],other="serialized verification workload only")
     if arm=="raw-vindex":
         return {k:(base/k).stat().st_size for k in ("nodes","roots","values","keys")}
+    if arm.startswith("vpoint-"):
+        old = OLD_RUNS/case
+        files = {"routing/common":old/"routing/common","routing/rank-derived":old/"routing/rank-derived",
+                 "post/keys":old/"post/keys","vpoint-values":AREA/case/"vpoint-values"}
+        if "budget" in arm:
+            files["vpoint-budget"] = AREA/case/"vpoint-budget"
+        elif "branches" in arm:
+            files["vpoint-branches"] = AREA/case/"vpoint-branches"
+        else:
+            which = "global" if "global" in arm else "full"
+            files["banks/"+which] = old/"banks"/which
+        return {k:p.stat().st_size for k,p in files.items()}
     if arm.startswith("vindex-"):
         old = OLD_RUNS/case
         bank = "global" if arm=="vindex-global" else "full"
         return {str(p.relative_to(old)):p.stat().st_size for p in
                 [old/"routing/common",old/"routing/rank-derived",old/"banks"/bank,
                  old/"post/keys",old/"post/positions",old/"post/perfect"]}
-    required = ["bank"]
+    required = ["row-roots" if "lean" in arm else "bank"]
     if "self" not in arm:
         required.append("coords")
     if arm.startswith("full"):
@@ -90,8 +105,8 @@ def physical(arm,case,base,current):
     if "columns" in arm:
         required.append("columns")
     if "point" in arm:
-        required.extend(("names","values"))
-    return {k:sizes[k] for k in required}
+        required.extend(("names","lean-values" if "lean" in arm else "values"))
+    return {k:sizes[k] if k in sizes else (AREA/case/k).stat().st_size for k in required}
 
 
 def summary(values):
@@ -108,9 +123,10 @@ def control(case, arm, binary, old_binary, cpu, folder, temp, warm, measure, spo
         bank = "global" if arm=="vindex-global" else "full"
         cmd = [old_binary,old/"routing",old/"post",old/"banks"/bank,kind,warm["old"],measure,spool]
     else:
-        actual = (inputs[mode] if arm.startswith("verify") else
+        actual = (inputs[mode] if arm.startswith("verify") else OLD_RUNS/case if arm.startswith("vpoint-") else
                   (LARGE if case=="go" else OLD/NAMES[case]/"dated") if arm=="raw-vindex" else "-")
-        cmd = [binary,folder,arm,warm["new"],measure,"-" if arm.startswith("verify") else spool,actual]
+        qfile = warm["new"] if mode=="radix" else warm["named"]
+        cmd = [binary,folder,arm,qfile,measure,"-" if arm.startswith("verify") else spool,actual]
     info = subprocess.check_output(["taskset","-c",str(cpu),*cmd],text=True)
     metadata = list(map(int,info.split()))
     if not arm.startswith("verify"):
@@ -149,31 +165,59 @@ def tamper(case,folder,temp,binary,cpu,arm):
         data[3+n] ^= 1
     bad = temp/"corrupt"
     bad.write_bytes(data)
-    res = subprocess.run(["taskset","-c",str(cpu),binary,folder,arm,folder/"requests",temp/"bad.m","-",bad],
+    qfile = folder/("requests" if mode=="radix" else "named-requests")
+    res = subprocess.run(["taskset","-c",str(cpu),binary,folder,arm,qfile,temp/"bad.m","-",bad],
                          capture_output=True,text=True)
     assert res.returncode==1 and res.stderr,(case,arm)
     return res.stderr.strip()
 
 
-def run(case,rounds,cpu,binary,old_binary):
+def isolated_files(case,folder,temp,binary,cpu,arm):
+    query = temp/"one-name"
+    original = (folder/"named-requests").read_bytes()
+    name_length = int.from_bytes(original[24:26],"big")
+    query.write_bytes(original[:8]+(1).to_bytes(4,"big")+original[12:26+name_length])
+    logfile = temp/"opens"
+    old = OLD_RUNS/case
+    subprocess.run(["strace","-qq","-e","trace=openat","-o",logfile,"taskset","-c",str(cpu),binary,
+                    folder,arm,query,temp/"fs.measure","-",old if arm.startswith("vpoint") else "-"],
+                   check=True,stdout=subprocess.DEVNULL)
+    roots = {folder.resolve(),old.resolve()}
+    opened = set()
+    for line in logfile.read_text().splitlines():
+        if "O_RDONLY" not in line or '"' not in line:
+            continue
+        file = Path(line.split('"',2)[1]).resolve()
+        if file!=query.resolve() and any(root in file.parents for root in roots):
+            opened.add(file)
+    expected = ({folder/k for k in ("row-roots","wavelet","lean-values","names")} if not arm.startswith("vpoint")
+                else {folder/"vpoint-budget",folder/"vpoint-values",old/"post/keys",old/"routing/common",old/"routing/rank-derived"})
+    assert opened=={f.resolve() for f in expected},(arm,opened,expected)
+    return sorted(str(p.relative_to(Path.cwd())) for p in opened)
+
+
+def run(case,rounds,cpu,binary,old_binary,point_only=False):
     folder = AREA/case
     meta = json.loads((folder/"manifest.json").read_bytes())
     base = LARGE if case=="go" else OLD/NAMES[case]/"dated"
     hits = [f for f,_ in scan_vindex((folder/"vindex-answers").read_bytes())]
     assert len(hits)==meta["queries"] and sum(hits)==meta["hits"]
-    samples = {arm:[] for arm in ARMS}
-    resource = {arm:[] for arm in ARMS}
+    arms = POINT_ARMS if point_only else ARMS
+    samples = {arm:[] for arm in arms}
+    resource = {arm:[] for arm in arms}
     with TemporaryDirectory(dir=folder) as directory:
         temp = Path(directory)
-        warm = {"old":temp/"old.q","new":temp/"new.q"}
-        for k,source in [("old","vindex-queries"),("new","requests")]:
+        warm = {"old":temp/"old.q","new":temp/"new.q","named":temp/"named.q"}
+        for k,source in [("old","vindex-queries"),("new","requests"),("named","named-requests")]:
             warm[k].write_bytes(doubled((folder/source).read_bytes()))
         inputs = {p:temp/(p+".gold") for p in ("vindex","point","radix")}
         for p,path in inputs.items():
             data = (folder/(p+"-answers")).read_bytes()
             path.write_bytes(data+data)
-        rejected = {arm:tamper(case,folder,temp,binary,cpu,arm) for arm in ARMS if arm.startswith("verify")}
-        schedule = list(ARMS)
+        rejected = {arm:tamper(case,folder,temp,binary,cpu,arm) for arm in arms if arm.startswith("verify")}
+        files_checked = ({arm:isolated_files(case,folder,temp,binary,cpu,arm) for arm in ("wavelet-self-lean-point","vpoint-budget-hot")}
+                         if point_only else {})
+        schedule = list(arms)
         Random(20261125).shuffle(schedule)
         for rep in range(rounds):
             order = schedule[rep//2:] + schedule[:rep//2]
@@ -188,7 +232,7 @@ def run(case,rounds,cpu,binary,old_binary):
                 samples[arm].append(sample)
                 resource[arm].append(info)
     results = {}
-    for arm in ARMS:
+    for arm in arms:
         groups = {}
         for group,s in samples[arm][0].items():
             groups[group] = {key:{stat:median(row[group][key][stat] for row in samples[arm]) for stat in met}
@@ -197,7 +241,7 @@ def run(case,rounds,cpu,binary,old_binary):
         results[arm] = dict(groups=groups,files=physical_bytes,resources=resource[arm],
                            measured_stage=("independent pinned verifier" if arm.startswith("verify") else
                             "complete native name statement" if "point" in arm or "vindex" in arm else "pre-resolved numeric slot"))
-    path = folder/"timing.json"
+    path = folder/("pointonly-timing.json" if point_only else "timing.json")
     path.write_text(json.dumps(dict(case=case,rounds=rounds,core=cpu,original_queries=len(hits),
        warmup="one identical full request pass immediately before each measured pass",
        unit="nanoseconds per one cold-statement, warm-file producer/verifier call on one thread",
@@ -208,7 +252,8 @@ def run(case,rounds,cpu,binary,old_binary):
        compiler=subprocess.check_output(["c++","--version"],text=True).splitlines()[0],
        openssl=subprocess.check_output(["openssl","version"],text=True).strip(),platform=platform.platform(),
        model=next(l.split(":",1)[1].strip() for l in Path("/proc/cpuinfo").read_text().splitlines() if l.startswith("model name")),
-       flags=FLAGS,negative_controls=rejected,measured=results),indent=2)+"\n")
+       smt_siblings=Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list").read_text().strip(),
+       flags=FLAGS,negative_controls=rejected,checked_read_only_inputs=files_checked,measured=results),indent=2)+"\n")
     print(case,len(hits),{arm:round(record["groups"]["all"]["cpu_ns"]["mean"]/1000,2)
                           for arm,record in results.items()},flush=True)
 
@@ -218,9 +263,13 @@ if __name__=="__main__":
     args.add_argument("cases",nargs="+",choices=NAMES)
     args.add_argument("--rounds",type=int,default=7)
     args.add_argument("--core",type=int,required=True)
+    args.add_argument("--point-only",action="store_true",help="compare original VIndex value-only archives and common reference arms")
+    args.add_argument("--all-controls",action="store_true",help="run both native comparison suites consecutively")
     a=args.parse_args()
     if a.core not in os.sched_getaffinity(0) or a.rounds<1:
         args.error("unavailable CPU or nonpositive repetitions")
     fresh,old=build(),build_original()
     for case in a.cases:
-        run(case,a.rounds,a.core,fresh,old)
+        run(case,a.rounds,a.core,fresh,old,a.point_only)
+        if a.all_controls and not a.point_only:
+            run(case,a.rounds,a.core,fresh,old,True)
