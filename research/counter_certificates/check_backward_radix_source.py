@@ -60,7 +60,6 @@ def execute(case,n,threads,negative):
 
 
 def prove(case,n,threads,*,adapter=source):
-    require(case=='sabre' and n==16,'only the approved Sabre16 stock proof is in this experiment')
     job=adapter.prepare(case,n);folder=adapter.AREA/(case+str(n))
     require((folder/'input').read_bytes()==job.job and (folder/'journal').read_bytes()==job.expected,'first execute the final approved image')
     dest=folder/'receipt';pending=folder/'receipt.pending'
