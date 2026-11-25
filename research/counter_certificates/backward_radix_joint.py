@@ -3,10 +3,9 @@
 from bisect import bisect_left,bisect_right
 from collections import defaultdict
 
-import birth_predecessors as births
 from backward_radix_rows import (ZERO,body_hash,digit,digit_layout,divergence,empty_table,fields,join,natural,
                                  row_hash,split_at,word)
-from backward_radix_service import POST_EMPTY
+from backward_radix_service import Archive,POST_EMPTY
 from compact_manifest_projection import natural as take_int
 from ct_semantic_index import varint
 from monotone_graph import Reader
@@ -79,8 +78,8 @@ class Words:
 
 def trace(archive,epoch,names,lookup):
     seq=archive.cuts[epoch]
-    start=archive.bank[seq-1]
-    targets=[archive.ids[births.at(archive.births,name,start.slots-1)] for name in names]
+    target=getattr(archive,'target',None)
+    targets=[target(epoch,name) if target else Archive.target(archive,epoch,name) for name in names]
     edges=defaultdict(lambda:defaultdict(dict))
     end={}
     materials={}

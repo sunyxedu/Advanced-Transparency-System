@@ -83,11 +83,15 @@ class Archive:
         self.cuts.append(len(self.bank))
         return self.writer.last
 
-    def key(self,epoch,key,lookup=None):
+    def target(self,epoch,key):
         require(type(key) is bytes and natural(epoch) and epoch<len(self.cuts),"bad historical literal query")
         seq=self.cuts[epoch]
         pred=births.at(self.births,key,self.bank[seq-1].slots-1)
-        target=self.ids[pred]
+        return self.ids[pred]
+
+    def key(self,epoch,key,lookup=None):
+        target=self.target(epoch,key)
+        seq=self.cuts[epoch]
         if lookup is None:
             require(self.tables is not None,"no private address locator")
             lookup=lambda row:self.tables[row.seq-1]
@@ -95,7 +99,7 @@ class Archive:
         last=hops[-1][0]
         require(self.bank[last-1].slot==target,"private search lost the issued predecessor")
         body=self.bodies[last-1]
-        return [target,body.wire(),hops],body if pred==key else None
+        return [target,body.wire(),hops],body if body.name==key else None
 
     def window(self,epoch,key,lo,hi,latest,lookup=None):
         require(0<=lo<=hi<=self.ends[epoch] and type(latest) is bool,"invalid posting window")
