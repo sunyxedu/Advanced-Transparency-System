@@ -139,10 +139,11 @@ def build(name,format="typed"):
         gold.append(answer_hash(ans));native.append(sha256(encode(win)).digest())
     (root/"reference").write_bytes(encode([plan,[c.fields() for c in cuts],gold,journal,signed,native]))
     begin,cpu=perf_counter(),process_time()
-    require(format in ("typed","geometry","implicit","relation"),"unknown physical token format")
+    repair=int(format[6:]) if format.startswith("repair") and format[6:].isdecimal() else None
+    require(format in ("typed","geometry","implicit","relation") or repair is not None,"unknown physical token format")
     fields=write(root/("archive" if format=="typed" else format),publisher,rows,cuts,role,
-                 geometry=False if format=="typed" else "implicit" if format=="relation" else format,
-                 clock_format="auto" if format=="relation" else "relative")
+                 geometry=False if format=="typed" else "implicit" if format=="relation" or repair is not None else format,
+                 clock_format="auto" if format=="relation" or repair is not None else "relative",repair_budget=repair)
     price=stats(begin,cpu)
     fields.update(source=orig,compile=compilation,physical_build=price,raw_records=len(rows),keys=len(posts),
                   events=len(publisher.history.events),epochs=len(dates),original_signed_size=signed,

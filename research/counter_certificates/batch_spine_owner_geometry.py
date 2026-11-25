@@ -3,16 +3,17 @@
 from bisect import bisect_left
 from functools import lru_cache
 
-from batch_spine_hashes import BRANCH, LEAF, NIL, SPINE_EXIT, layout_for
-from batch_spine_history import Token
+from batch_spine_hashes import BRANCH, LEAF, NIL, SPINE_EXIT, layout_for,column_shape,directory,join
+from batch_spine_history import Token,table_tree
 from packed_digit_runs import require
-from vindex_dated_storage import _packed
+from vindex_dated_storage import _packed,_rank
 
 
-def sections(history,stride=32):
+def sections(history,stride=32,keep=None):
     _,bounds=layout_for(history.heads[-1].slots,history.profile)
     levels={h:j for j,h in enumerate(bounds)}
     seeds=[];values=bytearray();sizes=[];kinds=[0,0,0]
+    flags=[]
     seen=set();previous=None;previous_epoch=None
     for e,s,mask in history.events:
         if previous_epoch==e:
@@ -28,7 +29,10 @@ def sections(history,stride=32):
             kinds[t.kind]+=1
             if h:
                 require(t.kind in (BRANCH,SPINE_EXIT),"invalid branch aggregate")
-                seeds.append(levels[h]);values.extend(t.value);count+=1
+                seeds.append(levels[h]);count+=1
+                retained=keep is None or history.owners[key] in keep
+                flags.append(retained)
+                if retained:values.extend(t.value)
         sizes.append(count)
         previous_epoch=e;previous=s
     require(len(seen)==len(history.owners),"some typed native owners have no first change")
@@ -40,6 +44,7 @@ def sections(history,stride=32):
         if i<len(sizes):prefix+=sizes[i]
     fields=dict(markers=(bytes(markers),[len(sizes)+1,len(seeds)]),marker_samples=_packed(samples),
                 owned_levels=_packed(seeds),values=(bytes(values),[]))
+    if keep is not None:fields["kept"]=_rank(flags)
     return fields,kinds
 
 
@@ -50,6 +55,8 @@ class Geometry:
         _,self.bounds=layout_for(archive.dictionary+1,archive.profile)
         self.indices={v:i for i,v in enumerate(self.bounds)}
         self.cache=[]
+        self.in_progress=set()
+        self.repairs=0
         for method in ("interval","extent","prefix_count"):
             f=lru_cache(maxsize=512)(getattr(self,"_"+method))
             setattr(self,method,f);self.cache.append(f)
@@ -125,7 +132,7 @@ class Geometry:
             if a.number("owned_levels",mid)<target:lo=mid+1
             else:hi=mid
         require(lo<end and a.number("owned_levels",lo)==target,"missing typed aggregate at this change")
-        return a.digest("values",lo)
+        return lo
 
     def implicit_aggregate(self,e,top,lo,hi,first):
         a=self.archive
@@ -141,7 +148,38 @@ class Geometry:
                 hi=bisect_left(a.event_slots,high,lo,hi)
         start=self.prefix_count(lo)
         require(depth>0 and start+depth<=self.prefix_count(lo+1),"invalid implied aggregate address")
-        return a.meta.digest("values",start+depth-1)
+        return start+depth-1
+
+    def value(self,e,top,bottom,slot,index):
+        a=self.archive
+        if "kept" not in a.meta.tables:return a.meta.digest("values",index)
+        rank=a.meta.rank("kept",index)
+        if rank>(a.meta.rank("kept",index-1) if index else 0):return a.meta.digest("values",rank-1)
+        key=e,top,slot>>top
+        require(key not in self.in_progress,"noncausal aggregate restoration")
+        self.in_progress.add(key)
+        try:
+            shape,_=layout_for(a.slots[e],a.profile)
+            is_fork=top==bottom
+            stop=self.indices[top]
+            lo=stop-1 if is_fork else self.indices[bottom]
+            roots=[]
+            for z,b in shape[lo:stop]:
+                p=slot>>(z+b)
+                masked=None if is_fork else (slot>>z)&((1<<b)-1)
+                vs=[]
+                for c in range(1<<b):
+                    child=None if c==masked else a.cell(e if is_fork else e-1,z,(p<<b)+c)
+                    if child is not None:
+                        (height,_),issued=child
+                        require(issued<e or is_fork and issued==e and height<=z,
+                                "invalid recursive historical reference")
+                    vs.append(NIL if child is None else a.label(*child))
+                roots.append(table_tree(vs)[1])
+            self.repairs+=1
+            return roots[0] if is_fork else directory(column_shape(len(roots)),roots,join)[0]
+        finally:
+            self.in_progress.remove(key)
 
     def token(self,handle,e):
         a=self.archive
@@ -151,7 +189,8 @@ class Geometry:
             require(j==i+1,"multiple changes for one literal in a publication")
             return Token(LEAF,e,0,0,first,a.state(e,first).digest())
         bottom=self.level(first,last)
-        value=(self.aggregate(i,top) if "owned_levels" in a.meta.tables else self.implicit_aggregate(e,top,i,j,first))
+        index=(self.aggregate(i,top) if "owned_levels" in a.meta.tables else self.implicit_aggregate(e,top,i,j,first))
+        value=self.value(e,top,bottom,first,index)
         if bottom==top:
             return Token(BRANCH,e,top,self.bounds[self.indices[top]-1],group,value)
         require(bottom<top,"invalid unary-owner extent")

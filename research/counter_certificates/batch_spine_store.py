@@ -85,7 +85,7 @@ def typed_sections(history):
     return fields,[kinds.count(LEAF),kinds.count(BRANCH),kinds.count(SPINE_EXIT)]
 
 
-def _export(folder,publisher,records,releases,authority,grain,raw_grain,names_block,geometry,clock_format):
+def _export(folder,publisher,records,releases,authority,grain,raw_grain,names_block,geometry,clock_format,repair_budget):
     history=publisher.history
     heads=history.heads;epochs=len(heads);profile=history.profile
     require(len(releases)==len(publisher.ends)==epochs and
@@ -109,9 +109,15 @@ def _export(folder,publisher,records,releases,authority,grain,raw_grain,names_bl
         last=stop
     nav=clock.write(folder,format=clock_format)
 
+    repair={}
+    keep=None
+    if repair_budget is not None:
+        require(geometry,"bounded aggregate restoration requires a geometric store")
+        from batch_spine_repair import choose
+        keep,repair=choose(history,repair_budget)
     if geometry:
         from batch_spine_owner_geometry import sections as owner_sections
-        sections,kinds=owner_sections(history)
+        sections,kinds=owner_sections(history,keep=keep)
         if geometry=="implicit":del sections["owned_levels"]
     else:
         sections,kinds=typed_sections(history)
@@ -125,15 +131,15 @@ def _export(folder,publisher,records,releases,authority,grain,raw_grain,names_bl
     config=[profile,epochs,len(names),sum(kinds),width,names_block]
     if geometry:config.append(32)
     meta=_write(folder/"directory",MAGIC,config,sections)
-    return dict(physical={p.name:p.stat().st_size for p in folder.iterdir()},common=shared,sections=meta,clock=nav,
+    return dict(physical={p.name:p.stat().st_size for p in folder.iterdir()},common=shared,sections=meta,clock=nav,repair=repair,
                 tokens=sum(kinds),leaves=kinds[0],branches=kinds[1],spines=kinds[2])
 
 
-def write(folder,publisher,records,releases,authority,*,grain=8,raw_grain=8,names_block=16,geometry=False,clock_format="auto"):
+def write(folder,publisher,records,releases,authority,*,grain=8,raw_grain=8,names_block=16,geometry=False,clock_format="auto",repair_budget=None):
     folder=Path(folder);folder.parent.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory(dir=folder.parent) as temp:
         out=Path(temp)/"complete";out.mkdir()
-        result=_export(out,publisher,records,releases,authority,grain,raw_grain,names_block,geometry,clock_format)
+        result=_export(out,publisher,records,releases,authority,grain,raw_grain,names_block,geometry,clock_format,repair_budget)
         _install(out,folder)
         return result
 
