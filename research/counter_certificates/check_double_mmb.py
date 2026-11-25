@@ -39,6 +39,8 @@ EXTRAS = [
 
 def installation():
     checkout, library = stock_installation()
+    require(subprocess.run(['git','-C',str(checkout),'diff','--quiet',COMMIT,'--','src']).returncode==0,
+            'patched upstream cryptographic source')
     for name, fingerprint in [('hashing.clj','e1881157a3c957c5870c74b0e6823e81d4e957c6e499df9f9a45ce8e52ab725f'),
                               ('linked_peaks.clj','f09a31b31f362471ae2562401999c5bccdeaf4570bc38ecc268ac8ba9ee5a8fb')]:
         require(sha256((checkout/'src'/name).read_bytes()).hexdigest()==fingerprint,'unapproved stock manager')
@@ -73,6 +75,15 @@ def stats(base):
     total=[spent+extra for spent,extra,_,_ in rows]
     return rows,dict(n=len(rows),work=sum(total),histogram=Counter(total),lookaheads=sum(r[1] for r in rows),
                      actual_echo_hits=sum(r[2] for r in rows))
+
+
+def prefix_debt(prior, after):
+    outstanding=0
+    histogram=Counter()
+    for old,new in zip(prior,after,strict=True):
+        outstanding+=sum(new[:2])-sum(old[:2])
+        histogram[outstanding]+=1
+    return histogram
 
 
 def rejected(call):
@@ -171,7 +182,8 @@ def check(case, *, reused=False, all_intermediate=True):
                 old_rfc_cuts=dates,manager_commit=COMMIT,original_leaf_bytes=sum(map(len,rows)),
                 bare_index_seed='Keccak256(0x00 || RFC leaf digest); same arrived source bytes',
                 original_root_authority='original RFC operator pin verified; MMB heads derived locally by both native managers',
-                original_stock=base,early=early,all_published_roots_sha256=sha256(stock).hexdigest(),
+                original_stock=base,early=early,observed_cumulative_extra_hashes=prefix_debt(prior,after),
+                all_published_roots_sha256=sha256(stock).hexdigest(),
                 independent_root_checks=len(check_dates),finite_lower_control=lower_checks,
                 stock_membership=path_tests,services=decisions,
                 issued_root_digest_bytes=len(stock),stock_paths_content_sha256=sha256(paths).hexdigest())
