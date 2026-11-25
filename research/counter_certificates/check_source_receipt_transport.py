@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 from subprocess import run
 import sys
@@ -88,19 +89,27 @@ def prepared(receipt):
     return {mode:min(items,key=lambda row:len(row[2])) for mode,items in variants.items()}
 
 
-def verify(cfg,questions,dispatch,packet,work,*,accept=True):
+def verify(cfg,questions,dispatch,packet,work,*,accept=True,bank=None,integrated=False,hash_cache=None):
     with TemporaryDirectory(dir=work) as tmp:
         p=Path(tmp);pub=p/"public.cbor"
-        pub.write_bytes(encode([cfg,questions,dispatch,str(BIN)]))
+        pub.write_bytes(encode([cfg,questions,dispatch,str(BIN),*([str(bank)] if bank is not None else [])]))
         if dispatch=="fused":
             # The unchanged application's installed relative registry and executable paths.
             for rel in ("tmp/horizon-projection-2026-11-21/sabre128/trust",
                         "tmp/fused-frequency-2026-11-25/approved/sabre/source.id",
                         "tmp/ct-semantic-vm-2026-11-18/target/release/ct-semantic-host",
                         "tmp/monotone-graph-2026-11-21/go-note/check"):
-                dst=p/rel;dst.parent.mkdir(parents=True,exist_ok=True);dst.symlink_to(REPO/rel)
+                dst=p/rel;dst.parent.mkdir(parents=True,exist_ok=True)
+                src=BIN if integrated and rel.endswith("/ct-semantic-host") else REPO/rel
+                dst.symlink_to(src)
         start=perf_counter()
-        proc=run([sys.executable,READER,pub],input=packet,cwd=p,capture_output=True)
+        env=dict(os.environ)
+        env.pop("ATS_SOURCE_NATIVE_CONTROL",None)
+        env.pop("ATS_SOURCE_NATIVE_HASH_CACHE",None)
+        if integrated and bank:env["ATS_SOURCE_NATIVE_CONTROL"]=str(bank)
+        if integrated and hash_cache:env["ATS_SOURCE_NATIVE_HASH_CACHE"]=hash_cache
+        proc=run([sys.executable,READER,pub,*(["--integrated"] if integrated else [])],
+                 input=packet,cwd=p,capture_output=True,env=env)
         wall=perf_counter()-start
         require((proc.returncode==0)==accept,"different isolated source verdict "+proc.stderr.decode(errors="replace")[-700:])
         return (decode(proc.stdout) if accept else None),wall

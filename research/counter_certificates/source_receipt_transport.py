@@ -13,16 +13,24 @@ from packed_digit_runs import require
 import shared_window_genesis as genesis
 
 
-def receive(public, questions, dispatch, packet, tool):
+def receive(public, questions, dispatch, packet, tool, bank=None, integrated=False):
     if packet.startswith((genesis.TAG,b"GRB")):
         return read_control(public,questions,packet)
     obj=unpack(packet)
     require(isinstance(obj,list) and len(obj)>=3 and type(obj[1]) is bytes,"invalid source response")
-    if obj[1].startswith((b"SrcFri01",b"SrcFri02")):
+    if integrated:
+        public=[*public]
+        public[1]=tool
+    elif obj[1].startswith((b"SrcFri01",b"SrcFri02",b"SrcFri03",b"SrcFri04")):
         with TemporaryDirectory() as tmp:
             p=Path(tmp)
             (p/"transport").write_bytes(obj[1])
-            proc=run([tool,"unpack",p/"transport",p/"original"],capture_output=True)
+            if obj[1].startswith((b"SrcFri03",b"SrcFri04")):
+                require(bank is not None,"a registered public control table is required")
+                command=[tool,"unpack-bank",bank]
+            else:
+                command=[tool,"unpack"]
+            proc=run([*command,p/"transport",p/"original"],capture_output=True)
             require(proc.returncode==0,"failed original receipt expansion")
             obj[1]=(p/"original").read_bytes()
     native=b"RC1"+encode(obj)
@@ -35,5 +43,9 @@ def receive(public, questions, dispatch, packet, tool):
 
 
 if __name__=="__main__":
-    cfg,questions,dispatch,tool=decode(Path(sys.argv[1]).read_bytes())
-    sys.stdout.buffer.write(encode(receive(cfg,questions,dispatch,sys.stdin.buffer.read(),tool)))
+    cfg,questions,dispatch,tool,*banks=decode(Path(sys.argv[1]).read_bytes())
+    require(len(banks)<=1,"unexpected public table selector")
+    integrated=sys.argv[2:]==["--integrated"]
+    require(not sys.argv[2:] or integrated,"unexpected verification option")
+    sys.stdout.buffer.write(encode(receive(cfg,questions,dispatch,sys.stdin.buffer.read(),tool,
+                                         banks[0] if banks else None,integrated)))
