@@ -39,7 +39,8 @@ def old_layout(folder,method,raw,st):
     return method,bank,[decode(v[0][0])[4:] for v in events]
 
 
-def windows(folder,path,identity,table,rows,posts,counts,method):
+def windows(folder,path,identity,table,rows,posts,counts,method,
+            controls=('published-splice','published-perfect','published-patricia')):
     hot = counts.most_common(1)[0][0]
     rare = min(counts,key=lambda k:(counts[k],k))
     mid = min(counts,key=lambda k:(abs(counts[k]-3),k))
@@ -52,8 +53,7 @@ def windows(folder,path,identity,table,rows,posts,counts,method):
             return source.subroot(p,1)
         bank = Archive(folder/'common',path,identity,raw_digest=raw_hash)
         st.callback(bank.close)
-        arms = [(method,bank,table),
-                *[old_layout(folder,mode,raw_hash,st) for mode in ('published-splice','published-perfect','published-patricia')]]
+        arms = [(method,bank,table),*[old_layout(folder,mode,raw_hash,st) for mode in controls]]
         for epoch in sorted({(len(table)-1)*i//9 for i in range(10)}):
             t,root,n,_ = table[epoch]
             for k in keys:
@@ -62,7 +62,8 @@ def windows(folder,path,identity,table,rows,posts,counts,method):
                     expected = ps[bisect_left(ps,lo):bisect_left(ps,hi)]
                     if last:
                         expected = expected[-1:]
-                    records,want = [rows[p] for p in expected],[(p,raw_hash(p)) for p in expected]
+                    records = [source.rows(p) if rows is None else rows[p] for p in expected]
+                    want = [(p,raw_hash(p)) for p in expected]
                     hashes = tuple(TreeHash.leaf(v) for v in records)
                     require(list(zip(expected,hashes)) == want,'different archived original record')
                     sides = raw_sides(SimpleNamespace(n=t,root=root,subroot=source.subroot),
@@ -80,6 +81,21 @@ def windows(folder,path,identity,table,rows,posts,counts,method):
                         results.setdefault(mode,Counter()).update(queries=1,complete_held_bytes=len(wire),
                                                                   directory_cbor_bytes=len(packet),returned=len(expected))
     return dict(arms={k:dict(v) for k,v in results.items()},answers=sha256(encode(answer_rows)).hexdigest())
+
+
+def local_windows(case):
+    folder = PRIOR/case
+    local = Path('tmp/local-one-height-2026-11-25')/case
+    posts,_ = archive_input(folder)
+    counts = Counter({k:len(posts[k]) for k in sorted(posts,key=lambda k:(posts[k][0],k))})
+    meta = json.loads((local/'report.json').read_bytes())
+    pins = decode((local/'authorized.cbor').read_bytes())
+    result = windows(folder,local/'issued.rows',bytes.fromhex(meta['catalogue_identity']),pins,None,
+                     posts,counts,'local-cap1',controls=())
+    paired = json.loads((OUT/'reuse'/case/'report.json').read_bytes())['windows']
+    require(result['answers'] == paired['answers'],'different genuine returned rows or request schedule')
+    save_report(local/'matched-held.json',result)
+    print(case,result['arms']['local-cap1'],flush=True)
 
 
 def run(case,reuse):
@@ -153,8 +169,13 @@ def run(case,reuse):
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
-    cli.add_argument('--reuse',action='store_true')
+    group = cli.add_mutually_exclusive_group()
+    group.add_argument('--reuse',action='store_true')
+    group.add_argument('--local-windows',action='store_true')
     cli.add_argument('cases',nargs='+',choices=('go144','sabre464','go','go49152','sabre','argon'))
     args = cli.parse_args()
     for case in args.cases:
-        run(case,args.reuse)
+        if args.local_windows:
+            local_windows(case)
+        else:
+            run(case,args.reuse)

@@ -20,7 +20,7 @@ def plot(folder):
     local = Path('tmp/local-one-height-2026-11-25')
     for method,name,color,mark in (('perfect','Minimum height','#4a5561','s'),
                                    ('reused-posting-block','Posting blocks, height +1','#006e9d','o'),
-                                   ('local','Fewest joins per merge, height +1','#c06017','^')):
+                                   ('local','Fewest joins, height +1','#c06017','^')):
         points = [r for r in grids if method != 'local' or (local/f'grid-{r["height"]}.json').exists()]
         values = [read(local/f'grid-{r["height"]}.json')['issued_nodes'] if method == 'local' else
                   r['policies'][method]['actual_maximal_peak_nodes'] for r in points]
@@ -30,7 +30,7 @@ def plot(folder):
     a.set_ylabel('Distinct issued internal nodes / occurrence')
     a.set_xticks([r['height'] for r in grids],[f'$2^{{{r["height"]}}}$' for r in grids])
     a.set_title('Two-key construction',fontweight='bold')
-    a.legend(frameon=False,fontsize=8,loc='upper left')
+    a.legend(facecolor='white',edgecolor='none',framealpha=1,fontsize=8,loc='upper left')
     cases = [('go144','Go 144'),('sabre464','Sabre 464'),('sabre','Sabre 8,192'),('go49152','Go 49,152'),
              ('argon','Argon 24,576'),('go','Go 262,144')]
     reports = [read(folder/'reuse'/case/'report.json') for case,_ in cases]
