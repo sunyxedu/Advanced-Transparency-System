@@ -167,6 +167,8 @@ def answer(src, queries):
 def read_enrolled(roots, requests, cuts, records):
     """The roots are separately retained from a successful original CARRY enrollment."""
     table = {t:(raw,heads) for t,raw,_,heads in roots}
+    require(len(table) == len(roots) and 0 not in table,'ambiguous retained catalogue')
+    table[0] = TreeHash.empty,[]
     require(len(cuts) == len(requests),'wrong splice query opening count')
     claims, hashes = [],{}
     for q,(cut,sides) in zip(requests,cuts,strict=True):
