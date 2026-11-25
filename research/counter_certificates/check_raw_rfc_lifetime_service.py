@@ -68,7 +68,7 @@ def stats(rows,key):
     return dict(sum=sum(a),median=median(a),p95=a[95*(len(a)-1)//100],maximum=a[-1])
 
 
-def physical(db,plan,reference,inputs,missing,samples,*,at_epochs=None):
+def physical(db,plan,reference,inputs,missing,samples,*,at_epochs=None,query_limits=None):
     jobs=[];complete=[];identity=sha256()
     for i,(n,pin) in enumerate(zip(plan.dates,plan.roots,strict=True)):
         if at_epochs is not None and i not in at_epochs:continue
@@ -82,6 +82,7 @@ def physical(db,plan,reference,inputs,missing,samples,*,at_epochs=None):
             verify_inclusion(n,p,TreeHash.leaf(value),pin,actual)
             costs=db.cost();diff=costs.get("join_hashes",0)+costs.get("leaf_hashes",0)
             require(diff<=missing[i],"real original point query exceeded the full restore promise")
+            if query_limits:require(diff<=query_limits(i,"inclusion"),"excessive raw point reconstruction")
             jobs.append(dict(kind="inclusion",hashes=diff,**costs))
             identity.update(encode([0,n,p,value,actual]))
         for first in sorted({0,1,n//2,n-1,n,plan.dates[i-1] if i else 0}):
@@ -91,6 +92,7 @@ def physical(db,plan,reference,inputs,missing,samples,*,at_epochs=None):
             verify_consistency(first,n,reference.at(first).root,pin,actual)
             cost=db.cost();diff=cost.get("join_hashes",0)+cost.get("leaf_hashes",0)
             require(diff<=missing[i],"real original consistency proof exceeded the native budget")
+            if query_limits:require(diff<=query_limits(i,"consistency"),"excessive raw consistency reconstruction")
             jobs.append(dict(kind="consistency",hashes=diff,**cost))
             identity.update(encode([1,n,first,actual]))
         if i in samples:
@@ -105,7 +107,7 @@ def physical(db,plan,reference,inputs,missing,samples,*,at_epochs=None):
     for role in ("inclusion","consistency"):
         paid=[r for r in jobs if r["kind"]==role]
         summary[role]=dict(requests=len(paid),**{k:stats(paid,k) for k in
-                    ("hashes","leaf_hashes","sha_blocks","word_file_pages","raw_source_pages","raw_source_bytes_read")})
+                    ("hashes","leaf_hashes","sha_blocks","word_file_pages","raw_source_pages","raw_source_bytes_read","raw_leaf_payload_bytes")})
     return dict(normal_entry_points=summary,sampled_whole_snapshots=complete,serialized_proofs_sha256=identity.hexdigest())
 
 
