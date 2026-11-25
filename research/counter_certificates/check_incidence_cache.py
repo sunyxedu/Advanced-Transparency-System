@@ -1,6 +1,7 @@
 """Check pointer-free posting caches both against independent ranked trees and the original authenticated files."""
 
 import argparse
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -56,7 +57,7 @@ def synthetic():
     print('sparse posting windows',total,flush=True)
 
 
-def run(case):
+def run(case,head_options=False):
     rows,raw,dates,labels,verified,_,_ = collect(case)
     frames = source_batches(rows,verified,dates)
     folder = OUT/case
@@ -65,15 +66,18 @@ def run(case):
         asks = list(queries(rows,raw,dates,labels,store))
     finally:
         store.close()
-    report = {}
+    report = json.loads((folder/'cache.json').read_bytes()) if head_options else {}
     for mode in ('fixed','frequency'):
         owner = Publisher(mode)
         snaps = [owner.append(x)[0] for x in frames]
         require([s.pin.fields() for s in snaps] == decode((folder/(mode+'.pins')).read_bytes()),'changed published roots')
-        arms = {}
-        for how in (None,2,8,'adaptive'):
+        arms = report.get(mode,{})
+        options = [(h,m) for h in (8,'adaptive') for m in (True,'all')] if head_options else [(h,False) for h in (None,2,8,'adaptive')]
+        for how,materialized in options:
             arm = 'explicit' if how is None else str(how)
-            result = price(case,owner,snaps,asks,folder/(mode+'-'+arm+'.rows'),how)
+            if materialized:
+                arm += '+all-heads' if materialized=='all' else '+heads'
+            result = price(case,owner,snaps,asks,folder/(mode+'-'+arm+'.rows'),how,row_heads=materialized)
             work = result.pop('posting_reads')
             result['serving'] = dict(queries=len(work),lookup_raw_leaf_reads=sum(w[0] for w in work),
                                       fresh_posting_joins=sum(w[1] for w in work),peak_fresh_posting_joins=max(w[1] for w in work),
@@ -88,8 +92,9 @@ if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('cases',nargs='*',choices=['go144','sabre464','go49152','sabre','argon','go'])
     cli.add_argument('--synthetic',action='store_true')
+    cli.add_argument('--head-options',action='store_true')
     a = cli.parse_args()
     if a.synthetic:
         synthetic()
     for case in a.cases:
-        run(case)
+        run(case,a.head_options)

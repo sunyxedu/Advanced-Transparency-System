@@ -66,7 +66,8 @@ class Builder:
             if self.policy is None:
                 fields.append(('rp',self.posting(r.post)))
             i = self.remember('row',h,fields,False)
-            if self.row_heads and r.count > 1 and (r.count & (r.count-1) or r.count < self.policy.threshold(r.count)):
+            if self.row_heads == 'all' or (self.row_heads and r.count > 1 and
+                    (r.count & (r.count-1) or r.count < self.policy.threshold(r.count))):
                 self.retained_posts[i] = r.post.digest
         return self.ids['row'][h]
 
@@ -138,7 +139,15 @@ class Builder:
                 for i in seq:
                     flags[i] = 1
                 sections['row_head'] = _rank(flags)
-                sections['row_head_hash'] = b''.join(self.retained_posts[i] for i in seq),[]
+                values = [self.retained_posts[i] for i in seq]
+                tape = b''.join(values)
+                if self.row_heads == 'all' and values:
+                    unique = {}
+                    indexes = _packed(unique.setdefault(v,len(unique)) for v in values)
+                    if len(indexes[0])+32*len(unique) < len(tape):
+                        sections['row_head_ids'] = indexes
+                        tape = b''.join(unique)
+                sections['row_head_hash'] = tape,[]
         return sections
 
 
@@ -177,7 +186,8 @@ class DiskNode:
         if self.db.policy and 'row_head' in self.db.table.tables:
             found,r = present(self.db.table,'row_head',self.i)
             if found:
-                root.digest = self.db.table.digest('row_head_hash',r-1)
+                addr = self.db.table.number('row_head_ids',r-1) if 'row_head_ids' in self.db.table.tables else r-1
+                root.digest = self.db.table.digest('row_head_hash',addr)
         return Row(key_id(self.db.name(key)),self.col('rg'),n,root)
 
     @cached_property
