@@ -1,7 +1,5 @@
 """Serve original RFC inclusion paths and an explicitly separate compact multi-inclusion envelope."""
 
-from dataclasses import dataclass
-
 from ct_cold_disclosure import TreeHash
 from packed_digit_runs import require
 from rank_page_cover import split_size
@@ -56,7 +54,7 @@ def check_compact(n,root,positions,bodies,words):
     require(type(words)is bytes and len(words)%32==0 and len(positions)==len(bodies) and all(type(v)is bytes for v in bodies)
             and type(root)is bytes and len(root)==32,"malformed old raw batch")
     if not positions:
-        require(not words,"unused empty-cut words")
+        require(not words and (n or root==TreeHash.empty),"unused empty-cut words or wrong genesis")
         return Checked(n,root,{}),0
     nodes={};pos=cur=forks=0
     def visit(a,w):
