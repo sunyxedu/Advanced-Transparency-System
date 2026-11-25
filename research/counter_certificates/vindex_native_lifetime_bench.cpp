@@ -58,6 +58,7 @@ class Cache {
     std::unique_ptr<Rank> present;
     Region words;
     U total;
+    std::vector<unsigned> ordinals;
 public:
     Cache(const std::string& file,const Hash& id,U n,bool full):total(n){
         if(full){
@@ -70,10 +71,24 @@ public:
             test(present->count==n && words.n%32==0,"different digest flags");
         }
     }
+    void expand(){
+        if(!present)return;
+        test(total<UINT32_MAX,"expanded bank coordinate exceeds 32 bits");
+        ordinals.resize(total);
+        for(unsigned i=0;i<total;++i){
+            U at=0;
+            if(present->selected(i,at))ordinals[i]=unsigned(at+1);
+        }
+    }
+    U descriptor_bytes()const{return ordinals.capacity()*sizeof(unsigned);}
     bool get(unsigned i,Hash& h)const {
         test(i<total,"out of range cache handle");
         U index=i;
-        if(present && !present->selected(i,index))return false;
+        if(!ordinals.empty()){
+            unsigned stored=ordinals[i];
+            if(!stored)return false;
+            index=stored-1;
+        }else if(present && !present->selected(i,index))return false;
         h=hash_at(words,32*index);return true;
     }
 };
@@ -88,14 +103,65 @@ class Archive {
     Routes routing;
     Cache bank;
     Hash empty;
+    struct FastFork {std::array<unsigned,2> child;std::uint16_t bit;};
+    struct FastSite {std::string_view name;U position,base;};
+    struct FastLeaf {const Byte* value;U count;unsigned site;};
+    std::vector<FastFork> hot_forks;
+    std::vector<FastSite> hot_sites;
+    std::vector<FastLeaf> hot_leaves;
+    void expand(){
+        hot_forks.reserve(forks);
+        for(unsigned i=0;i<forks;++i){
+            auto site=fork_sites.inclusive(i)-1;
+            auto b=bits.at(site);test(b<8192,"invalid public split");
+            hot_forks.push_back({routing.children(i),std::uint16_t(b)});
+        }
+        hot_sites.reserve(offsets.count);
+        for(U site=0;site<offsets.count;++site){
+            U off=offsets.at(site);auto len=be(names.bytes.at(off,2),2);
+            test(1<=len&&len<=1024,"invalid original key size");
+            auto name=std::string_view(reinterpret_cast<const char*>(names.bytes.at(off+2,len)),len);
+            hot_sites.push_back({name,8*pos_start.at(site),32*perfect_start.at(site)});
+        }
+        hot_leaves.reserve(total-forks);
+        for(unsigned i=0;i<total-forks;++i){
+            U site=leaf_sites.inclusive(i)-1;test(site<hot_sites.size(),"wrong leaf owner");
+            U n=counts.at(i);test(n>0,"empty version");
+            const Byte* addr;
+            if(std::has_single_bit(n)){
+                U j=2*(n-1)-std::popcount(n-1)+std::bit_width(n)-1;
+                addr=perfect.bytes.at(hot_sites[site].base+j*32,32);
+            }else{
+                U j=nonperfect.inclusive(i);test(j>0,"missing original POST digest");
+                addr=other_values.at((j-1)*32,32);
+            }
+            test(hot_sites[site].position<=positions.bytes.n &&
+                n<=(positions.bytes.n-hot_sites[site].position)/8,"original posting pointer exceeds source");
+            hot_leaves.push_back({addr,n,unsigned(site)});
+        }
+        bank.expand();
+    }
+    std::array<unsigned,2> child(unsigned i)const{
+        return hot_forks.empty()?routing.children(i):hot_forks[i].child;
+    }
     unsigned split(unsigned i)const{
+        if(!hot_forks.empty())return hot_forks[i].bit;
         U site=fork_sites.inclusive(i);
         test(site,"missing native branch site");
         auto v=bits.at(site-1);test(v<8192,"invalid torchwood discriminator");return unsigned(v);
     }
     Leaf leaf(unsigned i,std::string_view wanted,Stats& metric)const {
         test(i>=forks && i<total,"not a native old leaf");
-        const U row=i-forks;U number=leaf_sites.inclusive(row);
+        const U row=i-forks;
+        if(!hot_leaves.empty()){
+            const auto& f=hot_leaves[row];const auto& s=hot_sites[f.site];
+            Leaf out;out.name=s.name;out.count=f.count;
+            if(wanted==s.name){out.pos=s.position;out.base=s.base;}
+            std::memcpy(out.value.data(),f.value,32);
+            ++metric.leaf_descriptors;++metric.post_words;
+            return out;
+        }
+        U number=leaf_sites.inclusive(row);
         test(number,"missing original leaf site");
         U site=number-1,offset=offsets.at(site);
         unsigned len=unsigned(be(names.bytes.at(offset,2),2));
@@ -133,10 +199,10 @@ class Archive {
             }else{
                 unsigned b=split(i);
                 test(frames.empty()||b>frames.back().split,"nonincreasing subtree discriminator");
-                auto child=routing.children(i);++w.stats.route_decodes;
-                frames.push_back({child[1],std::uint16_t(b),false,{}});
+                auto pair=child(i);++w.stats.route_decodes;
+                frames.push_back({pair[1],std::uint16_t(b),false,{}});
                 w.stats.rebuild_depth=std::max<U>(w.stats.rebuild_depth,frames.size());
-                i=child[0];continue;
+                i=pair[0];continue;
             }
             while(!frames.empty() && frames.back().left_ready){
                 const auto& top=frames.back();
@@ -148,7 +214,7 @@ class Archive {
         }
     }
 public:
-    Archive(const std::string& folder,const std::string& shared,const std::string& cache,bool full):
+    Archive(const std::string& folder,const std::string& shared,const std::string& cache,bool full,bool hot):
         labels(folder+"/common","VDmeta01"),nav(folder+"/rank-derived","VDrank01"),
         names(shared+"/keys"),positions(shared+"/positions"),perfect(shared+"/perfect"),
         forks(labels.config.at(0)),total(forks+labels.config.at(1)),epochs(labels.config.at(2)),
@@ -161,7 +227,13 @@ public:
         test(labels.config.size()==3 && nav.identity==labels.identity && nav.config==std::vector<U>{0}
              && nav.get("digests").raw.n==0 && roots.count==epochs+1 && total<=UINT32_MAX,
              "unexpected or hidden map digest material");
+        if(hot)expand();
     }
+    U shared_working_nav_bytes()const{
+        return hot_forks.capacity()*sizeof(FastFork)+hot_sites.capacity()*sizeof(FastSite)+
+               hot_leaves.capacity()*sizeof(FastLeaf);
+    }
+    U shared_selection_bytes()const{return bank.descriptor_bytes();}
     void lookup(U epoch,std::string_view key,Workspace& w)const {
         test(epoch<=epochs,"wrong historical date");valid(key);
         auto& out=w.reply;out.proof.clear();out.pos=out.base=out.count=0;out.found=false;w.path.clear();w.stats={};
@@ -171,7 +243,7 @@ public:
         test(bank.get(i,out.root),"held original root missing");
         while(i<forks){
             unsigned b=split(i);test(w.path.empty()||b>w.path.back().split,"invalid original Patricia path");
-            auto c=routing.children(i);++w.stats.route_decodes;auto side=bit_at(key,b);
+            auto c=child(i);++w.stats.route_decodes;auto side=bit_at(key,b);
             w.path.push_back({c[side^1],std::uint16_t(b)});i=c[side];
         }
         auto L=leaf(i,key,w.stats);
@@ -210,7 +282,11 @@ void send(std::ostream& f,const Reply& r){
 }
 int main(int argc,char** argv)try{
     if(argc!=8){std::cerr<<"folder shared bank full|selected requests work-file proof-file|-\n";return 2;}
-    auto start=Clock::now();Archive db(argv[1],argv[2],argv[3],std::string_view(argv[4])=="full");U open_ns=elapsed(start);
+    std::string_view mode=argv[4];
+    bool full=mode=="full"||mode=="full-expanded";
+    bool expanded=mode=="full-expanded"||mode=="selected-expanded";
+    test(full||mode=="selected"||mode=="selected-expanded","unknown storage backend");
+    auto start=Clock::now();Archive db(argv[1],argv[2],argv[3],full,expanded);U open_ns=elapsed(start);
     auto qs=load_queries(argv[5]);Workspace w;std::ofstream measures(argv[6],std::ios::binary),replies;
     if(std::string_view(argv[7])!="-")replies.open(argv[7],std::ios::binary);
     test(measures.good(),"cannot save native timings");
@@ -232,6 +308,7 @@ int main(int argc,char** argv)try{
     std::cout<<open_ns<<' '<<native_ns<<' '<<wall_ns<<' '<<max_depth<<' '<<max_path<<' '<<max_out<<' '
              <<w.pending.capacity()*sizeof(Pending)<<' '<<w.path.capacity()*sizeof(Sibling)<<' '<<w.reply.proof.capacity()
              <<' '<<sizeof(Workspace)<<' '<<sizeof(SHA256_CTX)<<' '<<reqbytes+qs.capacity()*sizeof(Query)
-             <<' '<<usage.ru_maxrss<<' '<<usage.ru_minflt<<' '<<usage.ru_majflt<<'\n';
+             <<' '<<usage.ru_maxrss<<' '<<usage.ru_minflt<<' '<<usage.ru_majflt
+             <<' '<<db.shared_working_nav_bytes()<<' '<<db.shared_selection_bytes()<<'\n';
     return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
