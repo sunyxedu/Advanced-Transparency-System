@@ -50,7 +50,7 @@ class Publisher(Archive):
         super().emit(slot)
         self.current[slot]=self.bodies[-1]
 
-    def certified_frame(self,end,groups):
+    def old_hints(self,groups):
         hints={}
         for k in sorted(groups):
             pred=births.at(self.births,k,len(self.names))
@@ -59,23 +59,24 @@ class Publisher(Archive):
                 hints[s]=[s,self.current[s].wire(),[]]
             if pred==k and self.postings[s].count.bit_count()>1:
                 hints[s][2]=[h for h in reversed(self.postings[s].peaks) if h is not None]
+        return [hints[s] for s in sorted(hints)]
+
+    def certified_frame(self,end,groups):
+        hints=self.old_hints(groups)
         edits=[]
         self.recording=edits
         try:
             head=self.publish(end,groups)
         finally:
             self.recording=None
-        return head,[list(hints[s] for s in sorted(hints)),edits]
+        return head,[hints,edits]
 
 
-def verify_frame(old_seq,old_slots,old_root,old_end,end,groups,profile,packet):
-    """groups must be the normalized genuine raw interval. No private predecessor hints are trusted."""
-    require(natural(old_seq) and natural(old_slots) and 1<=old_slots<=old_seq and word(old_root)
-            and natural(old_end) and natural(end) and old_end<=end and isinstance(groups,dict)
-            and isinstance(packet,(tuple,list)) and len(packet)==2,"invalid previous radix/source state")
-    entries,edits=packet
-    require(isinstance(entries,(tuple,list)) and isinstance(edits,(tuple,list)) and len(entries)<=len(groups)
-            and len(edits)<=2*len(groups),"oversized frame witness")
+def assignments(old_slots,old_end,end,groups,entries):
+    """Return each proposed slot's old and new body hashes. The caller must authenticate every old body."""
+    require(natural(old_slots) and old_slots>=1 and natural(old_end) and natural(end) and old_end<=end
+            and isinstance(groups,dict) and all(type(k) is bytes for k in groups)
+            and isinstance(entries,(tuple,list)) and len(entries)<=len(groups),"invalid source frame or slot hints")
     old={}
     peaks={}
     keys={}
@@ -133,10 +134,19 @@ def verify_frame(old_seq,old_slots,old_root,old_end,end,groups,profile,packet):
             s=allocation[k]
             head=new_values[s]
             new_values[s]=State(k,following,head.count,head.post)
-    require(len(edits)==len(new_values),"incomplete radix assignment set")
+    return {s:(old[s].digest() if s in old else None,new_values[s].digest()) for s in sorted(new_values)}
+
+
+def verify_frame(old_seq,old_slots,old_root,old_end,end,groups,profile,packet):
+    """groups must be the normalized genuine raw interval. No private predecessor hints are trusted."""
+    require(natural(old_seq) and natural(old_slots) and 1<=old_slots<=old_seq and word(old_root)
+            and isinstance(packet,(tuple,list)) and len(packet)==2,"invalid previous radix state")
+    entries,edits=packet
+    changes=assignments(old_slots,old_end,end,groups,entries)
+    require(isinstance(edits,(tuple,list)) and len(edits)==len(changes),"incomplete radix assignment set")
     seq,slots,root=old_seq,old_slots,old_root
-    for s,proof in zip(sorted(new_values),edits,strict=True):
-        row,previous=verify_assignment(seq,slots,root,s,new_values[s].digest(),profile,proof)
-        require(previous==(old[s].digest() if s in old else None),"unlicensed old literal hint or duplicate slot")
+    for (s,(old,new)),proof in zip(changes.items(),edits,strict=True):
+        row,previous=verify_assignment(seq,slots,root,s,new,profile,proof)
+        require(previous==old,"unlicensed old literal hint or duplicate slot")
         seq,slots,root=row.seq,row.slots,row.root
     return seq,slots,root
