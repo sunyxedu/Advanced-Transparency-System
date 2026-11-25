@@ -221,6 +221,24 @@ def compressed_sizes(data):
                 brotli11=len(brotli_bytes(data,compress=True)))
 
 
+def catalogue_work(data):
+    """Separate honest planner reuse from the exact source guest's checked SHA terms."""
+    visits=peaks=0
+    for stage in data.stages:
+        old,new=stage['old_peaks'],stage['new_peaks']
+        kept=0
+        while kept<min(len(old),len(new)) and old[kept]==new[kept]:
+            kept+=1
+        visits+=sum(new[kept:])
+        peaks+=len(new)-kept
+    return dict(rebuilt_peaks=peaks,ordered_leaf_visits=visits,ordered_internal_joins=visits-peaks,
+                ats_domain_hashes=3*visits-2*peaks,total_native_occurrences=sum(len(set(x)) for x in data.labels),
+                key_bytes_over_true_occurrences=sum(len(k) for row in data.labels for k in set(row)),
+                original_planner_old_expansions=sum(s['planner']['old_splits'] for s in data.stages),
+                original_planner_new_connectors=sum(s['planner']['joins'] for s in data.stages),
+                cumulative_input_bytes=len(data.job),public_journal_bytes=len(data.expected))
+
+
 def run(case,action,threads,end=None):
     data=prepare(case,end)
     folder=AREA/(case+str(data.dates[-1]))
@@ -329,6 +347,7 @@ def run(case,action,threads,end=None):
                 original_raw_body_bytes=sum(map(len,data.raw)),full_raw_replay_best_bytes=min(len(baseline),len(br)),
                 full_raw_replay_seconds=replay_elapsed,example_transports=example_sizes,stock_verify_seconds=stock['wall_seconds'],
                 matched_issuances=first_per_source,
+                source_price=catalogue_work(data),
                 public_negatives=['wrong_program','prior_receipt_as_new_proof','wrong_raw_pin','altered_raw_result'])
     (folder/'verified.json').write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps({k:v for k,v in result.items() if k not in ('rounds','queries')}),flush=True)
