@@ -78,7 +78,7 @@ def range_union(spans):
     return out
 
 
-def write_posts(queries,rows,positions,raw_size):
+def _write_posts(queries,rows,positions,raw_size):
     """rows[k]=(native count, native POST); locate for this historical count only."""
     names=sorted(rows)
     plan=question_rows(queries,names,raw_size)
@@ -113,7 +113,7 @@ def write_posts(queries,rows,positions,raw_size):
     return [sections,b"".join(guard_hashes[p] for p in missing)],answers,used,stats
 
 
-def read_posts(queries,counts,raw_size,wire,bodies):
+def _read_posts(queries,counts,raw_size,wire,bodies):
     """Validate each native posting root and every window against globally distinct real bodies."""
     sections,word_tape=wire
     names=sorted(counts); jobs=question_rows(queries,names,raw_size)
@@ -157,3 +157,47 @@ def read_posts(queries,counts,raw_size,wire,bodies):
         root,_,_,_=subset(n,marked,post_split,POST,known=known,proof=hidden)
         roots[k]=root
     return roots,[[[p,raw[p]] for p in hit] for hit in answers],used
+
+
+def _relabel(queries,alias):
+    return [(alias.get(k,k),lo,hi,last) for k,lo,hi,last in queries]
+
+
+def write_posts(queries,rows,positions,raw_size,*,choices=None):
+    base=_write_posts(queries,rows,positions,raw_size)
+    alternatives=[base]
+    keys=sorted(rows);buckets=defaultdict(list);pairs=[];alias={}
+    for i,k in enumerate(keys):
+        n,root=rows[k]
+        buckets[n,positions[k][n-1]].append(i)
+    for candidates in buckets.values():
+        if len(candidates)<2:continue
+        by_root={}
+        for i in candidates:
+            k=keys[i];j=by_root.setdefault(rows[k][1].digest,i)
+            if j!=i:
+                pairs.append([i,j]);alias[k]=keys[j]
+    pairs.sort()
+    if pairs:
+        kept={k:row for k,row in rows.items() if k not in alias}
+        payload,answers,used,metrics=_write_posts(_relabel(queries,alias),kept,positions,raw_size)
+        require((answers,used)==(base[1],base[2]),"equal roots changed the actual chronological outputs")
+        metrics["shared_equal_roots"]=len(pairs)
+        alternatives.append(([b"IPshare1",pairs,payload],answers,used,metrics))
+    if choices is not None:choices.extend(alternatives)
+    return min(alternatives,key=lambda item:len(encode(item[0])))
+
+
+def read_posts(queries,counts,raw_size,wire,bodies):
+    if len(wire)!=3 or wire[0]!=b"IPshare1":
+        return _read_posts(queries,counts,raw_size,wire,bodies)
+    _,pairs,actual=wire
+    keys=sorted(counts);alias={};last=-1
+    for i,j in pairs:
+        require(type(i)is int and type(j)is int and last<i<len(keys) and 0<=j<i and keys[j] not in alias
+                and counts[keys[i]]==counts[keys[j]],"invalid genuine POST alias")
+        alias[keys[i]]=keys[j];last=i
+    kept={k:n for k,n in counts.items() if k not in alias}
+    roots,answers,used=_read_posts(_relabel(queries,alias),kept,raw_size,actual,bodies)
+    roots.update((k,roots[rep]) for k,rep in alias.items())
+    return roots,answers,used

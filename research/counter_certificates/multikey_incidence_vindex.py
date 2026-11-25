@@ -65,6 +65,16 @@ def value_proofs(db,epoch,t,names,requests):
     return out
 
 
+def equivalent(values,names,questions):
+    labels={};alias={};reps=[]
+    for k in names:
+        h=values[k]
+        if h not in labels:
+            labels[h]=k;reps.append(k)
+        alias[k]=labels[h]
+    return reps,[(alias.get(k,k),lo,hi,last) for k,lo,hi,last in questions]
+
+
 def read(t,raw_root,map_root,questions,wire):
     tag,dirs,forms,bodies,sides=unpack(wire);names=active(questions)
     vals={}
@@ -79,6 +89,8 @@ def read(t,raw_root,map_root,questions,wire):
             else:
                 require(entry[0]==1,"bad ordinary native form")
                 _,view,_=ordinary(map_root,[k],entry[1]);vals[k]=view.lookup(k)
+    if len(forms)==2 and forms[0]==b"VIequal1":
+        names,questions=equivalent(vals,names,questions);forms=forms[1]
     require(len(forms)==len(names),"missing original value roots")
     by=defaultdict(list)
     for i,(k,l,h,last) in enumerate(questions):
@@ -149,10 +161,20 @@ def run(case):
                 a,b,c=[0,val,raw_path],[1,expanded],[1,single]
                 for collection,item in zip(points,(a,b,c,min((a,b,c),key=lambda v:len(compress(v)[0]))),strict=True):
                     collection.append(item)
-            posts_wire=value_proofs(db,epoch,t,names,qs)
-            # Give both controls the same choice of posting encodings and the same true raw multiproof.
+            raw_forms=value_proofs(db,epoch,t,names,qs)
+            values={k:full.lookup(k) for k in names}
+            reps,collapsed=equivalent(values,names,qs)
+            forms_options=[raw_forms]
+            if len(reps)<len(names):
+                forms_options.append([b"VIequal1",value_proofs(db,epoch,t,reps,collapsed)])
+            # Decide the value proof on the joint packet and give the separate-map control
+            # the same chosen bytes. The receiver groups aliases by authenticated value.
+            map_options=list(dict.fromkeys([unmasked,full_map]))
+            option_sizes=[min(len(compress([b"VIunion1",m,form,bodies,sides])[0]) for m in map_options)
+                          for form in forms_options]
+            posts_wire=forms_options[option_sizes.index(min(option_sizes))]
             items={}
-            for tag,choices in [(b"VIunion1",list(dict.fromkeys([unmasked,full_map]))),(b"VIpoint1",points)]:
+            for tag,choices in [(b"VIunion1",map_options),(b"VIpoint1",points)]:
                 costs=[]
                 for choice in choices:
                     wire=compress([tag,choice,posts_wire,bodies,sides])[0]
@@ -164,6 +186,9 @@ def run(case):
             answer[panel]=dict(arms=items,raw_map_root=map_root.hex(),source_epoch=source_epoch,vindex_epoch=epoch,
                                existing_native_archive=original_case,ordinary_native_work=dict(work),
                                common_vindex_value_material=len(encode(posts_wire)),original_raw_rfc_bytes=len(sides),
+                               repeated_original_values=len(names)-len(reps),
+                               equal_positive_values=sum(v is not None for v in values.values())-len({v for v in values.values() if v is not None}),
+                               complete_value_options=option_sizes,
                                same_deduplicated_bodies=len(bodies),answer_sha256=known["original_answers_sha256"])
             print(case,panel,items,flush=True)
     (out/"vindex.json").write_text(json.dumps(answer,indent=2)+"\n")

@@ -66,13 +66,23 @@ def records_for(qs,posts,rows):
 
 
 def price_scheme(db,snap,mode,t,pin_raw,qs,bodies,sides,gold,expected,folder):
+    post_options=[]
     if mode=="ordered":
         pin,node=snap
-        w,ans,used,work=grouped_write(db,pin,node,t,qs)
+        w,ans,used,work=grouped_write(db,pin,node,t,qs,post_options=post_options)
     else:
         pin=snap.pin
-        w,ans,used,work=bank_write(db,snap,t,qs)
+        w,ans,used,work=bank_write(db,snap,t,qs,post_options=post_options)
     require(ans==gold,"different native publisher output")
+    directory=decode(w)[:-1]
+    post_candidates=[]
+    for post,_,_,meters in post_options:
+        encoded=encode([*directory,post])
+        size=len(compress([b"joint",encoded,bodies,sides])[0])
+        post_candidates.append((size,encoded,meters))
+    _,w,meters=min(post_candidates,key=lambda item:item[0])
+    work.update(meters)
+    if "shared_equal_roots" not in meters:work.pop("shared_equal_roots",None)
     shared,unshared=separated(db,mode,snap,t,qs,decode(w)[-1])
     repeated=individual(db,mode,snap,t,qs)
     candidates={"joint":[w],"samepost":[shared],"individual":repeated}
@@ -90,7 +100,8 @@ def price_scheme(db,snap,mode,t,pin_raw,qs,bodies,sides,gold,expected,folder):
         sizes[label]=dict(bytes=total,index_cbor=proof_size,min_without_RFC=min(v[-1] for v in shapes),
                           answer_sha256=sha256(encode(verified)).hexdigest(),native_proof_bytes_without_records=proof_size)
     return dict(prices=sizes,joint_work=work,repeated_directory_work=unshared,
-                same_shared_post_cbor_bytes=len(encode(decode(w)[-1])))
+                same_shared_post_cbor_bytes=len(encode(decode(w)[-1])),
+                native_POST_alternatives=[dict(bytes=size,equal_roots=metrics.get("shared_equal_roots",0)) for size,_,metrics in post_candidates])
 
 
 def run(case):

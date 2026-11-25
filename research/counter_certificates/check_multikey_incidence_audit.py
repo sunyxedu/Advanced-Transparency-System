@@ -65,7 +65,7 @@ def run(case):
                 elif label=="raw_path":c[3]=c[3][32:]
                 elif label=="proof":c[1]=c[1][:-1]
                 elif label=="guard_or_rank":
-                    inner=decode(c[1]);parts=inner[-1][0]
+                    inner=decode(c[1]);material=inner[-1];parts=(material[2] if len(material)==3 and material[0]==b"IPshare1" else material)[0]
                     old=parts[0][0][0]
                     old[1]+=1<<50
                     c[1]=encode(inner)

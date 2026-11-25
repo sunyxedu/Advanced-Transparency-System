@@ -62,7 +62,7 @@ def locate(db,names):
     return result
 
 
-def bank_write(db,snap,t,qs,*,skip=False):
+def bank_write(db,snap,t,qs,*,skip=False,post_options=None):
     names=active(qs);statuses=[None]*len(names)
     locations=defaultdict(dict);lookups={};missing=[]
     addresses=locate(db,names)
@@ -89,7 +89,7 @@ def bank_write(db,snap,t,qs,*,skip=False):
                 require(row.key==key_id(k) and level(row.touches,db.mode)==j,"unrelated native location")
                 statuses[ix]=[row.touches,row.count,s]
                 rows[k]=(row.count,row.post)
-    post,answers,used,work=(None,[],[],{}) if skip else write_posts(qs,rows,lookups,t)
+    post,answers,used,work=(None,[],[],{}) if skip else write_posts(qs,rows,lookups,t,choices=post_options)
     wire=encode([b"IBmulti1",statuses,regs,below,levels,post])
     return wire,answers,used,dict(**work,directory_forks=visits,bank_boundaries=side_count,spine=len(levels),
                                   missing=len(missing),birth_witness_bytes=len(regs))
@@ -153,7 +153,7 @@ def _selected(root,ask):
     return known,hit
 
 
-def grouped_write(db,pin,root,t,qs,*,skip=False):
+def grouped_write(db,pin,root,t,qs,*,skip=False,post_options=None):
     names=active(qs);known,found=_selected(root,names)
     indices={k:i for i,k in enumerate(names)};terminal=0
     def tree(v):
@@ -165,7 +165,7 @@ def grouped_write(db,pin,root,t,qs,*,skip=False):
     cut=tree(root) if names and root is not None else None
     ph={k:(v.n,v.post) for k,v in found.items()}
     loc={k:db.for_row(v) for k,v in found.items()}
-    post,answers,used,work=(None,[],[],{}) if skip else write_posts(qs,ph,loc,t)
+    post,answers,used,work=(None,[],[],{}) if skip else write_posts(qs,ph,loc,t,choices=post_options)
     return encode([b"IGmulti1",cut,post]),answers,used,dict(**work,directory_forks=sum(v.h>1 for v in known),
                                    directory_boundary=terminal,missing=len(names)-len(found))
 
