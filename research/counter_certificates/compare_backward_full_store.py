@@ -112,6 +112,18 @@ class Complete:
         require(lo<len(self.rows) and self.rows[self.sorted_ids[lo]-1].root==label,'unknown stored row hash')
         return self.sorted_ids[lo]
 
+    def cell_addresses(self,row):
+        shape=rd.digit_layout(row.slots,self.profile);offsets,_=geometry(shape)
+        base=self.positions[row.seq-1]
+        tables=[]
+        for (z,b),off in zip(shape,offsets,strict=True):
+            result=[]
+            for digit in range(1<<b):
+                label=self.word(base+off+leaf_offset(1<<b,digit,b'RdTab001'))
+                result.append(0 if label==rd.ZERO else self.earlier(label))
+            tables.append(result)
+        return tables
+
     def prove(self,epoch,names):
         seq=self.cuts[epoch];last=self.rows[seq-1]
         targets=[self.ids[birth_predecessors.at(self.births,k,last.slots-1)] for k in names]

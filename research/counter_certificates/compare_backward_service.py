@@ -59,6 +59,10 @@ def receive(scope,question,packet):
                 point=radix_fields(point,names,mode,derived)
         if arm=='vi':
             vals=stock_read(scope[5],names,[mode,point])
+        elif arm=='rd' and mode in (4,5):
+            from backward_radix_joint import check
+            if mode==5:point=radix_fields(point,names,4,derived)
+            vals=check(scope[2],scope[3],names,1,point)
         elif arm=='hyp':
             require(mode==1,'unrecognized address feed')
             vals=batch_read(scope[2],scope[4],names,1,point,'address')
@@ -89,12 +93,13 @@ def receive(scope,question,packet):
     return answers
 
 
-def verify_bundle(scope_path,queries_path,folder):
+def verify_bundle(scope_path,queries_path,folder,suffix=''):
+    require(suffix in ('','.guard'),'unknown test packet role')
     scopes=decode(Path(scope_path).read_bytes());qs=decode(Path(queries_path).read_bytes())
     out=[]
     for i,q in enumerate(qs):
         for arm in ('rd','hyp','vi','fq','avl'):
-            packet=(Path(folder)/f'{i}.{arm}').read_bytes()
+            packet=(Path(folder)/f'{i}.{arm}{suffix}').read_bytes()
             start=process_time();answer=receive(scopes[q[1]-1],q,packet);sec=process_time()-start
             out.append([i,arm,answer_hash(answer),sec])
     return out

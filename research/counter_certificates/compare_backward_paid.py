@@ -69,6 +69,9 @@ def radix_fields(point,names,base,values=None):
             if type(succ) is int:
                 require(0<=succ<len(names),'wrong registered successor');succ=names[succ]
         return [k,succ,count,post]
+    if base==4:
+        meta,terminal,route,codes,words=point
+        return [meta,[[i,payload(data)] for i,data in terminal],route,codes,words]
     if base==0:
         result=[]
         for slot,data,hops in point:
