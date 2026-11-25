@@ -174,24 +174,40 @@ class Native:
             self.batch=batch
             for k,f in self.index.files.items():
                 f.meter=True;self.pages[k]=f.pages
-        elif self.kind.startswith("lifetime-"):
+        elif self.kind.startswith(("lifetime-","cut-")):
+            from vindex_dated_storage import Archive as Dated
             from vindex_lifetime_cache import Reader
             common=self.common
+            derived=self.kind.startswith("cut-")
+            empty=self.kind=="cut-none"
+            dates=[0,*common.authority()[-1]] if derived else ()
             class PackedPostingReader(Reader):
                 store_names=("keys",)
+                def __init__(self,folder):
+                    if empty:
+                        Dated.__init__(self,folder,folder,"rank",leaf_hashes=False,mapped=False,meter=True)
+                        self.words=SimpleNamespace(get=lambda _:None,reset=lambda:None,close=lambda:None,pages=set())
+                        self.reset()
+                    else:Reader.__init__(self,folder,folder,"cache",mapped=False,meter=True)
                 def _leaf(self,i,requested=None,*,key_id=None):
                     v=i-self.j
                     k=self.meta.rank("leaf_sites",v)-1 if key_id is None else key_id
                     offset=self.meta.number("name_offsets",k)
                     names=self.store["keys"]
-                    size=int.from_bytes(names.take(offset,2),"big")
-                    key=names.take(offset+2,size)
-                    n=self.meta.number("counts",v)
                     count_base=common.meta.number("position_starts",k+1)
+                    if derived:
+                        key=names.take(offset,self.meta.number("name_offsets",k+1)-offset)
+                        right=common.meta.number("position_starts",k+2)
+                        n=bisect_left(common.positions,self.original_end,count_base,right)-count_base
+                    else:
+                        size=int.from_bytes(names.take(offset,2),"big")
+                        key=names.take(offset+2,size)
+                        n=self.meta.number("counts",v)
                     h=common.post_root(k+1,0,n)
                     return key,(8*count_base,0,n,h)
-            self.index=PackedPostingReader(self.folder,self.folder,self.folder/"cache",mapped=False,meter=True)
+            self.index=PackedPostingReader(self.folder)
             def batch(e,keys):
+                if derived:self.index.original_end=dates[e]
                 response=self.index.batch(e,keys)
                 for key,f in dict(meta=self.index.meta,map=self.index.map,cache=self.index.words,
                                   keys=self.index.store["keys"]).items():

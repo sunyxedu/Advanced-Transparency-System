@@ -52,6 +52,18 @@ def _perfect_count(length, grain):
     return 2*n - n.bit_count()
 
 
+def _install(staged,dest):
+    import filecmp
+    import os
+    try:
+        os.rename(staged,dest)
+    except OSError:
+        if not dest.is_dir() or {f.name for f in staged.iterdir()}!={f.name for f in dest.iterdir()}:
+            raise
+        require(all(filecmp.cmp(f,dest/f.name,shallow=False) for f in staged.iterdir()),
+                "target already contains a different immutable source archive")
+
+
 def _rightmost_min_slots(slot_ids, slots):
     height = max(1, len(slot_ids)-1).bit_length() if slot_ids else 0
     width = 1 if len(slot_ids) <= 1 else 1 << height
@@ -71,6 +83,35 @@ def _cut_sections(folder, cuts):
     return {"ends": _packed(row.end for row in cuts), "cuts": _packed(row.seq for row in cuts),
             "raw_roots": (b"".join(row.raw for row in cuts), []),
             "chains": (b"".join(row.chain for row in cuts), [])}
+
+
+def write_source_files(folder,records,lists,authority,*,grain=8,raw_grain=8):
+    """Write canonical raw bytes, lexicographic cumulative posts and independently supplied source evidence."""
+    folder=Path(folder)
+    require(grain>0 and not grain&(grain-1) and raw_grain>0 and not raw_grain&(raw_grain-1),
+            "invalid source block width")
+    positions, position_starts, perfect_starts = [], [0], [0]
+    with (folder/"post-perfect").open("wb") as f:
+        for ps in lists:
+            peaks = []
+            for j, p in enumerate(ps):
+                positions.append(p)
+                _push(f,peaks,j,TreeHash.leaf(U64.pack(p)),grain,TreeHash.join)
+            position_starts.append(len(positions))
+            perfect_starts.append(f.tell()//32)
+    raw_offsets = [0]
+    with (folder/"raw").open("wb") as f, (folder/"raw-perfect").open("wb") as hashes_out:
+        peaks = []
+        for i, body in enumerate(records):
+            f.write(body)
+            raw_offsets.append(f.tell())
+            _push(hashes_out,peaks,i,TreeHash.leaf(body),raw_grain,TreeHash.join)
+    from compare_backward_workload import compress
+    signed = compress(authority,major=True)[0]
+    (folder/"authority").write_bytes(signed)
+    return _write(folder/"data-index",SHARED,[len(records),len(position_starts)-2,grain,raw_grain],
+                    dict(positions=_packed(positions),position_starts=_packed(position_starts),
+                         perfect_starts=_packed(perfect_starts),raw_offsets=_packed(raw_offsets)))
 
 
 def _write_archive(folder, archive, records, cuts, authority, *, grain, raw_grain, post_roots):
@@ -98,26 +139,8 @@ def _write_archive(folder, archive, records, cuts, authority, *, grain, raw_grai
             f.write(name)
             name_offsets.append(f.tell())
     width, minima = _rightmost_min_slots(rank_slots,len(archive.names))
-    positions, position_starts, perfect_starts = [], [0], [0]
-    with (folder/"post-perfect").open("wb") as f:
-        for slot in (0,*rank_slots):
-            ps = archive.positions[slot]
-            peaks = []
-            for j, p in enumerate(ps):
-                positions.append(p)
-                _push(f,peaks,j,TreeHash.leaf(U64.pack(p)),grain,TreeHash.join)
-            position_starts.append(len(positions))
-            perfect_starts.append(f.tell()//32)
-    raw_offsets = [0]
-    with (folder/"raw").open("wb") as f, (folder/"raw-perfect").open("wb") as hashes_out:
-        peaks = []
-        for i, body in enumerate(records):
-            f.write(body)
-            raw_offsets.append(f.tell())
-            _push(hashes_out,peaks,i,TreeHash.leaf(body),raw_grain,TreeHash.join)
-    from compare_backward_workload import compress
-    signed = compress(authority,major=True)[0]
-    (folder/"authority").write_bytes(signed)
+    common=write_source_files(folder,records,(archive.positions[s] for s in (0,*rank_slots)),authority,
+                              grain=grain,raw_grain=raw_grain)
     sections = _cut_sections(folder,cuts)
     sections.update(name_offsets=_packed(name_offsets), slot_ranks=_packed(slot_ranks), minima=_packed(minima),
                     successors=_packed(0 if b.successor is None else archive.ids[b.successor] for b in archive.bodies),
@@ -127,30 +150,19 @@ def _write_archive(folder, archive, records, cuts, authority, *, grain, raw_grai
     header = [archive.writer.profile, len(cuts), len(records), len(archive.names), len(archive.bank),
               width, grain, raw_grain, post_roots]
     accounting = _write(folder/"directory",MAGIC,header,sections)
-    common = _write(folder/"data-index",SHARED,[len(records),len(names),grain,raw_grain],
-                    dict(positions=_packed(positions),position_starts=_packed(position_starts),
-                         perfect_starts=_packed(perfect_starts),raw_offsets=_packed(raw_offsets)))
     return {"physical": {k.name: k.stat().st_size for k in folder.iterdir() if k.is_file()},
             "sections": accounting, "common_sections":common}
 
 
 def write(folder, archive, records, cuts, authority, *, grain=8, raw_grain=8, post_roots=False):
     """Publish a complete immutable directory. Already installed equal files may be reused on retry."""
-    import filecmp
-    import os
     folder = Path(folder)
     folder.parent.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory(dir=folder.parent) as scratch:
         staged = Path(scratch)/"complete"
         report = _write_archive(staged,archive,records,cuts,authority,grain=grain,raw_grain=raw_grain,
                                 post_roots=post_roots)
-        try:
-            os.rename(staged,folder)
-        except OSError:
-            if not folder.is_dir() or set(p.name for p in folder.iterdir()) != set(report["physical"]):
-                raise
-            require(all(filecmp.cmp(staged/k,folder/k,shallow=False) for k in report["physical"]),
-                    "target already contains a different immutable source archive")
+        _install(staged,folder)
         return report
 
 
@@ -225,7 +237,7 @@ def block_plan(last,limit):
     return mask,boundaries
 
 
-def compact_semantics(source,destination,*,block=16,step=8,history_grain=8):
+def compact_semantics(source,destination,*,block=16,step=8,history_grain=8,tail=False):
     """Remove per-version semantic values, rebuild them from the actual source calendar and ordinal lists."""
     import os
     source,destination=Path(source),Path(destination)
@@ -256,21 +268,36 @@ def compact_semantics(source,destination,*,block=16,step=8,history_grain=8):
         sections.update(lex_slots=_packed(x+1 for x in p),pivots=rank_bits(marks),
                         back=_packed(marked[k] for k in sorted(marked)),minima=_packed(mins))
         config=[*archive.meta.config[:5],width,archive.grain,archive.raw_grain,False,block,step,history_grain]
+        if tail:config.append(True)
         with TemporaryDirectory(dir=destination.parent) as tmp:
             build=Path(tmp)/"complete";build.mkdir()
             for f in source.iterdir():
-                if f.name not in ("history","directory"):os.link(f,build/f.name)
+                if f.name in ("history","directory"):continue
+                if tail and f.name=="rows" and isinstance(archive.bank,SparseBank):
+                    original=archive.bank.source
+                    count=original.tables["roots"][1]//32
+                    if count in (0,archive.rows):
+                        material={}
+                        for k in ("roots","boundaries"):
+                            off,n,*shape=original.tables[k]
+                            material[k]=(original.take(off,n),shape)
+                        _write(build/f.name,SPARSE,[archive.rows,archive.bank.limit,count],material)
+                        continue
+                os.link(f,build/f.name)
             previous=archive.files["history"]
             with (build/"history").open("wb") as out:
                 for n in range(history_grain,archive.epochs+1,history_grain):
                     h=history_grain
                     while not n%h:
                         out.write(previous.take(32*_rank(n,h),32));h*=2
+                if tail:
+                    for h in range(history_grain.bit_length()-1):
+                        size=1<<h
+                        if archive.epochs & size:
+                            at=archive.epochs & ~(2*size-1)
+                            out.write(previous.take(32*_rank(at+size,size),32))
             _write(build/"directory",MAGIC,config,sections)
-            if destination.exists():
-                for f in ("history","directory"):
-                    require((build/f).read_bytes()==(destination/f).read_bytes(),"different existing derived layout")
-            else:os.rename(build,destination)
+            _install(build,destination)
     return {f.name:f.stat().st_size for f in destination.iterdir()}
 
 
@@ -294,9 +321,7 @@ def sparse_archives(source,targets):
                     if f.name!="rows":os.link(f,work/f.name)
                 _write(work/"rows",SPARSE,[archive.rows,limit],
                        dict(kept=rank_bits(mask),roots=(digests,[]),boundaries=_packed(boundaries)))
-                if dest.exists():
-                    require((dest/"rows").read_bytes()==(work/"rows").read_bytes(),"different existing root plan")
-                else:os.rename(work,dest)
+                _install(work,dest)
             data[limit]=dict(saved_roots=sum(mask),versions=archive.rows,blocks=len(boundaries)+1,
                              full_files={p.name:p.stat().st_size for p in dest.iterdir()})
     return data
@@ -305,8 +330,11 @@ def sparse_archives(source,targets):
 class SparseBank:
     def __init__(self,path,nav,payload,*,mapped=True,meter=True):
         self.source=_Sections(path,(SPARSE,),mapped=mapped,meter=meter)
-        self.count,self.limit=self.source.config
+        self.count,self.limit,*direct=self.source.config
+        self.uniform=direct[0] if direct else None
         require(self.count==nav.count and 0<=self.limit<=self.count,"invalid original sparse root extent")
+        require(not direct or len(direct)==1 and self.uniform in (0,self.count)
+                and self.source.tables["roots"][1]==32*self.uniform,"invalid uniform root cache")
         self.bounds=_Numbers(self.source,"boundaries")
         self.nav=nav
         self.payload=lru_cache(maxsize=512)(payload)
@@ -325,6 +353,8 @@ class SparseBank:
         return self._row(i)
 
     def _literal(self,seq):
+        if self.uniform is not None:
+            return self.source.digest("roots",seq-1) if self.uniform else None
         i=seq-1
         rank=self.source.rank("kept",i)
         if (self.source.rank("kept",i-1) if i else 0)==rank:return None
@@ -487,9 +517,10 @@ class Archive:
             self.meta = opened(_Sections(self.folder/"directory",(MAGIC,),mapped=mapped,meter=meter))
             (profile,self.epochs,self.raw_count,self.slots,self.rows,self.width,self.grain,
              self.raw_grain,self.saved_posts,*options) = self.meta.config
-            require(not options or len(options)==3,"unknown literal archive geometry")
+            require(not options or len(options) in (3,4),"unknown literal archive geometry")
             self.derived=bool(options)
-            self.block,self.step,self.history_grain=options if options else (1,1,1)
+            self.block,self.step,self.history_grain=options[:3] if options else (1,1,1)
+            self.tail=bool(options[3:]) and options[3] is True
             self.writer = SimpleNamespace(profile=profile)
             self.cuts, self.ends = _Numbers(self.meta,"cuts"), _Numbers(self.meta,"ends")
             self.nav = opened(FrozenNavigation.open(self.folder/"navigation",indexed=indexed,access=access))
@@ -502,7 +533,8 @@ class Archive:
                           ("names","history")}
             require(len(self.cuts) == self.epochs == len(self.ends) and self.nav.slots == self.slots
                     and len(self.bank) == self.rows == self.cuts[-1] and self.ends[-1] == self.raw_count
-                    and self.files["history"].size == 32*_perfect_count(self.epochs,self.history_grain)
+                    and self.files["history"].size == 32*(_perfect_count(self.epochs,self.history_grain)
+                        +((self.epochs % self.history_grain).bit_count() if self.tail else 0))
                     and self.common.meta.config == [self.raw_count,self.slots-1,self.grain,self.raw_grain],
                     "inconsistent physical backward archive")
             self.bodies = _Bodies(self)
@@ -619,6 +651,9 @@ class Archive:
         def sub(a,n):
             if not n & (n-1) and n>=self.history_grain:
                 return self.files["history"].take(32*_rank((a+n)//self.history_grain,n//self.history_grain),32)
+            if self.tail and not n&(n-1) and self.epochs&n and a==self.epochs&~(2*n-1):
+                rank=_perfect_count(self.epochs,self.history_grain)+(self.epochs&(n-1)).bit_count()
+                return self.files["history"].take(32*rank,32)
             if n==1:return self.cut(a).leaf()
             size = split_size(n)
             return IssueHash.join(sub(a,size),sub(a+size,n-size))
@@ -642,9 +677,10 @@ class Archive:
         return [point,[p.before,p.hits,p.after,p.hidden,p.ops]]
 
     def proof(self,question):
-        epoch,n,pin,key,lo,hi,latest,*_ = question
+        epoch,n,pin,key,lo,hi,latest,*held = question
         cut = self.cut(epoch)
         require((cut.end,cut.raw)==(n,pin), "unrelated old signed source request")
+        require(not held or len(held)==1 and held[0]==[cut.seq,cut.slots,cut.last],"different held semantic head")
         window = self.window(epoch,key,lo,hi,latest)
         ps = read_window(cut.seq,cut.last,n,key,lo,hi,latest,self.writer.profile,window)
         raw = SimpleNamespace(n=n,root=pin,subroot=self.raw_root)
@@ -684,10 +720,11 @@ class Archive:
         return consistency_path(SimpleNamespace(n=last,subroot=self.raw_root),first)
 
     def verify_at(self,question,packet,expected):
-        epoch,n,pin,key,lo,hi,latest,*_ = question
+        epoch,n,pin,key,lo,hi,latest,*held = question
         cut_wire,_,window,bodies,sides = packet
         require(Cut(*cut_wire)==expected and (expected.index,expected.end,expected.raw)==(epoch,n,pin),
                 "different independently enrolled native cutoff")
+        require(not held or len(held)==1 and held[0]==[expected.seq,expected.slots,expected.last],"different held directory")
         ps=read_window(expected.seq,expected.last,n,key,lo,hi,latest,self.writer.profile,window)
         return list(verify_raw_records(n,pin,tuple(ps),tuple(bodies),hashes(sides)))
 

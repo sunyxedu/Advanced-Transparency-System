@@ -3,6 +3,7 @@
 import argparse
 from bisect import bisect_left
 from collections import defaultdict
+from copy import deepcopy
 from dataclasses import astuple
 from hashlib import sha256
 import json
@@ -235,21 +236,31 @@ def prepare_control(name,tag):
 def compact_control(name,original,common_store):
     # Give the original lifetime cache the same packed postings and physical
     # subtrees. Leaf roots may always be derived from those common bytes.
-    from vindex_dated_storage import COMMON,_Sections,_rank,_write
+    from vindex_dated_storage import COMMON,_Sections,_packed,_rank,_write
     from vindex_lifetime_cache import MAGIC,_Words
     case=LARGE[name]
     layout=REPO/"tmp/native-lifetime-minmax-2026-11-25"/case
     root=AREA/name/"native-controls"
-    for source in ("0-direct","half-direct","pins"):
-        dest=root/("lifetime-"+source)
+    for mode,source in (("lifetime","0-direct"),("lifetime","half-direct"),("lifetime","pins"),
+                        ("cut","0-direct"),("cut","half-direct"),("cut","pins"),("cut","none")):
+        dest=root/(mode+"-"+source)
         dest.mkdir(exist_ok=True)
         meta=_Sections(layout/"common",(COMMON,),mapped=True,meter=False)
         try:
             identity,j,g,epochs=meta.config
             parts={}
             for key in ("root_ids","branch_sites","bits","leaf_sites","name_offsets","counts"):
+                if mode=="cut" and key in ("name_offsets","counts"):continue
                 at,n,*shape=meta.tables[key]
                 parts[key]=(meta.take(at,n),shape)
+            if mode=="cut":
+                literal=(original/"keys").read_bytes();names=bytearray();offsets=[0]
+                for k in range(meta.tables["name_offsets"][2]):
+                    at=meta.number("name_offsets",k)
+                    n=int.from_bytes(literal[at:at+2],"big")
+                    names.extend(literal[at+2:at+2+n]);offsets.append(len(names))
+                (dest/"keys").write_bytes(names)
+                parts["name_offsets"]=_packed(offsets)
             _write(dest/"common",COMMON,meta.config,parts)
             if source=="pins":
                 mask=bytearray(j+g)
@@ -260,10 +271,10 @@ def compact_control(name,original,common_store):
                 try:digests=b"".join(full.get(i) for i,yes in enumerate(mask) if yes)
                 finally:full.close()
                 _write(dest/"cache",MAGIC,[identity,j+g],dict(present=_rank(mask),words=(digests,[])))
-            else:install_file(layout/source,dest/"cache")
+            elif source!="none":install_file(layout/source,dest/"cache")
         finally:meta.close()
         install_file(layout/"rank-derived",dest/"rank-derived")
-        install_file(original/"keys",dest/"keys")
+        if mode!="cut":install_file(original/"keys",dest/"keys")
         for k in Common.filenames:install_file(common_store/k,dest/k)
 
 
@@ -277,25 +288,94 @@ def sparse(name,tag):
     print(name,[(h,r["saved_roots"]) for h,r in result.items()],flush=True)
 
 
-def derived(name,tag):
+def derived(name,tag,*,tail=False):
     base=AREA/name
     sparse=json.loads((base/"sparse.json").read_text())
     reports={}
+    suffix="-tail" if tail else "-derived"
     for sample in ("",*("-h"+h for h in sparse)):
-        reports[tag+sample]=compact_semantics(base/(tag+sample),base/(tag+sample+"-derived"))
-    (base/"derived.json").write_text(json.dumps(reports,indent=2)+"\n")
+        reports[tag+sample]=compact_semantics(base/(tag+sample),base/(tag+sample+suffix),tail=tail)
+    (base/(suffix[1:]+".json")).write_text(json.dumps(reports,indent=2)+"\n")
     print(name,{k:sum(z.values()) for k,z in reports.items()},flush=True)
+
+
+def confirm_laws():
+    from backward_radix_store import Archive,block_plan,verify_batch
+    from itertools import combinations
+    from random import Random
+    rng=Random(2551125)
+    layouts=0
+    for r in range(1,10):
+        for _ in range(12):
+            last=[0,*[rng.randint(i,r) for i in range(1,r+1)]]
+            for h in range(1,r+1):
+                mask,dates=block_plan(last,h)
+                best=r
+                for b in range(r):
+                    for piv in combinations(range(1,r),b):
+                        if max(q-p for p,q in zip((0,*piv),(*piv,r),strict=True))>h:continue
+                        cost=sum(any(v<=d<last[v] for d in piv) for v in range(1,r+1))
+                        best=min(best,cost)
+                require(sum(mask)==best,"a physical block plan missed a better exhaustive separator set")
+                layouts+=1
+    results={}
+    for name in SMALL:
+        root=AREA/name
+        plan,cuts,_,journal,_,_=decode((root/"reference").read_bytes())
+        base=root/"store-8-8-0"
+        data={}
+        with Archive(base) as original, Archive(root/"store-8-8-0-h4-tail") as compact:
+            repaired_later=0
+            for i in range(original.rows):
+                row=original.bank[i]
+                old=original.bodies[i]
+                new=compact.bodies[i]
+                require(new==old and compact.bank[i].root==row.root,"missing exact historical raw state")
+                if old.successor:
+                    slot=original.target(original.epochs-1,old.successor)
+                    repaired_later+=slot>=row.slots
+            e=original.epochs-1;c=source.Cut(*cuts[e])
+            k=next(original.name(s) for s in range(1,original.slots))
+            qs=[[k,0,c.end,False],[b"~~zz-archive-check",0,c.end,False]]
+            packet=compact.batch(e,c.end,c.raw,qs)
+            require(verify_batch(c,qs,packet,journal=journal)[0],"expected returned source members")
+            def rejects(fn):
+                try:fn()
+                except (ValueError,IndexError,TypeError):return True
+                raise AssertionError("different native authority or query material accepted")
+            altered={}
+            wrong=deepcopy(packet);wrong[0][-1]=bytes(32)
+            altered["unissued directory root"]=rejects(lambda:verify_batch(c,qs,wrong,journal=journal))
+            wrong=deepcopy(packet);wrong[0][4]=bytes(32)
+            altered["different raw checkpoint"]=rejects(lambda:verify_batch(c,qs,wrong,journal=journal))
+            wrong=deepcopy(packet);wrong[4][0]+=b"!"
+            altered["different original member"]=rejects(lambda:verify_batch(c,qs,wrong,journal=journal))
+            wrong=deepcopy(packet);wrong[4].pop()
+            altered["missing original member"]=rejects(lambda:verify_batch(c,qs,wrong,journal=journal))
+            wrong=deepcopy(packet);wrong[5]+=bytes(32)
+            altered["surplus original branch"]=rejects(lambda:verify_batch(c,qs,wrong,journal=journal))
+            wrong=deepcopy(packet);wrong[2][1][0][1][2]+=1
+            altered["different terminal occurrence count"]=rejects(lambda:verify_batch(c,qs,wrong,journal=journal))
+            wrong=deepcopy(packet);wrong[2][1][0][1][1]=b"!new-neighbor"
+            altered["different temporal successor"]=rejects(lambda:verify_batch(c,qs,wrong,journal=journal))
+            old=source.Cut(*cuts[1]);q=[1,old.end,old.raw,k,0,old.end,False,[old.seq,old.slots,bytes(32)]]
+            altered["changed old held request"]=rejects(lambda:compact.proof(q))
+            results[name]=dict(roots_checked=original.rows,repairs_to_later_slot_same_batch=repaired_later,
+                                observed_bound=compact.bank.max_rebuilt,expected_rejections=altered)
+    (AREA/"laws.json").write_text(json.dumps(dict(exhaustive_layouts=layouts,originals=results),indent=2)+"\n")
+    print(layouts,results,flush=True)
 
 
 if __name__ == "__main__":
     p=argparse.ArgumentParser()
-    p.add_argument("action",choices=("build","check","control","sparse","derived"))
-    p.add_argument("case",choices=tuple(SMALL)+tuple(LARGE))
+    p.add_argument("action",choices=("build","check","control","sparse","derived","tail","laws"))
+    p.add_argument("case",nargs="?",choices=tuple(SMALL)+tuple(LARGE))
     p.add_argument("--grain",type=int,default=8)
     p.add_argument("--raw-grain",type=int,default=8)
     p.add_argument("--post-roots",action="store_true")
     a=p.parse_args()
-    if a.action=="build":
+    if a.action=="laws":confirm_laws()
+    elif a.action=="build":
         build(a.case,a.grain,a.raw_grain,a.post_roots)
     elif a.action=="check":
         isolated(a.case,f"store-{a.grain}-{a.raw_grain}-{int(a.post_roots)}")
@@ -304,4 +384,4 @@ if __name__ == "__main__":
     elif a.action=="sparse":
         sparse(a.case,f"store-{a.grain}-{a.raw_grain}-{int(a.post_roots)}")
     else:
-        derived(a.case,f"store-{a.grain}-{a.raw_grain}-{int(a.post_roots)}")
+        derived(a.case,f"store-{a.grain}-{a.raw_grain}-{int(a.post_roots)}",tail=a.action=="tail")
