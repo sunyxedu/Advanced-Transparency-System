@@ -123,6 +123,8 @@ def read_journal(raw,trust,signed,notes,*,compact=False):
 
 def receive(case,questions,packet):
     tag,certificate,external,openings=decode(packet)
+    if questions and type(questions[0]) is int:
+        questions=[questions]
     require(tag in (b'FQcold01',b'FQcold02') and len(questions)==len(openings),'unexpected frequency query packet')
     _,trust,_,_,notes=public(case)
     with TemporaryDirectory() as tmp:
@@ -132,9 +134,13 @@ def receive(case,questions,packet):
     views,size=read_journal(journal,trust,external,notes,compact=tag==b'FQcold02')
     found=[]
     for question,(cut,bodies,frontier) in zip(questions,openings,strict=True):
-        epoch,n,pin,key,lo,hi,last,strict=question
+        if len(question)==7:
+            question=[*question,False]
+        epoch,n,pin,key,lo,hi,last,strict,*held=question
         require(type(epoch) is int and 0<epoch<=len(views) and views[epoch-1][:2]==(n,pin) and type(strict) is bool,
                 'wrong held original raw source, issue, or role')
+        require(not held or len(held)==1 and Pin(*held[0])==views[epoch-1][2],
+                'wrong independently held frequency snapshot')
         hits=read(views[epoch-1][2],'frequency',n,key,lo,hi,cut,bodies,latest=last)
         if strict and hits:
             require(type(frontier) is bytes and not len(frontier)%32,'invalid raw frontier')
@@ -147,5 +153,10 @@ def receive(case,questions,packet):
 
 
 if __name__=='__main__':
-    case,queries=sys.argv[1:]
-    sys.stdout.buffer.write(encode(receive(case,decode(Path(queries).read_bytes()),sys.stdin.buffer.read())))
+    case,queries,*mode=sys.argv[1:]
+    packet=sys.stdin.buffer.read()
+    if mode:
+        require(mode==['--transport'],'unrecognized receipt framing')
+        from ordered_catalog_cold_crossover import unpack
+        packet=encode(unpack(packet))
+    sys.stdout.buffer.write(encode(receive(case,decode(Path(queries).read_bytes()),packet)))
