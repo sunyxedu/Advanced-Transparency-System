@@ -75,7 +75,7 @@ def serve(pin,tree,positions,t,key,lo,hi,*,latest=False):
         result=[b"GAvMiss1",key_id(v.name),v.n,v.post.digest]
         ps=[]
     else:
-        proof,ps=posting_proof(v,positions[key],lo,hi,latest)
+        proof,ps=posting_proof(v,positions.for_row(v) if hasattr(positions,"for_row") else positions[key],lo,hi,latest)
         result=[b"GAvHit01",v.n,proof]
     return encode([separators,bytes(heights),bytes(words),result]),ps,len(heights)+1
 

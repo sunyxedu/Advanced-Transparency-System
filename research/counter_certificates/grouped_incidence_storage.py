@@ -210,6 +210,11 @@ class Store:
         a,b=self.table.number("ploc",lo),self.table.number("ploc",lo+1)
         return Numbers(self.table,"pos",a,b-a)
 
+    def for_row(self,v):
+        i=v.col("rk")
+        a,b=self.table.number("ploc",i),self.table.number("ploc",i+1)
+        return Numbers(self.table,"pos",a,b-a)
+
     def snapshot(self,i):
         v=self.at(self.table.number("root",i))
         pin=Pin(*(self.table.number(f,i) for f in ("through","keys","touches","occurrences")),
