@@ -94,7 +94,9 @@ class Job:
 
 
 class History:
-    def __init__(self):
+    def __init__(self, *, short_window=False):
+        self.short_window = short_window
+        self.prepared = {}
         self.time = 0
         self.counts = Counter()
         self.ready = {}
@@ -111,7 +113,7 @@ class History:
         left, right = (self.ready[x] for x in span.halves())
         # p scans, p-z pure joins, z placements, z-1 upper joins and one termination.
         budget = 3*(len(left.pieces)+len(right.pieces))
-        window = max(1, width//4)
+        window = width//8 if self.short_window and width >= 8 else max(1, width//4)
         if window > self.unit:
             self.reserved *= window//self.unit
             self.unit = window
@@ -119,6 +121,15 @@ class History:
         self.reserved += budget*(self.unit//window)
         self.jobs[height] = Job(span, window, budget, merge_steps(left, right))
         self.active |= 1 << height
+
+    def _complete(self, span):
+        job = self.jobs.pop(span.height)
+        require(job.span == span and job.result is not None, 'missed the reserved merge deadline')
+        self.reserved -= job.budget*(self.unit//job.window)
+        self.prepared[span] = job.result
+
+    def _register(self, t, node, announced):
+        return self.archive.append(Announcement(t-1, node.head.digest, announced))
 
     def append(self, node):
         """Return one tick's join/scan/dispatch prices. The previous source phase stays queryable."""
@@ -149,19 +160,23 @@ class History:
                 op = 'finish'
             prices[op] += 1
 
+        if self.short_window:
+            eighth = t & -t
+            if (t//eighth) % 8 == 3 and t >= 11*eighth:
+                width = 8*eighth
+                self._complete(Span(t-11*eighth, width.bit_length()-1))
         span = promotion(t, t)
         announced = b''
         if span is not None:
-            job = self.jobs.pop(span.height)
-            require(job.span == span and job.result is not None, 'missed the committed publication deadline')
-            self.reserved -= job.budget*(self.unit//job.window)
-            self.ready[span] = job.result
-            announced = job.result.root.head.digest
+            if not self.short_window or span.width < 8:
+                self._complete(span)
+            self.ready[span] = self.prepared.pop(span)
+            announced = self.ready[span].root.head.digest
         label = node.head.lo[0]
         rank = self.counts[label]
         self.counts[label] += 1
         self.ready[Span(last, 0)] = Cell(node, [(rank, node)])
-        head = self.archive.append(Announcement(last, node.head.digest, announced))
+        head = self._register(t, node, announced)
         self.time = t
         prices['quota'] = quota
         return head, prices
