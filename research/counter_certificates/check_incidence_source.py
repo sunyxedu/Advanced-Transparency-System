@@ -21,7 +21,6 @@ from check_signed_native_hard import raw_sides
 from ct_cold_disclosure import TreeHash
 from detached_graph_read import Trust
 from external_prefix_caps import encode,decode
-from incidence_directory import Publisher
 from incidence_query import serve
 import incidence_source as model
 from multihead_repair_receiver import best_transport
@@ -70,6 +69,14 @@ def trim_frames(frames,indices):
     return result
 
 
+def issued_query(mode,owner,snap,t,k,lo,hi,last):
+    if mode.startswith('adaptive-'):
+        from adaptive_incidence import serve as mixed_serve
+        choices,ps = mixed_serve(owner,snap,t,k,lo,hi,latest=last)
+        return min((wire for _,wire in choices),key=len),ps
+    return serve(owner,snap,t,k,lo,hi,latest=last)
+
+
 def check(case,mode):
     name,folder,cfg,names,dates,*_ = assets(case)
     trust = Trust(*cfg[0])
@@ -81,8 +88,8 @@ def check(case,mode):
     cuts = decode((ARCHIVE/name/(mode+'.proofs')).read_bytes())
     pins = decode((ARCHIVE/name/(mode+'.pins')).read_bytes())
     frames,links,receipts = [],[],[]
-    states = [model.genesis()]
-    owner = Publisher(mode)
+    states = [model.genesis(mode)]
+    owner = model.publisher(mode)
     snaps,entries,report = [],[],{}
     history = Directory(TreeHash,True)
     for i,t in enumerate(dates):
@@ -150,7 +157,7 @@ def check(case,mode):
         bodies = [rows[p] for p in hits]
         gold = [[p,b] for p,b in zip(hits,bodies,strict=True)]
         sides = raw_sides(SimpleNamespace(n=t,root=rawroot,subroot=tree.at(t).subroot),hits,dict(zip(hits,bodies))) if hits else b''
-        proof,got = serve(owner,snaps[e-1],t,k,lo,hi,latest=last)
+        proof,got = issued_query(mode,owner,snaps[e-1],t,k,lo,hi,last)
         require(got == hits,'directory changed the original raw evidence')
         for strict in (False,True):
             packet = [states[-1],entries[e-1],list(inclusion_path(history.at(len(dates)),e-1)),proof,bodies,sides if strict else b'']
@@ -179,7 +186,7 @@ def check(case,mode):
         # The last query is not required to have a hit; use the first genuine positive.
         label,q = next((v,q) for v,q in asks if not q[-1] and q[3] in post and q[1]>0)
         e,t,pin,k,lo,hi,last = q
-        proof,ps = serve(owner,snaps[e-1],t,k,lo,hi,latest=last)
+        proof,ps = issued_query(mode,owner,snaps[e-1],t,k,lo,hi,last)
         packet = [states[-1],entries[e-1],list(inclusion_path(history.at(len(dates)),e-1)),proof,[rows[p] for p in ps],b'']
         bad = deepcopy(packet);bad[1][3][-1] = bytes(32)
         expect_rejection(cfg,seals[-1],mode,bad,[*q,False])
@@ -194,6 +201,6 @@ def check(case,mode):
 if __name__ == '__main__':
     cli=argparse.ArgumentParser()
     cli.add_argument('case',choices=['go','sabre'])
-    cli.add_argument('--mode',choices=['fixed','frequency'],default='frequency')
+    cli.add_argument('--mode',choices=['fixed','frequency','adaptive-1','adaptive-4'],default='frequency')
     a=cli.parse_args()
     check(a.case,a.mode)

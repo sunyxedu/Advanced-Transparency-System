@@ -22,14 +22,33 @@ from vindex_cold_public import decode_increasing
 
 
 def scope(trust,mode):
-    require(mode in MODES,'unregistered batch directory')
+    require(mode in (*MODES,'adaptive-1','adaptive-2','adaptive-4'),'unregistered batch directory')
     return roll.context(trust,b'IncBatch1/'+mode.encode())
 
 
-def genesis():
+def genesis(mode='frequency'):
     state = roll.genesis()
-    state[5] = GENESIS.fields()
+    if mode.startswith('adaptive-'):
+        from adaptive_incidence import GENESIS as initial
+    else:
+        initial = GENESIS
+    state[5] = initial.fields()
     return state
+
+
+def publisher(mode):
+    if mode.startswith('adaptive-'):
+        from adaptive_incidence import Publisher as Mixed
+        return Mixed(int(mode.removeprefix('adaptive-')))
+    return Publisher(mode)
+
+
+def update(pin,groups,mode,cut):
+    if mode.startswith('adaptive-'):
+        from adaptive_incidence import epoch
+        result,_,_,_ = epoch(pin,groups,int(mode.removeprefix('adaptive-')),wire=cut)
+        return result
+    return check_update(pin,groups,mode,cut)[0]
 
 
 def groups_for(fresh):
@@ -47,9 +66,9 @@ def restore(cfg,held,mode,packet):
     require(tag in (b'IncDelta',b'IncBuild') and roll.state_digest(context,state) == held and frames,
             'unrecognized old scope or empty recovery')
     compile_all = tag == b'IncBuild'
-    require(not compile_all or state == genesis(),'full reconstruction must begin at genesis')
+    require(not compile_all or state == genesis(mode),'full reconstruction must begin at genesis')
     target,_ = authorization(cfg,trust,cert,b'CARRY',external,(state[1]+len(frames),frames[-1][0]))
-    owner = Publisher(mode) if compile_all else None
+    owner = publisher(mode) if compile_all else None
     entries = []
     for t,cols,words,opaque,cut in frames:
         base = state[0]
@@ -61,7 +80,7 @@ def restore(cfg,held,mode,packet):
             snap,_,_ = owner.append(groups)
             pin = snap.pin
         else:
-            pin,_ = check_update(Pin(*state[5]),groups,mode,cut)
+            pin = update(Pin(*state[5]),groups,mode,cut)
         state,entry = state_step(context,state,t,m,tiles,len(fresh),pin.fields())
         require(pin.occurrences == state[4] and pin.through <= t,'different source and directory extent')
         entries.append(entry)
@@ -81,7 +100,11 @@ def historical(cfg,held,mode,request,packet):
     require((end,rawroot) == (t,raw) and n == pin.occurrences,'different caller-specified original historical cutoff')
     roll.checked_peaks(state[1],state[-1])
     verify_inclusion(state[1],e-1,TreeHash.leaf(roll.framed_entry(context,*entry)),fold(tuple(state[-1])),tuple(path))
-    answer = read(pin,mode,t,k,lo,hi,proof,bodies,latest=last)
+    if mode.startswith('adaptive-'):
+        from adaptive_incidence import read as mixed_read
+        answer = mixed_read(pin,t,k,lo,hi,proof,bodies,latest=last)
+    else:
+        answer = read(pin,mode,t,k,lo,hi,proof,bodies,latest=last)
     if strict and answer:
         require(type(sides) is bytes and len(sides)%32 == 0,'invalid additional raw membership')
         verify_raw_records(t,raw,tuple(p for p,_ in answer),tuple(bodies),tuple(sides[i:i+32] for i in range(0,len(sides),32)))
@@ -123,7 +146,7 @@ def first_read(cfg,mode,request,packet):
                 restored.extend(words[at:at+32])
                 at += 32
         opened.append([end,cols,bytes(restored),tiles,None])
-    s = genesis()
+    s = genesis(mode)
     start = roll.state_digest(scope(Trust(*cfg[0]),mode),s)
     final,state,entries,signed = restore(cfg,start,mode,[b'IncBuild',s,cert,link,opened])
     require(entries[e-1][:2] == [t,raw],'different authentic historic source pin')
@@ -148,7 +171,7 @@ if __name__ == '__main__':
     if len(sys.argv) == 5:
         request = decode(Path(sys.argv[4]).read_bytes())
         if packet[0] == b'IncFirst':
-            require(held == roll.state_digest(scope(Trust(*cfg[0]),mode),genesis()),'first contact requires enrolled genesis')
+            require(held == roll.state_digest(scope(Trust(*cfg[0]),mode),genesis(mode)),'first contact requires enrolled genesis')
             result = first_read(cfg,mode,request,packet)
         else:
             result = historical(cfg,held,mode,request,packet)
