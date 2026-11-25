@@ -60,6 +60,7 @@ def shape(node,origin,data,spots):
 
 def prepare(case,end=None):
     _,trust,wasm,driver,notes=public(case)
+    evidence_tree=None
     if end is None or end==cuts(case)[-1]:
         raw,_=raw_prefix(case)
         signed=decode((location(case)/'early.signature').read_bytes())
@@ -73,6 +74,7 @@ def prepare(case,end=None):
         parent=ROOT/'large-original-source-2026-11-22'/case/str(end)/'published'/str(len(dates))/'source.receipt'
         raw=extended.raw
         signed=extended.signature
+        evidence_tree=extended.tree
         require(dates[-1]==end and len(raw)==end and extended.trust==trust,'different original application authority')
     prior=verified_journal(HOST,trust.raw_image.hex(),parent)
     job=bytearray(b'OCinput1'+trust.raw_image+field(prior))
@@ -131,10 +133,10 @@ def prepare(case,end=None):
     return SimpleNamespace(trust=trust,wasm=wasm,driver=driver,notes=notes,raw=raw,labels=labels,signed=signed,
                            tree=tree,prior=prior,job=bytes(job),expected=bytes(expected),heads=heads,stages=stages,
                            external=external,raw_offsets=raw_offsets,name_offsets=name_offsets,program_ids=program_ids,
-                           parent=parent,dates=dates)
+                           parent=parent,dates=dates,evidence_tree=tree if evidence_tree is None else evidence_tree)
 
 
-def read_journal(data,trust,signed,notes):
+def read_journal(data,trust,signed,notes,*,compact=False):
     r=Reader(data)
     require(r.take(8)==b'OCcat001' and r.take(32)==trust.raw_image and r.take(32)==trust.policy,
             'unapproved original source or policy')
@@ -154,19 +156,22 @@ def read_journal(data,trust,signed,notes):
     r.done()
     require(prior==sha256(fork_checkpoint.source_journal(trust.policy,n,epochs,chain)).digest(),
             'different original CPCARRY journal attachment')
-    external,_=signed_link(trust.origin,signed,SimpleNamespace(size=n,raw=h),notes)
+    if compact:
+        external,_=raw_head.read_digest(trust.origin,n,h,signed,notes)
+    else:
+        external,_=signed_link(trust.origin,signed,SimpleNamespace(size=n,raw=h),notes)
     return views,external
 
 
 def receive(case,query,wire):
     _,trust,_,_,notes=public(case)
     tag,receipt,signed,evidence,bodies=wire
-    require(tag==b'OCcold01','wrong ordered catalogue service')
+    require(tag in (b'OCcold01',b'OCcold02'),'wrong ordered catalogue service')
     with TemporaryDirectory() as directory:
         file=Path(directory)/'certificate'
         file.write_bytes(receipt)
         journal=verified_journal(HOST,ID.read_text().strip(),file)
-    views,external=read_journal(journal,trust,signed,notes)
+    views,external=read_journal(journal,trust,signed,notes,compact=tag==b'OCcold02')
     epoch,n,pin,key,lo,hi,latest=query
     require(0<epoch<=len(views) and views[epoch-1][:2]==(n,pin) and 0<=lo<=hi<=n,'wrong requested historical raw cutoff')
     hits=verify_query([v for _,v in views[epoch-1][2]],key,lo,hi,evidence,latest=latest)
@@ -303,7 +308,7 @@ def run(case,action,threads,end=None):
                                     rows=len(positions),proof_bytes=len(wire[3]),cbor=len(encode(wire))))
     for i,measurement in enumerate(first_per_source):
         n=measurement['cut']
-        link=raw_head.prove(data.trust.origin,data.signed,data.tree,n,data.notes)
+        link=raw_head.prove(data.trust.origin,data.signed,data.evidence_tree,n,data.notes)
         baseline,_=genesis.pack(link,data.raw[:n],None)
         br=min((b'GRB'+bytes([layout])+brotli_bytes(encode([link,genesis.record_tape(data.raw[:n],layout),None]),compress=True)
                 for layout in range(3)),key=len)
