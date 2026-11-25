@@ -54,7 +54,7 @@ def serve(pin,tree,positions,t,key,lo,hi,*,latest=False):
                 known.add(neighbor);neighbor=neighbor.left
             known.add(neighbor)
         return encode([b"GAvNxMis",contour(tree,known)]),[],len(known)
-    proof,ps=posting_proof(v,positions[key],lo,hi,latest)
+    proof,ps=posting_proof(v,positions.for_row(v) if hasattr(positions,"for_row") else positions[key],lo,hi,latest)
     bits=flags.to_bytes((len(depths)+7)//8,"little")
     return encode([b"GAvNxHit",bits,bytes(depths),bytes(peers),v.n,proof]),ps,len(known)
 
@@ -64,6 +64,9 @@ def read(pin,t,key,lo,hi,wire,records,*,latest=False):
     if lo==hi or pin==GENESIS:
         require(not wire and not records,"unexpected empty map evidence")
         return []
+    if wire[:4] in (b"GIP1",b"GIA1"):
+        from grouped_incidence_codec import expand
+        wire=expand(pin,lo,hi,latest,wire,len(records))
     data=decode(wire)
     if data[0]==b"GAvNxMis":
         require(len(data)==2 and not records,"unexpected absence contents")
