@@ -73,7 +73,19 @@ def null(height):
     return pair(null(height-1),null(height-1)) if height else EMPTY
 
 
+def sparse_levels(known,lanes):
+    rows=[dict(known)]
+    for h in range((lanes-1).bit_length()):
+        prior=rows[-1]
+        parents={i//2 for i in prior}
+        empty=null(h)
+        rows.append({i:pair(prior.get(2*i,empty),prior.get(2*i+1,empty)) for i in parents})
+    return rows
+
+
 def vector(known,lanes):
+    if isinstance(known,dict):
+        return sparse_levels(known,lanes)[-1].get(0,null((lanes-1).bit_length()))
     h=(lanes-1).bit_length()
     work=list(known)+[EMPTY]*((1<<h)-lanes)
     while len(work)>1:work=[pair(a,b) for a,b in zip(work[::2],work[1::2],strict=True)]
@@ -92,6 +104,9 @@ def vector_intervals(lanes,affected):
 
 
 def vector_side(roots,lanes,intervals):
+    if isinstance(roots,dict):
+        rows=sparse_levels(roots,lanes)
+        return [rows[h].get(i,null(h)) for i,h in intervals]
     def at(i,h):
         if not h:return roots[i] if i<lanes else EMPTY
         return pair(at(2*i,h-1),at(2*i+1,h-1))
@@ -152,20 +167,70 @@ class Client:
     sealed:bool
     trusted:object
     held:dict
+    route:object=None
 
 
 def ordered(tickets,push,cutoff):
     return sorted((v for v in tickets if v[2][2]>cutoff),key=push_order if push else pop_order)
 
+class SparseVector:
+    def __init__(self,lanes):
+        self.height=(lanes-1).bit_length()
+        self.nodes={}
+
+    def set(self,index,word):
+        h=0
+        while True:
+            key=(index,h)
+            if word==null(h):self.nodes.pop(key,None)
+            else:self.nodes[key]=word
+            if h==self.height:break
+            other=self.nodes.get((index^1,h),null(h))
+            word=pair(other,word) if index&1 else pair(word,other)
+            index//=2
+            h+=1
+
+    def side(self,positions):
+        return [self.nodes.get((i,h),null(h)) for i,h in positions]
+
+    def root(self):
+        return self.nodes.get((0,self.height),null(self.height))
+
+
+class SparseLanes:
+    def __init__(self,lanes):
+        self.lanes=lanes
+        self.rows={}
+
+    def __len__(self):
+        return self.lanes
+
+    def __getitem__(self,i):
+        return self.rows.setdefault(i,[])
+
+    def tops(self):
+        return {i:s[-1][2] for i,s in self.rows.items() if s}
+
+
+def head_at(values,i):
+    return values.get(i,EMPTY) if isinstance(values,dict) else values[i]
+
+
 
 class Server:
     def __init__(self,source,layout,*,sealed=False):
         self.source,self.layout,self.sealed=source,layout,sealed
-        self.stacks=[[] for _ in range(max(1,layout.lanes))]
+        self.local_routing=getattr(layout,'local_routing',False)
+        if self.local_routing:
+            require(sealed,'sparse public polynomial routing uses a sealed vector')
+            self.stacks=SparseLanes(layout.lanes)
+            self.vindex=SparseVector(layout.lanes)
+        else:self.stacks=[[] for _ in range(max(1,layout.lanes))]
         self.local=layout.local
         self.now=0
 
     def tops(self):
+        if self.local_routing:return self.stacks.tops()
         return [s[-1][2] if s else EMPTY for s in self.stacks]
 
     def add(self,ticket,value):
@@ -173,53 +238,64 @@ class Server:
         s=self.stacks[lane]
         old=s[-1][2] if s else EMPTY
         s.append((ticket,value,stack_hash(ticket,value,old)))
+        if self.local_routing:self.vindex.set(lane,s[-1][2])
 
     def attach(self,m):
-        self.stacks=[[] for _ in self.stacks]
+        self.stacks=SparseLanes(self.layout.lanes) if self.local_routing else [[] for _ in self.stacks]
+        if self.local_routing:self.vindex=SparseVector(self.layout.lanes)
         tickets,front=bootstrap_need(m)
         out=ordered(tickets,True,self.local)
         for t in out:self.add(t,self.source.word(t[2]))
         self.now=m
         raw=[self.source.word(v) for v in front]
-        return encode([b'MmbInit1',codes([self.layout.lane(t) for t in out],len(self.stacks)),b''.join(raw)])
+        return encode([b'MmbInit1',b'' if self.local_routing else codes([self.layout.lane(t) for t in out],len(self.stacks)),b''.join(raw)])
 
     def advance(self,n,*,supplied=False):
         m=self.now
         old,new,_,front,_=jump_plan(m,n)
         pops=ordered(old,False,self.local);pushes=ordered(new,True,self.local)
         pop_lanes=[self.layout.lane(t) for t in pops];push_lanes=[self.layout.lane(t) for t in pushes]
-        affected=sorted(set(pop_lanes+push_lanes));before=self.tops()
+        affected=sorted(set(pop_lanes+push_lanes))
+        intervals=vector_intervals(len(self.stacks),affected) if self.sealed else []
+        hidden=self.vindex.side(intervals) if self.local_routing else vector_side(self.tops(),len(self.stacks),intervals)
         old_values={}
         for t,c in zip(pops,pop_lanes,strict=True):
             saved,v,_=self.stacks[c].pop()
             require(saved==t,'calendar lane would cross a retained word')
             old_values[t[2]]=v
-        after_pop=self.tops()
-        intervals=vector_intervals(len(self.stacks),affected) if self.sealed else []
-        hidden=vector_side(before,len(self.stacks),intervals)
+            if self.local_routing:
+                row=self.stacks.rows[c]
+                self.vindex.set(c,row[-1][2] if row else EMPTY)
+                if not row:del self.stacks.rows[c]
+        if self.local_routing:
+            after_pop={i:self.vindex.nodes.get((i,0),EMPTY) for i in affected}
+        else:after_pop=self.tops()
         # A retained-head client knows the previous stack suffix on a push-only lane.
         need=affected if self.sealed else sorted(set(pop_lanes))
-        rear=pack_optional([after_pop[i] for i in need],[EMPTY]*len(need))
+        rear=pack_optional([head_at(after_pop,i) for i in need],[EMPTY]*len(need))
         cut=pack_optional(hidden,[null(h) for _,h in intervals])
         for t,c in zip(pushes,push_lanes,strict=True):self.add(t,self.source.word(t[2]))
         fresh=b'' if supplied else b''.join(self.source.word(v) for v in front)
         vals=[pack_value(v,old_values[v]) for v in sorted(old_values)]
         self.now=n
-        return packet(codes(pop_lanes+push_lanes,len(self.stacks)),vals,rear,cut,fresh)
+        return packet(b'' if self.local_routing else codes(pop_lanes+push_lanes,len(self.stacks)),vals,rear,cut,fresh)
 
 
-def attach(profile,m,pin,wire,lanes,local,*,sealed=False):
+def attach(profile,m,pin,wire,lanes,local,*,sealed=False,route=None):
     require(lanes>=1 and local>=0,'invalid registered working geometry')
     tag,selectors,literals=decode(wire)
     require(tag==b'MmbInit1' and type(literals) is bytes and len(literals)%32==0,'invalid bootstrap packet')
     tickets,front=bootstrap_need(m)
     values=boot_values(profile,m,pin,front,[literals[i:i+32] for i in range(0,len(literals),32)],tickets)
     out=ordered(tickets,True,local)
-    tags=unpack_codes(selectors,len(out),lanes)
-    heads=[EMPTY]*lanes
-    for t,c in zip(out,tags,strict=True):heads[c]=stack_hash(t,values[t[2]],heads[c])
+    if route is not None:
+        require(sealed and route.lanes==lanes and route.local==local and not selectors,'unapproved private-state routing')
+        tags=[route.lane(t) for t in out];heads={}
+    else:
+        tags=unpack_codes(selectors,len(out),lanes);heads=[EMPTY]*lanes
+    for t,c in zip(out,tags,strict=True):heads[c]=stack_hash(t,values[t[2]],head_at(heads,c))
     retained={t:values[t[2]] for t in tickets if t[2][2]<=local}
-    return Client(m,pin,local,lanes,sealed,vector(heads,lanes) if sealed else tuple(heads),retained)
+    return Client(m,pin,local,lanes,sealed,vector(heads,lanes) if sealed else tuple(heads),retained,route)
 
 
 def advance(profile,state,n,pin,wire,*,atoms=None,observed=None,in_place=False):
@@ -229,7 +305,10 @@ def advance(profile,state,n,pin,wire,*,atoms=None,observed=None,in_place=False):
     require(type(fresh) is bytes and len(fresh)%32==0,'invalid increment message')
     old,new,roots,front,planned=jump_plan(m,n)
     pops=ordered(old,False,state.local_cutoff);pushes=ordered(new,True,state.local_cutoff)
-    tags=unpack_codes(labels,len(pops)+len(pushes),state.lanes)
+    if state.route is not None:
+        require(not labels,'unexpected untrusted stack selector')
+        tags=[state.route.lane(t) for t in (*pops,*pushes)]
+    else:tags=unpack_codes(labels,len(pops)+len(pushes),state.lanes)
     pl,sl=tags[:len(pops)],tags[len(pops):]
     affected=sorted(set(tags));need=affected if state.sealed else sorted(set(pl))
     bottom=dict(zip(need,unpack_optional(rear,[EMPTY]*len(need)),strict=True))
@@ -274,7 +353,7 @@ def advance(profile,state,n,pin,wire,*,atoms=None,observed=None,in_place=False):
         if t[2][2]<=state.local_cutoff:del low[t]
     for t in new:
         if t[2][2]<=state.local_cutoff:low[t]=values[t[2]]
-    next_state=Client(n,pin,state.local_cutoff,state.lanes,state.sealed,trusted,low)
+    next_state=Client(n,pin,state.local_cutoff,state.lanes,state.sealed,trusted,low,state.route)
     price=Counter(fresh_words=0 if atoms is not None else len(front),stack_values=len(ids),
                   stack_value_words=sum(len(x)//32 for x in raw_old),old_tail_words=(len(rear)-(len(need)+7)//8)//32,
                   vector_side_words=(len(cut)-(len(intervals)+7)//8)//32,popped=len(pops),pushed=len(pushes),

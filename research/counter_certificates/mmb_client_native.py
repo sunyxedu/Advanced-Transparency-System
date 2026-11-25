@@ -101,6 +101,30 @@ class Native:
         return known
 
 
+def read_original_membership(profile,n,index,atom,pin,words):
+    require(type(n) is int and type(index) is int and 0<=index<n<1<<63 and len(pin)==len(atom)==32,
+            'bad native date, ordinal, or offered record')
+    if profile.double:
+        directions=[left for _,_,left in path(n,index)]
+    else:
+        pieces=peaks(n)
+        j=next(j for j,(_,a,w) in enumerate(pieces) if a<=index<a+w)
+        width=pieces[j][2]
+        directions=[bool((index>>h)&1) for h in range(width.bit_length()-1)]
+        directions.append(True)
+        directions.extend(False for _ in pieces[j+1:])
+    require(len(words)==len(directions) and all(type(w) is bytes and len(w)==32 for w in words),
+            'wrong number of original membership operands')
+    known={atom,pin}
+    if not profile.double:known.add(bytes(32))
+    h=atom
+    for left,w in zip(directions,words,strict=True):
+        h=profile.join(w,h) if left else profile.join(h,w)
+        known.update((w,h))
+    require(h==pin,'original membership failed')
+    return known
+
+
 def refresh(words,known):
     order=sorted(known);index={w:i for i,w in enumerate(order)}
     offered=[index[w] if w in index else w for w in words]

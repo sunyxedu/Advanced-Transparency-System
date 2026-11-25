@@ -17,7 +17,7 @@ from check_version_page_service import load
 from ct_cold_disclosure import TreeHash
 from double_mmb_proofs import keccak256
 from external_prefix_caps import decode,encode
-from mmb_client_native import Native,recover,refresh
+from mmb_client_native import Native,read_original_membership,recover,refresh
 from mmb_client_stacks import Server,advance,attach,fields,flatten,packet,vector
 from mmb_client_terms import CausalSource,Profile,Source,bootstrap_need,jump_plan,peaks
 from mmb_clock_tickets import Coloring
@@ -132,13 +132,13 @@ def scenario(src,atoms,gold,layout,check_dates,seq,control,*,sealed,hist):
                     opaque_suffix_wire=len(receipt),cone=cost['cone_nodes'],old_peak_store_words=len(peaks(m)))
         if hist:
             i=min(m-1,13);dirs,peers=control.proof(m,i)
-            old_known=control.read_path(atoms[i],gold(m),dirs,peers)
+            old_known=read_original_membership(p,m,i,atoms[i],gold(m),peers)
             nd,next_mp=control.proof(t,i)
             options={}
             bank_known={w for v in logged.values() for w in flatten(v) if w}
             for name,support in [('standalone',old_known),('cold_joint',old_known|known),('state_joint',old_known|bank_known)]:
                 msg=refresh(next_mp,support);restored=recover(msg,support)
-                control.read_path(atoms[i],gold(t),nd,restored)
+                read_original_membership(p,t,i,atoms[i],gold(t),restored)
                 options[name]=len(msg)
             record['refresh_bytes']=options
         prices.append(record)
