@@ -6,7 +6,7 @@ from random import Random
 
 from carry_sha_group_cut import Tape,confirmed,open_tape,resolve
 from ct_balance_log import route
-from nested_postings import Ref
+from nested_postings import Ref,atom,join
 import raw_sha_opening as sha
 
 
@@ -44,8 +44,9 @@ def checked():
     # Exactly one of the first two actual source records is multi (total byte length 174).
     # The alternate singleton's tag aliases the low byte of last=256, and its position
     # aliases the genuine count=2. Neither byte validity nor total counts synchronizes the tail.
-    names=[b"a",b"z"];c=Tape(0,300,[(route(names[0]),Ref(4,4,1,bytes(32))),
-                                    (route(names[1]),Ref(1,256,2,bytes(32)))],names)
+    names=[b"a",b"z"]
+    native=lambda p:atom(p,sha256(b"\x00"+str(p).encode()).digest())
+    c=Tape(0,300,[(route(names[0]),native(4)),(route(names[1]),join(native(1),native(256)))],names)
     assert len(c.bytes)==174 and confirmed(0,300,2,64,c.bytes[64:])==[]
     assert sha.segment(c.states[1],1,c.bytes[64:],final=True)==c.root
     assert c.choice([b"z"],suffix=True)[0]==0
