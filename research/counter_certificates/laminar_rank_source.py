@@ -13,6 +13,7 @@ from detached_graph_read import Trust, signed_link
 from external_prefix_caps import decode, encode
 from fork_checkpoint import EMPTY_CHAIN, append
 from laminar_rank_log import Codec, Log, read
+from laminar_rank_pages import Pages
 from packed_digit_runs import require
 from rfc_source_batch import fold, push_aligned
 from rolling_carry_catalog import group_delta
@@ -44,7 +45,7 @@ def source_rows(cfg, source):
 
 
 def build(cuts, scheme):
-    owner, pins = Log(Codec(scheme)), []
+    owner, pins = Log(Pages() if scheme=='pages' else Codec(scheme)), []
     for n, raw, events in cuts:
         for p, key, leaf in events:
             owner.append(key,p,leaf)
@@ -76,7 +77,7 @@ def restored_source(frames,found):
 
 def receive(cfg, question, packet):
     tag,scheme,receipt,signature,frames,evidence = packet
-    require(tag == b'LMRcold1' and scheme in ('direct','none','absolute','sample','mixed'), 'bad marked source profile')
+    require(tag == b'LMRcold1' and scheme in ('direct','none','absolute','sample','mixed','pages'), 'bad marked source profile')
     epoch,n,raw,k,lo,hi,latest,strict = question
     require(type(epoch) is int and 1 <= epoch <= len(frames) and type(n) is int and
             0 <= lo <= hi <= n and type(latest) is bool and type(strict) is bool,'invalid historical request')

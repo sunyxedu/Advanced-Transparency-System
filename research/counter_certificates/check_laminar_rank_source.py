@@ -80,11 +80,13 @@ def test_case(case, out):
             'raw_bytes':sum(map(len,bodies)),'source_verify_wall_s':authority_time,'sources':[], 'schemes':{},'cold':{}}
     for t,cert in zip(dates,certs,strict=True):
         report['sources'].append(dict(n=t,receipt_bytes=len(cert),receipt_sha256=sha256(cert).hexdigest()))
-    for scheme in ('none','sample','mixed','absolute'):
+    for scheme in ('none','sample','mixed','pages','absolute'):
         start=process_time();owner,pins=source.build(cuts,scheme);build_cpu=process_time()-start
         profile=dict(postings=len(owner.rows),keys=len(names),source_build_cpu_s=build_cpu,
                      occurrence_payload_bytes=sum(map(len,owner.wires)),mark_bytes=owner.mark_bytes,
                      maximum_mark_bytes=max(map(lambda r:len(r.marks),owner.rows),default=0),
+                     external_mark_page_bytes=getattr(owner.codec,'page_bytes',0),
+                     external_mark_page_digests=getattr(owner.codec,'page_words',0),
                      chronological_digest_bytes=32*sum(map(len,owner.tape.layers)),routing=owner.routes.sizes(),
                      issuance_pins=[list(astuple(p)[:1])+[p.raw_root.hex(),p.count,p.root.hex()] for p in pins],queries={})
         report['schemes'][scheme]=profile
@@ -101,6 +103,7 @@ def test_case(case, out):
             profile['queries'][label] = dict(answer_records=len(answer),answer_raw_bytes=sum(len(x) for _,x in answer),
                 terminal=obj[1],row_openings=len(obj[3]),mark_bytes_opened=sum(len(decode(s)[-1]) for _,s in obj[3]),
                 frontier_words=len(obj[4])//32,raw_frontier_words=len(obj[7])//32,
+                extra_mark_pages=len(obj[8]) if len(obj)>8 else 0,
                 bytes=len(proof),compressed_bytes=len(wire(obj)),prove_cpu_ms=1e3*gen,verify_cpu_ms=1e3*cpu)
             # A true old source receipt for the actual requested epoch. Cold reproduction pays all input evidence.
             if scheme!='mixed' or (label not in guides and label not in (f'{len(dates)}-absent',f'{len(dates)}-hot-latest')):

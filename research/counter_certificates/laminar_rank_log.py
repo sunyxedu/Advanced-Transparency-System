@@ -130,6 +130,19 @@ class Log:
         raw_sides = frontier(raw_cut,hit_positions) if strict and hit_positions else b''
         packet = [b'LMRwin01', r==total, right, [[i,self.wires[i]] for i in selected], sides, start,
                   [[p,originals[p]] for p in hit_positions], raw_sides]
+        if self.codec.scheme == 'pages':
+            packet[0] = b'LMRwin02'
+            extras = []
+            if r == total:
+                query = int.from_bytes(key)
+                for i in selected:
+                    row = self.rows[i]
+                    diff = int.from_bytes(row.key) ^ query
+                    if diff:
+                        page = self.codec.reveal(row.marks,self.codec.height-diff.bit_length()+1)
+                        if page is not None:
+                            extras.append([i,page])
+            packet.append(extras)
         return encode(packet)
 
 
@@ -151,16 +164,17 @@ def hashes(wire):
     return tuple(wire[i:i+32] for i in range(0,len(wire),32))
 
 
-def cardinality(held, key, rows, codec):
+def cardinality(held, key, rows, codec, extras):
     query = int.from_bytes(key)
     floors, names = {}, defaultdict(dict)
-    for row in rows:
+    for i,row in rows.items():
         diff = int.from_bytes(row.key) ^ query
         depth = codec.height-diff.bit_length()+1
         names[depth][row.key] = max(names[depth].get(row.key,0),row.rank)
         if depth <= codec.height:
-            mark = codec.decode_at(row.marks,depth)
+            mark = codec.decoded(row.marks,depth,extras.pop(i,None)) if codec.scheme == 'pages' else codec.decode_at(row.marks,depth)
             floors[depth] = mark.after(floors.get(depth,0),row.rank)
+    require(not extras, 'unexpected auxiliary rank pages')
     counts = {depth:max(floors.get(depth,0),sum(by_key.values())) for depth,by_key in names.items()}
     require(sum(counts.values()) == held.count,'count certificates leave unpaid normalized occurrences')
     return counts.get(codec.height+1,0)
@@ -170,8 +184,18 @@ def read(held, key, low, high, latest, packet, codec, *, strict=False):
     require(type(key) is bytes and len(key)==(codec.height+7)//8 and int.from_bytes(key)<1<<codec.height and
             uint(low) and uint(high) and low<=high<=held.raw_len and type(latest) is bool and type(strict) is bool,
             'invalid historical request')
-    tag, terminal, right, entries, sides, start, found, raw_sides = decode(packet)
-    require(tag==b'LMRwin01' and type(terminal) is bool and type(right) is int,'invalid rank opening')
+    fields = decode(packet)
+    extras = {}
+    if codec.scheme == 'pages':
+        require(len(fields)==9 and fields[0]==b'LMRwin02','invalid paged rank opening')
+        extra = fields.pop()
+        for i,page in extra:
+            require(uint(i) and (not extras or i>next(reversed(extras))) and page is not None,'unordered rank pages')
+            extras[i]=page
+    else:
+        require(len(fields)==8 and fields[0]==b'LMRwin01','invalid explicit rank opening')
+    _, terminal, right, entries, sides, start, found, raw_sides = fields
+    require(type(terminal) is bool and type(right) is int,'invalid rank opening')
     ids = tuple(i for i,_ in entries)
     require(all(uint(i) and i<held.count for i in ids) and all(a<b for a,b in zip(ids,ids[1:])),
             'duplicated or unbound chronological occurrence')
@@ -180,12 +204,12 @@ def read(held, key, low, high, latest, packet, codec, *, strict=False):
     anchor = rows.get(right)
     require((right == -1 and terminal) or (anchor is not None and anchor.key==key), 'missing native right anchor')
     if terminal:
-        r = cardinality(held,key,rows.values(),codec)
+        r = cardinality(held,key,rows,codec,extras)
         require((not r and right==-1) or (r and anchor is not None and anchor.rank==r and anchor.p<high),
                 'wrong terminal occurrence')
         final = EMPTY if not r else link(key,r,anchor.p,anchor.raw,anchor.before)
     else:
-        require(len(rows)==1 and anchor.p>=high, 'wrong right successor')
+        require(len(rows)==1 and anchor.p>=high and not extras, 'wrong right successor')
         r, final = anchor.rank-1, anchor.before
     ps = tuple(p for p,_ in found)
     bodies = tuple(body for _,body in found)
