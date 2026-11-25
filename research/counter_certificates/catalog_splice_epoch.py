@@ -17,19 +17,31 @@ def untouched(n, added):
 
 
 def carries(peaks, incoming, mode, *, split=None, finished=None):
-    require(mode in ('splice','perfect'), 'unknown ordered catalogue merge plan')
+    require(mode in ('splice','perfect','patricia','cartesian'), 'unknown ordered catalogue merge plan')
     work = 0
     stack = list(peaks)
+    if mode in ('patricia','cartesian'):
+        from catalog_splice_controls import patricia, cartesian
+        from ordered_catalog_splice import parent
+        control = patricia if mode == 'patricia' else cartesian
+        def counted(a,b):
+            nonlocal work
+            work += 1
+            return parent(a,b)
     for v in incoming:
         require(v.head.n == 1, 'splicing requires individual approved source rows')
         while stack and stack[-1].head.n == v.head.n:
             left = stack.pop()
             right = v
-            pieces = coarsest(left,right,on_split=split)
-            if mode == 'perfect':
-                pieces = exact_fit(pieces,on_split=split)
-            v = assemble([p for _,p in pieces])
-            work += len(pieces)-1
+            if mode in ('splice','perfect'):
+                pieces = coarsest(left,right,on_split=split)
+                if mode == 'perfect':
+                    pieces = exact_fit(pieces,on_split=split)
+                v = assemble([p for _,p in pieces])
+                work += len(pieces)-1
+            else:
+                v = control(left,right,split,counted)
+                pieces = None
             if finished is not None:
                 finished(left,right,v,pieces)
         stack.append(v)
