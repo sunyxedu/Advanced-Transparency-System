@@ -43,6 +43,10 @@ def main():
         for at in range(len(oracle)+1):
             true=tuple(sum(s==j for _,s,_ in oracle[:at]) for j in range(3))
             require(tuple(merged.coranks(at))==true,'search returned incorrect coranks')
+            require(verify_window(pins,('rank',at,at),merged.rank_window(at,at,parent=parent),
+                                  parent=parent.pin)==[], 'invalid empty rank window')
+            require(verify_window(pins,('key',b'x',b'x'),merged.key_window(b'x',b'x'))==[],
+                    'invalid equal-endpoint key window')
             cuts+=1
             if at==len(oracle):
                 continue

@@ -142,11 +142,15 @@ class Merge:
                 lo = [i+int(i<b and keys[i]==pivot) for keys,i,b in zip(self.keys,left,hi,strict=True)]
 
     def rank_window(self, first, stop, *, parent=None):
-        require(0 <= first < stop <= self.length, 'empty or invalid rank request')
+        require(uint(first) and uint(stop) and first <= stop <= self.length, 'invalid rank request')
+        if first == stop:
+            return [[], [] if parent is not None else None]
         return self._make(self.coranks(first),self.coranks(stop),parent)
 
     def key_window(self, lo, hi, *, parent=None):
-        require(lo < hi, 'empty or invalid key request')
+        require(lo <= hi, 'invalid key request')
+        if lo == hi:
+            return [[], [] if parent is not None else None]
         return self._make([bisect_left(keys,(lo,)) for keys in self.keys],
                           [bisect_left(keys,(hi,)) for keys in self.keys],parent)
 
@@ -193,7 +197,17 @@ class Merge:
 
 def verify_window(pins, request, packet, *, key=lambda row:row, parent=None):
     kind, lo, hi = request
-    require(kind in ('rank','key') and lo < hi and len(pins)==len(packet[0]), 'invalid merge request')
+    require(kind in ('rank','key') and lo <= hi and all(uint(n) and type(root) is bytes and len(root)==32
+            for n,root in pins), 'invalid merge request or source pin')
+    if kind == 'rank':
+        require(uint(lo) and uint(hi) and hi<=sum(n for n,_ in pins),'out-of-range global rank')
+    if parent is not None:
+        require(parent[0]==sum(n for n,_ in pins) and type(parent[1]) is bytes and len(parent[1])==32,
+                'wrong proposed complete cardinality')
+    if lo == hi:
+        require(packet==[[], [] if parent is not None else None], 'nonempty vacuous rank proof')
+        return []
+    require(len(pins)==len(packet[0]), 'missing source partitions')
     runs, ranks, start_bounds, end_bounds = [], [0,0], [[],[]], [[],[]]
     for s,((n,root),(a,b,opened)) in enumerate(zip(pins,packet[0],strict=True)):
         require(uint(a) and uint(b) and a<=b<=n, 'invalid claimed local ranks')
