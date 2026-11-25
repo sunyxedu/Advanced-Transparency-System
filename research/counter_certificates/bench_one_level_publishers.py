@@ -11,7 +11,7 @@ from statistics import median
 from time import process_time_ns
 
 from catalog_splice_epoch import carries
-from catalog_splice_height import refine_height
+from local_cap_catalog_epoch import plan_local_merge
 from check_carry_splice_source import archive_input
 from check_catalog_splice_source import OUT as PRIOR
 from check_matched_vindex_pages import save_report
@@ -26,14 +26,14 @@ OUT = Path('tmp/one-level-posting-blocks-2026-11-25')
 LOCAL = Path('tmp/local-one-height-2026-11-25')
 
 
-def local_minimum(peaks,leaves):
+def local_minimum(peaks,leaves,split_budget=None):
     peaks = list(peaks)
     joins = 0
     for node in leaves:
         while peaks and peaks[-1].head.n == node.head.n:
             left = peaks.pop()
             cap = (left.head.n+node.head.n-1).bit_length()+1
-            pieces = refine_height(coarsest(left,node),cap)
+            pieces,_ = plan_local_merge(left,node,coarsest(left,node),cap,split_budget)
             node = assemble([v for _,v in pieces])
             joins += len(pieces)-1
         peaks.append(node)
@@ -72,8 +72,8 @@ def measure(leaves,schedule,mode,expected):
             peaks,delta,work = advance(peaks,counts,fresh,reuse=mode.startswith('reused'))
             counts.update(delta)
             joins += work['aligned_joins']+work['assembly_joins']
-        elif mode == 'local-cap1':
-            peaks,work = local_minimum(peaks,fresh)
+        elif mode in ('local-cap1','bounded8'):
+            peaks,work = local_minimum(peaks,fresh,8 if mode == 'bounded8' else None)
             joins += work
         else:
             peaks,work = carries(peaks,fresh,mode)
@@ -85,8 +85,10 @@ def measure(leaves,schedule,mode,expected):
     return elapsed*1e-9,joins
 
 
-def bench(case,rounds,core):
+def bench(case,rounds,core,bounded):
     leaves,schedule,arms = inputs(case)
+    if bounded:
+        arms['bounded8'] = decode((Path('tmp/bounded-macro-publisher-2026-11-25/8')/case/'authorized.cbor').read_bytes())
     samples = {k:[] for k in arms}
     joins = {}
     rng = Random(9162)
@@ -101,7 +103,7 @@ def bench(case,rounds,core):
                 samples[k].append(elapsed)
     report = dict(case=case,occurrences=len(leaves),true_publications=len(schedule),rounds=rounds,cpu=core,
                   native_joins=joins,median_cpu_s={k:median(v) for k,v in samples.items()},samples=samples)
-    save_report(OUT/case/'paired-publisher.json',report)
+    save_report(OUT/case/('paired-bounded-publisher.json' if bounded else 'paired-publisher.json'),report)
     print(case,joins,report['median_cpu_s'],flush=True)
 
 
@@ -109,9 +111,10 @@ if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('cases',nargs='+')
     cli.add_argument('--rounds',type=int,default=5)
+    cli.add_argument('--with-bounded',action='store_true')
     cli.add_argument('--core',type=int,default=min(os.sched_getaffinity(0)))
     args = cli.parse_args()
     require(args.core in os.sched_getaffinity(0) and args.rounds >= 1,'invalid CPU or round count')
     os.sched_setaffinity(0,{args.core})
     for case in args.cases:
-        bench(case,args.rounds,args.core)
+        bench(case,args.rounds,args.core,args.with_bounded)
