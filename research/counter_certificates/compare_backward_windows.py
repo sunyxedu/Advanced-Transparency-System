@@ -143,20 +143,42 @@ def post_options(owner,epoch,n,request,ps):
     return variants
 
 
-def check_post(value,request,n,form,ans):
+def eval_post(request,n,form,ans):
+    """Recover the original uncounted native root, checking its exact window as well."""
     _,lo,hi,latest=request
     ps=tuple(p for p,_ in ans)
-    if lo==hi:
-        require(form is None and not ps,'inconsistent empty raw window');return
     if form is None:
-        require(value is None and not ps,'unproved absence');return
-    require(value is not None,'absent semantic name has a posting opening')
+        require(not ps,'unproved occurrence results')
+        return None
+    require(lo<hi,'extra evidence on empty window')
     if form[0]==0:
         _,before,after,sides,ops=form
         if before==-1:
             require(latest and len(ps)==1,'missing shared final position');before=ps[0]
-        page=Opening(before,() if latest else ps,after,hashes(sides),ops)
-        actual=verify_positions(value,0,n,lo,hi,latest,page)
+        middle=() if latest else ps
+        opened=((before,) if before is not None else ())+middle+((after,) if after is not None else ())
+        words=hashes(sides)
+        require(opened and type(ops) is bytes and len(ops)==2*(len(opened)+len(words))-1,'invalid pruned native geometry')
+        stack=[];wi=pi=0;kind=0
+        lower=hi if latest else lo
+        require((before is None or type(before) is int and 0<=before<lower) and
+                (after is None or type(after) is int and hi<=after<n) and
+                all(type(p) is int and lo<=p<hi for p in middle) and
+                all(a<b for a,b in zip(opened,opened[1:])),'invalid original guard or returned order')
+        for op in ops:
+            if op==3:
+                require(len(stack)>=2,'missing native children')
+                right=stack.pop();stack[-1]=TreeHash.join(stack[-1],right)
+            else:
+                require(kind<=op<=2,'noncontiguous exposed original interval');kind=op
+                if op==1:
+                    require(pi<len(opened),'extra post opening');stack.append(leaf(opened[pi]));pi+=1
+                else:
+                    require(wi<len(words) and (before is not None if op==0 else after is not None),'unbounded old subtree')
+                    stack.append(words[wi]);wi+=1
+        require(len(stack)==1 and pi==len(opened) and wi==len(words),'unconsumed posting proof')
+        actual=((before,) if before is not None and before>=lo else ()) if latest else middle
+        result=stack[0]
     else:
         mode=form[0]
         require(mode in (1,2,3,4,5,6,7,8),'unknown exact full-posting encoding')
@@ -171,7 +193,13 @@ def check_post(value,request,n,form,ans):
             events=sorted((*events,*ps))
         tree=Directory(TreeHash,False)
         for p in events:tree.append_leaf(leaf(p))
-        require(events and tree.root()==value,'different exact uncounted native posting root')
+        require(events,'empty native posting value')
+        result=tree.root()
         actual=tuple(events[bisect_left(events,lo):bisect_left(events,hi)])
         if latest:actual=actual[-1:]
     require(actual==ps,'omitted or substituted original answers')
+    return result
+
+
+def check_post(value,request,n,form,ans):
+    require(eval_post(request,n,form,ans)==value,'different old posting root')

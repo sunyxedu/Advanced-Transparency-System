@@ -9,7 +9,8 @@ import backward_radix_service as rd
 from compare_backward_aux import avl_read,fq_read
 from compare_backward_joint import batch_read
 from compare_backward_origin import answer_hash
-from compare_backward_windows import raw_read,stock_read,check_post
+from compare_backward_paid import radix_fields,stock_expand
+from compare_backward_windows import raw_read,stock_read,eval_post
 from compare_backward_workload import compress,decompress
 from external_prefix_caps import encode,decode
 from grouped_incidence_avl import Pin as AVLPin
@@ -49,6 +50,13 @@ def receive(scope,question,packet):
     names=[q[0] for q in qs]
     if arm in ('rd','hyp','vi'):
         mode,point,pages=proof
+        require(len(pages)==len(qs),'incomplete posting opening set')
+        derived={q[0]:eval_post(q,n,form,hits) for q,hits,form in zip(qs,matches,pages,strict=True)}
+        if mode in (2,3):
+            if arm=='vi':mode,point=stock_expand(mode,point,names,derived)
+            else:
+                mode-=2
+                point=radix_fields(point,names,mode,derived)
         if arm=='vi':
             vals=stock_read(scope[5],names,[mode,point])
         elif arm=='hyp':
@@ -63,8 +71,7 @@ def receive(scope,question,packet):
         else:
             require(mode==1,'unrecognized hashed row proof')
             vals=batch_read(scope[2],scope[3],names,1,point,'native')
-        require(len(pages)==len(qs),'incomplete posting opening set')
-        for q,hits,form in zip(qs,matches,pages,strict=True):check_post(vals[q[0]],q,n,form,hits)
+        require(vals==derived,'an uncounted native posting root differs from its genuine name binding')
     elif arm in ('fq','avl'):
         mode,items=proof
         pin=FQPin(*scope[6]) if arm=='fq' else AVLPin(*scope[7])

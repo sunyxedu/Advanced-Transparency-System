@@ -17,7 +17,9 @@ from time import process_time,perf_counter
 from bench_vindex_dated_storage import Original
 from check_version_page_service import load
 from compare_backward_aux import fq_prove,avl_prove
+from compare_backward_costs import point_costs,watch_hashes
 from compare_backward_origin import answer_hash,structures
+from compare_backward_paid import radix_fields,stock_shrink
 from compare_backward_service import receive,unpack,wire
 from compare_backward_windows import raw_part,stock_map_proofs,post_options
 from compare_backward_workload import AREA,Z3,Z12,compress,decompress
@@ -44,6 +46,10 @@ def posting_sets(choices):
     return configs
 
 
+def guarded(kind,option):
+    return kind not in ('rd','hyp','vi') or all(form is None or form[0]==0 for form in option[2])
+
+
 def alternatives_for(ctx,db,e,qs,answers,checks):
     if not qs:return {arm:[None] for arm in ('rd','hyp','vi','fq','avl')}
     names=[q[0] for q in qs];n=ctx.scope[e-1][0]
@@ -57,6 +63,9 @@ def alternatives_for(ctx,db,e,qs,answers,checks):
     direct=[(0,present_points),(1,joint)]
     hyper=[(1,ctx.data.proof(e,names,mode='address'))]
     native=stock_map_proofs(db,e,names)
+    direct+=[(mode+2,radix_fields(point,names,mode)) for mode,point in direct]
+    hyper+=[(mode+2,radix_fields(point,names,mode)) for mode,point in hyper]
+    native+=[stock_shrink(p,names) for p in native]
     arms={}
     for k,points in [('rd',direct),('hyp',hyper),('vi',native)]:
         candidates=[]
@@ -130,13 +139,15 @@ def core(case):
                 kind=arm if active else 'empty'
                 # Deduplicate feasible serializations before paying real whole-message compression.
                 uniq={encode(v):v for v in options}; alternatives_list=list(uniq.values())
+                fast_options=[item for item in alternatives_list if guarded(kind,item)]
                 # At large payloads put several separate index/receipt choices into the complete
                 # codec. Also try every point format's cheapest index so all comparators benefit.
                 if len(rc)>65536 and len(alternatives_list)>5:
                     choice=sorted(alternatives_list,key=cheap)
                     per_mode={}
                     for candidate in choice:per_mode.setdefault(candidate[0],candidate)
-                    alternatives_list=choice[:4]+list(per_mode.values())
+                    reduced=choice[:4]+list(per_mode.values())+fast_options
+                    alternatives_list=list({encode(v):v for v in reduced}.values())
                 small=[]
                 for option in alternatives_list:
                     pkt,codec=wire(kind,option,common,rc)
@@ -145,9 +156,24 @@ def core(case):
                 key=(qindex,arm);out=folder/f'{qindex}.{arm}';out.write_bytes(pkt)
                 t=process_time();actual=receive(scope,ask,pkt);cpu=process_time()-t
                 require(actual==answers,'different complete cold answer under '+arm)
+                with watch_hashes() as calls:
+                    require(receive(scope,ask,pkt)==answers,'metered real answer changed')
                 index_bytes=len(compress([kind,option])[0])
                 score[arm]=dict(bytes=length,codec=codec,selected_mode=option[0] if option else None,verified_cpu_ms=1000*cpu,
-                       compressed_index=index_bytes,whole_candidates=len(small),wire_sha256=sha256(pkt).hexdigest())
+                       compressed_index=index_bytes,whole_candidates=len(small),wire_sha256=sha256(pkt).hexdigest(),
+                       sha256_calls=calls[0],sha256_compression_blocks=calls[1],**point_costs(arm,option))
+                gl,gp,gcodec,gform=min((candidate for candidate in small if guarded(kind,candidate[3])),key=lambda x:x[0])
+                (folder/f'{qindex}.{arm}.guard').write_bytes(gp)
+                if gp==pkt:gcpu=cpu;gcalls=list(calls)
+                else:
+                    t=process_time();got=receive(scope,ask,gp);gcpu=process_time()-t
+                    require(got==answers,'guard-only alternate gave different genuine raw answer')
+                    with watch_hashes() as measured:
+                        require(receive(scope,ask,gp)==answers,'incorrect metered guard-only answer')
+                    gcalls=list(measured)
+                score[arm]['guard_only']=dict(bytes=gl,codec=gcodec,sha256_calls=gcalls[0],sha256_compression_blocks=gcalls[1],
+                                              verified_cpu_ms=1000*gcpu,selected_mode=gform[0] if gform else None,
+                                              wire_sha256=sha256(gp).hexdigest())
             # Every local format has the same raw object, including all aliases and a single native frontier.
             results.append(dict(label=label,epoch=epoch,n=n,key_count=len(requests),answer_rows=sum(map(len,answers)),unique_raw_rows=len(positions),
                  raw_body_bytes=sum(len(rows[p]) for p in positions),raw_frontier_words=len(common[2])//32,
