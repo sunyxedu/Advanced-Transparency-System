@@ -415,6 +415,24 @@ class SparseBank:
         self.source.close()
 
 
+class SharedRawRows:
+    """Read exactly the existing packed raw stream through a replacement private hash directory."""
+    def __init__(self,read):
+        self.read=read
+        self.reset()
+
+    def reset(self):
+        self.provided={}
+        self.bytes=0
+        self.pages=set()
+
+    def row(self,p):
+        if p in self.provided:return self.provided[p]
+        value=self.read(p);self.bytes+=len(value);return value
+
+    def close(self):pass
+
+
 class Common:
     """Seekable raw and posting material shared with the original VIndex page control."""
 
@@ -429,17 +447,43 @@ class Common:
             self.raw_count, self.names, self.grain, self.raw_grain = self.meta.config
             self.positions=_Numbers(self.meta,"positions")
             self.files = {}
+            self.raw_backend=None
+            alternate=(folder/"raw-calendar").is_file()
             for name in self.filenames[1:]:
+                if alternate and name=="raw-perfect":continue
                 f = Source(folder/name,mapped=mapped,meter=meter)
                 self.stack.callback(f.close)
                 self.files[name] = f
-            require(self.files["raw-perfect"].size == 32*_perfect_count(self.raw_count,self.raw_grain),
-                    "incorrect shared raw perfect directory")
-            self.raw_root = lru_cache(maxsize=256)(self._raw_root)
+            if alternate:
+                dates,roots=decode((folder/"raw-calendar").read_bytes())
+                require(len(dates)==len(roots) and dates and dates[-1]==self.raw_count
+                        and all(a<b for a,b in zip([0,*dates],dates)) and all(type(v) is bytes and len(v)==32 for v in roots),
+                        "unrelated native raw calendar")
+                storage=SharedRawRows(self.raw)
+                if (folder/"raw-runs").is_file():
+                    from raw_priced_runs import Store as Priced
+                    self.raw_backend=Priced(folder,folder/"raw-runs",dates,roots,mapped=mapped,raw_rows=storage)
+                    lookup=self.raw_backend.value
+                else:
+                    from causal_raw_levels import Server
+                    self.raw_backend=Server(folder/"raw-levels",folder,dates,roots,raw_rows=storage)
+                    last=self.raw_backend.cut(len(dates)-1)
+                    lookup=lambda a,n:self.raw_backend.value(last,a,n)
+                self.stack.callback(self.raw_backend.close)
+            else:
+                require(self.files["raw-perfect"].size == 32*_perfect_count(self.raw_count,self.raw_grain),
+                        "incorrect shared raw perfect directory")
+                lookup=self._raw_root
+            self.raw_root = lru_cache(maxsize=256)(lookup)
             self.post_root = lru_cache(maxsize=256)(self._post_root)
         except BaseException:
             self.stack.close()
             raise
+
+    def begin_query(self):
+        self.raw_root.cache_clear()
+        self.post_root.cache_clear()
+        if self.raw_backend is not None:self.raw_backend.reset()
 
     def close(self):
         self.raw_root.cache_clear()

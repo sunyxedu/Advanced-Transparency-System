@@ -65,10 +65,10 @@ class Publisher:
 
 
 class Server:
-    def __init__(self,levels,source,dates,roots):
+    def __init__(self,levels,source,dates,roots,*,raw_rows=None):
         require(len(dates)==len(roots) and all(a<b for a,b in zip(dates,dates[1:])),"different raw clock")
         self.dates,self.pins=tuple(dates),tuple(roots)
-        self.raw=RawRows(source)
+        self.raw=RawRows(source) if raw_rows is None else raw_rows
         self.held=dict(zip(dates,roots,strict=True))
         self.tables={}
         self.counts={}
