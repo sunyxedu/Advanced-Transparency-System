@@ -9,7 +9,6 @@ from tempfile import TemporaryDirectory
 
 import carry_sha_group_cut as cuts
 from catalog_returned_runs import positions,unpositions
-from check_causal_cochange_origin import public
 from checkpoint_buffer import compact_ref
 from ct_balance_log import route
 from ct_cold_disclosure import TreeHash
@@ -23,6 +22,16 @@ from packed_digit_runs import require
 from rfc_source_batch import aligned_widths,push_aligned,fold as raw_fold
 from shared_manifest_source import authenticate
 from shared_window_genesis_head import read_digest
+
+
+# These original enrolled program/policy pairs group events after stable radix order
+# on their literal names (guest/src/index.rs and source_frame.rs).
+LEXICAL_PROFILES={
+    ("27d4e061bbe4920495b049ddb10d88eeb57de6d5d6da8248d9473e536af22749",
+     "2c76dc5b91c0abd769bca876d224aaf7eb8d675873246787819bdba47bae2423"),
+    ("82be2018aaf1d2bd60d64828f40db316c468faa4387a16873c0fd46d03ba4656",
+     "e773dff5876963a255a19c4023e7fa396a24aaf5a237a6f014943f03ac877c36"),
+}
 
 
 def raw_tiles(dates,claimed,rows,*,native=None,witness=None):
@@ -225,6 +234,9 @@ def receive(cfg,queries,wire,*,allow_midstates):
         keys=sorted(jobs)
         h,matched,words=decode_part(part,keys,base,end,g,known,dictionary,allow_midstates)
         digests[i]=h
+        if words<g and any(ref is None for ref in matched.values()):
+            require((trust.raw_image.hex(),trust.policy.hex()) in LEXICAL_PROFILES,
+                    "the installed source does not license literal ordering")
         require(len(supp)==len(keys),"missing native subqueries")
         for k,evidence in zip(keys,supp,strict=True):
             sub=supplemental(matched[k],[q for _,q in jobs[k]],k,base,end,known,evidence)

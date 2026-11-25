@@ -116,6 +116,8 @@ class Tape:
         self.entries=entries;self.names=names
         require(len(names)==len(entries) and names==sorted(set(names)) and
                 all(route(k)==r for k,(r,_) in zip(names,entries,strict=True)),"different original literal ordering")
+        self.ids={k:i for i,k in enumerate(names)}
+        self.by_route={r:k for k,(r,_) in zip(names,entries,strict=True)}
         self.bytes=TAG+pack(">I",len(entries))+b"".join(encode_row(x) for x in entries)
         self.starts=[12]
         for x in entries:self.starts.append(self.starts[-1]+len(encode_row(x)))
@@ -126,7 +128,7 @@ class Tape:
 
     def choice(self,keys,*,suffix):
         require(keys,"no active source need")
-        ids={k:i for i,k in enumerate(self.names)}
+        ids=self.ids
         yes=[ids[k] for k in keys if k in ids]
         absent=[k for k in keys if k not in ids]
         wanted=list(yes)
@@ -135,13 +137,17 @@ class Tape:
             if before<0:suffix=False
             else:wanted.append(before)
         maximum=self.starts[min(wanted)]//64 if suffix and wanted else 0
-        for block in range(maximum,-1,-1):
+        # Both admissible predecessor records end at the same offset, and their
+        # starts differ by 16 < the 32-byte route. Seeing a complete real row
+        # therefore reveals the entire alternate Ref too. A locally ambiguous
+        # row cannot become unique by exposing additional earlier partial blocks.
+        for block in (maximum,0) if maximum else (0,):
             start=block*64;tail=self.bytes[start:];rows=confirmed(self.base,self.end,len(self.entries),start,tail)
             got={k for k,_ in rows}
             if any(route(self.names[i]) not in got for i in yes):continue
             guard=None
             if absent and len(rows)<len(self.entries) and not any(self.names[i]<=min(absent) for i in yes):
-                possible=[k for k in self.names if k<=min(absent) and route(k) in got]
+                possible=[self.by_route[h] for h in got if self.by_route[h]<=min(absent)]
                 if not possible:continue
                 guard=min(possible,key=lambda k:(len(k),k))
             cv=self.states[block] if block else None
