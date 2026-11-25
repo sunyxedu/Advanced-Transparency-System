@@ -19,7 +19,7 @@ from incidence_merkle import digest as post_digest
 from packed_digit_runs import require
 from traffic_aware_merkle import _huffman
 from vindex_external_audit import SourceValues
-from weighted_incidence_treap import EMPTY,Pin,branch,epoch,make_row,prio,read,root,serve
+from weighted_incidence_treap import EMPTY,Pin,branch,compact_edit,epoch,make_row,prio,read,serve
 
 
 OUT=Path('tmp/incidence-hmt-prior-2026-11-25')
@@ -88,7 +88,7 @@ def rejected(thunk):
 def oracle_trial():
     """Independently form the literal full Cartesian tree on every old date by root minimum."""
     rng=Random(19)
-    state=root_state=None
+    root_state=None
     pin=Pin(SEED)
     names=[f'name-{k:02d}'.encode() for k in range(35)]
     positions=defaultdict(list)
@@ -126,10 +126,17 @@ def run(case):
     observed=[k for group in frames for k,_ in group]
     positions={k:[] for k in set(observed)}
     for group,licensed in zip(frames,source,strict=True):
+        previous=tree
         before=process_time();new,tree,w,price=epoch(p,group,old=tree);prices['publisher_s']+=process_time()-before
         before=process_time();checked,_,_,expected=epoch(p,licensed,wire=w);prices['audit_s']+=process_time()-before
         require(new==checked and price==expected,'original source batch disagrees under old root')
-        prices.update(price);prices.update(witness_raw=len(w),witness_packed=len(compress(w)[0]))
+        short=compact_edit(p,previous,group,w)
+        sc,_,_,_=epoch(p,licensed,wire=short)
+        require(sc==new,'compact winning draw changed the native root')
+        choices=[len(compress(blob)[0]) for blob in (w,short)]
+        prices.update(price);prices.update(witness_raw=len(w),witness_packed=choices[0],
+                                           winning_draw_witness=len(short),winning_draw_packed=choices[1],
+                                           selected_packed=min(choices))
         snaps.append((new,tree));p=new
         for k,vals in group:positions[k].extend(i for i,_ in vals)
     fees=Counter()
@@ -140,7 +147,12 @@ def run(case):
             w,ps=serve(pin,tree,positions,t,k,lo,hi,latest=last)
             ans=read(pin,t,k,lo,hi,w,records,latest=last)
             require(ps==hits==ans,'held historical answer differs from the authorized original raw answer')
-            fees.update(queries=1,returned=len(hits),index_bytes=len(w),held_complete_bytes=len(compress([w,records,sides])[0]))
+            short,_=serve(pin,tree,positions,t,k,lo,hi,latest=last,compact=True)
+            require(read(pin,t,k,lo,hi,short,records,latest=last)==hits,'compact old membership failed')
+            whole=len(compress([w,records,sides])[0])
+            compact=len(compress([short,records,sides])[0])
+            fees.update(queries=1,returned=len(hits),index_bytes=len(w),held_complete_bytes=whole,
+                        winning_draw_complete_bytes=compact,selected_complete_bytes=min(whole,compact))
     finally:
         source_files.close()
     base=json.loads((BASE/case/'report.json').read_bytes())
