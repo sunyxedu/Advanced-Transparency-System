@@ -1,5 +1,6 @@
 """Optimal priced complete RFC block placements across the entire authentic publication calendar."""
 
+from numbers import Rational
 from native_complete_block_cache import forest_problem
 from packed_digit_runs import require
 
@@ -88,5 +89,9 @@ def priced(jobs,price,*,leaves=True,compact=True,compiled=None,prepaid=(),tariff
     value=jobs.cost(retained|prepaid)
     if not compact:
         bill=price*len(retained) if tariffs is None else sum(tariffs[v] for v in retained)
-        require(result==value+bill or abs(result-(value+bill))<=1e-8*max(1,abs(result)),"incorrect explicit priced root")
+        restored=value+bill
+        if isinstance(result,Rational) and isinstance(restored,Rational):
+            require(result==restored,"incorrect exact native price optimum")
+        else:
+            require(abs(result-restored)<=1e-8*max(1,abs(result)),"incorrect explicit priced root")
     return value,retained,ops

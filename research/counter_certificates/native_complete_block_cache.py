@@ -1,6 +1,7 @@
 """Exact joint placement on the one global forest of complete RFC blocks across genuine earlier cutoffs."""
 
 from functools import lru_cache
+from numbers import Rational
 from packed_digit_runs import require
 
 
@@ -83,6 +84,9 @@ def optimum(jobs,budget,*,leaves=True,prepaid=()):
         if jobs.child[v]:
             x,y=jobs.child[v];todo.extend(((x,a,left),(y,a,k-left)))
     exact=jobs.cost(selected|prepaid)
-    require(len(selected)<=budget and all(aligned[i] for i in selected) and (exact==min_cost or abs(exact-min_cost)<=1e-8*max(1,abs(exact))),
-            "different optimal historical aligned cache on re-evaluation")
+    require(len(selected)<=budget and all(aligned[i] for i in selected),"infeasible historical cache")
+    if isinstance(exact,Rational) and isinstance(min_cost,Rational):
+        require(exact==min_cost,"different exact hard-quota optimum on native re-evaluation")
+    else:
+        require(abs(exact-min_cost)<=1e-8*max(1,abs(exact)),"different historical cache work on re-evaluation")
     return exact,selected
