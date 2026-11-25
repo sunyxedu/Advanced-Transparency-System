@@ -181,11 +181,15 @@ def snapshot_calendar(periods, fees, windows, weights=None):
     return _calendar(combined, fees, windows)
 
 
-def snapshot_cache(periods, budgets):
+def snapshot_cache(periods, budgets, *, tie_weights=None):
     """Exact best union of entire old snapshots under the same per-date fresh hash limits."""
     _prices(budgets)
     epochs = len(budgets)
     _intervals(epochs, periods)
+    if tie_weights is not None:
+        _prices(tie_weights)
+        if len(tie_weights)!=len(periods):
+            raise ValueError("different snapshot retention prices")
     if not epochs:
         return 0, []
     grouped = Counter(periods)
@@ -209,7 +213,14 @@ def snapshot_cache(periods, budgets):
                 if last + 2 <= right:
                     slack.add(lower - 1, last + 1, n)
         bounds[right] = lower
-    return _calendar(grouped, [0] * epochs, (), bounds)
+    if tie_weights is None:
+        return _calendar(grouped, [0] * epochs, (), bounds)
+    dominance=1+sum(tie_weights)
+    prices=Counter()
+    for interval,weight in zip(periods,tie_weights,strict=True):
+        prices[interval]+=dominance-weight
+    _,dates=_calendar(prices, [0]*epochs, (), bounds)
+    return hit_count(periods,dates),dates
 
 
 def hit_count(periods, dates):
