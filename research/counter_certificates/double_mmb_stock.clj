@@ -4,14 +4,18 @@
 (import '[java.io BufferedInputStream FileInputStream BufferedOutputStream DataOutputStream FileOutputStream BufferedWriter FileWriter]
         '[java.util HexFormat])
 
-(let [[source cnt prefix mode query-path] *command-line-args*
+(let [[source cnt prefix mode query-path encoding] *command-line-args*
+      indexed (= encoding "indexed")
       n (Long/parseLong cnt)
       input (when-not (= source "scale") (BufferedInputStream. (FileInputStream. source)))
       hex (HexFormat/of)
       at (fn [i]
-           (let [raw (.readNBytes ^BufferedInputStream input 32) msg (byte-array 33)]
+           (let [raw (.readNBytes ^BufferedInputStream input 32)
+                 offset (if indexed 9 1) msg (byte-array (+ offset 32))]
              (assert (= 32 (alength raw)))
-             (System/arraycopy raw 0 msg 1 32)
+             (when indexed (dotimes [j 8]
+                             (aset-byte msg (inc j) (unchecked-byte (bit-and (unsigned-bit-shift-right i (* 8 j)) 255)))))
+             (System/arraycopy raw 0 msg offset 32)
              (.formatHex hex (h/keccak256 msg))))
       tags (when input (make-array String n))
       allowed (volatile! 1)

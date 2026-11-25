@@ -57,13 +57,16 @@ def installation():
     return checkout.resolve(),library.resolve()
 
 
-def invoke(case, leaves, out, queries, mode, *, pinned=None, official_count=None):
+def invoke(case, leaves, out, queries, mode, *, pinned=None, official_count=None, indexed=False, script=None):
     checkout,library=installation()
+    source = Path(__file__).with_name('double_mmb_stock.clj') if script is None else script
     cmd = ['java','-Xms250m','-Xmx2300m','-Djava.awt.headless=true','-cp',str(library/'*')+':src',
-           'clojure.main',str(Path(__file__).with_name('double_mmb_stock.clj').resolve()),
+           'clojure.main',str(source.resolve()),
            'scale' if official_count is not None else str(leaves.resolve()),
            str(official_count if official_count is not None else leaves.stat().st_size//32),
            str(out.resolve()),mode,str(queries.resolve())]
+    if indexed:
+        cmd.append('indexed')
     if pinned is not None:
         cmd=['taskset','-c',str(pinned),*cmd]
     with (Path(str(out)+'.log')).open('w') as log:
@@ -181,6 +184,7 @@ def check(case, *, reused=False, all_intermediate=True):
     return dict(case=case,rows=len(rows),signed_size=signed,operator_attachment_bytes=len(encode(signature)),
                 old_rfc_cuts=dates,manager_commit=COMMIT,original_leaf_bytes=sum(map(len,rows)),
                 bare_index_seed='Keccak256(0x00 || RFC leaf digest); same arrived source bytes',
+                distinct_original_leaf_digests=len(set(leaves)),
                 original_root_authority='original RFC operator pin verified; MMB heads derived locally by both native managers',
                 original_stock=base,early=early,observed_cumulative_extra_hashes=prefix_debt(prior,after),
                 all_published_roots_sha256=sha256(stock).hexdigest(),
@@ -220,17 +224,56 @@ def official_vector(*, reused):
                 verified_stock_memberships=len(packets.splitlines()))
 
 
+def duplicate_inputs(*, reused):
+    count=2048
+    true_words=(OUT/'sabre-f-mmb.leaves').read_bytes()[:64]
+    require(len(true_words)==64 and true_words[:32]!=true_words[32:],'need two existing Sabre row digests')
+    tape=[true_words[32:] if i%3==2 else true_words[:32] for i in range(count)]
+    file=HERE/'duplicates.leaves'
+    file.write_bytes(b''.join(tape))
+    dates=(2,3,17,1169,count)
+    query=HERE/'duplicates.queries'
+    query.write_text(''.join(f'{n} {i}\n' for n in dates for i in sorted({0,1,n//2,n-1})))
+    stems=[HERE/('duplicates-'+s) for s in ('old','early')]
+    if not reused:
+        for base,mode in zip(stems,('old','early'),strict=True):
+            invoke('duplicates',file,base,query,mode,indexed=True)
+    def read(i,ext):
+        return Path(str(stems[i])+ext).read_bytes()
+    roots=read(0,'.roots')
+    require(roots==read(1,'.roots') and read(0,'.paths')==read(1,'.paths'),'position-bound duplicate histories differ')
+    atoms=[keccak256(b'\0'+i.to_bytes(8,'little')+word) for i,word in enumerate(tape,1)]
+    bank=Bank(atoms,prepared_atoms=True)
+    for i in range(1,count+1):
+        require(bank.word(geometry(i))==roots[32*(i-1):32*i],'incorrect MMB on a repeated raw body')
+    paths=read(0,'.paths').decode().splitlines()
+    for line in paths:
+        ns,ps,raw,words=line.split(' ')
+        n,i=int(ns),int(ps)
+        pin=roots[32*(n-1):32*n]
+        packet=bytes.fromhex(words.replace(',',''))
+        require(bytes.fromhex(raw)==atoms[i] and bank.membership(n,i)==packet,'wrong position-bound original path')
+        membership(pin,n,i,atoms[i],packet)
+        altered=keccak256(b'\0'+(i+2).to_bytes(8,'little')+tape[i])
+        require(rejected(lambda: membership(pin,n,i,altered,packet)),'same body passed with wrong original ordinal')
+    return dict(rows=count,distinct_original_bodies=2,distinct_position_bound_atoms=len(set(atoms)),
+                input_scope='synthetic repetition of two genuine Sabre source rows; experimental schedule',
+                manager_commit=COMMIT,encoding='Keccak256(0x00 || one-based u64le original position || RFC leaf)',
+                all_roots_sha256=sha256(roots).hexdigest(),verified_native_paths=len(paths),
+                stock=stats(stems[0])[1],early=stats(stems[1])[1])
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
-    parser.add_argument('cases',nargs='+',choices=('go','go49152','sabre','argon','scale'))
+    parser.add_argument('cases',nargs='+',choices=('go','go49152','sabre','argon','scale','duplicates'))
     parser.add_argument('--reuse-stock',action='store_true')
     parser.add_argument('--check-issuances',action='store_true',help='third independent geometry check only at original releases and samples')
     opts=parser.parse_args()
     for c in opts.cases:
         HERE.mkdir(parents=True,exist_ok=True)
-        if c=='scale':
-            report=official_vector(reused=opts.reuse_stock)
-            (HERE/'scale.json').write_text(json.dumps(report,indent=2)+'\n')
+        if c in ('scale','duplicates'):
+            report=(official_vector if c=='scale' else duplicate_inputs)(reused=opts.reuse_stock)
+            (HERE/(c+'.json')).write_text(json.dumps(report,indent=2)+'\n')
             print(c,report,flush=True)
             continue
         report=check(c,reused=opts.reuse_stock,all_intermediate=not opts.check_issuances)
