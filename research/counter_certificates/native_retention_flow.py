@@ -22,20 +22,25 @@ def _problem(periods, budgets, weights):
     if any(b < 0 for b in budgets):
         raise ValueError("negative omission budget")
     intervals = []
-    active = [0] * (dates + 1)
     for a, b in periods:
         a, b = _integer(a), _integer(b)
         if not 0 <= a <= b < dates:
             raise ValueError("interval outside the publication calendar")
         intervals.append((a, b))
-        active[a] += 1
-        active[b + 1] -= 1
     weights = tuple(map(_integer, weights))
     if len(weights) != len(intervals) or any(w < 0 for w in weights):
         raise ValueError("each interval needs one nonnegative retention weight")
-    # Replacing a budget by its actual population never excludes a cache.
-    limits = tuple(min(b, load) for b, load in zip(budgets, accumulate(active)))
-    return intervals, limits, weights
+    return intervals, budgets, weights
+
+
+def _capacity_limits(intervals, budgets):
+    active = [0] * (len(budgets) + 1)
+    for a, b in intervals:
+        active[a] += 1
+        active[b + 1] -= 1
+    # Retain one slack unit on every strictly redundant date. Both directions
+    # of every original residual time arc are then preserved even for huge B.
+    return tuple(min(b, load + 1) for b, load in zip(budgets, accumulate(active)))
 
 
 def _primal(intervals, limits, weights, retained):
@@ -63,9 +68,7 @@ def verify_primal(periods, budgets, weights, retained):
     return _primal(*_problem(periods, budgets, weights), retained)
 
 
-def _optimality(intervals, limits, weights, retained, potentials):
-    keep = tuple(retained)
-    result = _primal(intervals, limits, weights, keep)
+def _dual(intervals, limits, weights, potentials, keep=None, loads=None):
     p = tuple(map(_integer, potentials))
     if len(p) != len(limits) + 1:
         raise ValueError("the flow certificate needs one potential per time boundary")
@@ -73,18 +76,33 @@ def _optimality(intervals, limits, weights, retained, potentials):
     # For c+p[u]-p[v] negative an optimal arc must be saturated, and for
     # a positive reduced cost it must carry zero. Omitted intervals are flow.
     lower = 0
-    for (a, b), w, present in zip(intervals, weights, keep):
+    for i, ((a, b), w) in enumerate(zip(intervals, weights)):
         reduced = w - dominance + p[a] - p[b + 1]
-        if (present and reduced < 0) or (not present and reduced > 0):
-            raise ValueError("negative residual cost on an interval arc")
+        if keep is not None:
+            present = keep[i]
+            if (present and reduced < 0) or (not present and reduced > 0):
+                raise ValueError("negative residual cost on an interval arc")
         lower += min(0, reduced)
-    for t, (n, cap) in enumerate(zip(result["missing_counts"], limits)):
-        slack = cap - n
+    for t, cap in enumerate(limits):
         reduced = p[t] - p[t + 1]
-        if (slack < cap and reduced < 0) or (slack and reduced > 0):
-            raise ValueError("negative residual cost on a time arc")
+        if loads is not None:
+            slack = cap - loads[t]
+            if (slack < cap and reduced < 0) or (slack and reduced > 0):
+                raise ValueError("negative residual cost on a time arc")
         # The balance term -p . supply telescopes to -sum cap[t]*(p[t]-p[t+1]).
         lower += cap * (min(0, reduced) - reduced)
+    return p, dominance, lower
+
+
+def dual_bound(periods, budgets, weights, potentials):
+    """Return an exact lower bound on omitted_weight - (1+sum(weights))*omitted_count, with no primal."""
+    return _dual(*_problem(periods, budgets, weights), potentials)[2]
+
+
+def _optimality(intervals, limits, weights, retained, potentials):
+    keep = tuple(map(_integer, retained))
+    result = _primal(intervals, limits, weights, keep)
+    p, dominance, lower = _dual(intervals, limits, weights, potentials, keep, result["missing_counts"])
     cost = result["omitted_weight"] - dominance * result["omitted_count"]
     if lower != cost:
         raise ValueError("integer primal and dual objectives differ")
@@ -248,7 +266,11 @@ def _lp_start(arcs, shortcuts, cardinal, min_weight):
     matrix = csc_matrix((values, rows, np.arange(0, len(rows) + 1, 2)), shape=(vertices, len(arcs)))
     flows = [a.flow for a in arcs]
     supply = _balance(arcs, flows, vertices)
-    solution = linprog(objective, A_eq=matrix, b_eq=supply, bounds=[(0, a.cap) for a in arcs], method="highs-ds")
+    try:
+        solution = linprog(objective, A_eq=matrix, b_eq=supply, bounds=[(0, a.cap) for a in arcs],
+                           method="highs-ds", options={"maxiter": max(100, len(arcs) + vertices)})
+    except (ArithmeticError, ValueError, RuntimeError):
+        return None, "solver-failed"
     if not solution.success or not all(map(isfinite, solution.x)) or not all(map(isfinite, solution.eqlin.marginals)):
         return None, "not-optimal"
     candidate = [round(float(x)) for x in solution.x]
@@ -260,15 +282,17 @@ def _lp_start(arcs, shortcuts, cardinal, min_weight):
     return p, "rounded-seed"
 
 
-def maximize_retained(periods, budgets, weights, *, seed=None):
+def maximize_retained(periods, budgets, weights, *, seed=None, use_lp=True):
     """Minimize retained terms, then maximize their nonnegative integer weights.
 
     Return a 0/1 bytearray and an independently verifiable integer certificate.
     An optional feasible seed guides tie resolution. Identical terms are
     aggregated by (first, last, weight); the first members of an identical
-    group are omitted when its count is split.
+    group are omitted when its count is split. With use_lp=False the entire
+    solve uses integer operations without importing NumPy or SciPy.
     """
-    intervals, limits, weights = _problem(periods, budgets, weights)
+    intervals, budgets, weights = _problem(periods, budgets, weights)
+    limits = _capacity_limits(intervals, budgets)
     greedy = minimum_cache(intervals, limits)
     k = sum(greedy)
     if seed is not None:
@@ -324,7 +348,7 @@ def maximize_retained(periods, budgets, weights, *, seed=None):
 
     status = "unneeded"
     hint = None
-    if shortcuts >= 64 and min_weight != max_weight:
+    if use_lp and shortcuts >= 64 and min_weight != max_weight:
         hint, status = _lp_start(arcs, shortcuts, cardinal, min_weight)
     if hint is None:
         hint = [-min_weight * v for v in cardinal]
@@ -346,7 +370,7 @@ def maximize_retained(periods, budgets, weights, *, seed=None):
             remaining[g] -= 1
         else:
             keep[i] = 1
-    info = _optimality(intervals, limits, weights, keep, combined)
+    info = _optimality(intervals, budgets, weights, keep, combined)
     if info["retained_count"] != k:
         raise RuntimeError("changed certified minimum cardinality")
     info.update(cardinality_dates=dates, group_count=len(groups), variable_groups=shortcuts,
