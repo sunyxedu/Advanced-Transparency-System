@@ -121,6 +121,50 @@ class PrefixIndex:
         return start<=rank<end,self.first+a+rank-start
 
 
+def write_two_prefixes(plan,kept,path):
+    """Separate contiguous classes of canonical raw leaves, perfect interiors and retained right-edge words."""
+    require(all(i==x for i,x in enumerate(plan.canon)),"two-prefix encoding needs distinct native coordinates")
+    eligible=([i for i in range(plan.perfect_count) if plan.span_size(i)>1 and i not in plan.pin_ids],
+              [i for i in range(plan.perfect_count) if plan.span_size(i)==1 and i not in plan.pin_ids])
+    ids=[];quota=[]
+    for rows in eligible:
+        chosen=[i for i in rows if i in kept]
+        require(chosen==rows[:len(chosen)],"earlier original level class not retained")
+        ids.extend(chosen);quota.append(len(chosen))
+    offsets=[0]
+    for t,n in enumerate(plan.dates):
+        start=plan.perfect_count+plan.spine_starts[t]
+        stop=start+max(0,n.bit_count()-2)
+        count=sum(i in kept for i in range(start,stop))
+        ids.extend(range(stop-count,stop));offsets.append(offsets[-1]+count)
+    require(set(ids)==set(kept),"not a two-prefix original RFC cache")
+    sec={"words":(b"".join(plan.values[i] for i in ids),[])}
+    if offsets[-1]:sec["retained_suffix_starts"]=_packed(offsets)
+    cfg=[identity(plan.dates,plan.roots),plan.n,plan.perfect_count,len(plan.canon),"two_prefixes","empty",*quota]
+    sizes=_write(Path(path),MAGIC,cfg,sec)
+    return dict(file_bytes=sum(sizes.values()),selected_words=len(ids),sections=sizes,index="two_prefixes",
+                retained_perfect_interiors=quota[0],retained_leaf_hashes=quota[1])
+
+
+class TwoPrefixIndex(PrefixIndex):
+    def __init__(self,table,proper,leaves,perfect,dates,spine):
+        super().__init__(table,0,perfect,dates,spine)
+        self.proper,self.leaves=proper,leaves
+        self.first=proper+leaves
+        self.first_is_held=int(1 in dates)
+
+    def at_term(self,i,epoch,a,w):
+        if i>=self.perfect:return super().at(i,epoch)
+        if w==1:
+            idx=a-(self.first_is_held and a>0)
+            return idx<self.leaves,self.proper+idx
+        idx=i-(a+w)
+        # The compressed interior-only ID of a perfect dated root 2^k is 2^k-2.
+        bound=(idx+1).bit_length()
+        idx-=(self.heights&~1&((1<<bound)-1)).bit_count()
+        return idx<self.proper,idx
+
+
 class Index:
     def __init__(self,table,key,mode):
         self.table,self.key,self.mode=table,key,mode
@@ -147,7 +191,8 @@ class Store:
             ident,self.n,self.perfect,self.total,keep,alias,*extra=self.table.config
             self.dates=tuple(dates);self.pins=tuple(pins)
             require(ident==identity(dates,pins) and len(dates)==len(pins),"different paid original calendar")
-            self.prefix=keep=="native_prefix"
+            self.prefix=keep in ("native_prefix","two_prefixes")
+            self.two=keep=="two_prefixes"
             self.alias=Index(self.table,"alias",alias)
             if self.prefix:
                 self.spine=[0];self.held={}
@@ -155,7 +200,8 @@ class Store:
                     self.spine.append(self.spine[-1]+n.bit_count()-1)
                     key=self.perfect+self.spine[-1]-1 if n&(n-1) else 2*n-2
                     self.held[key]=r
-                self.keep=PrefixIndex(self.table,extra[0],self.perfect,dates,self.spine)
+                self.keep=(TwoPrefixIndex(self.table,*extra,self.perfect,dates,self.spine) if self.two else
+                           PrefixIndex(self.table,extra[0],self.perfect,dates,self.spine))
             else:
                 require(list(dates)==[self.table.number("dates",i) for i in range(len(dates))],
                         "different original raw offsets")
@@ -192,7 +238,9 @@ class Store:
         if key in self.held:
             h=self.held[key];self.work["pin_reads"]+=1
         else:
-            retained,ix=self.keep.at(key,cut.epoch) if self.prefix else self.keep.at(key)
+            if self.two:retained,ix=self.keep.at_term(key,cut.epoch,start,size)
+            elif self.prefix:retained,ix=self.keep.at(key,cut.epoch)
+            else:retained,ix=self.keep.at(key)
             if retained:
                 h=self.table.digest("words",ix);self.work["native_digest_reads"]+=1
             elif size==1:
