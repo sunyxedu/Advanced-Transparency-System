@@ -208,7 +208,10 @@ class Native:
             self.index=PackedPostingReader(self.folder)
             def batch(e,keys):
                 if derived:self.index.original_end=dates[e]
-                response=self.index.batch(e,keys)
+                if derived and getattr(self,"held_map_root",None) is not None:
+                    self.index.reset()
+                    response=self.held_map_root,[self.index.lookup(e,k) for k in keys]
+                else:response=self.index.batch(e,keys)
                 for key,f in dict(meta=self.index.meta,map=self.index.map,cache=self.index.words,
                                   keys=self.index.store["keys"]).items():
                     self.pages[key]=f.pages
@@ -257,15 +260,21 @@ def native_serve(store,requests,out):
     with Native(store) as db:
         setup=stats(start,cp)
         data=[]
-        for i,(label,e,n,pin,qs) in enumerate(plan):
+        for i,(label,e,n,pin,qs,*held) in enumerate(plan):
+            require(len(held)<=1 and (not held or type(held[0]) is bytes and len(held[0])==32),"invalid held point scope")
+            db.held_map_root=held[0] if held else None
             for s in db.pages.values():s.clear()
             start,cp=perf_counter(),process_time()
             packet=db.proof(e,n,pin,qs)
             cost=stats(start,cp)
+            counters={}
+            if hasattr(db.index,"leaf_calls"):
+                counters=dict(native_added_branches=db.index.hash_calls,native_added_leaves=db.index.leaf_calls,
+                              native_map_compression_blocks=db.index.sha_blocks)
             wire=encode(packet)
             (folder/str(i)).write_bytes(wire)
             data.append(dict(label=label,epoch=e,size=n,keys=len(qs),bytes=len(wire),raw_bodies=len(packet[-2]),
-                             pages4096=sum(map(len,db.pages.values())),**cost))
+                             pages4096=sum(map(len,db.pages.values())),**cost,**counters))
         (folder/"server.json").write_text(json.dumps(dict(startup=setup,packets=data,
                      rss_kib=getrusage(RUSAGE_SELF).ru_maxrss)))
 
@@ -319,14 +328,14 @@ def signed_original(store,pins,cuts):
         return json.loads(result.stdout)
 
 
-def native_measure(store,reference,pinfile,output):
+def native_measure(store,reference,pinfile,output,held=False):
     store=Path(store).resolve()
     plan,wire,wanted,_,_,_=decode(Path(reference).read_bytes())
     pins=decode(Path(pinfile).read_bytes())
     cuts=[Cut(*c) for c in wire]
     with TemporaryDirectory() as tmp:
         work=Path(tmp)
-        qs=work/"requests";qs.write_bytes(encode(plan))
+        qs=work/"requests";qs.write_bytes(encode([[*q,pins[q[1]]] for q in plan] if held else plan))
         p=run([sys.executable,HERE,"native-serve",store,qs,work],cwd=tmp,capture_output=True)
         require(p.returncode==0,p.stderr.decode()[-1400:])
         rows=json.loads((work/"server.json").read_text());nqueries=total=0
