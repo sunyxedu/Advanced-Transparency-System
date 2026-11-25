@@ -158,6 +158,14 @@ def execute(case, size, threads, repeats):
                           median_wall_s=median(r["wall_s"] for r in rows), median_cpu_s=median(r["cpu_s"] for r in rows))
     costs = {key:sum(x[key] for x in d.stages) for key in d.stages[0] if key != "end"}
     costs["cut_native_hashes"] = costs["fresh"] + 2*costs["joins"] + 3*costs["old_pieces"] - 2*costs["old_touched"]
+    costs["distinct_names"] = len(d.names)
+    # Count native SHA evaluations separately from compression blocks and SDK claim verification.
+    shared = (costs["fresh"]-costs["groups"] + costs["tiles"]-d.size.bit_count()
+              + sum(stage["end"].bit_count()-1 for stage in d.stages) + 3*len(d.stages) + 2)
+    costs["shared_group_raw_chain_hashes"] = shared
+    costs["cut_application_hashes"] = costs["cut_native_hashes"] + costs["mapped"] + len(d.names) + shared
+    costs["legacy_application_hashes"] = (costs["full_peak_hashes"] + costs["fresh"] + costs["groups"]
+                                         + d.size-costs["tiles"] + shared)
     report = dict(summary=summary,samples=performances,stages=d.stages,costs=costs,
                   journal_bytes=len(d.journal), journal_sha256=sha256(d.journal).hexdigest(),signed_head=signed_size,
                   cut_input_bytes=len(d.job),legacy_input_bytes=len(legacy), parent=str(d.parent),
