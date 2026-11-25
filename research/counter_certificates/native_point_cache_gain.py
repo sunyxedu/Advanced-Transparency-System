@@ -2,14 +2,14 @@
 
 from fractions import Fraction
 from heapq import heapify,heappop,heappush
-from math import comb
+from math import comb,lcm
 
 from packed_digit_runs import require
 
 
 class Jobs:
     """Children precede parents. No one issued tree may contain one native handle at multiple leaf ranges."""
-    def __init__(self,children,roots,k=1,*,distinct=False,exact=False,weights=None):
+    def __init__(self,children,roots,k=1,*,distinct=False,exact=False,weights=None,scale_points=False):
         require(type(k) is int and k>=1 and all(r==-1 or 0<=r<len(children) for r in roots),"invalid native query schedule")
         self.child=children;self.parents=[[] for _ in children]
         self.size=[]
@@ -20,13 +20,19 @@ class Jobs:
         self.weights=list(weights) if weights is not None else [1]*len(children)
         require(len(self.weights)==len(children) and all(v>=0 for v in self.weights),"invalid native operation cost")
         self.nroots=sum(r>=0 for r in roots)
+        require(not scale_points or k==1,"integral LCM scaling currently requires point requests")
+        self.denominator=1
+        if scale_points:
+            for r in roots:
+                if r>=0:self.denominator=lcm(self.denominator,self.size[r])
         rational=Fraction if exact else lambda x,y:x/y
         # Coefficients of Q_e(s) for every positive degree. The constant cancels on every edge.
         moments=[[0]*k for _ in children]
         for r in roots:
             if r<0:continue
             size=self.size[r]
-            if distinct:
+            if scale_points:coeffs=[-(self.denominator//size)]
+            elif distinct:
                 draws=min(size,k);coef=[1]
                 for j in range(draws):
                     factor=size-j
@@ -61,10 +67,11 @@ class Jobs:
         need,_=self.factors(selected)
         return sum(w*p for v,(w,p) in enumerate(zip(self.weights,need,strict=True)) if v not in selected)
 
-    def greedy(self,limit,*,pinned=(),check=False):
+    def greedy(self,limit,*,pinned=(),check=False,eligible=None):
         chosen=set(pinned);order=[];saved=[]
         need,under=self.factors(chosen)
-        heap=[(-p*w,i) for i,(p,w) in enumerate(zip(need,under,strict=True)) if i not in chosen];heapify(heap)
+        allowed=range(len(need)) if eligible is None else eligible
+        heap=[(-need[i]*under[i],i) for i in allowed if i not in chosen];heapify(heap)
         influenced=repairs=0
         while heap and len(order)<limit:
             upper,u=heappop(heap);gain=max(0,need[u])*under[u]
@@ -75,7 +82,7 @@ class Jobs:
                 n,w=self.factors(chosen)
                 require(all(x==y for i,(x,y) in enumerate(zip(n,need)) if i not in chosen)
                         and all(x==y for i,(x,y) in enumerate(zip(w,under)) if i not in chosen)
-                        and gain==max((a*b for i,(a,b) in enumerate(zip(n,w)) if i not in chosen),default=0),
+                        and gain==max((n[i]*w[i] for i in allowed if i not in chosen),default=0),
                         "incremental marginal is not the optimal next direct native word")
             chosen.add(u);order.append(u);saved.append(gain)
             old_need,old_under=need[u],under[u]
