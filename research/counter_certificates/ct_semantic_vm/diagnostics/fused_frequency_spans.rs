@@ -22,6 +22,94 @@ fn read_value<T: serde::de::DeserializeOwned>(file: &Path) -> Result<T> {
         .deserialize_from(reader)?)
 }
 
+fn captured_claim(segment: &Segment) -> Result<Digest> {
+    use risc0_zkvm::MaybePruned;
+    let record: Trace = bincode::deserialize(&bincode::serialize(segment)?)?;
+    let c = record.inner.claim;
+    let exit = match c.terminate_state {
+        None => ExitCode::SystemSplit,
+        Some(t) => ExitCode::from_pair(t.a0.into(), t.a1.into())?,
+    };
+    Ok(ReceiptClaim {
+        pre: MaybePruned::Value(SystemState {
+            pc: 0,
+            merkle_root: c.pre_state,
+        }),
+        post: MaybePruned::Value(SystemState {
+            pc: 0,
+            merkle_root: if matches!(exit, ExitCode::Halted(_)) {
+                Digest::ZERO
+            } else {
+                c.post_state
+            },
+        }),
+        input: MaybePruned::Pruned(c.input),
+        output: record._output.into(),
+        exit_code: exit,
+    }
+    .digest())
+}
+
+#[derive(Serialize, Deserialize)]
+struct Captured {
+    scope: Hash,
+    user_cycles: u64,
+    paging_cycles: u64,
+    split: usize,
+    boundary: MemoryImage,
+    parts: Vec<Segment>,
+}
+
+fn capture(
+    image: &[u8],
+    input: &[u8],
+    expected: &[u8],
+    marker: u32,
+    epoch: u32,
+    scope: Hash,
+) -> Result<Captured> {
+    let po2 = 19;
+    let env = ExecutorEnv::builder()
+        .write_slice(input)
+        .segment_limit_po2(po2)
+        .build()?;
+    let mut state = ProgramBinary::decode(image)?.to_image()?;
+    let session = ExecutorImpl::new(env, state.clone())?.run()?;
+    ensure!(
+        session.exit_code == ExitCode::Halted(0)
+            && session.input == Digest::ZERO
+            && session
+                .journal
+                .as_ref()
+                .is_some_and(|j| j.bytes == expected),
+        "incorrect standard source execution"
+    );
+    let parts = session
+        .segments
+        .iter()
+        .map(|s| s.resolve())
+        .collect::<Result<Vec<_>>>()?;
+    let mut best = None;
+    let mut pending = false;
+    let addr = ByteAddr(marker);
+    for (i, segment) in parts[..parts.len() - 1].iter().enumerate() {
+        (state, pending) = replay(state, segment, pending, po2)?;
+        if !pending && state.get_page(addr.page_idx())?.load(addr.waddr()) == epoch {
+            best = Some((i + 1, state.clone()));
+        }
+    }
+    let (split, boundary) =
+        best.context("no genuine interior system split inside final buffered frame")?;
+    Ok(Captured {
+        scope,
+        user_cycles: session.user_cycles,
+        paging_cycles: session.paging_cycles,
+        split,
+        boundary,
+        parts,
+    })
+}
+
 pub fn seal(
     program: &Path,
     marker: u32,
@@ -46,46 +134,61 @@ pub fn seal(
         "wrong fused statement"
     );
     let epoch = u32::from_be_bytes(wanted[56..60].try_into()?);
-    let po2 = 19;
     let ctx = VerifierContext::default();
-    let env = ExecutorEnv::builder()
-        .write_slice(&fs::read(tape)?)
-        .segment_limit_po2(po2)
-        .build()?;
-    let mut state = ProgramBinary::decode(&image)?.to_image()?;
-    let session = ExecutorImpl::new(env, state.clone())?.run()?;
-    ensure!(
-        session.exit_code == ExitCode::Halted(0)
-            && session.input == Digest::ZERO
-            && session.journal.as_ref().is_some_and(|j| j.bytes == wanted),
-        "incorrect standard source execution"
-    );
-    let mut best = None;
-    let mut pending = false;
-    let addr = ByteAddr(marker);
-    for (i, s) in session.segments[..session.segments.len() - 1]
-        .iter()
-        .enumerate()
-    {
-        (state, pending) = replay(state, &s.resolve()?, pending, po2)?;
-        let active = state.get_page(addr.page_idx())?.load(addr.waddr());
-        if active == epoch && !pending {
-            best = Some((i + 1, state.clone()));
-        }
+    let receipt_path = dir.join("receipt");
+    if prove && receipt_path.exists() {
+        let cert = super::super::receipt(&receipt_path)?;
+        cert.verify(id)?;
+        ensure!(
+            cert.journal.bytes == wanted,
+            "different successfully published statement"
+        );
+        delta(program, dir)?;
+        println!(
+            "{}",
+            json!({"reuse":true,"receipt_bytes":fs::metadata(&receipt_path)?.len()})
+        );
+        return Ok(());
     }
-    let (split, mut boundary) =
-        best.context("no genuine interior system split inside the final buffered frame")?;
+    let data = fs::read(tape)?;
+    let scope = sha(&[
+        id.as_bytes(),
+        &marker.to_be_bytes(),
+        &sha(&data),
+        &sha(&wanted),
+    ]
+    .concat());
+    let plan = dir.join("capture.bin");
+    let captured = if plan.exists() {
+        let saved: Captured = read_value(&plan)?;
+        ensure!(
+            saved.scope == scope,
+            "captured native run belongs to different input or program"
+        );
+        saved
+    } else {
+        let c = capture(&image, &data, &wanted, marker, epoch, scope)?;
+        save(&plan, &c)?;
+        c
+    };
+    let Captured {
+        mut boundary,
+        parts,
+        split,
+        user_cycles,
+        paging_cycles,
+        ..
+    } = captured;
+    ensure!(0 < split && split < parts.len(), "invalid captured fork");
     let physical = boundary.image_id();
     let mut joins = 0;
-    let receipt_path = dir.join("receipt");
     if prove {
         let prefix_path = dir.join("prefix.succinct");
         if !receipt_path.exists() {
             let prover = get_prover_server(&ProverOpts::succinct())?;
             let mut left = Forest::default();
             let mut right = Forest::default();
-            for (i, s) in session.segments.iter().enumerate() {
-                let segment = s.resolve()?;
+            for (i, segment) in parts.iter().enumerate() {
                 let transcript = sha(&bincode::serialize(&segment)?);
                 let p = dir.join(format!("part-{i}.lifted"));
                 let digest_file = dir.join(format!("part-{i}.transcript"));
@@ -96,6 +199,10 @@ pub fn seal(
                     );
                     let proof: SuccinctReceipt<ReceiptClaim> = read_value(&p)?;
                     proof.verify_integrity_with_context(&ctx)?;
+                    ensure!(
+                        proof.claim.digest() == captured_claim(segment)?,
+                        "cached receipt is for a different native segment"
+                    );
                     proof
                 } else {
                     let proof = prover.lift(&prover.prove_segment(&ctx, &segment)?)?;
@@ -144,10 +251,10 @@ pub fn seal(
             "different cached seam"
         );
     }
-    let stats = json!({"user_cycles":session.user_cycles,"paging_cycles":session.paging_cycles,"segments":session.segments.len(),
-        "retained_split_segments":split,"tail_segments":session.segments.len()-split,"epoch":epoch,
+    let stats = json!({"user_cycles":user_cycles,"paging_cycles":paging_cycles,"segments":parts.len(),
+        "retained_split_segments":split,"tail_segments":parts.len()-split,"epoch":epoch,
         "image":hex::encode(id.as_bytes()),"physical_register_and_memory_root":hex::encode(physical.as_bytes()),"joins":joins,
-        "segment_po2":session.segments.iter().map(|s|s.resolve().map(|p|p.po2())).collect::<Result<Vec<_>>>()?,
+        "segment_po2":parts.iter().map(|p|p.po2()).collect::<Vec<_>>(),
         "receipt_bytes":fs::metadata(&receipt_path).map(|m|m.size()).ok()});
     fs::write(
         dir.join(if prove {
