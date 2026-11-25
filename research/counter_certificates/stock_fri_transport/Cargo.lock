@@ -1320,6 +1320,7 @@ dependencies = [
  "risc0-circuit-recursion",
  "risc0-zkp",
  "risc0-zkvm",
+ "sha2",
 ]
 
 [[package]]

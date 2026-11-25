@@ -1,4 +1,4 @@
-use crate::native::{field, native_parts, suite, Proof};
+use crate::native::{field, native_parts, suite, Proof, Table};
 use anyhow::{ensure, Context, Result};
 use risc0_zkp::core::digest::Digest;
 use std::{
@@ -18,6 +18,8 @@ pub struct Control {
     pub width: usize,
     nodes: Vec<Digest>,
     disk: Option<(fs::File, usize)>,
+    pooled: Option<Table>,
+    pub token: Option<[u8; 32]>,
 }
 
 impl Control {
@@ -46,14 +48,22 @@ impl Control {
             width,
             nodes,
             disk: None,
+            pooled: None,
+            token: None,
         })
     }
 
     pub fn supplies(&self, index: usize) -> bool {
+        if let Some(t) = &self.pooled {
+            return t.nodes.contains_key(&index);
+        }
         self.disk.is_some() || index < 2 * self.width
     }
 
     pub fn row(&self, i: usize) -> Result<Option<Vec<u32>>> {
+        if let Some(t) = &self.pooled {
+            return Ok(t.rows.get(&i).cloned());
+        }
         if let Some((file, cols)) = &self.disk {
             ensure!(i < self.n, "unknown control coordinate");
             let start = HEADER + 32 * (2 * self.width as u64 - 1) + 4 * (i * cols) as u64;
@@ -69,6 +79,9 @@ impl Control {
     }
 
     pub fn get(&self, index: usize) -> Result<Option<Digest>> {
+        if let Some(t) = &self.pooled {
+            return Ok(t.nodes.get(&index).copied());
+        }
         if let Some((file, _)) = &self.disk {
             let hash = suite();
             ensure!(
@@ -99,8 +112,12 @@ impl Control {
         Ok(self.nodes.get(index).copied())
     }
 
-    pub fn has_rows(&self) -> bool {
+    pub fn has_row(&self, i: usize) -> bool {
         self.disk.is_some()
+            || self
+                .pooled
+                .as_ref()
+                .is_some_and(|t| t.rows.contains_key(&i))
     }
 
     pub fn write_full(
@@ -147,6 +164,21 @@ impl Control {
         let mut file = fs::File::open(path)?;
         let mut tag = [0; 8];
         file.read_exact(&mut tag)?;
+        if &tag == crate::control_pool::MAGIC {
+            use sha2::{Digest as _, Sha256};
+            let mut data = tag.to_vec();
+            file.read_to_end(&mut data)?;
+            let t = crate::control_pool::read(&data, expected)?;
+            let token = Sha256::digest(&data).into();
+            return Ok(Self {
+                n: t.n,
+                width: t.cap,
+                nodes: vec![],
+                disk: None,
+                pooled: Some(t),
+                token: Some(token),
+            });
+        }
         if &tag == FULL {
             let mut meta = [0; 44];
             file.read_exact(&mut meta)?;
@@ -175,6 +207,8 @@ impl Control {
                 width,
                 nodes: vec![],
                 disk: Some((file, cols)),
+                pooled: None,
+                token: None,
             });
         }
         let mut data = tag.to_vec();

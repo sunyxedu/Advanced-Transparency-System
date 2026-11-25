@@ -129,7 +129,7 @@ fn append_openings(
     let xs = projected(prev, t.n);
     for &idx in &xs {
         let words = &t.rows[&idx];
-        if bank.is_some_and(Control::has_rows) {
+        if bank.is_some_and(|b| b.has_row(idx)) {
             continue;
         }
         if fold && mode.known() {
@@ -296,6 +296,7 @@ pub fn decode(
     control: &Digest,
     suite: &Suite,
     bank: Option<&Control>,
+    capture: Option<&mut Option<crate::playback::Calls>>,
 ) -> Result<Vec<u32>> {
     if mode == Mode::Native {
         ensure!(geometry.is_empty(), "unexpected geometry");
@@ -414,6 +415,9 @@ pub fn decode(
             crate::coins::state(&p, suite)? == state,
             "unreproduced Fiat-Shamir state"
         );
+    }
+    if let Some(store) = capture {
+        *store = Some(crate::playback::Calls::from_proof(&p));
     }
     Ok(p.emit())
 }

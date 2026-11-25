@@ -143,10 +143,11 @@ pub struct Table {
     pub cap: usize,
     pub nodes: BTreeMap<usize, Digest>,
     pub rows: BTreeMap<usize, Vec<u32>>,
+    evaluated_parents: BTreeSet<usize>,
 }
 
 impl Table {
-    fn new(n: usize, cols: usize) -> Self {
+    pub fn new(n: usize, cols: usize) -> Self {
         let cap = 1usize << QUERIES.min(n / 2).max(1).ilog2();
         Self {
             n,
@@ -154,6 +155,7 @@ impl Table {
             cap,
             nodes: BTreeMap::new(),
             rows: BTreeMap::new(),
+            evaluated_parents: BTreeSet::new(),
         }
     }
 
@@ -180,11 +182,15 @@ impl Table {
 
     pub fn build_top(&mut self, hash: &Hash) -> Result<()> {
         for i in (1..self.cap).rev() {
+            if self.evaluated_parents.contains(&i) {
+                continue;
+            }
             let d = *hash.hash_pair(
                 self.nodes.get(&(2 * i)).context("missing cap cell")?,
                 self.nodes.get(&(2 * i + 1)).context("missing cap cell")?,
             );
             self.insert(i, d)?;
+            self.evaluated_parents.insert(i);
         }
         Ok(())
     }
@@ -201,16 +207,13 @@ impl Table {
 
     pub fn record(&mut self, ix: usize, data: Vec<u32>, hash: &Hash) -> Result<()> {
         ensure!(ix < self.n && data.len() == self.cols, "bad original row");
+        if let Some(old) = self.rows.get(&ix) {
+            ensure!(old == &data, "conflicting repeated query row");
+            return Ok(());
+        }
         let d = *hash.hash_elem_slice(&field(&data)?);
         self.insert(self.n + ix, d)?;
-        match self.rows.entry(ix) {
-            Entry::Vacant(e) => {
-                e.insert(data);
-            }
-            Entry::Occupied(e) => {
-                ensure!(e.get() == &data, "conflicting repeated query row");
-            }
-        }
+        self.rows.insert(ix, data);
         Ok(())
     }
 
@@ -222,8 +225,11 @@ impl Table {
             ensure!(hash.is_digest_valid(&other), "invalid native sibling");
             self.insert(n ^ 1, other)?;
             n >>= 1;
-            let d = *hash.hash_pair(&self.nodes[&(2 * n)], &self.nodes[&(2 * n + 1)]);
-            self.insert(n, d)?;
+            if !self.evaluated_parents.contains(&n) {
+                let d = *hash.hash_pair(&self.nodes[&(2 * n)], &self.nodes[&(2 * n + 1)]);
+                self.insert(n, d)?;
+                self.evaluated_parents.insert(n);
+            }
         }
         Ok(())
     }

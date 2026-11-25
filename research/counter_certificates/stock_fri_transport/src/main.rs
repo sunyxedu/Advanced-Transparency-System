@@ -2,8 +2,10 @@ mod algebra;
 mod codec;
 mod coins;
 mod control;
+mod control_pool;
 mod native;
 mod packing;
+mod playback;
 mod public_code;
 mod verify;
 
@@ -17,6 +19,7 @@ use std::{env, fs, path::Path};
 const MAGIC: &[u8; 8] = b"SrcFri01";
 const PACKED: &[u8; 8] = b"SrcFri02";
 const BANKED: &[u8; 8] = b"SrcFri03";
+const LEARNED: &[u8; 8] = b"SrcFri04";
 
 fn control(tail: &[u8]) -> Result<Digest> {
     let bytes = tail.get(..32).context("truncated control ID")?;
@@ -38,7 +41,9 @@ fn pack(
         .map(|path| control::Control::read(path, &id))
         .transpose()?;
     let (indices, words) = codec::encode(&p, mode, &id, bank.as_ref())?;
-    let mut out = if bank.is_some() {
+    let mut out = if bank.as_ref().is_some_and(|b| b.token.is_some()) {
+        LEARNED
+    } else if bank.is_some() {
         BANKED
     } else if packing.is_some() {
         PACKED
@@ -55,6 +60,9 @@ fn pack(
         out.extend(u32::try_from(fields.len())?.to_le_bytes());
         if let Some(b) = bank {
             out.extend((b.width as u32).to_le_bytes());
+            if let Some(token) = b.token {
+                out.extend(token);
+            }
         }
         out.extend(indices);
         out.extend(fields);
@@ -69,11 +77,22 @@ fn pack(
 }
 
 fn unpack(input: &[u8], hash: &Suite, bankfile: Option<&Path>) -> Result<Vec<u8>> {
+    unpack_capture(input, hash, bankfile, None)
+}
+
+fn unpack_capture(
+    input: &[u8],
+    hash: &Suite,
+    bankfile: Option<&Path>,
+    capture: Option<&mut Option<playback::Calls>>,
+) -> Result<Vec<u8>> {
     ensure!(
-        input.len() >= 15 && [&MAGIC[..], &PACKED[..], &BANKED[..]].contains(&&input[..8]),
+        input.len() >= 15
+            && [&MAGIC[..], &PACKED[..], &BANKED[..], &LEARNED[..]].contains(&&input[..8]),
         "unknown source receipt framing"
     );
-    let installed = &input[..8] == BANKED;
+    let learned = &input[..8] == LEARNED;
+    let installed = &input[..8] == BANKED || learned;
     ensure!(
         installed == bankfile.is_some(),
         "missing or unsolicited public control bank"
@@ -81,10 +100,20 @@ fn unpack(input: &[u8], hash: &Suite, bankfile: Option<&Path>) -> Result<Vec<u8>
     let mode = *Mode::ALL
         .get(input[8] as usize)
         .context("unknown structural profile")?;
+    ensure!(
+        !installed || mode != Mode::Native,
+        "unexpected bank for an ordinary receipt"
+    );
     let index_len = u16::from_le_bytes(input[9..11].try_into()?) as usize;
     let word_len = u32::from_le_bytes(input[11..15].try_into()?) as usize;
     let (fmt, size, head) = if &input[..8] != MAGIC {
-        let head = if installed { 24 } else { 20 };
+        let head = if learned {
+            56
+        } else if installed {
+            24
+        } else {
+            20
+        };
         ensure!(input.len() >= head, "truncated packed field header");
         (
             *Packing::ALL
@@ -113,17 +142,93 @@ fn unpack(input: &[u8], hash: &Suite, bankfile: Option<&Path>) -> Result<Vec<u8>
         .transpose()?;
     if let Some(b) = bank.as_ref() {
         ensure!(
+            learned == b.token.is_some(),
+            "different public code bank profile"
+        );
+        if let Some(token) = b.token {
+            ensure!(input[24..56] == token, "different original control cache");
+        }
+        ensure!(
             u32::from_le_bytes(input[20..24].try_into()?) as usize == b.width,
             "wrong installed public layer"
         );
     }
-    let seal = codec::decode(&words, indices, mode, &id, hash, bank.as_ref())?;
+    let seal = codec::decode(&words, indices, mode, &id, hash, bank.as_ref(), capture)?;
     Ok(receipt_bytes(&seal, tail))
+}
+
+fn verify_file(
+    fmt: &str,
+    cache: &str,
+    image: &str,
+    packet: Vec<u8>,
+    output: &str,
+    bank: Option<&Path>,
+) -> Result<()> {
+    use std::time::Instant;
+    let start = Instant::now();
+    let enabled = match cache {
+        "memo" => true,
+        "count" | "stock" | "playback" => false,
+        _ => anyhow::bail!("unknown native verification mode"),
+    };
+    let (mut hash, stats) = verify::LocalHash::install(enabled);
+    if matches!(cache, "stock" | "playback") {
+        hash = suite();
+    }
+    let mut captured = None;
+    let raw = match fmt {
+        "receipt" => {
+            ensure!(bank.is_none(), "extra bank for plain stock input");
+            if cache == "playback" {
+                let (seal, _) = native_parts(&packet)?;
+                captured = Some(playback::Calls::from_proof(&Proof::parse(&seal)?));
+            }
+            packet
+        }
+        "packet" => unpack_capture(
+            &packet,
+            &hash,
+            bank,
+            (cache == "playback").then_some(&mut captured),
+        )?,
+        _ => anyhow::bail!("unknown verification input"),
+    };
+    let playback = captured.map(|c| {
+        let (s, result) = c.install();
+        hash = s;
+        result
+    });
+    let decoded = start.elapsed();
+    let journal = verify::journal(&raw, image, hash)?;
+    let total = start.elapsed();
+    fs::write(output, journal)?;
+    println!(
+        "{} {} {} {}",
+        decoded.as_nanos(),
+        total.as_nanos(),
+        stats.stats(),
+        playback.as_ref().map(|h| h.stats()).unwrap_or_default()
+    );
+    Ok(())
 }
 
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().collect();
     match &args[1..] {
+        [action,image,input,output] if action=="verify" => {
+            let data=fs::read(input)?;
+            let packet=data.len()>=8 && [&MAGIC[..],&PACKED[..],&BANKED[..],&LEARNED[..]].contains(&&data[..8]);
+            let cache=env::var("ATS_SOURCE_NATIVE_HASH_CACHE").unwrap_or_else(|_|if packet {"playback".into()}else{"stock".into()});
+            let bank=env::var_os("ATS_SOURCE_NATIVE_CONTROL").map(std::path::PathBuf::from);
+            if let Some(path)=bank.as_ref(){ensure!(path.is_absolute(),"relative registered control path");}
+            verify_file(if packet {"packet"}else{"receipt"},&cache,image,data,output,bank.as_deref())?;
+        }
+        [action,root,inventory,output] if action=="pool" => {
+            let id=control(&hex::decode(root)?)?;
+            let paths=fs::read_to_string(inventory)?;
+            control_pool::build(&id,paths.lines().map(str::to_owned),Path::new(output))?;
+        }
         [action,program,log,width,threads,root,layer,full] if action=="public-code" => {
             public_code::generate(Path::new(program),log.parse()?,width.parse()?,threads.parse()?,
                 control(&hex::decode(root)?)?,Path::new(layer),Path::new(full))?;
@@ -140,18 +245,10 @@ fn main() -> Result<()> {
         [action,bank,input,output] if action=="unpack-bank" => {
             fs::write(output,unpack(&fs::read(input)?,&suite(),Some(Path::new(bank)))?)?;
         }
-        [action, fmt, cache, image, input, output] if action=="verify" => {
-            let mode=match cache.as_str() {"memo"=>true,"count"=>false,"stock"=>false,
-                _=>anyhow::bail!("unknown native verification mode")};
-            let packet=fs::read(input)?;
-            let (mut hash,stats)=verify::LocalHash::install(mode);
-            if cache=="stock" {hash=suite();}
-            let receipt=match fmt.as_str() {"receipt"=>packet,"packet"=>unpack(&packet,&hash,None)?,
-                _=>anyhow::bail!("unknown verification input")};
-            let output_log=verify::journal(&receipt,image,hash)?;
-            fs::write(output,output_log)?;
-            println!("{}",stats.stats());
-        }
+        [action, fmt, cache, image, input, output] if action=="verify" =>
+            verify_file(fmt,cache,image,fs::read(input)?,output,None)?,
+        [action, fmt, cache, image, input, output,bank] if action=="verify" =>
+            verify_file(fmt,cache,image,fs::read(input)?,output,Some(Path::new(bank)))?,
         [action, input, output] if action == "tables" => {
             let receipt=fs::read(input)?;
             let (seal,_)=native_parts(&receipt)?;
