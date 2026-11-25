@@ -4,9 +4,10 @@ from functools import cached_property
 from pathlib import Path
 
 from catalog_splice_epoch import peak_sizes
+from native_parent_words import present
 from ordered_catalog_splice import Head
 from packed_digit_runs import require
-from vindex_dated_storage import _Sections, _packed, _write
+from vindex_dated_storage import _Sections, _packed, _rank, _write
 
 
 COMMON = b'CATsrc01'
@@ -73,14 +74,46 @@ class Writer:
         self.roots[h].append(self.intern(node))
         self.explicit += node.head.n-1
 
+    def node_sections(self):
+        return {'left':_packed(self.a), 'right':_packed(self.b), 'counts':_packed(self.n), 'heights':_packed(self.height),
+                'lo':_packed(self.lo), 'hi':_packed(self.hi), 'body':(bytes(self.bodies),[])}
+
     def write(self,path,identity):
         starts = [0]
         for layer in self.roots:
             starts.append(starts[-1]+len(layer))
         return _write(path,LAYOUT,[identity,len(self.a)],{
-            'left':_packed(self.a), 'right':_packed(self.b), 'counts':_packed(self.n), 'heights':_packed(self.height),
-            'lo':_packed(self.lo), 'hi':_packed(self.hi), 'body':(bytes(self.bodies),[]),
+            **self.node_sections(),
             'level_starts':_packed(starts), 'roots':_packed(x for row in self.roots for x in row)})
+
+
+class IssuedWriter(Writer):
+    def __init__(self, leaves):
+        super().__init__(leaves)
+        self.issued = {}
+        self.starts = [0]
+        for j in range(len(leaves).bit_length()):
+            self.starts.append(self.starts[-1]+(len(leaves) >> j))
+        self.roots.clear()
+
+    def issue(self,n,peaks):
+        a = 0
+        for size,node in zip(peak_sizes(n),peaks,strict=True):
+            j = size.bit_length()-1
+            i = self.starts[j]+(a >> j)
+            handle = self.intern(node)
+            require(i not in self.issued or self.issued[i] == handle, 'previously issued peak changed')
+            if i not in self.issued:
+                self.issued[i] = handle
+                self.explicit += size-1
+            a += size
+
+    def write(self,path,identity):
+        mask = bytearray(self.starts[-1])
+        for i in self.issued:
+            mask[i] = 1
+        return _write(path,LAYOUT,[identity,len(self.a)],{**self.node_sections(), 'level_starts':_packed(self.starts),
+                      'rootmask':_rank(mask),'roots':_packed(self.issued[i] for i in sorted(self.issued))})
 
 
 class DiskNode:
@@ -138,6 +171,10 @@ class Query:
         for size in peak_sizes(n):
             j = size.bit_length()-1
             index = tbl.number('level_starts',j)+(a >> j)
+            if 'rootmask' in tbl.tables:
+                known,rank = present(tbl,'rootmask',index)
+                require(known,'requested peak never appeared in this issued calendar')
+                index = rank-1
             roots.append(self.at(tbl.number('roots',index)))
             a += size
         return roots
