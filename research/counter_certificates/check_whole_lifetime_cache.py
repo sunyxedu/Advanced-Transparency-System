@@ -59,13 +59,17 @@ def run(case):
     map_ids=[add(plan.hashes[i],[period]) for i,period in zip(rows,maps,strict=True)]
     post_ids=[add(h,[period]) for h,period in zip(post.hashes,post.periods,strict=True)]
     raw_ids={i:add(h,runs) for i,h,_,_,runs in raw.native_terms()}
+    distinct_all=set(plan.hashes)
+    distinct_all.update(post.hashes)
+    distinct_all.update(raw.values[i] for i in raw_ids)
+    all_cross=len(plan.hashes)+len(post.hashes)+len(raw_ids)-len(distinct_all)
     for v,spans in repeats.items():
         union=joined_runs(spans)
         require(len(union)==1,"use the two-family rounding or a genuine nonconvex optimizer for this input")
         periods[v]=union[0]
     active=missing_counts(periods,bytearray(len(periods)),len(dates))
     summary=dict(records=dates[-1],epochs=len(dates),external_signed_size=signed_size,
-                 eligible_words=len(periods),fixed_distinct=len(all_pins),cross_aliases=cross,
+                 eligible_words=len(periods),fixed_distinct=len(all_pins),cross_aliases=all_cross,unpinned_cross_aliases=cross,
                  distinct_raw=len(raw_ids),distinct_posting=len(post_ids),distinct_map=len(plan.hashes),
                  active_range=[min(active),max(active)],profiles={})
     for tag,budgets in (("64",[64]*len(dates)),("quarter",[v//4 for v in active])):
