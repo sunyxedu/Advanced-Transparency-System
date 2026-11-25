@@ -110,7 +110,7 @@ def open_old(heads,specs,mode,evidence):
     return out
 
 
-def restore_columns(cfg,held,want,q,packet):
+def restore_columns(cfg,held,want,q,packet,*,approved_frames=None):
     tag,cert,profile,link,state,fields,bank,old_mode,old_proofs,bodies,raw_proof,previous = packet
     scope = roll.context(Trust(*cfg[0]))
     trust = Trust(*cfg[0])
@@ -203,6 +203,8 @@ def restore_columns(cfg,held,want,q,packet):
         verify_raw_records(end,terminal_raw,tuple(used),tuple(bodies),tuple(raw_proof))
     else: require(not raw_proof,"unrequested raw path")
     answers = [[len(ps),sha256(encode([[p,raw[p]] for p in ps])).digest()] for ps in positions]
+    if approved_frames is not None:
+        approved_frames.extend(m for _,m,_ in frames)
     return [roll.state_digest(scope,current),current,[received[i] for i in range(start+1,finish+1)],answers,
             dict(**costs,signed=signed,source_receipts=1,external_links=1)]
 
@@ -212,10 +214,17 @@ def raw_replay(cfg,held,want,questions,packet):
     trust = Trust(*cfg[0])
     scope = roll.context(trust)
     start,finish,end = want
-    require(tag==b"CGraw001" and type(dates) is list and len(dates)==finish and dates[-1]==end
+    require(tag in (b"CGraw001",b"CGwarm01") and type(dates) is list and len(dates)==finish and dates[-1]==end
             and 0<=start<finish and all(a<b<=a+(1<<20) for a,b in zip([0,*dates[:-1]],dates)),
             "wrong raw recovery calendar")
-    rows = records(tape,layout,end)
+    if tag==b"CGwarm01":
+        from external_prefix_caps import decode
+        cached=decode(Path(cfg[8]).read_bytes())
+        count=dates[start-1] if start else 0
+        require(type(cached) is list and len(cached)==count and all(type(v) is bytes for v in cached),
+                "incomplete previously retained raw prefix")
+        rows=cached+records(tape,layout,end-count)
+    else: rows = records(tape,layout,end)
     target,flat = authorization(cfg,trust,cert,profile,link,(finish,end))
     require(flat is None,"raw replay expects the original CARRY registration or public calendar")
     if target is None:
@@ -278,10 +287,39 @@ def flat_queries(cfg,questions,packet):
     return [answers,authority.native[2]]
 
 
+def original_native_views(cfg,request,packet):
+    from monotone_graph import Reader
+    from shared_manifest_source import TAG,Carry,_payload,_histories,check_frame_chain
+    tag,cert,old_tape,*body=packet
+    held,want,questions=request
+    trust=Trust(*cfg[0])
+    new=[]
+    restored=restore_columns(cfg,held,want,questions,[b"CGbulk01",cert,*body],approved_frames=new)
+    start=body[2]
+    base,epoch,chain=start[:3]
+    old=[]
+    if epoch:
+        r=Reader(old_tape)
+        require(r.take(8)==TAG,"wrong retained native source format")
+        i=0
+        for _ in range(epoch):
+            m=_payload(r,trust.policy,i,r.number(4),r.number(4))
+            i+=m.count
+            old.append(m)
+        r.done()
+    else: require(old_tape==b"","unused earlier source")
+    check_frame_chain(Carry(trust,base,epoch,chain),old)
+    _,ordinary,_,grouped=_histories(trust,tuple(old+new))
+    rows=[[o.state.encode(),g.index,g.root,g.cut.wire(),g.row_root,g.birth_root]
+          for o,g in zip(ordinary[epoch+1:],grouped[epoch+1:],strict=True)]
+    return [restored,rows]
+
+
 def receive(cfg,request,packet):
     held,want,queries = request
     if packet[0]==b"CGquery1": return flat_queries(cfg,queries,packet)
-    return raw_replay(cfg,held,want,queries,packet) if packet[0]==b"CGraw001" else restore_columns(cfg,held,want,queries,packet)
+    if packet[0]==b"CGboth01": return original_native_views(cfg,request,packet)
+    return raw_replay(cfg,held,want,queries,packet) if packet[0] in (b"CGraw001",b"CGwarm01") else restore_columns(cfg,held,want,queries,packet)
 
 
 if __name__=="__main__":
