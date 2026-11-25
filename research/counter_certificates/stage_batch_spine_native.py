@@ -131,7 +131,8 @@ def stage(case):
             require(present==int(body is not None),"different result of upstream VIndex lookup")
             vpos+=33
             if present:
-                require(stock[vpos+24:vpos+56]==body.post,"different upstream original posting value")
+                require(stock[vpos:vpos+32]==body.post and int.from_bytes(stock[vpos+48:vpos+56],"big")==body.count,
+                        "different upstream original posting value or count")
                 vpos+=56
             nproof=int.from_bytes(stock[vpos:vpos+4],"big");vpos+=4+nproof
             data=encode(point);out.write(pack('>I',len(data))+data)
