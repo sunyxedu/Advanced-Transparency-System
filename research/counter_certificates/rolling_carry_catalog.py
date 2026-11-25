@@ -26,6 +26,10 @@ from shared_manifest_source import authenticate
 from vindex_cold_public import decode_increasing
 
 
+UPDATES = {b'CATdelta1':b'published-splice',b'CATpostdelta1':b'posting-block-reuse',b'CATcapdelta1':b'local-cap-one'}
+READS = {b'CATreads1':b'published-splice',b'CATpostreads1':b'posting-block-reuse',b'CATcapreads1':b'local-cap-one'}
+
+
 def framed_entry(scope,t,raw,n,roots):
     return encode([b'CATentry1',scope,t,raw,n,roots])
 
@@ -81,9 +85,8 @@ def group_delta(policy,base,end,columns,words,opaque):
 
 def update(trust,host,go_note,held,packet):
     tag,state,receipt,t,columns,words,opaque,cut,external = packet
-    require(tag in (b'CATdelta1',b'CATpostdelta1'),'unknown catalogue update')
-    posting = tag == b'CATpostdelta1'
-    scope = context(trust,b'posting-block-reuse' if posting else b'published-splice')
+    require(tag in UPDATES,'unknown catalogue update')
+    scope = context(trust,UPDATES[tag])
     require(state_digest(scope,state) == held,'unrecognized previously held rolling state')
     base,e,chain,old_raw,n,old_heads,old_history = state
     require(type(t) is int and base < t <= base+(1<<20),'invalid original raw advance')
@@ -103,10 +106,14 @@ def update(trust,host,go_note,held,packet):
     raw = [v for _,v in raw_stack]
     raw_root = fold(tuple(raw))
     signed_size,_ = signed_link(trust.origin,external,SimpleNamespace(size=t,raw=raw_root),go_note)
-    if posting:
+    if tag == b'CATpostdelta1':
         from posting_block_catalog import from_roots
         heads,parts = from_roots(n,old_heads,fresh,cut)
         work = parts['aligned_joins']+parts['assembly_joins']
+    elif tag == b'CATcapdelta1':
+        from local_cap_catalog_epoch import verify as verify_bounded
+        heads,parts = verify_bounded(n,old_heads,fresh,cut)
+        work = parts['new_connectors']
     else:
         heads,work = verify(n,old_heads,fresh,cut,'published-splice')
     entry = framed_entry(scope,t,raw_root,n+len(fresh),heads)
@@ -139,10 +146,9 @@ def receive(cfg,held,packet):
     from detached_graph_read import Trust
     rule,host,note = cfg
     trust = Trust(*rule)
-    if packet[0] in (b'CATreads1',b'CATpostreads1'):
+    if packet[0] in READS:
         kind,state,requests,entries,openings,bodies = packet
-        layout = b'posting-block-reuse' if kind == b'CATpostreads1' else b'published-splice'
-        answers = historical_reads(trust,held,state,requests,entries,openings,bodies,layout)
+        answers = historical_reads(trust,held,state,requests,entries,openings,bodies,READS[kind])
         return [[len(v),sha256(encode(v)).digest()] for v in answers]
     return update(trust,host,note,held,packet)
 

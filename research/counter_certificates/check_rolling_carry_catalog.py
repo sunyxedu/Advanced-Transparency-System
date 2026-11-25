@@ -75,7 +75,7 @@ def opaque_tiles(start,end,covered,tiles):
     return bytes(data)
 
 
-def historical(state,held,cfg,history,pins,names,catalog,raw,posting):
+def historical(state,held,cfg,history,pins,names,catalog,raw,read_tag):
     requests,openings,positions,gold = [],[],set(),[]
     entries = [[i,p,list(inclusion_path(history.at(len(pins)),i))] for i,p in enumerate(pins)]
     for t,raw_root,n,_ in pins:
@@ -95,7 +95,7 @@ def historical(state,held,cfg,history,pins,names,catalog,raw,posting):
             openings.append([cut,sides])
             positions.update(hits)
             gold.append([len(hits),sha256(encode(list(bodies.items()))).digest()])
-    packet = [b'CATpostreads1' if posting else b'CATreads1',state,requests,entries,openings,
+    packet = [read_tag,state,requests,entries,openings,
               [raw.rows(p) for p in sorted(positions)]]
     wire,_ = compress(packet)
     require(detached(cfg,held,wire) == gold,'wrong historical answer under the final retained digest')
@@ -151,21 +151,28 @@ def chronological(names,hashes,lo,hi):
     return [leaf(k,p,hashes[p]) for p,k in sorted(coordinates)]
 
 
-def posting_replay(src):
+def bounded_replay(src,posting):
     cells,counts,table = [],Counter(),[]
     start = total = joins = 0
     for t,raw in zip(src.dates,src.raw_roots,strict=True):
         fresh = chronological(src.names,src.hashes,start,t)
-        cells,delta,work = advance(cells,counts,fresh,reuse=True)
-        counts.update(delta)
+        if posting:
+            cells,delta,work = advance(cells,counts,fresh,reuse=True)
+            counts.update(delta)
+            joins += work['aligned_joins']+work['assembly_joins']
+            roots = [v.root.head.digest for v in cells]
+        else:
+            from bench_one_level_publishers import local_minimum
+            cells,work = local_minimum(cells,fresh)
+            joins += work
+            roots = [v.head.digest for v in cells]
         total += len(fresh)
-        joins += work['aligned_joins']+work['assembly_joins']
-        table.append([t,raw,total,[v.root.head.digest for v in cells]])
+        table.append([t,raw,total,roots])
         start = t
     return table,joins
 
 
-def check(case,posting):
+def check(case,posting,local):
     name,folder,cfg,names,dates,_,signed,frames,pins,cuts,identity = assets(case)
     trust,host,note = Trust(*cfg[0]),cfg[1],cfg[2]
     sample_name = 'go49152' if case == 'go' else 'sabre8192'
@@ -174,9 +181,11 @@ def check(case,posting):
     sample = load(sample_file.read_bytes(),verifier,ct_log=None if case == 'go' else case)
     sample_tree = sample.tree.at(signed[1])
     require(sample_tree.root == signed[2],'different published sample anchor')
-    out = OUT/name if not posting else OUT/'posting-block'/name
+    out = OUT/'posting-block'/name if posting else OUT/'local-cap'/name if local else OUT/name
     out.mkdir(parents=True,exist_ok=True)
-    layout = b'posting-block-reuse' if posting else b'published-splice'
+    update_tag = b'CATpostdelta1' if posting else b'CATcapdelta1' if local else b'CATdelta1'
+    layout = roll.UPDATES[update_tag]
+    read_tag = next(tag for tag,mode in roll.READS.items() if mode == layout)
     state,scope = roll.genesis(),roll.context(trust,layout)
     held = roll.state_digest(scope,state)
     history = Directory(TreeHash,True)
@@ -187,6 +196,11 @@ def check(case,posting):
         result = Path('tmp/one-level-posting-blocks-2026-11-25/reuse')/name
         pins = decode((result/'authorized.cbor').read_bytes())
         identity = sha256(encode([b'ATS-posting-blocks-reuse',name,trust.policy,pins])).digest()
+        rows_path = result/'issued.rows'
+    elif local:
+        result = Path('tmp/local-one-height-2026-11-25')/name
+        pins = decode((result/'authorized.cbor').read_bytes())
+        identity = sha256(encode([b'ATS-local-cap-one',name,trust.policy,pins])).digest()
         rows_path = result/'issued.rows'
     catalog = Archive(folder/'common',rows_path,identity,raw_digest=lambda p:raw.subroot(p,1))
     cells,counts = [],Counter()
@@ -205,7 +219,10 @@ def check(case,posting):
                 cut = prove_from_roots(cells,fresh)
                 cells,delta,_ = advance(cells,counts,fresh,reuse=True)
                 counts.update(delta)
-            packet = [b'CATpostdelta1' if posting else b'CATdelta1',state,proof,t,cols,words,opaque,cut,link]
+            elif local:
+                from local_cap_catalog_epoch import publish
+                cells,cut,_ = publish(cells,chronological(names,hashes,base,t))
+            packet = [update_tag,state,proof,t,cols,words,opaque,cut,link]
             wire,codings = compress(packet)
             old = held
             held,state,entry,work = detached(cfg,old,wire)
@@ -218,14 +235,14 @@ def check(case,posting):
             all_cols,_,all_words = opening(0,t,names,hashes)
             body = [link,rebuild_frames,all_cols,all_words,[]]
             rebuilt = source(trust,receipt,host,note,body,[])
-            roots,rebuild_joins = posting_replay(rebuilt) if posting else directories(rebuilt)
+            roots,rebuild_joins = bounded_replay(rebuilt,posting) if posting or local else directories(rebuilt)
             require(roots == pins[:i+1],'replayed original source derives other historical roots')
             full,full_codings = compress([b'CATcold1',proof,body])
             results.append(dict(t=t,rows=state[4],delta_bytes=len(wire),rebuild_bytes=len(full),
                                 delta_formats=codings,rebuild_formats=full_codings,delta_cut=len(cut),
                                 opened_old_state_cbor=len(encode(packet[1])),receipt=sha256(proof).hexdigest(),
                                 new_words=len(covered),all_words=len(all_words)//32,rebuild_joins=rebuild_joins,**work))
-        last_packet,q = historical(state,held,cfg,history,pins,names,catalog,raw,posting)
+        last_packet,q = historical(state,held,cfg,history,pins,names,catalog,raw,read_tag)
         negatives = rejected(cfg,old,packet,held,last_packet)
     finally:
         catalog.close()
@@ -242,7 +259,9 @@ def check(case,posting):
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
-    cli.add_argument('--posting-blocks',action='store_true')
+    modes = cli.add_mutually_exclusive_group()
+    modes.add_argument('--posting-blocks',action='store_true')
+    modes.add_argument('--local-cap',action='store_true')
     cli.add_argument('case',choices=['sabre','go'])
     args = cli.parse_args()
-    check(args.case,args.posting_blocks)
+    check(args.case,args.posting_blocks,args.local_cap)
