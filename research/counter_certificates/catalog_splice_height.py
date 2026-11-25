@@ -78,18 +78,23 @@ def cursor_frontier(base,n,height):
 def split_frontier(base,n,height,budget):
     """At exact split cost keep only the earliest aligned end at each actual source prefix."""
     incoming = defaultdict(list)
+    possible = []
     place = 0
     for side,root in base:
+        ends = set()
         stack = [(root,place,0,0)]
         place += root.head.n
         while stack:
             v,i,left_steps,depth = stack.pop()
             if v.head.height <= height:
-                incoming[i+v.head.n].append((i,left_steps,side,v))
+                stop = i+v.head.n
+                incoming[stop].append((i,left_steps,side,v))
+                ends.add(stop)
             if depth < budget and v.left is not None:
                 stack.append((v.right,i+v.left.head.n,0,depth+1))
                 stack.append((v.left,i,left_steps+1,depth+1))
-    possible = sorted(incoming)
+        # The next old piece starts at this piece's last end; its first end is strictly later.
+        possible.extend(sorted(ends))
     limit = 1 << height
     tables = []
     for cost in range(budget+1):
@@ -108,6 +113,36 @@ def split_frontier(base,n,height,budget):
                 row[stop] = best
         if n in row:
             return row[n][1]
+    return None
+
+
+def path_from_choice(current,height):
+    path = []
+    while current is not None and current.piece is not None:
+        path.append(current.piece)
+        current = current.before
+    path.reverse()
+    require((endpoint(path)-1).bit_length() <= height, 'infeasible selected native shape')
+    return path
+
+
+def try_refine_height(base,height,max_extra):
+    """Return a minimum-cost feasible cut within the fixed split budget, or None."""
+    require(type(height) is int and height >= 0 and type(max_extra) is int and max_extra >= 0,
+            'invalid height or split budget')
+    if endpoint(base) <= 1 << height:
+        return base
+    n = sum(v.head.n for _,v in base)
+    maximum = min(n-len(base),max_extra)
+    budget = 1
+    while maximum:
+        trial = min(budget,maximum)
+        choice = split_frontier(base,n,height,trial)
+        if choice is not None:
+            return path_from_choice(choice,height)
+        if trial == maximum:
+            break
+        budget *= 2
     return None
 
 
@@ -132,13 +167,7 @@ def refine_height(base,height):
             current = cursor_frontier(base,n,height)
             break
         budget *= 2
-    path = []
-    while current is not None and current.piece is not None:
-        path.append(current.piece)
-        current = current.before
-    path.reverse()
-    require((endpoint(path)-1).bit_length() <= height, 'infeasible selected native shape')
-    return path
+    return path_from_choice(current,height)
 
 
 def cheapest(left,right,height):

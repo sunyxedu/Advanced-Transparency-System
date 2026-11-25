@@ -5,7 +5,7 @@ from hashlib import sha256
 from itertools import combinations, product
 
 from catalog_splice_epoch import publish, verify
-from catalog_splice_height import cheapest
+from catalog_splice_height import cheapest,try_refine_height
 from ordered_catalog_receipt import digest, merge_packet, query_packet, verify_merge, verify_query
 from ordered_catalog_splice import assemble, balanced, coarsest, leaf, parent
 from packed_digit_runs import require
@@ -55,6 +55,12 @@ def exhaustive():
                         comparisons += 1
                     for h in range((n-1).bit_length(),n):
                         pieces = cheapest(left,right,h)
+                        base = coarsest(left,right)
+                        extra = best[h]-len(base)
+                        limited = try_refine_height(base,h,extra)
+                        require(limited is not None and len(limited) == best[h],'fixed-budget solver missed a feasible optimum')
+                        if extra:
+                            require(try_refine_height(base,h,extra-1) is None,'lower split budget accepted')
                         root = assemble([v for _,v in pieces])
                         receipt = merge_packet(left,right,pieces)
                         new,count = verify_merge([digest(left),digest(right)],receipt,result=digest(root),height=h)
