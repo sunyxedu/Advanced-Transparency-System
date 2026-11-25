@@ -40,6 +40,17 @@ def data():
         marg=TMP/'native-cache-marginals-2026-11-25'/case
         cost=read(marg/'results.json');pop=read(marg/'population.json')
         native=read(TMP/'batch-spine-native-2026-11-25'/case/'matched.json')
+        original=TMP/'native-complete-block-price-2026-11-25'/case
+        integrated=TMP/'combined-original-archive-2026-11-25'/name
+        hard=read(original/'hard-quota-guard-0'/'certificate.json')
+        guarded=read(original/'all-words-guard-2'/'certificate.json')
+        if not hard['attained'] or not guarded['attained']:
+            raise ValueError(f"unresolved claimed optimum on {case}")
+        optional=original/'all-words-guard-0'/'certificate.json'
+        raw=dict(aligned=hard,all_after_guard=guarded,
+                 unrestricted=read(optional) if optional.exists() else None,
+                 causal=read(original/'causal-competition'/'result.json'),
+                 same_price=read(original/'mixed-calls'/'result.json'))
         sq={}
         for mode in ('signed','bare'):
             f=TMP/'batch-spine-merklesquare-2026-11-25'/case/mode/'report.json'
@@ -62,7 +73,9 @@ def data():
                      wins={m:sum(x['complete_bytes']<x['stock'][m] for x in active) for m in ('vi','rd','hyp','fq','avl')},
                      physical=curve,selected_original=cache,discounted_original=discounted,official_square=sq,point_cpu=native['medians'],point_files=native['physical'],
                      all_scores=cost['results'],widths=pop['results'],raw_duplicate_leaves=cost['duplicate_original_leaf_occurrences'],
-                     publication=read(TMP/'batch-spine-sweep-2026-11-25'/case/'report.json')['medians'])
+                     publication=read(TMP/'batch-spine-sweep-2026-11-25'/case/'report.json')['medians'],
+                     raw_quota=raw,complete_archive=read(integrated/'all-plans.json'),
+                     certified_archive=read(integrated/'certified.json') if (integrated/'certified.json').exists() else None)
     return all_data
 
 
@@ -91,6 +104,24 @@ def figures(d):
     fig.tight_layout(rect=[0,0,1,.92],pad=1.0)
     fig.legend(handles=handles,loc='upper center',ncol=2,frameon=False)
     fig.savefig(OUT/'full-archives.pdf');fig.savefig(OUT/'full-archives.png',dpi=150);plt.close(fig)
+    fig,axes=plt.subplots(1,2,figsize=(8.8,3.65))
+    keys=('Sabre\n8k','Argon\n24k','Go\n49k','Go\n262k')
+    for i,(mode,field,title) in enumerate((('causal','prior_cost','Online levels'),
+                                          ('aligned','expected_fresh','Optimal aligned'),
+                                          ('all_after_guard','expected_fresh','Optimal with floor'))):
+        ys=[d[c]['raw_quota'][mode][field] for c in CASES]
+        axes[0].bar(x+(i-1)*width,ys,width,color=colors[i],label=title)
+    for i,(mode,title) in enumerate((('first-causal','Initial gain + levels'),('greedy-causal','Recomputed gain + levels'),
+                                     ('joint-mean','Shared storage price'))):
+        ys=[d[c]['complete_archive']['median_cpu_s'][mode]['total'] for c in CASES]
+        axes[1].bar(x+(i-1)*width,ys,width,color=colors[i],label=title)
+    for ax in axes:
+        ax.set_xticks(x,keys);ax.grid(axis='y',alpha=.19);ax.set_axisbelow(True)
+        ax.legend(loc='upper center',bbox_to_anchor=(.5,1.28),ncol=1,fontsize=8,frameon=False)
+    axes[0].set_ylabel('Expected fresh RFC hashes per query')
+    axes[1].set_ylabel('CPU seconds for complete mixed workload')
+    fig.subplots_adjust(top=.76,left=.08,right=.98,bottom=.15,wspace=.29)
+    fig.savefig(OUT/'native-historical-quota.pdf');fig.savefig(OUT/'native-historical-quota.png',dpi=160);plt.close(fig)
 
 
 if __name__=='__main__':
