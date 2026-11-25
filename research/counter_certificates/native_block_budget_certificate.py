@@ -121,8 +121,9 @@ def support_at(jobs,compiled,prepaid,price_num,price_den,budget,*,leaves=True):
     return dual,chosen,stats
 
 
-def hard(jobs,budget,prepaid=(),*,leaves=True):
-    prepaid=set(prepaid);compiled=forest_problem(jobs,prepaid)
+def hard(jobs,budget,prepaid=(),*,leaves=True,compiled=None):
+    prepaid=set(prepaid)
+    if compiled is None:compiled=forest_problem(jobs,prepaid)
     eligible={v for v,b in enumerate(compiled[0]) if b and v not in prepaid and (leaves or jobs.child[v])}
     require(0<=budget<=len(eligible),"invalid actual word quota")
     cheap=jobs.cost(prepaid|eligible);costly=jobs.cost(prepaid);n1=len(eligible);n2=0

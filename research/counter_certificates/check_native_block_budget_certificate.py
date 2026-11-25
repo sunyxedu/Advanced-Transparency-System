@@ -5,6 +5,7 @@ from check_native_complete_block_cache import chronology
 from native_complete_block_cache import optimum
 from native_block_budget_certificate import hard
 from native_point_cache_gain import Jobs
+from native_block_slack import exact
 
 
 def main():
@@ -20,7 +21,11 @@ def main():
                     upper,s,lower,stats=hard(j,k,free)
                     assert lower<=expected<=upper and j.cost(free|s)==upper and len(s)<=k
                     if lower==upper:full+=1
-                    else:gap+=1
+                    else:
+                        gap+=1
+                        result,keep,proof,stats=exact(j,k,free)
+                        assert result==expected==proof==j.cost(free|keep) and len(keep)==k
+                        assert int(stats['exact_excess'])>0
                     tied+=int('ancestor_contexts' in stats)
     assert gap and tied
     print(full,"exact hard quotas,",gap,"certified gaps,",tied,"exact tie-support checks")
