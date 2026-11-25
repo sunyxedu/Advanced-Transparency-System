@@ -58,13 +58,24 @@ def shape(node,origin,data,spots):
             todo.extend(((item,True),(item.right,False),(item.left,False)))
 
 
-def prepare(case):
+def prepare(case,end=None):
     _,trust,wasm,driver,notes=public(case)
-    raw,_=raw_prefix(case)
-    signed=decode((location(case)/'early.signature').read_bytes())
-    prior=verified_journal(HOST,trust.raw_image.hex(),physical(case))
+    if end is None or end==cuts(case)[-1]:
+        raw,_=raw_prefix(case)
+        signed=decode((location(case)/'early.signature').read_bytes())
+        dates=cuts(case)
+        parent=physical(case)
+    else:
+        from original_extension_indexes import build_case
+        require(case=='sabre' and end==464,'unregistered larger original source horizon')
+        extended=build_case(case,end)
+        dates=tuple(v.size for v in extended.views['ordinary'][1:])
+        parent=ROOT/'large-original-source-2026-11-22'/case/str(end)/'published'/str(len(dates))/'source.receipt'
+        raw=extended.raw
+        signed=extended.signature
+        require(dates[-1]==end and len(raw)==end and extended.trust==trust,'different original application authority')
+    prior=verified_journal(HOST,trust.raw_image.hex(),parent)
     job=bytearray(b'OCinput1'+trust.raw_image+field(prior))
-    dates=cuts(case)
     expected=bytearray(b'OCcat001'+trust.raw_image+trust.policy+sha256(prior).digest()+pack('>I',len(dates)))
     tree=Directory(TreeHash,True)
     labels,all_occ,stages,heads=[],[],[],[]
@@ -119,7 +130,8 @@ def prepare(case):
     external,_=signed_link(trust.origin,signed,SimpleNamespace(size=base,raw=tree.root()),notes)
     return SimpleNamespace(trust=trust,wasm=wasm,driver=driver,notes=notes,raw=raw,labels=labels,signed=signed,
                            tree=tree,prior=prior,job=bytes(job),expected=bytes(expected),heads=heads,stages=stages,
-                           external=external,raw_offsets=raw_offsets,name_offsets=name_offsets,program_ids=program_ids)
+                           external=external,raw_offsets=raw_offsets,name_offsets=name_offsets,program_ids=program_ids,
+                           parent=parent,dates=dates)
 
 
 def read_journal(data,trust,signed,notes):
@@ -174,7 +186,7 @@ def run_host(args,log,threads,*,okay=True):
 
 def full_replay(case,baseline,expected):
     _,trust,wasm,driver,notes=public(case)
-    dates=cuts(case)[:len(expected)]
+    dates=tuple(row[0] for row in expected)
     link,raw,_=genesis.unpack(baseline,dates[-1])
     tree=Directory(TreeHash,True)
     for row in raw:
@@ -201,9 +213,9 @@ def compressed_sizes(data):
                 brotli11=len(brotli_bytes(data,compress=True)))
 
 
-def run(case,action,threads):
-    data=prepare(case)
-    folder=AREA/(case+str(cuts(case)[-1]))
+def run(case,action,threads,end=None):
+    data=prepare(case,end)
+    folder=AREA/(case+str(data.dates[-1]))
     folder.mkdir(parents=True,exist_ok=True)
     for name,blob in [('input',data.job),('expected',data.expected)]:
         path=folder/name
@@ -217,7 +229,7 @@ def run(case,action,threads):
         return
     before=[PROGRAM,folder/'input']
     if action=='execute':
-        meta=run_host(['execute',*before,folder/'executed',physical(case)],folder/'execute.log',threads)
+        meta=run_host(['execute',*before,folder/'executed',data.parent],folder/'execute.log',threads)
         require((folder/'executed').read_bytes()==data.expected,'guest differs from original published-splice heads')
         changes={}
         for kind,at in [('raw',min(data.raw_offsets)[1]),('name',data.name_offsets[0])]:
@@ -229,7 +241,7 @@ def run(case,action,threads):
         for kind,invalid in changes.items():
             bad=folder/('bad-'+kind)
             bad.write_bytes(invalid)
-            run_host(['execute',PROGRAM,bad,folder/(kind+'.out'),physical(case)],folder/(kind+'.log'),threads,okay=False)
+            run_host(['execute',PROGRAM,bad,folder/(kind+'.out'),data.parent],folder/(kind+'.log'),threads,okay=False)
         (folder/'execution.json').write_text(json.dumps(meta,indent=2)+'\n')
         print(json.dumps(meta),flush=True)
         return
@@ -237,7 +249,7 @@ def run(case,action,threads):
     if action=='prove':
         require((folder/'executed').read_bytes()==data.expected,'check original execution before sealing')
         require(not receipt.exists(),'a native proof already exists; use verify')
-        meta=run_host(['prove',*before,folder/'pending.receipt','succinct',physical(case)],folder/'prove.log',threads)
+        meta=run_host(['prove',*before,folder/'pending.receipt','succinct',data.parent],folder/'prove.log',threads)
         (folder/'pending.receipt').replace(receipt)
         (folder/'proof.json').write_text(json.dumps(meta,indent=2)+'\n')
     checked=verified_journal(HOST,ID.read_text().strip(),receipt)
@@ -247,7 +259,7 @@ def run(case,action,threads):
     require((folder/'stock.verified').read_bytes()==data.expected,'stock independent verification output differs')
     wrong=bytearray.fromhex(ID.read_text().strip());wrong[0]^=1
     run_host(['verify',bytes(wrong).hex(),receipt,folder/'wrong-image'],folder/'wrong-image.log',threads,okay=False)
-    run_host(['verify',ID.read_text().strip(),physical(case),folder/'wrong-parent'],folder/'wrong-parent.log',threads,okay=False)
+    run_host(['verify',ID.read_text().strip(),data.parent,folder/'wrong-parent'],folder/'wrong-parent.log',threads,okay=False)
     results=[]
     first_per_source=[]
     for epoch,(stage,peaks) in enumerate(zip(data.stages,data.heads,strict=True),1):
@@ -303,8 +315,8 @@ def run(case,action,threads):
         measurement.update(raw_replay_bytes=min(len(baseline),len(br)),raw_replay_wall_seconds=replay_elapsed)
     result=dict(external_signed_size=external,rounds=data.stages,approved_catalog_image=ID.read_text().strip(),
                 approved_original_image=data.trust.raw_image.hex(),receipt_bytes=receipt.stat().st_size,
-                receipt_sha256=sha256(receipt.read_bytes()).hexdigest(),prior_receipt_bytes=physical(case).stat().st_size,
-                prior_receipt_sha256=sha256(physical(case).read_bytes()).hexdigest(),queries=results,
+                receipt_sha256=sha256(receipt.read_bytes()).hexdigest(),prior_receipt_bytes=data.parent.stat().st_size,
+                prior_receipt_sha256=sha256(data.parent.read_bytes()).hexdigest(),queries=results,
                 original_raw_replay_packet_bytes=len(baseline),raw_records=len(data.raw),
                 original_raw_body_bytes=sum(map(len,data.raw)),full_raw_replay_best_bytes=min(len(baseline),len(br)),
                 full_raw_replay_seconds=replay_elapsed,example_transports=example_sizes,stock_verify_seconds=stock['wall_seconds'],
@@ -322,5 +334,6 @@ if __name__=='__main__':
         cli.add_argument('action',choices=('prepare','execute','prove','verify'))
         cli.add_argument('--case',choices=('go','sabre'),default='sabre')
         cli.add_argument('--threads',type=int,default=8)
+        cli.add_argument('--end',type=int)
         args=cli.parse_args()
-        run(args.case,args.action,args.threads)
+        run(args.case,args.action,args.threads,args.end)
