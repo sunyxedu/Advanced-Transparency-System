@@ -14,6 +14,7 @@ from rank_page_cover import Directory
 import registered_rows as registered
 import shared_issuance_cover as catalogue
 import shared_window_inputs as raw
+from shared_window_outputs import compile_windows
 from vindex_history import digest, uint
 
 
@@ -105,19 +106,21 @@ class Coverage:
             a,b = bisect_left(self.positions,lo),bisect_left(self.positions,hi)
             require(self.positions[a:b] == [p for p,_ in hits], "conflicting completeness assertions")
 
-    def answer(self, lo, hi, latest):
+    def bounds(self, lo, hi, latest):
         if lo == hi:
-            return ()
+            return 0,0
         a,b = bisect_left(self.positions,lo),bisect_left(self.positions,hi)
         start = self.positions[b-1] if latest and a<b else lo
         j = bisect_right(self.starts,start)-1
         require(j>=0 and self.spans[j][1]>=hi, "the supplied evidence does not cover this original query")
-        if latest and a<b:
-            return ((start,self.values[start]),)
+        return (b-1,b) if latest and a<b else (a,b)
+
+    def answer(self, lo, hi, latest):
+        a,b = self.bounds(lo,hi,latest)
         return tuple((p,self.values[p]) for p in self.positions[a:b])
 
 
-def verify(kind, source, requests, packet, *, project=None):
+def verify(kind, source, requests, packet, *, project=None, factor_answers=False):
     require(type(packet) is list and packet, "missing shared historical session")
     tag = packet[0]
     keys = sorted({q[3] for q in requests})
@@ -148,6 +151,9 @@ def verify(kind, source, requests, packet, *, project=None):
                         positions[k].append(p)
             require(image.root()==expected,"raw replay disagrees with original published source")
         require(all(image.at(p).root == h for p,h in pins.items()),"different independent original raw pin")
+        if factor_answers:
+            covers = {k:Coverage([(0,len(records),[(p,records[p]) for p in ps])]) for k,ps in positions.items()}
+            return compile_windows(covers,requests)
         answers = []
         for _,_,_,key,lo,hi,latest,_ in requests:
             values = positions[key]
@@ -160,6 +166,13 @@ def verify(kind, source, requests, packet, *, project=None):
                 "incorrect independent opening count")
         views = catalogue.verify(source,sorted(needed),packet[1])
         checked_requests(kind,requests,source,views)
+        if factor_answers:
+            observed = defaultdict(list)
+            for q,v in zip(requests,packet[2],strict=True):
+                hits = native_read(kind,source,views,q[0],q,v)
+                low = hits[-1][0] if q[6] and hits else q[4]
+                observed[q[3]].append((low,q[5],hits))
+            return compile_windows({k:Coverage(s) for k,s in observed.items()},requests)
         return [native_read(kind,source,views,q[0],q,v) for q,v in zip(requests,packet[2],strict=True)]
     require(tag in (b"SWband01",b"SWband02") and len(packet)==(5 if tag==b"SWband02" else 4)
             and type(packet[3]) is list and len(packet[3])==len(keys),
@@ -194,9 +207,10 @@ def verify(kind, source, requests, packet, *, project=None):
             for p,v in results:
                 require(payloads.setdefault(p,v)==v,"different source bytes at one original position")
         available[key] = Coverage(observed)
-    answers = [available[q[3]].answer(q[4],q[5],q[6]) for q in requests]
+    answers = compile_windows(available,requests) if factor_answers else [
+        available[q[3]].answer(q[4],q[5],q[6]) for q in requests]
     if tag == b"SWband02":
-        payloads={p:v for answer in answers for p,v in answer}
+        payloads=answers.payloads if factor_answers else {p:v for answer in answers for p,v in answer}
     raw.verify(pins,certified,payloads,packet[2])
     return answers
 
