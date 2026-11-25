@@ -26,34 +26,24 @@ class State:
         return body_hash(*self.wire())
 
 
-class Archive:
-    def __init__(self,profile=1,*,capture=False,writer=None):
-        self.writer=Writer(profile) if writer is None else writer
-        require(self.writer.profile==profile and self.writer.last is None,"radix writer already used or wrong profile")
-        self.bank=[]
-        self.bodies=[]
-        self.tables=[] if capture else None
+class LiteralProjection:
+    """The source's canonical dense births, old gap endpoints and position-vector updates."""
+    def __init__(self):
         self.ends=[0]
-        self.cuts=[]
         self.ids={None:0}
         self.names=[None]
         self.following=[None]
         self.births=None
         self.positions=[[]]
         self.postings=[Directory(TreeHash,True)]
-        self.emit(0)
-        self.cuts.append(1)
 
-    def emit(self,s):
+    def state(self,s):
         post=self.postings[s]
-        body=State(self.names[s],self.following[s],post.count,post.root())
-        row,entries=self.writer.append(s,body.digest(),capture=self.tables is not None)
-        self.bank.append(row)
-        self.bodies.append(body)
-        if self.tables is not None:self.tables.append(entries)
+        return State(self.names[s],self.following[s],post.count,post.root())
 
-    def publish(self,end,groups):
+    def update_literals(self,end,groups):
         require(natural(end) and end>=self.ends[-1],"reversed radix source calendar")
+        require(isinstance(groups,dict) and all(type(k) is bytes for k in groups),"invalid normalized names")
         names=sorted(groups)
         for name in names:
             ps=groups[name]
@@ -78,7 +68,30 @@ class Archive:
             for p in groups[name]:
                 self.postings[s].append_leaf(TreeHash.leaf(U64.pack(p)))
             dirty.add(s)
-        for s in sorted(dirty):self.emit(s)
+        return sorted(dirty)
+
+
+class Archive(LiteralProjection):
+    def __init__(self,profile=1,*,capture=False,writer=None):
+        super().__init__()
+        self.writer=Writer(profile) if writer is None else writer
+        require(self.writer.profile==profile and self.writer.last is None,"radix writer already used or wrong profile")
+        self.bank=[]
+        self.bodies=[]
+        self.tables=[] if capture else None
+        self.cuts=[]
+        self.emit(0)
+        self.cuts.append(1)
+
+    def emit(self,s):
+        body=self.state(s)
+        row,entries=self.writer.append(s,body.digest(),capture=self.tables is not None)
+        self.bank.append(row)
+        self.bodies.append(body)
+        if self.tables is not None:self.tables.append(entries)
+
+    def publish(self,end,groups):
+        for s in self.update_literals(end,groups):self.emit(s)
         self.ends.append(end)
         self.cuts.append(len(self.bank))
         return self.writer.last
@@ -119,13 +132,19 @@ def read_key(seq,root,key,profile,point):
     require(type(key) is bytes and isinstance(point,(list,tuple)) and len(point)==3,"invalid literal request")
     target,data,hops=point
     require(isinstance(data,(list,tuple)) and len(data)==4,"invalid radix state fields")
+    return check_literal(target,key,data,read(seq,root,target,profile,hops))
+
+
+def check_literal(target,key,data,authenticated):
+    require(natural(target) and type(key) is bytes and isinstance(data,(list,tuple)) and len(data)==4,
+            "invalid authenticated literal fields")
     body=State(*data)
     require((target==0)==(body.name is None) and (body.name is None or type(body.name) is bytes) and
             (body.successor is None or type(body.successor) is bytes) and
             (body.name is None or body.successor is None or body.name<body.successor) and
             natural(body.count) and word(body.post) and
             (body.count>0 if target else body.count==0 and body.post==POST_EMPTY),"invalid original key state")
-    require(read(seq,root,target,profile,hops)==body.digest(),"unbound literal state")
+    require(authenticated==body.digest(),"unbound literal state")
     if body.name==key:return body
     require((body.name is None or body.name<key) and (body.successor is None or key<body.successor),
             "requested name outside the authenticated gap")
@@ -136,6 +155,10 @@ def read_window(seq,root,end,key,lo,hi,latest,profile,packet):
     require(isinstance(packet,(list,tuple)) and len(packet)==2,"unknown historical window")
     point,fields=packet
     body=read_key(seq,root,key,profile,point)
+    return check_window(body,end,lo,hi,latest,fields)
+
+
+def check_window(body,end,lo,hi,latest,fields):
     if fields is None:
         page=None
     else:
