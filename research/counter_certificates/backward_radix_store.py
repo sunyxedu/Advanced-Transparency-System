@@ -460,7 +460,11 @@ class Common:
                         and all(a<b for a,b in zip([0,*dates],dates)) and all(type(v) is bytes and len(v)==32 for v in roots),
                         "unrelated native raw calendar")
                 storage=SharedRawRows(self.raw)
-                if (folder/"raw-runs").is_file():
+                if (folder/"raw-suffix").is_file():
+                    from raw_native_fringe_store import Store as Original
+                    self.raw_backend=Original(folder,folder,dates,roots,mapped=mapped,raw_rows=storage)
+                    lookup=self.raw_backend.value
+                elif (folder/"raw-runs").is_file():
                     from raw_priced_runs import Store as Priced
                     self.raw_backend=Priced(folder,folder/"raw-runs",dates,roots,mapped=mapped,raw_rows=storage)
                     lookup=self.raw_backend.value

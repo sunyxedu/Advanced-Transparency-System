@@ -39,7 +39,7 @@ def link(src,dest):
         new.replace(dest)
 
 
-def prepare(case):
+def prepare(case,certificates=False):
     name=FULL[case];original=BASE/name;keys=MAP/name;out=OUT/name
     base=original/'native-controls/cut-none';out.mkdir(exist_ok=True,parents=True)
     reference=decode((original/'reference').read_bytes())
@@ -53,6 +53,13 @@ def prepare(case):
     joint=Path('tmp/combined-native-allocations-2026-11-25')/name
     for l in ('mean','guard'):
         if (joint/l/'plan.json').is_file():modes['joint-'+l]=(None,l)
+    exact_sources={}
+    if certificates:
+        exact_sources['exact-aligned']=RAW/case/'hard-quota-guard-0'
+        exact_sources['exact-all-guard']=RAW/case/'all-words-guard-2'
+        if (RAW/case/'all-words-guard-0'/'direct.json').is_file():
+            exact_sources['exact-all']=RAW/case/'all-words-guard-0'
+        modes.update({tag:('discount',tag) for tag in exact_sources})
     for tag,(key,raw) in modes.items():
         d=out/('cut-'+tag);d.mkdir(exist_ok=True)
         for f in base.iterdir():
@@ -60,7 +67,13 @@ def prepare(case):
         if key is None:link(joint/raw/'cache',d/'cache')
         else:link(keys/('cut-'+selected[key]+'-repair8')/'cache',d/'cache')
         (d/'raw-calendar').write_bytes(encode([dates,rawroots]))
-        if raw=='causal':
+        if tag in exact_sources:
+            directory=exact_sources[tag]
+            if tag=='exact-aligned':
+                link(directory/'words.cache',d/'raw-runs')
+            else:
+                for f in ('raw-runs','raw-suffix'):link(directory/f,d/f)
+        elif raw=='causal':
             levels=d/'raw-levels';levels.mkdir(exist_ok=True)
             for f in (pos/'levels').iterdir():link(f,levels/f.name)
         else:
@@ -139,11 +152,14 @@ def authority(folder,pins,dates,rawroots,registered):
         return signed
 
 
-def measure(case,core,rounds,raw_queries,joint=False):
+def measure(case,core,rounds,raw_queries,joint=False,certificates=False):
     os.sched_setaffinity(0,{core})
-    folder,original,reference,pins,dates,rawroots,modes=prepare(case)
+    folder,original,reference,pins,dates,rawroots,modes=prepare(case,certificates)
     if joint:require('joint-mean' in modes and 'joint-guard' in modes,"joint native word plans are not ready")
     else:modes={k:v for k,v in modes.items() if not k.startswith('joint-')}
+    if certificates:
+        controls={'first-causal','greedy-causal','discount-causal','discount-mean','joint-mean'}
+        modes={k:v for k,v in modes.items() if k.startswith('exact-') or k in controls}
     plan,_,gold,*_=reference
     tasks=[['named',q,g] for q,g in zip(plan,gold,strict=True)]
     rng=Random(601330)
@@ -178,7 +194,8 @@ def measure(case,core,rounds,raw_queries,joint=False):
     for m,vs in all_rows.items():med[m]['total']=median(x['total_cpu'] for x in vs)
     scopes=[SimpleNamespace(end=0,raw=TreeHash.empty),*[SimpleNamespace(end=n,raw=r) for n,r in zip(dates,rawroots,strict=True)]]
     upstream=signed_original(folder/'cut-discount-mean',pins,scopes)
-    save_report(folder/('all-plans.json' if joint else 'full.json'),dict(case=case,original_external_size=signed,upstream_signed_service=upstream,
+    report='certified.json' if certificates else ('all-plans.json' if joint else 'full.json')
+    save_report(folder/report,dict(case=case,original_external_size=signed,upstream_signed_service=upstream,
                 epochs=len(dates),physical_bytes=tariffs,rounds=rounds,core=core,named_batches=len(plan),
                 named_windows=sum(len(q[4]) for q in plan),raw_questions=raw_queries,
                 original_evidence_sha256=gold_hash,median_cpu_s=med,raw_results=all_rows))
@@ -192,4 +209,5 @@ if __name__=='__main__':
     else:
         p=argparse.ArgumentParser();p.add_argument('case');p.add_argument('--core',type=int,required=True)
         p.add_argument('--rounds',type=int,default=5);p.add_argument('--joint',action='store_true');p.add_argument('--raw-queries',type=int,default=1000)
-        a=p.parse_args();measure(a.case,a.core,a.rounds,a.raw_queries,a.joint)
+        p.add_argument('--certificates',action='store_true')
+        a=p.parse_args();measure(a.case,a.core,a.rounds,a.raw_queries,a.joint,a.certificates)

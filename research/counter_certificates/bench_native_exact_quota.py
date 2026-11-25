@@ -11,11 +11,12 @@ from check_matched_vindex_pages import save_report
 from check_vindex_lifetime_cache import RAW
 from ct_cold_disclosure import TreeHash
 from native_block_slack import exact
-from native_unrestricted_fringe import unrestricted
+from native_forest_separator import optimize
 from native_consistency_cache import enumerate_consistency
 from packed_digit_runs import require
 from raw_priced_runs import Store, write
 import raw_rfc_lifetime_store as native_store
+import raw_native_fringe_store as mixed_store
 from rfc_catalog_query import consistency_path, inclusion_path, verify_consistency, verify_inclusion
 
 
@@ -29,8 +30,8 @@ def measure(case, core, guard_factor, all_words=False):
     }
     started = process_time()
     if all_words:
-        cost, selected, branches = unrestricted(jobs, quota - len(guard), pins | guard)
-        lower, stats = cost, dict(conditioned=branches)
+        cost, selected, stats = optimize(jobs, quota - len(guard), pins | guard)
+        lower = cost
     else:
         cost, selected, lower, stats = exact(jobs, quota - len(guard), pins | guard)
     selection_cpu = process_time() - started
@@ -47,6 +48,8 @@ def measure(case, core, guard_factor, all_words=False):
     folder.mkdir(parents=True, exist_ok=True)
     file = folder / "words.cache"
     layout = native_store.write(plan, selected, file) if all_words else write(file, plan, selected)
+    if all_words:
+        layout["direct_runs"] = mixed_store.write(folder, plan, selected)
     reader = native_store.Store if all_words else Store
     store = reader(RAW / case, file, dates, plan.roots)
     try:
