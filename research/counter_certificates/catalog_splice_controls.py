@@ -72,6 +72,28 @@ def priority(c):
     return sha256(b'ATS-cartesian-published-salt-v1\0'+coord_bytes(c)).digest(),c
 
 
+def fresh_directory(ordered,mode,join=parent):
+    require(ordered and mode in ('published-patricia','published-cartesian'), 'invalid fresh sorted run')
+    nodes = []
+    bounds = []
+    previous = None
+    for v in ordered:
+        if previous is not None:
+            key = common(previous,v.head.lo) if mode == 'published-patricia' else priority(v.head.lo)
+            while bounds and bounds[-1] > key:
+                b = nodes.pop()
+                nodes[-1] = join(nodes[-1],b)
+                bounds.pop()
+            require(not bounds or bounds[-1] != key,'ambiguous native split in a sorted run')
+            bounds.append(key)
+        nodes.append(v)
+        previous = v.head.lo
+    while len(nodes) > 1:
+        b = nodes.pop()
+        nodes[-1] = join(nodes[-1],b)
+    return nodes[0]
+
+
 def cartesian(a,b,read,join=parent):
     pieces = coarsest(a,b,on_split=read)
     def boundary(v):
