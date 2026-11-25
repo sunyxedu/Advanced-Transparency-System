@@ -40,6 +40,8 @@ def case_test(case):
     variant('unrelated-valid-stock-receipt',False,lambda p:p.__setitem__(2,later))
     variant('held-old-raw-root',True,lambda q:q.__setitem__(2,bytes(32)))
     variant('genuine-later-cutoff',True,lambda q:q.__setitem__(1,dates[1]))
+    variant('held-mark-root',True,lambda q:q.append(['mixed',pin.count,bytes(32)]))
+    variant('held-mark-profile',True,lambda q:q.append(['sample',pin.count,pin.root]))
     def bad_leaf(p):
         hashes=p[4][0][2]
         p[4][0][2]=bytes([hashes[0]^1])+hashes[1:]
@@ -68,6 +70,12 @@ def case_test(case):
         request.write_bytes(encode(question))
         actual=subprocess.run(cmd,input=wire(original),capture_output=True,cwd=d,check=True)
         require(decode(actual.stdout)==[external,[]],'unlicensed cold source')
+        request.write_bytes(encode([*question,['mixed',pin.count,pin.root]]))
+        actual=subprocess.run(cmd,input=wire(original),capture_output=True,cwd=d,check=True)
+        require(decode(actual.stdout)==[external,[]],'genuine exact earlier auxiliary root changed')
+        direct=[b'LMRcold1','direct',early,signature,[frame],[[],b'']]
+        actual=subprocess.run(cmd,input=wire(direct),capture_output=True,cwd=d,check=True)
+        require(decode(actual.stdout)==[external,[]],'direct control failed the same fixed auxiliary root')
         for label,(q,p) in bad.items():
             request.write_bytes(encode(q))
             proc=subprocess.run(cmd,input=wire(p),capture_output=True,cwd=d)

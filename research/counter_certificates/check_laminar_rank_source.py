@@ -16,6 +16,7 @@ from build_ordered_catalog_cut_source import AREA as CUT
 from carry_splice_reader import unpack as open_delta
 from check_carry_splice_source import assets
 from ct_cold_disclosure import TreeHash
+from detached_graph_read import Trust
 from external_prefix_caps import encode,decode
 import laminar_rank_source as source
 from laminar_rank_log import frontier, read
@@ -83,6 +84,7 @@ def test_case(case, out):
     for scheme in ('none','sample','mixed','pages','absolute'):
         start=process_time();owner,pins=source.build(cuts,scheme);build_cpu=process_time()-start
         profile=dict(postings=len(owner.rows),keys=len(names),source_build_cpu_s=build_cpu,
+                     source_profile_digest=source.source_digest(Trust(*cfg[0]),pins,scheme).hex(),
                      occurrence_payload_bytes=sum(map(len,owner.wires)),mark_bytes=owner.mark_bytes,
                      maximum_mark_bytes=max(map(lambda r:len(r.marks),owner.rows),default=0),
                      external_mark_page_bytes=getattr(owner.codec,'page_bytes',0),

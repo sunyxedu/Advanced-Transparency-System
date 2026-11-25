@@ -53,8 +53,8 @@ def build(cuts, scheme):
     return owner,pins
 
 
-def source_digest(pins, scheme):
-    return sha256(encode([b'LMRheads1',scheme,256,64,[astuple(pin) for pin in pins]])).digest()
+def source_digest(trust, pins, scheme):
+    return sha256(encode([b'LMRheads1',astuple(trust),scheme,256,64,[astuple(pin) for pin in pins]])).digest()
 
 
 def trimmed_source(frames,found):
@@ -78,9 +78,12 @@ def restored_source(frames,found):
 def receive(cfg, question, packet):
     tag,scheme,receipt,signature,frames,evidence = packet
     require(tag == b'LMRcold1' and scheme in ('direct','none','absolute','sample','mixed','pages'), 'bad marked source profile')
-    epoch,n,raw,k,lo,hi,latest,strict = question
+    epoch,n,raw,k,lo,hi,latest,strict,*requested = question
     require(type(epoch) is int and 1 <= epoch <= len(frames) and type(n) is int and
             0 <= lo <= hi <= n and type(latest) is bool and type(strict) is bool,'invalid historical request')
+    if requested:
+        require(len(requested)==1 and len(requested[0])==3 and requested[0][0] in ('none','absolute','sample','mixed','pages') and
+                (scheme=='direct' or scheme==requested[0][0]),'wrong held auxiliary index profile')
     if scheme == 'direct':
         bodies = evidence[0]
         positions = []
@@ -96,6 +99,11 @@ def receive(cfg, question, packet):
         found = decode(evidence)[6]
     cuts, external = source_rows(cfg,[receipt,signature,restored_source(frames,found)])
     require(cuts[epoch-1][:2] == (n,raw),'wrong held original head')
+    if scheme!='direct' or requested:
+        owner,pins = build(cuts,requested[0][0] if requested else scheme)
+        if requested:
+            require(requested[0][1:]==[pins[epoch-1].count,pins[epoch-1].root],
+                    'wrong previously held marked incidence head')
     if scheme == 'direct':
         from laminar_rank_log import hashes
         from vindex_history import verify_raw_records
@@ -104,7 +112,6 @@ def receive(cfg, question, packet):
         else:
             require(not evidence[1],'unrequested raw proof')
         return [external,found]
-    owner,pins = build(cuts,scheme)
     found = read(pins[epoch-1],routed(k),lo,hi,latest,evidence,owner.codec,strict=strict)
     return [external,found]
 
