@@ -20,7 +20,6 @@ pub struct Origin<'a> {
 
 pub struct Mapped {
     pub position: u64,
-    pub leaf: Hash,
     pub keys: Vec<usize>,
 }
 
@@ -90,7 +89,7 @@ impl<'a> Origin<'a> {
             let position = self.base + delta;
             let leaf = input.hash();
             atoms.push(native::History::atom(position, leaf));
-            mapped.push(Mapped { position, leaf, keys: Vec::new() });
+            mapped.push(Mapped { position, keys: Vec::new() });
         }
         let changed = input.u32() as usize;
         assert!(changed <= self.routes.len());
