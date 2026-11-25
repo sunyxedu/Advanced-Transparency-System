@@ -1,6 +1,9 @@
 """Lexicographic unit interval retention, with an independently checkable integer flow dual."""
 
+from dataclasses import dataclass
+from heapq import heapify, heappop, heappush
 from itertools import accumulate
+from math import gcd, isfinite
 from operator import index
 
 from lifetime_cache_frontier import cache_certificate, minimum_cache
@@ -93,3 +96,259 @@ def _optimality(intervals, limits, weights, retained, potentials):
 def verify_optimality(periods, budgets, weights, retained, potentials):
     """Check a cardinality/weight optimality certificate without a greedy, LP or flow solver."""
     return _optimality(*_problem(periods, budgets, weights), retained, potentials)
+
+
+@dataclass(slots=True)
+class _Arc:
+    u: int
+    v: int
+    cap: int
+    cost: int
+    flow: int
+
+
+def _balance(arcs, flows, vertices):
+    supply = [0] * vertices
+    for arc, amount in zip(arcs, flows):
+        supply[arc.u] += amount
+        supply[arc.v] -= amount
+    return supply
+
+
+def _adjacent(arcs, vertices):
+    adjacent = [[] for _ in range(vertices)]
+    for i, edge in enumerate(arcs):
+        adjacent[edge.u].append(2 * i)
+        adjacent[edge.v].append(2 * i + 1)
+    return adjacent
+
+
+def _distances(arcs, adjacent, potential, distance, stop=None):
+    """Nonnegative reduced-cost shortest paths from the supplied finite initial distances."""
+    heap = [(d, u) for u, d in enumerate(distance) if d is not None]
+    heapify(heap)
+    pred = [-1] * len(adjacent)
+    while heap:
+        d, u = heappop(heap)
+        if d != distance[u]:
+            continue
+        if u == stop:
+            break
+        for side in adjacent[u]:
+            edge = arcs[side // 2]
+            if side & 1:
+                if not edge.flow:
+                    continue
+                v, cost = edge.u, -edge.cost
+            else:
+                if edge.flow == edge.cap:
+                    continue
+                v, cost = edge.v, edge.cost
+            reduced = cost + potential[u] - potential[v]
+            if reduced < 0:
+                raise RuntimeError("infeasible Dijkstra potential")
+            total = d + reduced
+            if distance[v] is None or total < distance[v]:
+                distance[v] = total
+                pred[v] = side
+                heappush(heap, (total, v))
+    return pred
+
+
+def _pseudoflow(arcs, old, potential, vertices):
+    """Saturate all strictly profitable residual arcs and record the necessary balance repair."""
+    changes = []
+    need = [0] * vertices
+    for edge, before in zip(arcs, old):
+        reduced = edge.cost + potential[edge.u] - potential[edge.v]
+        after = before if reduced == 0 else (edge.cap if reduced < 0 else 0)
+        changes.append(after)
+        need[edge.u] += before - after
+        need[edge.v] -= before - after
+    return sum(n for n in need if n > 0), changes, need
+
+
+def _repair(arcs, vertices, hint):
+    start = [edge.flow for edge in arcs]
+    demand, flows, need = _pseudoflow(arcs, start, hint, vertices)
+    p = list(hint)
+    # The zero-potential fallback only removes nonnegative-cost shortcut flow.
+    # Its positive imbalance is at most the total number of original intervals.
+    if demand:
+        alternate = _pseudoflow(arcs, start, [0] * vertices, vertices)
+        if alternate[0] < demand:
+            demand, flows, need = alternate
+            p = [0] * vertices
+    for edge, amount in zip(arcs, flows):
+        edge.flow = amount
+    if demand == 0:
+        return p, 0, 0
+    source, sink = vertices, vertices + 1
+    end_real = len(arcs)
+    for v, n in enumerate(need):
+        if n > 0:
+            arcs.append(_Arc(source, v, n, 0, 0))
+        elif n < 0:
+            arcs.append(_Arc(v, sink, -n, 0, 0))
+    p.extend((max(p), min(p)))
+    adjacent = _adjacent(arcs, vertices + 2)
+    units, augmentations = demand, 0
+    while demand:
+        dist = [None] * (vertices + 2)
+        dist[source] = 0
+        pred = _distances(arcs, adjacent, p, dist, sink)
+        if dist[sink] is None:
+            raise RuntimeError("known feasible old flow could not be repaired")
+        for v, d in enumerate(dist):
+            p[v] += dist[sink] if d is None else min(d, dist[sink])
+        path = []
+        amount = demand
+        v = sink
+        while v != source:
+            side = pred[v]
+            edge = arcs[side // 2]
+            path.append((edge, side & 1))
+            if side & 1:
+                amount = min(amount, edge.flow)
+                v = edge.v
+            else:
+                amount = min(amount, edge.cap - edge.flow)
+                v = edge.u
+        for edge, reverse in path:
+            edge.flow += -amount if reverse else amount
+        demand -= amount
+        augmentations += 1
+    del arcs[end_real:]
+    return p[:vertices], augmentations, units
+
+
+def _lp_start(arcs, shortcuts, cardinal, min_weight):
+    """Optional numerical seed on the network face fixed by the dates. All decisions are rechecked."""
+    try:
+        import numpy as np
+        from scipy.optimize import linprog
+        from scipy.sparse import csc_matrix
+    except ImportError:
+        return None, "unavailable"
+    vertices = len(cardinal)
+    diffs = [edge.cost - min_weight for edge in arcs[:shortcuts]]
+    divisor = 0
+    for d in diffs:
+        divisor = gcd(divisor, d)
+    divisor = max(1, divisor)
+    # A very large input weight or a low-order distinction can survive only
+    # in the exact phase. Never convert a huge Python integer directly to float.
+    shift = max(0, (max(diffs) // divisor).bit_length() - 34)
+    unit = divisor << shift
+    objective = [d // unit for d in diffs] + [0] * (len(arcs) - shortcuts)
+    rows = np.empty(2 * len(arcs), dtype=np.int64)
+    rows[::2] = [a.u for a in arcs]
+    rows[1::2] = [a.v for a in arcs]
+    values = np.tile([1., -1.], len(arcs))
+    matrix = csc_matrix((values, rows, np.arange(0, len(rows) + 1, 2)), shape=(vertices, len(arcs)))
+    flows = [a.flow for a in arcs]
+    supply = _balance(arcs, flows, vertices)
+    solution = linprog(objective, A_eq=matrix, b_eq=supply, bounds=[(0, a.cap) for a in arcs], method="highs-ds")
+    if not solution.success or not all(map(isfinite, solution.x)) or not all(map(isfinite, solution.eqlin.marginals)):
+        return None, "not-optimal"
+    candidate = [round(float(x)) for x in solution.x]
+    if all(0 <= x <= a.cap for a, x in zip(arcs, candidate)) and _balance(arcs, candidate, vertices) == supply:
+        if sum(a.cost * (x - a.flow) for a, x in zip(arcs, candidate)) <= 0:
+            for a, x in zip(arcs, candidate):
+                a.flow = x
+    p = [-round(float(y)) * unit - min_weight * b for y, b in zip(solution.eqlin.marginals, cardinal)]
+    return p, "rounded-seed"
+
+
+def maximize_retained(periods, budgets, weights, *, seed=None):
+    """Minimize retained terms, then maximize their nonnegative integer weights.
+
+    Return a 0/1 bytearray and an independently verifiable integer certificate.
+    An optional feasible seed guides tie resolution. Identical terms are
+    aggregated by (first, last, weight); the first members of an identical
+    group are omitted when its count is split.
+    """
+    intervals, limits, weights = _problem(periods, budgets, weights)
+    greedy = minimum_cache(intervals, limits)
+    k = sum(greedy)
+    if seed is not None:
+        seed = tuple(map(_integer, seed))
+        value = _primal(intervals, limits, weights, seed)
+        if value["retained_count"] == k and value["retained_weight"] >= sum(w for w, b in zip(weights, greedy) if b):
+            greedy = seed
+    lower, dates = cache_certificate(intervals, limits)
+    if lower != k:
+        raise RuntimeError("minimum cache and independent date certificate disagree")
+    marks = set(dates)
+    vertices = len(limits) + 1
+    cardinal = [0]
+    for t in range(len(limits)):
+        cardinal.append(cardinal[-1] - int(t in marks))
+
+    keyed = {}
+    group_of = []
+    groups = []
+    for (a, b), w, bit in zip(intervals, weights, greedy):
+        key = a, b + 1, w
+        i = keyed.get(key)
+        if i is None:
+            i = len(groups)
+            keyed[key] = i
+            groups.append(_Arc(a, b + 1, 0, w, 0))
+        group_of.append(i)
+        groups[i].cap += 1
+        groups[i].flow += 1 - bit
+    del keyed
+
+    # Equality in the cardinality certificate forces every zero-hit interval
+    # omitted, every multiple-hit interval kept, and zero slack on marked dates.
+    # All other interval arcs have unit contact with the certificate date set.
+    arcs = []
+    for edge in groups:
+        hits = cardinal[edge.u] - cardinal[edge.v]
+        if hits == 1:
+            arcs.append(edge)
+        elif edge.flow != (edge.cap if hits == 0 else 0):
+            raise RuntimeError("flow outside the known minimum-cardinality face")
+    shortcuts = len(arcs)
+    free_weight = sum(a.cap * a.cost for a in arcs)
+    min_weight = min((a.cost for a in arcs), default=0)
+    max_weight = max((a.cost for a in arcs), default=0)
+    loads = _primal(intervals, limits, weights, greedy)["missing_counts"]
+    for t, (cap, load) in enumerate(zip(limits, loads)):
+        if t in marks:
+            if load != cap:
+                raise RuntimeError("nontight cardinality certificate date")
+        elif cap:
+            arcs.append(_Arc(t, t + 1, cap, 0, cap - load))
+
+    status = "unneeded"
+    hint = None
+    if shortcuts >= 64 and min_weight != max_weight:
+        hint, status = _lp_start(arcs, shortcuts, cardinal, min_weight)
+    if hint is None:
+        hint = [-min_weight * v for v in cardinal]
+    p, augments, units = _repair(arcs, vertices, hint)
+    # Canonicalize disconnected-node offsets if necessary. Multi-source
+    # shortest paths from a virtual zero-cost source yield actual distances in
+    # [-free_weight,0], since a simple path visits each real shortcut at most once.
+    if max(p) - min(p) > free_weight:
+        ceiling = max(p)
+        dist = [ceiling - v for v in p]
+        _distances(arcs, _adjacent(arcs, vertices), p, dist)
+        p = [d + v - ceiling for v, d in zip(p, dist)]
+    dominance = sum(weights) + 1
+    combined = [dominance * b + v for b, v in zip(cardinal, p)]
+    remaining = [a.flow for a in groups]
+    keep = bytearray(len(intervals))
+    for i, g in enumerate(group_of):
+        if remaining[g]:
+            remaining[g] -= 1
+        else:
+            keep[i] = 1
+    info = _optimality(intervals, limits, weights, keep, combined)
+    if info["retained_count"] != k:
+        raise RuntimeError("changed certified minimum cardinality")
+    info.update(cardinality_dates=dates, group_count=len(groups), variable_groups=shortcuts,
+                lp_seed=status, exact_augmentations=augments, exact_units=units)
+    return keep, info
