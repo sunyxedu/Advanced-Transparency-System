@@ -17,7 +17,7 @@ from ct_semantic_index import verified_journal
 from external_prefix_caps import decode,encode
 from mapper_directory_service import original_frames
 from multihead_repair_receiver import best_transport
-from ordered_catalog_cold_crossover import best,cold
+from ordered_catalog_cold_crossover import best,cold,unpack
 from ordered_catalog_receipt import digest,query_packet,verify_query
 from original_extension_indexes import build_case
 from packed_digit_runs import require
@@ -84,6 +84,30 @@ def confirm(case,q,packet,name,folder,want):
 
 def run(action):
     case,end='sabre',464
+    if action=='factor':
+        folder=AREA/'sabre464/crossover'
+        report={};base_cache={}
+        for entry in json.loads((folder/'new.json').read_bytes()):
+            name=entry['cohort']
+            report[name]={}
+            for arm in ('carry','bplus','catalogue'):
+                wire=(folder/name/(arm+'.wire')).read_bytes()
+                require(sha256(wire).hexdigest()==entry[arm]['sha256'],'different verified cold packet')
+                obj=unpack(wire)
+                tag,receipt,*rest=obj
+                key=sha256(receipt).digest()
+                if key not in base_cache:
+                    r,codec=best_transport(receipt);base_cache[key]=len(r),codec
+                paid,codec=base_cache[key]
+                suffix,body_codec=best_transport([tag,*rest])
+                require(len(wire)<=8+paid+len(suffix),'available separable codec is better than reported')
+                report[name][arm]=dict(raw_receipt_bytes=len(receipt),compressed_receipt=paid,codec=codec,
+                                       selected_suffix_plus_framing=8+len(suffix),suffix_codec=body_codec,
+                                       delivered=len(wire),whole_compression_saving=8+paid+len(suffix)-len(wire))
+        (folder/'factor.json').write_text(json.dumps(report,indent=2)+'\n')
+        for name,a in report.items():
+            print(name,[(k,d['compressed_receipt'],d['selected_suffix_plus_framing']) for k,d in a.items()],flush=True)
+        return
     data=prepare(case,end)
     db=build_case(case,end) if action in ('controls','bplus') else None
     folder=AREA/(case+str(end))
@@ -180,5 +204,5 @@ if __name__=='__main__':
         sys.stdout.buffer.write(encode(cold(sys.argv[2],decode(Path(sys.argv[3]).read_bytes()),sys.stdin.buffer.read())))
     else:
         p=argparse.ArgumentParser(description=__doc__)
-        p.add_argument('action',choices=('controls','bplus','screen','new'))
+        p.add_argument('action',choices=('controls','bplus','screen','new','factor'))
         run(p.parse_args().action)
