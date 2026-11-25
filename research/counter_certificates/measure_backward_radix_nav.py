@@ -3,6 +3,7 @@
 import argparse
 from bisect import bisect_left
 from collections import defaultdict
+from dataclasses import replace
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -65,6 +66,11 @@ def histories(rows, positions, dates, cuts):
             cut = cuts[e]
             assert (published.seq, published.slots, published.root, raw.at(date).root) == (
                 cut.seq, cut.slots, cut.last, cut.raw)
+    # Price the same two digest planes in all arms, including a terminal hop.
+    if hasattr(arc.bank[0],"columns"):
+        arc.bank = [replace(row,columns=None) for row in arc.bank]
+    arc.navigation_pins = ([(cut.seq,cut.last) for cut in cuts] if cuts is not None else
+                           [(seq,arc.bank[seq-1].root) for seq in arc.cuts])
     return arc, raw
 
 
@@ -91,8 +97,8 @@ def test_reader(arc, raw, rows, queries, lookup):
     byte_count = count = hops = 0
     start, cpu = perf_counter(), process_time()
     for epoch, end, key, lo, hi, latest, gold in queries:
-        seq = arc.cuts[epoch]
-        root = arc.bank[seq - 1].root
+        seq,root = arc.navigation_pins[epoch]
+        assert seq == arc.cuts[epoch]
         response = arc.window(epoch,key,lo,hi,latest,lookup)
         returned = list(read_window(seq,root,end,key,lo,hi,latest,1,response))
         raw_head = raw.at(end)
@@ -111,7 +117,7 @@ def test_reader(arc, raw, rows, queries, lookup):
                 encoded_proof_bytes=byte_count, seconds=perf_counter()-start, cpu=process_time()-cpu)
 
 
-def experiment(case, size, directory, public_width):
+def experiment(case, size, directory, public_width, refresh_wavelet=False):
     if public_width is None:
         rows, positions, dates, cuts, authority = signed_source(case, size)
     else:
@@ -128,10 +134,20 @@ def experiment(case, size, directory, public_width):
     gold = test_reader(arc,raw,rows,targets,capture)
     results["original_capture"] = gold
     path = directory / "literal.nav"
-    report = write_literal(path,bank,1,capture)
+    if refresh_wavelet:
+        previous = json.loads((directory / "summary.json").read_text())
+        assert previous["original_capture"]["encoded_proof_sha256"] == gold["encoded_proof_sha256"]
+        results["methods"] = previous["methods"]
+        report = None
+    else:
+        report = write_literal(path,bank,1,capture)
     relative = None
-    for label in ["literal","absolute","relative","wavelet"]:
-        if label != "literal":
+    for label in (["wavelet"] if refresh_wavelet else ["literal","absolute","relative","wavelet"]):
+        if refresh_wavelet:
+            path = directory / "wavelet.nav"
+            report = results["methods"][label]["storage"]
+            assert path.stat().st_size == report["file_bytes"]
+        elif label != "literal":
             if label == "wavelet":
                 nav = relative
             else:
@@ -175,5 +191,6 @@ if __name__ == "__main__":
     parser.add_argument("directory", type=Path)
     parser.add_argument("--public-width", type=int,
                         help="replay the full public Wasm sample with this alternate release cadence")
+    parser.add_argument("--refresh-wavelet", action="store_true", help="retest the previously saved wavelet archive")
     args = parser.parse_args()
-    experiment(args.case,args.size,args.directory,args.public_width)
+    experiment(args.case,args.size,args.directory,args.public_width,args.refresh_wavelet)
