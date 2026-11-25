@@ -207,25 +207,34 @@ class Merge:
 
 
 def verify_window(pins, request, packet, *, key=lambda row:row, parent=None, source_leaf=TreeHash.leaf):
+    require(all(uint(n) and type(root) is bytes and len(root)==32 and (n or root==TreeHash.empty)
+                for n,root in pins), 'invalid source pin')
+    def lookup(s,first,stop,opened):
+        return verify_open(pins[s],first,stop,opened,source_leaf)
+    return resolve_views([n for n,_ in pins],request,packet,lookup,key=key,parent=parent)
+
+
+def resolve_views(counts, request, packet, lookup, *, key=lambda row:row, parent=None):
+    """Resolve exact cuts. lookup must authenticate its identified source ranks."""
     kind, lo, hi = request
-    require(kind in ('rank','key','latest') and lo <= hi and all(uint(n) and type(root) is bytes and len(root)==32
-            and (n or root==TreeHash.empty) for n,root in pins), 'invalid merge request or source pin')
+    require(kind in ('rank','key','latest') and lo <= hi and all(uint(n) for n in counts),'invalid query or view size')
     if kind == 'rank':
-        require(uint(lo) and uint(hi) and hi<=sum(n for n,_ in pins),'out-of-range global rank')
+        require(uint(lo) and uint(hi) and hi<=sum(counts),'out-of-range global rank')
     if parent is not None:
-        require(parent[0]==sum(n for n,_ in pins) and type(parent[1]) is bytes and len(parent[1])==32
+        require(parent[0]==sum(counts) and type(parent[1]) is bytes and len(parent[1])==32
                 and (parent[0] or parent[1]==TreeHash.empty),
                 'wrong proposed complete cardinality')
     if lo == hi:
         require(packet==[[], [] if parent is not None else None], 'nonempty vacuous rank proof')
         return []
-    require(len(pins)==len(packet[0]), 'missing source partitions')
+    require(len(counts)==len(packet[0]), 'missing source partitions')
     runs, ranks, start_bounds, end_bounds = [], [0,0], [[],[]], [[],[]]
-    for s,((n,root),(a,b,opened)) in enumerate(zip(pins,packet[0],strict=True)):
+    for s,(n,(a,b,opened)) in enumerate(zip(counts,packet[0],strict=True)):
         require(uint(a) and uint(b) and a<=b<=n, 'invalid claimed local ranks')
         require(kind!='latest' or a==b,'latest opens only a predecessor cut')
         first,stop = max(0,a-1),min(n,b+1)
-        rows = verify_open((n,root),first,stop,opened,source_leaf)
+        rows = lookup(s,first,stop,opened)
+        require(len(rows)==stop-first and all(type(row) is bytes for row in rows),'unresolved source ranks')
         def entry(at):
             return s,at,rows[at-first]
         for at,bound in ((a,start_bounds),(b,end_bounds)):
@@ -255,7 +264,7 @@ def verify_window(pins, request, packet, *, key=lambda row:row, parent=None, sou
     else:
         all_rows = list(merge(*runs,key=lambda e:order(e,key)))
     if parent is not None:
-        require(parent[0] == sum(n for n,_ in pins) and packet[1] is not None,
+        require(parent[0] == sum(counts) and packet[1] is not None,
                 'wrong claimed merge cardinality or missing parent proof')
         if ranks[0] != ranks[1]:
             verify_open(parent,*ranks,[[token(*e) for e in all_rows],packet[1]])
