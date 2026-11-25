@@ -1,9 +1,11 @@
 """Join the independently checked operational reports without conflating root or source contracts."""
 
 import json
+from fractions import Fraction
 
-from check_catalog_splice_source import OUT
+from check_catalog_splice_source import OUT, ZIP
 from check_matched_vindex_pages import save_report
+from external_prefix_caps import decode,encode
 from packed_digit_runs import require
 
 
@@ -48,7 +50,18 @@ def cohort(case):
             a['complete_cold_window_bytes'] = widths[name]['minimum']
         if name in held:
             a.update(complete_cold_window_bytes=held[name]['minimum'],held_head_payload_bytes=held[name]['held_minimum'])
+            trust,stream = decode((p/(name+'.audit')).read_bytes())
+            require(trust == decode((p/(name+'.trust')).read_bytes()),'different enrolled audit stream')
+            a['signed_audit_transfer_bytes'] = sum(len(ZIP.compress(encode(row))) for row in stream)
         arcs[name] = a
+    tradeoffs = {}
+    for metric in ('complete_cold_window_bytes','held_head_payload_bytes'):
+        peaks,one = arcs['published-splice'],arcs['single-cap2']
+        extra_audit = one['signed_audit_transfer_bytes']-peaks['signed_audit_transfer_bytes']
+        saved_query = peaks[metric]-one[metric]
+        crossing = None if not saved_query else Fraction(extra_audit,saved_query)
+        tradeoffs[metric] = dict(single_extra_audit_bytes=extra_audit,single_saved_query_cohort_bytes=saved_query,
+                                 cohorts_per_complete_audit_crossing=None if crossing is None else str(crossing))
     cumulative = None
     if (p/'cumulative-native.json').exists():
         d = read(p/'cumulative-native.json')
@@ -61,7 +74,8 @@ def cohort(case):
                 issued_peak_catalogues=lower['catalogues'],raw_bytes=base['shared_input_files'],
                 returned=base['matched']['returned'],questions=base['matched']['queries'],
                 time_samples=len(cpu['epochs']),time_sample_new_rows=cpu['records'],time_rounds=cpu['repetitions'],
-                actual_layouts=arcs,prior_cumulative=cumulative,two_stage_official_peak_triples=two['tested'],
+                actual_layouts=arcs,prior_cumulative=cumulative,publication_query_tradeoffs=tradeoffs,
+                two_stage_official_peak_triples=two['tested'],
                 two_stage_splits={k:v['splits'] for k,v in two['arms'].items()},
                 two_stage_joint_cut_bytes=sum(v['common_three_source_zstd'] for v in two['examples']))
 
