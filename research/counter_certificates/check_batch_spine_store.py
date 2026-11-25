@@ -110,7 +110,7 @@ def answer_hash(groups):
     return sha256(encode([[[p,sha256(b).digest()] for p,b in group] for group in groups])).digest()
 
 
-def build(name):
+def build(name,format="typed"):
     root=AREA/name;root.mkdir(parents=True,exist_ok=True)
     begin,cpu=perf_counter(),process_time()
     rows,labels,dates,image,policy,parent,role,signed,plan=read_source(name)
@@ -139,13 +139,15 @@ def build(name):
         gold.append(answer_hash(ans));native.append(sha256(encode(win)).digest())
     (root/"reference").write_bytes(encode([plan,[c.fields() for c in cuts],gold,journal,signed,native]))
     begin,cpu=perf_counter(),process_time()
-    fields=write(root/"archive",publisher,rows,cuts,role)
+    require(format in ("typed","geometry","implicit"),"unknown physical token format")
+    fields=write(root/("archive" if format=="typed" else format),publisher,rows,cuts,role,
+                 geometry=False if format=="typed" else format)
     price=stats(begin,cpu)
     fields.update(source=orig,compile=compilation,physical_build=price,raw_records=len(rows),keys=len(posts),
                   events=len(publisher.history.events),epochs=len(dates),original_signed_size=signed,
                   source_receipt_present=(GUEST/name/"receipt").exists(),
                   journal_sha256=sha256(journal).hexdigest(),peak_rss_kib=getrusage(RUSAGE_SELF).ru_maxrss)
-    (root/"build.json").write_text(json.dumps(fields,indent=2)+"\n")
+    (root/("build.json" if format=="typed" else format+"-build.json")).write_text(json.dumps(fields,indent=2)+"\n")
     print(name,fields["tokens"],sum(fields["physical"].values()),flush=True)
 
 
@@ -191,8 +193,8 @@ def pay_certificate(name,expected):
     return dict(bytes=target.stat().st_size,image=image,sha256=sha256(target.read_bytes()).hexdigest())
 
 
-def check(name):
-    root=AREA/name;folder=root/"archive"
+def check(name,format="typed"):
+    root=AREA/name;folder=root/("archive" if format=="typed" else format)
     plan,cut_fields,gold,journal,signed,native=decode((root/"reference").read_bytes())
     cuts=[Release(*f) for f in cut_fields]
     with TemporaryDirectory() as tmp:
@@ -238,7 +240,7 @@ def check(name):
             require(answer_hash(records)==gold[i],"different real original response")
             keys+=len(questions);returned+=sum(map(len,records))
         report.update(verified_windows=keys,raw_bodies=returned,certificate=certificate,original_signed_size=proven)
-        (root/"cold.json").write_text(json.dumps(report,indent=2)+"\n")
+        (root/("cold.json" if format=="typed" else format+"-cold.json")).write_text(json.dumps(report,indent=2)+"\n")
     print(name,keys,returned,bool(certificate),flush=True)
 
 

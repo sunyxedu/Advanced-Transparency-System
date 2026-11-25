@@ -53,30 +53,8 @@ def issue_join(left,right):
     return sha256(b"SpIss001"+left+right).digest()
 
 
-def _export(folder,publisher,records,releases,authority,grain,raw_grain,names_block):
-    history=publisher.history
-    heads=history.heads;epochs=len(heads);profile=history.profile
-    require(len(releases)==len(publisher.ends)==epochs and
-            all(c.head()==h and c.end==end for c,h,end in zip(releases,heads,publisher.ends,strict=True)),
-            "different actual native source publications")
-    names=sorted(publisher.names[1:])
-    permutation=[publisher.ids[k] for k in names]
-    inverse=[0]*len(publisher.names)
-    offsets=[0]
-    with (folder/"names").open("wb") as f:
-        for i,(name,s) in enumerate(zip(names,permutation,strict=True)):
-            inverse[s]=i;f.write(name);offsets.append(f.tell())
-    blocks=[min(permutation[i:i+names_block]) for i in range(0,len(names),names_block)]
-    width,minima=_rightmost_min_slots(blocks,len(inverse))
-    lists=(publisher.positions[s] for s in (0,*permutation))
-    shared=write_source_files(folder,records,lists,authority,grain=grain,raw_grain=raw_grain)
-    clock=Clocks(profile=profile)
-    last=0
-    for stop in history.ends:
-        clock.append([s for _,s,_ in history.events[last:stop]])
-        last=stop
-    nav=clock.write(folder)
-
+def typed_sections(history):
+    heads=history.heads;epochs=len(heads)
     # Consecutive tokens at each epoch are indexed by their actual (top, prefix)
     # owner. Digests are regenerated locally; no bidirectional hash directory is needed.
     ordered=sorted(history.owners.items())
@@ -100,27 +78,62 @@ def _export(folder,publisher,records,releases,authority,grain,raw_grain,names_bl
                     "unlicensed compressed child anchor")
     for e in range(epochs):starts[e+1]+=starts[e]
     from vindex_dated_storage import _rank as rank_flags
-    sections=dict(ends=_packed(publisher.ends),slots=_packed(h.slots for h in heads),
-                  heads=_packed(number[h.token] for h in heads),token_starts=_packed(starts),
-                  kinds=_packed(kinds),tops=_packed(tops),bottoms=_packed(bottoms),coords=_packed(coords),
-                  internal=rank_flags(internal),values=(bytes(aggregates),[]),
-                  event_starts=_packed([0,*history.ends]),event_slots=_packed(s for _,s,_ in history.events),
-                  masks=_packed(m for _,_,m in history.events),lex_slots=_packed(permutation),
-                  inverse=_packed(inverse),name_offsets=_packed(offsets),minima=_packed(minima),
-                  chains=(b"".join(c.chain for c in releases),[]))
+    fields=dict(heads=_packed(number[h.token] for h in heads),token_starts=_packed(starts),
+                kinds=_packed(kinds),tops=_packed(tops),bottoms=_packed(bottoms),coords=_packed(coords),
+                internal=rank_flags(internal),values=(bytes(aggregates),[]),
+                masks=_packed(m for _,_,m in history.events))
+    return fields,[kinds.count(LEAF),kinds.count(BRANCH),kinds.count(SPINE_EXIT)]
+
+
+def _export(folder,publisher,records,releases,authority,grain,raw_grain,names_block,geometry):
+    history=publisher.history
+    heads=history.heads;epochs=len(heads);profile=history.profile
+    require(len(releases)==len(publisher.ends)==epochs and
+            all(c.head()==h and c.end==end for c,h,end in zip(releases,heads,publisher.ends,strict=True)),
+            "different actual native source publications")
+    names=sorted(publisher.names[1:])
+    permutation=[publisher.ids[k] for k in names]
+    inverse=[0]*len(publisher.names)
+    offsets=[0]
+    with (folder/"names").open("wb") as f:
+        for i,(name,s) in enumerate(zip(names,permutation,strict=True)):
+            inverse[s]=i;f.write(name);offsets.append(f.tell())
+    blocks=[min(permutation[i:i+names_block]) for i in range(0,len(names),names_block)]
+    width,minima=_rightmost_min_slots(blocks,len(inverse))
+    lists=(publisher.positions[s] for s in (0,*permutation))
+    shared=write_source_files(folder,records,lists,authority,grain=grain,raw_grain=raw_grain)
+    clock=Clocks(profile=profile)
+    last=0
+    for stop in history.ends:
+        clock.append([s for _,s,_ in history.events[last:stop]])
+        last=stop
+    nav=clock.write(folder)
+
+    if geometry:
+        from batch_spine_owner_geometry import sections as owner_sections
+        sections,kinds=owner_sections(history)
+        if geometry=="implicit":del sections["owned_levels"]
+    else:
+        sections,kinds=typed_sections(history)
+    sections.update(ends=_packed(publisher.ends),slots=_packed(h.slots for h in heads),
+                    event_starts=_packed([0,*history.ends]),event_slots=_packed(s for _,s,_ in history.events),
+                    lex_slots=_packed(permutation),inverse=_packed(inverse),name_offsets=_packed(offsets),
+                    minima=_packed(minima),chains=(b"".join(c.chain for c in releases),[]))
     with (folder/"history").open("wb") as f:
         peaks=[]
         for i,c in enumerate(releases):_push(f,peaks,i,c.digest(),1,issue_join)
-    meta=_write(folder/"directory",MAGIC,[profile,epochs,len(names),len(ordered),width,names_block],sections)
+    config=[profile,epochs,len(names),sum(kinds),width,names_block]
+    if geometry:config.append(32)
+    meta=_write(folder/"directory",MAGIC,config,sections)
     return dict(physical={p.name:p.stat().st_size for p in folder.iterdir()},common=shared,sections=meta,clock=nav,
-                tokens=len(ordered),leaves=kinds.count(LEAF),branches=kinds.count(BRANCH),spines=kinds.count(SPINE_EXIT))
+                tokens=sum(kinds),leaves=kinds[0],branches=kinds[1],spines=kinds[2])
 
 
-def write(folder,publisher,records,releases,authority,*,grain=8,raw_grain=8,names_block=16):
+def write(folder,publisher,records,releases,authority,*,grain=8,raw_grain=8,names_block=16,geometry=False):
     folder=Path(folder);folder.parent.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory(dir=folder.parent) as temp:
         out=Path(temp)/"complete";out.mkdir()
-        result=_export(out,publisher,records,releases,authority,grain,raw_grain,names_block)
+        result=_export(out,publisher,records,releases,authority,grain,raw_grain,names_block,geometry)
         _install(out,folder)
         return result
 
@@ -131,6 +144,8 @@ class Heads:
     def __getitem__(self,e):
         a=self.store
         if not 0<=e<a.epochs:raise IndexError("unknown spine checkpoint")
+        if a.geometry:
+            return Head(e,a.slots[e],a.profile,a.geometry.head(e))
         i=a.meta.number("heads",e)
         # The token of a no-change publication may have been issued before e.
         born=bisect_left(a.token_starts,i+1)-1
@@ -165,11 +180,16 @@ class Archive:
             self.names=take(Source(folder/"names",mapped=mapped,meter=meter))
             self.history=take(Source(folder/"history",mapped=mapped,meter=meter))
             self.clock=take(FrozenClocks.open(folder,indexed=indexed,access="mmap" if mapped else "pread"))
-            (self.profile,self.epochs,self.dictionary,self.token_count,self.width,self.block)=self.meta.config
+            (self.profile,self.epochs,self.dictionary,self.token_count,self.width,self.block,*extra)=self.meta.config
+            require(not extra or len(extra)==1 and extra[0]>0,"invalid owner geometry codec")
             require(self.clock.releases==self.epochs and self.clock.slots==self.dictionary+1 and
                     self.common.names==self.dictionary,"different source, issue or clock catalogues")
-            for label in ("ends","slots","token_starts","event_starts","event_slots"):
+            labels=["ends","slots","event_starts","event_slots"]
+            if not extra:labels.append("token_starts")
+            for label in labels:
                 setattr(self,label,_Numbers(self.meta,label))
+            from batch_spine_owner_geometry import Geometry
+            self.geometry=take(Geometry(self,extra[0])) if extra else None
             self.active={}
             self.heads,self.tokens=Heads(self),Tokens(self)
             self.caches=[]
@@ -232,6 +252,7 @@ class Archive:
         return tuple(self.meta.number(k,i) for k in ("kinds","tops","bottoms","coords"))
 
     def _find_owner(self,e,top,prefix):
+        if self.geometry:return top,prefix
         a,b=self.token_starts[e],self.token_starts[e+1]
         stop=b
         while a<b:
@@ -244,6 +265,7 @@ class Archive:
         return a
 
     def token(self,i,e):
+        if self.geometry:return self.geometry.token(i,e)
         kind,top,bottom,s=self.record(i)
         if kind==LEAF:return Token(kind,e,top,bottom,s,self.state(e,s).digest())
         require(kind in (BRANCH,SPINE_EXIT),"incorrect physical token type")
@@ -268,6 +290,7 @@ class Archive:
         return digest
 
     def _cell(self,e,z,group):
+        if self.geometry:return self.geometry.representative(e,z,group)
         owner=self.clock.previous(e,z,group)
         if owner is None:return None
         a,b=self.event_starts[owner],self.event_starts[owner+1]
