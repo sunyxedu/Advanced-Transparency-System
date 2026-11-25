@@ -1,4 +1,4 @@
-"""Cross-check permanent markers, genuine old lattice-independent row seals, and exact ordered gaps."""
+"""Cross-check permanent markers, genuine native row seals, and exact ordered gaps."""
 
 from hashlib import sha256
 from random import Random

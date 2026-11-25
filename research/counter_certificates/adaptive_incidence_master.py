@@ -109,6 +109,7 @@ def apply(master_count,master_root_digest,commands,old_tree=None,wire=None):
     """Apply sorted (name, old_fields_or_None, new_fields_or_None) birth/stay/promote commands."""
     require(type(master_count) is int and 0<=master_count<1<<64 and is_hash(master_root_digest)
             and ((master_root_digest==EMPTY_MASTER)==(master_count==0)),"invalid old master")
+    commands=list(commands)
     make=wire is None
     require(make or old_tree is None,"cannot verify with an extra writer tree")
     if not commands:
