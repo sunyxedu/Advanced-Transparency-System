@@ -14,7 +14,7 @@ def endpoint(pieces):
     return used
 
 
-def exact_fit(pieces):
+def exact_fit(pieces,*,on_split=None):
     """With zero unused leaf capacity the root must be perfect and every piece rank-aligned."""
     at = 0
     result = []
@@ -27,6 +27,8 @@ def exact_fit(pieces):
             result.append((side,v))
         else:
             require(v.left is not None, 'unaligned singleton')
+            if on_split is not None:
+                on_split(v)
             stack.extend(((side,v.right),(side,v.left)))
     return result
 

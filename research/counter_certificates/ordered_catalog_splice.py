@@ -62,7 +62,7 @@ def balanced(nodes):
     return rec(0,len(nodes))
 
 
-def coarsest(left,right):
+def coarsest(left,right,*,on_split=None):
     """The lesser remaining minimum permits an emission or certifies a required split."""
     queues = [[left] if left is not None else [],[right] if right is not None else []]
     pieces = []
@@ -76,6 +76,8 @@ def coarsest(left,right):
             pieces.append((side,v))
         else:
             require(v.left is not None and v.right is not None, 'unresolved interacting source leaf')
+            if on_split is not None:
+                on_split(v)
             queues[side].extend((v.right,v.left))
     for side,q in enumerate(queues):
         pieces.extend((side,v) for v in reversed(q))
