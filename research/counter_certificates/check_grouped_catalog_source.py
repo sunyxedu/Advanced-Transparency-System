@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import zstandard
 
+import catalog_output_conditioned as raw_flat
 from bench_split_native_service import opened
 from catalog_splice_epoch import peak_sizes
 from catalog_splice_storage import Archive as FlatArchive, Writer as FlatWriter, write_common
@@ -22,6 +23,7 @@ from ct_cold_disclosure import TreeHash
 from external_prefix_caps import decode,encode
 import full_avl_catalog_control as flat
 import grouped_catalog_control as groups
+import grouped_catalog_frontier as frontier
 from grouped_catalog_storage import Archive as GroupArchive, Writer as GroupWriter
 from ordered_catalog_receipt import digest,query_packet as flat_query,verify_query as flat_read
 from ordered_catalog_splice import leaf
@@ -44,8 +46,17 @@ def detached(trust,request,wire):
     tag,origin,layout,policy,old,raw,n,pins=decode(msg)
     require((tag,origin,layout,policy,old)==(b'CAT-local-release-01',case,mode,mapper,t) and
             len(pins)==len(peak_sizes(n)) and 0<=lo<=hi<=t,'different original source or release')
-    func=groups.read_query if mode.startswith(b'group-') else flat_read
-    hits=func(pins,key,lo,hi,cut,latest=last)
+    inner=decode(cut)[0] if cut else b''
+    supplied=tuple(map(TreeHash.leaf,bodies))
+    if inner==b'CatOut01':
+        require(not mode.startswith(b'group-'),'unexpected directory semantics for a flat witness')
+        hits=raw_flat.read(pins,key,lo,hi,cut,latest=last,raw_digests=supplied)
+    elif inner in (b'GrpCut01',b'GrpCut02'):
+        require(mode.startswith(b'group-'),'unexpected directory semantics for a grouped witness')
+        hits=frontier.read(pins,key,lo,hi,cut,latest=last,raw_digests=supplied if inner==b'GrpCut02' else None)
+    else:
+        func=groups.read_query if mode.startswith(b'group-') else flat_read
+        hits=func(pins,key,lo,hi,cut,latest=last)
     require(len(hits)==len(bodies) and isinstance(siblings,bytes) and not len(siblings)%32 and
             all(h==TreeHash.leaf(row) for (_,h),row in zip(hits,bodies,strict=True)),'wrong original records')
     ps=tuple(p for p,_ in hits)
@@ -86,7 +97,10 @@ def arm(case,mode,data,base,folder,shared):
         start=process_time()
         if grouped:
             accepted,replayed=groups.verify_grouped(at,accepted,oracle[at:n],packet,mode=alg,claimed=pins)
-            require(all(work[k]==v for k,v in replayed.items()),'different detached grouped work')
+            require(all(work[k]==v for k,v in replayed.items() if not k.endswith('_evaluated')),'different detached grouped work')
+            for k,v in replayed.items():
+                if k.endswith('_evaluated'):
+                    work['detached_'+k]=v
         else:
             accepted,joins=flat.verify(at,accepted,oracle[at:n],packet,mode,claimed=pins)
             require(joins==work['joins'],'different old standalone AVL replay')
@@ -140,19 +154,47 @@ def arm(case,mode,data,base,folder,shared):
                     require(detached(trust,req,wire)==ps,'incorrect old original keyed answer')
                     observed.update(queries=1,returned=len(ps),raw_body_bytes=sum(map(len,bodies)),raw_side_bytes=len(sides),
                                     catalogue_wire=len(cut),complete_bytes=len(wire),complete_zstd_bytes=len(ZIP.compress(wire)))
+                    tariffs=[len(ZIP.compress(wire))]
+                    if grouped:
+                        smaller=frontier.query(peaks,key,lo,hi,latest=last,posting_at=lambda v:v.posting)
+                        fixed=encode([*signed[epoch],smaller,bodies,sides])
+                        require(detached(trust,req,fixed)==ps,'wrong minimal native posting frontier')
+                        observed.update(minimal_catalogue_bytes=len(smaller),minimal_complete_zstd=len(ZIP.compress(fixed)))
+                        tariffs.append(len(ZIP.compress(fixed)))
+                        derived=frontier.query(peaks,key,lo,hi,latest=last,posting_at=lambda v:v.posting,external_atoms=True)
+                    else:
+                        derived=raw_flat.query(peaks,key,lo,hi,ps[0] if last and ps else None,tuple(map(TreeHash.leaf,bodies)))
+                    best=encode([*signed[epoch],derived,bodies,sides])
+                    require(detached(trust,req,best)==ps,'output-derived native posting differs')
+                    tariffs.append(len(ZIP.compress(best)))
+                    observed.update(output_catalogue_bytes=len(derived),output_complete_zstd=len(ZIP.compress(best)),
+                                    minimum_complete_zstd=min(tariffs))
                     if epoch==selected[-1] and key in (keys[2],keys[3]) and (lo,hi,last)==(0,t,False):
-                        examples.append([req,wire])
+                        examples.append([req,best])
     fixture=folder/(mode+'.client')
     fixture.write_bytes(encode([trust,examples]))
     checked=json.loads(subprocess.check_output([sys.executable,__file__,'--client',fixture]))
     require(checked==[counts[keys[2]],0],'standalone historical reader failed')
     if grouped:
-        structure=dict(dir_branches=len(store.dups['n']),dir_leaves=len(store.ldkeys),
+        structure=dict(dir_branches=len(store.dups['n']),dir_leaves=store.native_leaves+len(store.ldkeys),
+                       inferred_source_leaves=store.native_leaves,stored_merged_groups=len(store.ldkeys),
                        posting_branches=len(store.pups['count']),posting_atoms=len(store.pid)-len(store.pups['count']))
+        shared_posts=costs['posting_atoms_evaluated']+costs['posting_joins_evaluated']
+        detached_posts=costs['detached_posting_atoms_evaluated']+costs['detached_posting_joins_evaluated']
+        # One native NP hash and one reference binding per distinct posting input;
+        # each directory branch additionally hashes its range/height header.
+        direct_sha=costs['directory_leaf_hashes']+2*costs['directory_joins']
+        crypto=dict(publisher_native_sha=direct_sha+2*shared_posts,
+                    detached_native_sha=direct_sha+2*detached_posts+costs['old_directory_frontier']+
+                        2*costs['old_directory_splits']+costs['old_posting_refs'],
+                    publisher_NP_sha256_blocks=costs['posting_atoms_evaluated']+3*costs['posting_joins_evaluated'],
+                    publisher_ref_binding_sha256_blocks=2*shared_posts)
     else:
         structure=dict(dir_branches=len(store.a),dir_leaves=len(leaves))
+        new_sha=len(leaves)+2*costs['joins']
+        crypto=dict(publisher_native_sha=new_sha,detached_native_sha=new_sha+costs['old_pieces']+2*costs['old_splits'])
     return dict(mode=mode,source=case,occurrences=len(leaves),distinct_names=len(counts),original_issuances=len(calendar),
-      auxiliary_bytes=file.stat().st_size,sections=sections,retained=structure,shared_input_files=shared[0],
+      auxiliary_bytes=file.stat().st_size,sections=sections,retained=structure,hash_accounting=crypto,shared_input_files=shared[0],
       shared_leaf_addressing=shared[1],directory_with_source_bytes=sum(shared)+file.stat().st_size,
       issuer_cpu=issuer_cpu,checker_cpu=checker_cpu,audits=dict(costs),all_certificates_zstd=len(ZIP.compress(encode(audit))),
       signed_clock_bytes=sum(len(m)+len(z) for m,z in signed),matched=dict(observed),detached=checked,external_source=origin)

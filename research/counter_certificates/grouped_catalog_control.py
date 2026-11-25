@@ -119,12 +119,14 @@ class Peak:
 
 
 def flattened(node,read):
-    if node.head.n==1:
-        yield node
-    else:
-        l,r=children(node,read)
-        yield from flattened(l,read)
-        yield from flattened(r,read)
+    stack=[node]
+    while stack:
+        current=stack.pop()
+        if current.head.n==1:
+            yield current
+        else:
+            l,r=children(current,read)
+            stack.extend((r,l))
 
 
 def linear_union(a,b,read,make,both):
@@ -142,9 +144,11 @@ def linear_union(a,b,read,make,both):
             rows.append(both(l,r))
             l,r=next(x,None),next(y,None)
     if l is not None:
-        rows.extend((l,*x))
+        rows.append(l)
+        rows.extend(x)
     if r is not None:
-        rows.extend((r,*y))
+        rows.append(r)
+        rows.extend(y)
     def build(i,j):
         if j-i==1:
             return rows[i]
@@ -154,11 +158,19 @@ def linear_union(a,b,read,make,both):
 
 
 class Work:
-    def __init__(self,known,read_ref,stats):
+    def __init__(self,known,read_ref,stats,pool=None):
         self.known,self.read_ref,self.stats=known,read_ref,stats
+        self.pool={} if pool is None else pool
 
-    def record(self,key,v,kind):
-        hv=commitment(v.ref)
+    def record(self,key,operands,create,kind):
+        entry=self.pool.get(operands)
+        if entry is None:
+            v=create()
+            hv=commitment(v.ref)
+            self.pool[operands]=v,hv
+            self.stats[kind+'_evaluated']+=1
+        else:
+            v,hv=entry
         self.known[hv]=v
         self.stats[kind]+=1
         self.stats['group_bindings']+=1
@@ -174,7 +186,10 @@ class Work:
 
     def combine(self,left,right):
         a,b=self.source(left),self.source(right)
-        return self.record(left.head.lo[0],posting.Node.branch(a,b),'posting_joins')
+        return self.record(left.head.lo[0],(a.ref,b.ref),lambda:posting.Node.branch(a,b),'posting_joins')
+
+    def atom(self,key,p,value):
+        return self.record(key,(p,value),lambda:posting.Node.single(p,value),'posting_atoms')
 
     def branch(self,a,b):
         self.stats['directory_joins']+=1
@@ -187,7 +202,7 @@ def carry(stack,incoming,work,read,mode,finished=None):
     for v in incoming:
         require(v.head.n==1,'a source occurrence must be indivisible')
         k,p=v.head.lo
-        current=work.record(k,posting.Node.single(p,v.head.body),'posting_atoms')
+        current=work.atom(k,p,v.head.body)
         size=1
         while stack and stack[-1].span==size:
             prev=stack.pop()
@@ -204,6 +219,7 @@ def carry(stack,incoming,work,read,mode,finished=None):
 class Grouped:
     def __init__(self,mode='avl'):
         self.posts={}
+        self.pool={}
         self.mode=mode
 
     def publish(self,old,incoming,*,finished=None):
@@ -222,7 +238,7 @@ class Grouped:
             g=self.posts[h]
             disclosed.append(g.ref.encode())
             return g
-        work=Work({},read_old,stats)
+        work=Work({},read_old,stats,self.pool)
         roots=list(old[:keep])+carry(active,incoming,work,access,self.mode,finished)
         self.posts.update(work.known)
         cut=_encode([p.tree for p in active],known-opened) if active else b''
@@ -299,18 +315,23 @@ def read_query(pins,key,lo,hi,packet,*,latest=False):
         return []
     tag,cut,headers,tape=decode(packet)
     require(tag==b'GrpQry01' and type(headers) is list and type(tape) is list,'wrong original group proof')
-    decoded=_decode(pins,cut) if pins else ()
-    require(pins or not cut,'unrequested empty-tree cut')
     it=iter(headers)
     roots=[]
-    for _,pieces in decoded:
-        for v in pieces:
-            if v.head.lo<=(key,0)<=v.head.hi:
-                require(v.head.n==1 and v.head.lo==(key,0),'unopened potential source group')
-                ref=parse_ref(next(it,None))
-                require(commitment(ref)==v.head.body,'different source key posting')
-                roots.append(ref)
+    for h in group_pins(pins,key,cut):
+        ref=parse_ref(next(it,None))
+        require(commitment(ref)==h,'different source key posting')
+        roots.append(ref)
     require(next(it,None) is None,'unexpected source group')
     require(all(type(t) is bytes and len(t) in (32,2*REF.size) for t in tape),'malformed posting branch')
     proof=tuple(t if len(t)==32 else (parse_ref(t[:REF.size]),parse_ref(t[REF.size:])) for t in tape)
     return list(posting.read(tuple(roots),lo,hi,latest,proof))
+
+
+def group_pins(pins,key,cut):
+    decoded=_decode(pins,cut) if pins else ()
+    require(pins or not cut,'unrequested empty-tree cut')
+    for _,pieces in decoded:
+        for v in pieces:
+            if v.head.lo<=(key,0)<=v.head.hi:
+                require(v.head.n==1 and v.head.lo==(key,0),'unopened potential source group')
+                yield v.head.body

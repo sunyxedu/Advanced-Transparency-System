@@ -5,8 +5,10 @@ from hashlib import sha256
 from random import Random
 
 from check_ordered_catalog_splice import three_runs,two_names
+import catalog_output_conditioned as raw_flat
 from external_prefix_caps import decode,encode
 import full_avl_catalog_control as flat
+import grouped_catalog_frontier as frontier
 from grouped_catalog_control import Grouped,query_packet,read_query,verify_grouped
 from ordered_catalog_receipt import digest,query_packet as flat_query,verify_query as flat_read
 from ordered_catalog_splice import leaf
@@ -43,7 +45,7 @@ def family(keys,dates):
                 roots,packet,work=archive.publish(roots,incoming)
                 claim=[digest(p.tree) for p in roots]
                 updated,verification=verify_grouped(at,pins,incoming,packet,mode=mode,claimed=claim)
-                assert all(work[k]==v for k,v in verification.items())
+                assert all(work[k]==v for k,v in verification.items() if not k.endswith('_evaluated'))
                 if packet:
                     tag,cut,heads=decode(packet)
                     if heads:
@@ -76,7 +78,18 @@ def family(keys,dates):
                             proof=flat_query(trees,key,a,b,latest=last)
                             result=flat_read(claim,key,a,b,proof,latest=last)
                         expect=[(i,rows[i].head.body) for i in range(a,b) if keys[i]==key]
-                        assert result==(expect[-1:] if last else expect)
+                        exact=expect[-1:] if last else expect
+                        assert result==exact
+                        hs=tuple(v for _,v in exact)
+                        if grouped:
+                            for outside in (False,True):
+                                light=frontier.query(trees,key,a,b,latest=last,posting_at=lambda v:archive.posts[v.head.body],external_atoms=outside)
+                                assert frontier.read(claim,key,a,b,light,latest=last,raw_digests=hs if outside else None)==exact
+                                if outside and hs:
+                                    rejected(lambda: frontier.read(claim,key,a,b,light,latest=last,raw_digests=(bytes(32),*hs[1:])))
+                        else:
+                            light=raw_flat.query(trees,key,a,b,exact[0][0] if last and exact else None,hs)
+                            assert raw_flat.read(claim,key,a,b,light,latest=last,raw_digests=hs)==exact
                         stats['historical_answers']+=1
         report[mode]=dict(stats)
     return report
