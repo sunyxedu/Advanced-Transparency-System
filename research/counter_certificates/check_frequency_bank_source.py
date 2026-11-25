@@ -25,6 +25,9 @@ from incidence_query import read,serve
 from multihead_repair_receiver import best_transport
 from ordered_catalog_cold_crossover import best,unpack
 from packed_digit_runs import require
+from ct_cold_disclosure import TreeHash
+from rank_page_cover import Directory
+import shared_window_genesis_head as compact_head
 from vindex_external_audit import SourceValues
 
 
@@ -185,6 +188,10 @@ def verify(case,n,threads,generate):
     if legacy.exists() and n==16:
         prior=json.loads(legacy.read_bytes())
         packed=best_transport(certificate)[0]
+        tree=Directory(TreeHash,True)
+        for body in job.records:
+            tree.append_leaf(TreeHash.leaf(body))
+        concise=compact_head.prove(job.original.trust.origin,job.original.signed,tree,n,job.original.notes,digest_only=True)
         with closing(SourceValues(job.original.archive,existing=True)) as store:
             for priced in prior['matched_issuances']:
                 e=priced['epoch'];t=job.dates[e-1]
@@ -195,7 +202,10 @@ def verify(case,n,threads,generate):
                 obj=[b'FQcold01',certificate,job.original.signed,[opening]]
                 frame,codec=best(obj,packed)
                 require(detached(case,[question],frame,compressed=True)==[signed_size,[hits]],'compressed cold query mismatch')
+                compact,c_codec=best([b'FQcold02',certificate,concise,[opening]],packed)
+                require(detached(case,question[:7],compact,compressed=True)==[signed_size,[hits]],'compact cold query mismatch')
                 matched.append(dict(end=t,returned=len(hits),frequency_bytes=len(frame),codec=codec,
+                                    compact_external_frequency_bytes=len(compact),compact_codec=c_codec,
                                     raw_replay_bytes=priced['raw_replay_bytes'],prior_ordered_bytes=min(priced['cold_compression'].values())))
     report=dict(image=image,receipt_bytes=len(certificate),receipt_sha256=sha256(certificate).hexdigest(),
                 original_parent_sha256=sha256(job.original.parent.read_bytes()).hexdigest(),
