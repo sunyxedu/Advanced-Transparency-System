@@ -110,7 +110,18 @@ def open_old(heads,specs,mode,evidence):
     return out
 
 
-def restore_columns(cfg,held,want,q,packet,*,approved_frames=None):
+def retained_prefix(cfg,start):
+    from external_prefix_caps import decode
+    epoch=cfg[9] if len(cfg)>9 else start
+    require(type(epoch) is int and 0<=epoch<=start,"raw cache beyond validated start")
+    cached=decode(Path(cfg[8]).read_bytes())
+    count=cfg[7][epoch-1] if epoch else 0
+    require(type(cached) is list and len(cached)==count and all(type(v) is bytes for v in cached),
+            "incomplete prior raw store")
+    return cached
+
+
+def restore_columns(cfg,held,want,q,packet,*,approved_frames=None,resident=False):
     tag,cert,profile,link,state,fields,bank,old_mode,old_proofs,bodies,raw_proof,previous = packet
     scope = roll.context(Trust(*cfg[0]))
     trust = Trust(*cfg[0])
@@ -148,14 +159,20 @@ def restore_columns(cfg,held,want,q,packet,*,approved_frames=None):
     witnessed = open_old(old_heads,specs,old_mode,old_proofs)
     positions = [[p for p,_ in witnessed.get(s,())]+list(fresh) for s,fresh in plan]
     used = sorted({p for ps in positions for p in ps})
-    require(type(bodies) is list and len(used)==len(bodies) and all(type(v) is bytes for v in bodies),
+    cached=retained_prefix(cfg,start) if resident else []
+    transmitted=[p for p in used if p>=len(cached)]
+    require(type(bodies) is list and len(transmitted)==len(bodies) and all(type(v) is bytes for v in bodies),
             "wrong original returned raw bodies")
-    raw = dict(zip(used,bodies,strict=True))
+    raw = dict(zip(transmitted,bodies,strict=True))
+    raw.update((p,cached[p]) for p in used if p<len(cached))
+    bodies=[raw[p] for p in used]
     hashes = {p:TreeHash.leaf(v) for p,v in raw.items()}
     for s,_ in plan:
         require(all(hashes[p]==h for p,h in witnessed.get(s,())),"wrong historical raw bytes")
     fresh,frames = [],[]
     for lo,t,cols,words,opaque,mapped in frame_material:
+        for p in mapped:
+            if p<len(cached) and p not in hashes: hashes[p]=TreeHash.leaf(cached[p])
         missing = [p for p in mapped if p not in hashes]
         require(len(words) == 32*len(missing),"wrong uncovered source leaf hash count")
         supplied = {p:words[32*i:32*i+32] for i,p in enumerate(missing)}
@@ -218,12 +235,8 @@ def raw_replay(cfg,held,want,questions,packet):
             and 0<=start<finish and all(a<b<=a+(1<<20) for a,b in zip([0,*dates[:-1]],dates)),
             "wrong raw recovery calendar")
     if tag==b"CGwarm01":
-        from external_prefix_caps import decode
-        cached=decode(Path(cfg[8]).read_bytes())
-        count=dates[start-1] if start else 0
-        require(type(cached) is list and len(cached)==count and all(type(v) is bytes for v in cached),
-                "incomplete previously retained raw prefix")
-        rows=cached+records(tape,layout,end-count)
+        cached=retained_prefix(cfg,start)
+        rows=cached+records(tape,layout,end-len(cached))
     else: rows = records(tape,layout,end)
     target,flat = authorization(cfg,trust,cert,profile,link,(finish,end))
     require(flat is None,"raw replay expects the original CARRY registration or public calendar")
@@ -317,6 +330,9 @@ def original_native_views(cfg,request,packet):
 
 def receive(cfg,request,packet):
     held,want,queries = request
+    if packet[0]==b"CGloc001":
+        _,cert,tag,*fields=packet
+        return restore_columns(cfg,held,want,queries,[tag,cert,*fields],resident=True)
     if packet[0]==b"CGquery1": return flat_queries(cfg,queries,packet)
     if packet[0]==b"CGboth01": return original_native_views(cfg,request,packet)
     return raw_replay(cfg,held,want,queries,packet) if packet[0] in (b"CGraw001",b"CGwarm01") else restore_columns(cfg,held,want,queries,packet)
