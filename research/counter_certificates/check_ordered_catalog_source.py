@@ -138,11 +138,14 @@ def prepare(case,end=None):
 
 def read_journal(data,trust,signed,notes,*,compact=False):
     r=Reader(data)
+    rule=trust.rules()
+    require(trust.parts[2]==2 and rule.initial_vm==fork_checkpoint.EMPTY_CHAIN,
+            'different original cumulative state-machine contract')
     require(r.take(8)==b'OCcat001' and r.take(32)==trust.raw_image and r.take(32)==trust.policy,
             'unapproved original source or policy')
     prior=r.take(32)
     epochs=r.number(4)
-    require(0<epochs<trust.rules().stride,'invalid source publication count')
+    require(0<epochs<rule.stride,'invalid source publication count')
     old_size=old_events=0
     views=[]
     for _ in range(epochs):
