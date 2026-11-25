@@ -100,8 +100,8 @@ def run(action):
         previous=verified_journal(db.host,db.images['ordinary'],db.receipts['ordinary'])
     else:
         source=folder/'receipt' if action=='new' else data.parent
-    receipt=source.read_bytes()
-    packed_receipt,_=best_transport(receipt)
+    receipt=source.read_bytes() if action!='screen' else b''
+    packed_receipt=best_transport(receipt)[0] if receipt else b''
     signed=origin.prove(data.trust.origin,data.signed,data.evidence_tree,end,data.notes,digest_only=True)
     raw_cache={}
     rows=[]
@@ -144,14 +144,23 @@ def run(action):
             sent=[data.raw[p] for p in ps]
             conditioned=derived.query(data.heads[epoch-1],key,lo,hi,ps[-1] if last and ps else None,
                                       [TreeHash.leaf(body) for body in sent])
-            choices=[]
-            for tag,proof in [(b'OCdirect',direct),(b'OCknown1',conditioned)]:
-                packet,codec=best([tag,receipt,signed,proof,sent],packed_receipt)
-                choices.append((len(packet),tag.decode(),packet,codec,len(proof)))
-            _,mode,packet,codec,proof_bytes=min(choices,key=lambda c:c[0])
-            profile['catalogue']=dict(**confirm(case,q,packet,'catalogue',local,expected),mode=mode,codec=codec,
-                                      source_proof_cbor=proof_bytes,context_receipt=len(receipt),
-                                      alternatives={tag:size for size,tag,_,_,_ in choices})
+            forms=[(b'OCdirect',direct),(b'OCknown1',conditioned)]
+            # Exact sufficient break-even in the separable wire (8 framing
+            # bytes); joint compression may do better or choose another arm.
+            suffix=min((8+len(best_transport([tag,signed,proof,sent])[0]),tag.decode()) for tag,proof in forms)
+            profile['separate_suffix_and_framing']=suffix[0]
+            profile['sufficient_max_receipt_bytes']={arm:profile[arm]['bytes']-suffix[0]-1
+                                                     for arm in ('raw','carry','bplus') if arm in profile}
+            if action=='new':
+                choices=[]
+                for tag,proof in forms:
+                    packet,codec=best([tag,receipt,signed,proof,sent],packed_receipt)
+                    choices.append((len(packet),tag.decode(),packet,codec,len(proof)))
+                _,mode,packet,codec,proof_bytes=min(choices,key=lambda c:c[0])
+                profile['catalogue']=dict(**confirm(case,q,packet,'catalogue',local,expected),mode=mode,codec=codec,
+                                          source_proof_cbor=proof_bytes,context_receipt=len(receipt),
+                                          separate_receipt_bytes=len(packed_receipt),
+                                          alternatives={tag:size for size,tag,_,_,_ in choices})
         (local/(action+'.json')).write_text(json.dumps(profile,indent=2)+'\n')
         rows.append(profile)
         print(name,[(k,profile[k]['bytes']) for k in ('raw','carry','bplus','catalogue') if k in profile],flush=True)
@@ -163,5 +172,5 @@ if __name__=='__main__':
         sys.stdout.buffer.write(encode(cold(sys.argv[2],decode(Path(sys.argv[3]).read_bytes()),sys.stdin.buffer.read())))
     else:
         p=argparse.ArgumentParser(description=__doc__)
-        p.add_argument('action',choices=('controls','bplus','new'))
+        p.add_argument('action',choices=('controls','bplus','screen','new'))
         run(p.parse_args().action)
