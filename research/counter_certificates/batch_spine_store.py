@@ -328,22 +328,10 @@ class Archive:
 
 
 def verify(journal,release,questions,proof):
+    from batch_spine_source import Cut, verify_cut
     fields,sides,windows,bodies,raw_sides=proof
     require(Release(*fields)==release and len(questions)==len(windows),"different historical publication request")
-    require(len(journal)==264 and journal[:8]==b"SpSrc001","unrecognized genuine spine source journal")
-    epochs,end=map(lambda off:int.from_bytes(journal[off:off+8],"big"),(104,112))
-    terminal=Release(epochs,end,int.from_bytes(journal[184:192],"big"),int.from_bytes(journal[192:200],"big"),
-                     journal[120:152],journal[152:184],journal[200:232])
-    require(0<=release.epoch<=epochs and release.end<=end and release.slots<=terminal.slots and
-            release.profile==terminal.profile,"invalid old spine scope")
-    path=iter(hashes(sides))
-    if release.epoch==epochs:
-        require(release==terminal and not sides,"different terminal spine head")
-    else:
-        def outside(a,n):
-            h=next(path,None);require(word(h),"missing original issue sibling");return h
-        h=visit(epochs+1,[(release.epoch,release.epoch+1)],outside,lambda _:release.digest(),issue_join)
-        require(h==journal[-32:] and next(path,None) is None,"different issued historical spine scope")
+    verify_cut(journal,Cut(*fields),sides)
     groups=[]
     for (k,lo,hi,latest),window in zip(questions,windows,strict=True):
         groups.append(tuple(read_window(release.head(),release.end,k,lo,hi,latest,window)))
