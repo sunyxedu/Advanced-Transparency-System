@@ -11,7 +11,7 @@ from backward_radix_nav import Navigation
 from backward_radix_nav_bank import write as write_bank
 from backward_radix_nav_literal import write as write_literal
 from backward_radix_nav_wire import bytes_for, integer, packed_values
-from backward_radix_rows import ZERO, digit_layout, fields, join, read, row_hash
+from backward_radix_rows import ZERO, digit_layout, join, read, row_hash
 from backward_radix_service import read_key
 from bench_vindex_dated_storage import Original, workload
 from bench_vindex_native_lifetime import native_queries, origin_gold
@@ -100,7 +100,9 @@ def stage(case):
     hits = hops = 0
     hist = {}
     try:
-        with (dest/"radix-answers").open("wb") as new_out, (dest/"vindex-answers").open("wb") as old_out:
+        with ((dest/"radix-answers").open("wb") as new_out,
+              (dest/"point-answers").open("wb") as point_out,
+              (dest/"vindex-answers").open("wb") as old_out):
             for epoch,key in ordinary:
                 val,proof,extra = original.lookup(epoch,key)
                 verify_lookup(old_roots[epoch],key,val,proof)
@@ -121,6 +123,8 @@ def stage(case):
                 assert opening[-1][1] == slot
                 wire = encode(opening)
                 new_out.write(pack(">I",len(wire))+wire)
+                named = encode(point)
+                point_out.write(pack(">I",len(named))+named)
                 request.extend(pack(">IQQH",epoch,seq,slot,len(key))+key)
                 semantic.update(encode([epoch,key,val]))
                 hops += len(opening)
@@ -139,6 +143,13 @@ def stage(case):
         file.write(pack(">8sQ",b"RdName01",bank[-1].slots-1))
         for name,slot in sorted((k,v) for k,v in arc.ids.items() if k is not None):
             file.write(pack(">QH",slot,len(name))+name)
+    with (dest/"values").open("wb") as file:
+        counts = bytes_for(max(body.count for body in arc.bodies))
+        file.write(pack(">8sQBB",b"RdVal001",len(bank),coord_width,counts))
+        for body in arc.bodies:
+            file.write(integer(0 if body.successor is None else arc.ids[body.successor],coord_width))
+            file.write(integer(body.count,counts))
+            file.write(body.post)
     capture = lambda row: arc.tables[row.seq-1]
     write_literal(dest/"literal",bank,1,capture)
     nav = Navigation()
@@ -146,11 +157,12 @@ def stage(case):
         nav.append(row.slot)
     wave = nav.write(dest/"wavelet",format="wavelet")
     full = save_full(dest,bank,arc.tables)
-    sizes = {key:(dest/key).stat().st_size for key in ("bank","coords","columns","full-index","full-words","names","pins","literal","wavelet")}
+    sizes = {key:(dest/key).stat().st_size for key in ("bank","coords","columns","full-index","full-words","names","values","pins","literal","wavelet")}
     (dest/"manifest.json").write_text(json.dumps(dict(case=case,raw_count=len(rows),signed_size=signed_size,
         state_rows=len(bank),registered_slots=bank[-1].slots,epochs=dates,queries=len(ordinary),hits=hits,
         misses=len(ordinary)-hits,wavelet=wave,full=full,file_bytes=sizes,hops=hops,hop_histogram=hist,
         semantic_sha256=semantic.hexdigest(),radix_answers_sha256=sha256((dest/"radix-answers").read_bytes()).hexdigest(),
+        point_answers_sha256=sha256((dest/"point-answers").read_bytes()).hexdigest(),
         vindex_answers_sha256=sha256((dest/"vindex-answers").read_bytes()).hexdigest(),
         source="Public raw signed prefix and approved reconstruction on the stock upstream VIndex issuance calendar. New large roots are locally computed."),
         indent=2)+"\n")
