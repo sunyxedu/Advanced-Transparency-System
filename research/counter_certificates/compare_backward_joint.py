@@ -16,6 +16,19 @@ from vindex_history import verify_raw_records
 from compact_manifest_projection import natural
 
 
+def local_split(start,n,domain):
+    if domain==b'RdCol001' and (start==0 or start>=8 and not start&(start-1)):
+        band=max(8,start)
+        if n>band:return band
+    return split_size(n)
+
+
+def local_root(values,domain,start):
+    if len(values)==1:return values[0]
+    k=local_split(start,len(values),domain)
+    return rd.join(domain,local_root(values[:k],domain,start),local_root(values[k:],domain,start+k))
+
+
 def recover(shape, values, sides, domain):
     """Canonical RFC complement for arbitrary selected slots. Each supplied position is used once."""
     require(shape>0 and values and all(type(i) is int and 0<=i<shape and rd.word(v) for i,v in values.items()),'bad disclosed cell')
@@ -25,7 +38,7 @@ def recover(shape, values, sides, domain):
             v=next(at,None);require(rd.word(v),'missing local frontier digest');return v
         if n==1:
             return values[a]
-        cut=split_size(n);mid=a+cut
+        cut=local_split(a,n,domain);mid=a+cut
         return rd.join(domain,walk(a,cut,[s for s in slots if s<mid]),walk(mid,n-cut,[s for s in slots if s>=mid]))
     root=walk(0,shape,sorted(values));require(next(at,None) is None,'unused local frontier digest')
     return root
@@ -35,9 +48,9 @@ def hidden(values, exposed, domain):
     sides=[]
     def walk(a,n,slots):
         if not slots:
-            sides.append(rd.vector_root(values[a:a+n],domain));return
+            sides.append(local_root(values[a:a+n],domain,a));return
         if n>1:
-            cut=split_size(n);mid=a+cut
+            cut=local_split(a,n,domain);mid=a+cut
             walk(a,cut,[v for v in slots if v<mid]);walk(mid,n-cut,[v for v in slots if v>=mid])
     walk(0,len(values),sorted(exposed))
     return b''.join(sides)
