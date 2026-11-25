@@ -73,15 +73,12 @@ def solve(plan,budgets):
             new=len(potential);potential.append(potential[tip]-len(ids));edges.append((new,tip,ids))
             tip=new
         left[t]=tip
-    for mask,ids in sorted(plan.suffix_groups.items(),key=lambda row:(-row[0].bit_count(),row[0])):
-        first=(mask&-mask).bit_length()-1
-        parent=right[first];new=len(potential)
+    for dates,ids in sorted(plan.suffix_dates.items(),key=lambda row:(-len(row[0]),row[0][0])):
+        parent=right[dates[0]];new=len(potential)
         potential.append(potential[parent]+len(ids));edges.append((parent,new,ids))
-        rem=mask
-        while rem:
-            bit=rem&-rem;i=bit.bit_length()-1
+        for i in dates:
             require(right[i]==parent,"non-laminar genuine right-edge content supports")
-            right[i]=new;rem-=bit
+            right[i]=new
     require(len(edges)<=3*E,"too many different original lifetime sets")
     graph=Residual(len(potential));needs=[0]*len(potential)
     inf=len(edges)+1
@@ -101,9 +98,9 @@ def solve(plan,budgets):
         keep.update(ids[:quantity])
     require(len(keep)==-score,"primal/dual native flow gap")
     prices=tuple(i for i,edge in enumerate(date_arcs) if edge is not None and edge[3]<inf)
-    mask=sum(1<<i for i in prices)
-    cover=sum(len(ids) for first,ids in plan.perfect_groups.items() if mask>>first)
-    cover+=sum(len(ids) for support,ids in plan.suffix_groups.items() if support&mask)
+    selected_dates=set(prices);last=max(prices,default=-1)
+    cover=sum(len(ids) for first,ids in plan.perfect_groups.items() if first<=last)
+    cover+=sum(len(ids) for dates,ids in plan.suffix_dates.items() if any(i in selected_dates for i in dates))
     require(cover-sum(budgets[i] for i in prices)==len(keep),"invalid original-date signed cardinality certificate")
     missing=plan.active_counts(keep)
     require(all(a<=b for a,b in zip(missing,budgets,strict=True)),"unmet original restore cap")
@@ -114,11 +111,11 @@ def singleton_suffixes(plan,budgets):
     """O(E) after populations are grouped: each nonperfect content lives at one original cut."""
     E=len(plan.dates)
     require(len(budgets)==E and all(type(x)is int and x>=0 for x in budgets)
-            and all(not mask&(mask-1) for mask in plan.suffix_groups),"unsupported singleton closure")
+            and all(len(s)==1 for s in plan.suffix_dates),"unsupported singleton closure")
     current=permanent=temporary=0;last=None;best=pos=0;mandatory=[]
     for i,b in enumerate(budgets):
         current+=len(plan.perfect_groups.get(i,()))
-        count=len(plan.suffix_groups.get(1<<i,()))
+        count=len(plan.suffix_dates.get((i,),()))
         extra=count-b
         permanent=max(permanent,current+min(extra,0))
         if current+extra+pos>best:best=current+extra+pos;last=i
@@ -128,9 +125,9 @@ def singleton_suffixes(plan,budgets):
     for first,ids in sorted(plan.perfect_groups.items()):
         take=min(remaining,len(ids));saved.update(ids[:take]);remaining-=take
         if not remaining:break
-    for i,needed in mandatory:saved.update(plan.suffix_groups[1<<i][-needed:])
+    for i,needed in mandatory:saved.update(plan.suffix_dates[i,][-needed:])
     require(not remaining and len(saved)==permanent+temporary==best,"wrong arithmetic native frontier")
     certificate=() if last is None else tuple([i for i,needed in mandatory if i<last]+[last])
     missing=plan.active_counts(saved)
     require(all(a<=b for a,b in zip(missing,budgets,strict=True)),"infeasible closed-form cache")
-    return Solution(frozenset(saved),certificate,tuple(missing),len(plan.perfect_groups)+len(plan.suffix_groups),0)
+    return Solution(frozenset(saved),certificate,tuple(missing),len(plan.perfect_groups)+len(plan.suffix_dates),0)

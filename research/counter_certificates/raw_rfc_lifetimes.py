@@ -2,6 +2,7 @@
 
 from array import array
 from collections import defaultdict
+from functools import cached_property
 
 from ct_cold_disclosure import TreeHash
 from packed_digit_runs import require
@@ -73,7 +74,7 @@ class RawPlan:
             if p+1==self.dates[date]:
                 forests.append(tuple(stack));date+=1
         require(len(self.canon)==self.perfect_count and date==epochs,"incomplete perfect calendar")
-        self.spine_starts=[0];self.nonperfect_masks={};self.root_ids=[];self.roots=[]
+        self.spine_starts=[0];self.nonperfect_dates=defaultdict(list);self.root_ids=[];self.roots=[]
         for t,(n,forest) in enumerate(zip(self.dates,forests,strict=True)):
             size,tail=forest[-1]
             for width,left in reversed(forest[:-1]):
@@ -81,22 +82,40 @@ class RawPlan:
                 logical=self.perfect_count+self.spine_starts[-1]+suffix_address(n,n-size,size)
                 require(logical==len(self.canon),"wrong original nonperfect ordinal")
                 tail=intern(TreeHash.join(self.values[left],self.values[tail]),n-size,size,left,tail,t)
-                self.nonperfect_masks[tail]=self.nonperfect_masks.get(tail,0)|(1<<t)
+                self.nonperfect_dates[tail].append(t)
             self.root_ids.append(tail);self.roots.append(self.values[tail])
             self.spine_starts.append(len(self.canon)-self.perfect_count)
         self.pin_ids=set(self.root_ids)
-        self.perfect_groups=defaultdict(list);self.suffix_groups=defaultdict(list)
+        self.perfect_groups=defaultdict(list);self.suffix_dates=defaultdict(list)
         for i,canonical in enumerate(self.canon):
             if i!=canonical or i in self.pin_ids:continue
             if i<self.perfect_count:self.perfect_groups[self.birth[i]].append(i)
-            else:self.suffix_groups[self.nonperfect_masks[i]].append(i)
+            else:self.suffix_dates[tuple(self.nonperfect_dates[i])].append(i)
+
+    @cached_property
+    def nonperfect_masks(self):
+        """Optional dense bit-vector projection for callers requiring it."""
+        return {i:sum(1<<t for t in dates) for i,dates in self.nonperfect_dates.items()}
+
+    @cached_property
+    def suffix_groups(self):
+        """Optional bit-vector support -> member IDs; the normal solver uses sparse actual occurrences."""
+        return {sum(1<<t for t in dates):ids for dates,ids in self.suffix_dates.items()}
 
     def native_terms(self):
         """Every unique raw term including pinned terms. Date runs are zero-based, both endpoints included."""
         last=len(self.dates)-1
         for i,h in enumerate(self.values):
             if i!=self.canon[i]:continue
-            rs=((self.birth[i],last),) if i<self.perfect_count else ranges(self.nonperfect_masks[i])
+            if i<self.perfect_count:rs=((self.birth[i],last),)
+            else:
+                seen=self.nonperfect_dates[i]
+                begin=previous=seen[0];segments=[]
+                for t in seen[1:]:
+                    if t!=previous+1:
+                        segments.append((begin,previous));begin=t
+                    previous=t
+                rs=tuple([*segments,(begin,previous)])
             a,b=rs[0] if len(rs)==1 else (None,None)
             yield i,h,a,b,rs
 
@@ -129,15 +148,15 @@ class RawPlan:
         live=0;per=[]
         for t in range(E):
             live+=totals[t];per.append(live)
-        for mask,ids in self.suffix_groups.items():
+        for dates,ids in self.suffix_dates.items():
             count=sum(i not in saved for i in ids)
-            while mask and count:
-                bit=mask&-mask;per[bit.bit_length()-1]+=count;mask-=bit
+            if count:
+                for date in dates:per[date]+=count
         return per
 
     def solve(self,budgets,*,method="auto"):
         from raw_rfc_laminar_flow import solve,singleton_suffixes
         require(method in ("auto","flow","singleton"),"unknown raw optimization method")
-        if method=="singleton" or method=="auto" and all(not m&(m-1) for m in self.suffix_groups):
+        if method=="singleton" or method=="auto" and all(len(d)==1 for d in self.suffix_dates):
             return singleton_suffixes(self,budgets)
         return solve(self,budgets)
