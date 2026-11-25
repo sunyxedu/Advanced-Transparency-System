@@ -8,6 +8,30 @@ from native_point_cache_gain import Jobs
 from packed_digit_runs import require
 
 
+def shared_floor(jobs, prepaid):
+    """Buy each still-shared address. Vertex-disjoint two-parent witnesses certify a storage lower bound."""
+    paid = set(prepaid)
+    shared = set()
+    used = set()
+    packing = []
+    for node, parents in enumerate(jobs.parents):
+        if node in paid:
+            continue
+        remaining = [v for v in parents if v not in paid]
+        if len(remaining) < 2:
+            continue
+        shared.add(node)
+        if node not in used:
+            unused = [v for v in remaining if v not in used]
+            if len(unused) >= 2:
+                triple = (node, unused[0], unused[1])
+                used.update(triple)
+                packing.append(triple)
+    # A removed binary gate can eliminate conflicts at itself and its two actual children.
+    lower = max(len(packing), (len(shared) + 2) // 3)
+    return shared, lower, packing
+
+
 def fringe_separator(jobs, paid):
     complete, _, _, _, _ = forest_problem(jobs, paid)
     shared = {v for v, parents in enumerate(jobs.parents)

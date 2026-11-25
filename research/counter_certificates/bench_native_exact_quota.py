@@ -11,7 +11,7 @@ from check_matched_vindex_pages import save_report
 from check_vindex_lifetime_cache import RAW
 from ct_cold_disclosure import TreeHash
 from native_block_slack import exact
-from native_forest_separator import optimize
+from native_forest_separator import optimize, shared_floor
 from native_consistency_cache import enumerate_consistency
 from packed_digit_runs import require
 from raw_priced_runs import Store, write
@@ -20,7 +20,7 @@ import raw_native_fringe_store as mixed_store
 from rfc_catalog_query import consistency_path, inclusion_path, verify_consistency, verify_inclusion
 
 
-def measure(case, core, guard_factor, all_words=False):
+def measure(case, core, guard_factor, all_words=False, shared=False):
     os.sched_setaffinity(0, {core})
     dates, rows, raw, origin_size, _, plan, _, jobs, normalizers, pins, _, graph_cpu, eligible, causal, scale, _ = problem(case, False, True)
     quota = 7 * len(causal) // 8
@@ -28,6 +28,10 @@ def measure(case, core, guard_factor, all_words=False):
         node for node in eligible if guard_factor and
         plan.span_size(node) >= guard_factor * (plan._first[node] + plan.span_size(node) + 1).bit_length()
     }
+    minimum = None
+    if shared:
+        require(not guard_factor and all_words, "the shared-address floor applies to the unrestricted native domain")
+        guard, minimum, _ = shared_floor(jobs, pins)
     started = process_time()
     if all_words:
         cost, selected, stats = optimize(jobs, quota - len(guard), pins | guard)
@@ -44,7 +48,7 @@ def measure(case, core, guard_factor, all_words=False):
         require(len(selected) == quota, "a positive supporting price requires spending the optimal quota")
 
     domain = "all-words" if all_words else "hard-quota"
-    folder = OUT / case / f"{domain}-guard-{guard_factor}"
+    folder = OUT / case / ("shared-floor" if shared else f"{domain}-guard-{guard_factor}")
     folder.mkdir(parents=True, exist_ok=True)
     file = folder / "words.cache"
     layout = native_store.write(plan, selected, file) if all_words else write(file, plan, selected)
@@ -72,7 +76,7 @@ def measure(case, core, guard_factor, all_words=False):
     certificate = dict(
         case=case, leaves=len(rows), original_signature_size=origin_size, epochs=len(dates), all_native=all_words,
         quota=quota, selected=len(selected), original_causal=len(causal), guard_factor=guard_factor,
-        guard_words=len(guard), paid_root_table_words=len(pins), all_size_pairs=pairs,
+        guard_words=len(guard), shared_separator_lower=minimum, paid_root_table_words=len(pins), all_size_pairs=pairs,
         attained=lower == cost, expected_fresh=cost / scale, lower_expected=float(lower / scale),
         scale=str(scale), cost=str(cost), lower=str(lower), dual_gap=str(Fraction(cost - lower)),
         all_position_worst=peak, worst_query=[dates[epoch], position],
@@ -90,5 +94,6 @@ if __name__ == "__main__":
     parser.add_argument("--core", type=int, required=True)
     parser.add_argument("--guard-factor", type=int, default=0)
     parser.add_argument("--all-words", action="store_true")
+    parser.add_argument("--shared-floor", action="store_true")
     args = parser.parse_args()
-    measure(args.case, args.core, args.guard_factor, args.all_words)
+    measure(args.case, args.core, args.guard_factor, args.all_words, args.shared_floor)
