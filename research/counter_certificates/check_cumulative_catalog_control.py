@@ -7,6 +7,7 @@ from contextlib import ExitStack
 from hashlib import sha256
 import json
 import os
+from pathlib import Path
 from types import SimpleNamespace
 
 from bench_split_native_service import opened
@@ -104,7 +105,7 @@ def response(trust,ask,wire):
     return tuple(hits)
 
 
-def run(case):
+def run(case,incidence=False):
     loc,dates,raw_rows,raw,posts,_,pins = load(case)
     plan = NativePlan(loc)
     require(plan.roots == pins,'unrelated native map history')
@@ -123,6 +124,8 @@ def run(case):
     folder = OUT/case
     sums = Counter()
     golden = sha256()
+    matched_answers = []
+    transport = Counter()
     with ExitStack() as st:
         provider = opened(st,Original(loc,True))
         db = opened(st,Archive(SIDE/(case+'-16'),loc,'rank-local',leaf_hashes=False,mapped=True,meter=False))
@@ -163,6 +166,17 @@ def run(case):
                     tag,wire = min(variants,key=lambda x:len(ZIP.compress(x[1])))
                     held = min(len(ZIP.compress(encode(decode(w)[2:]))) for _,w in variants) if lo != hi else 0
                     require(response(enrolled,ask,wire) == ps,'matched old window was not authenticated')
+                    if incidence:
+                        from check_carry_splice_source import compress
+                        # Both directories get the same whole-response CBOR/Zstd-3/Zstd-19 selection.
+                        if lo == hi:
+                            price = len(compress([b'',[],b''])[0])
+                        else:
+                            price,winner,chosen = min((len(compress(decode(v)[2:])[0]),tag,v) for tag,v in variants)
+                            require(response(enrolled,ask,chosen) == ps,'cheapest original response did not verify')
+                            transport['chosen_'+winner] += 1
+                        transport['held_complete_bytes'] += price
+                        matched_answers.append([len(ps),sha256(encode([list(ps),tuple(TreeHash.leaf(r) for r in rows)])).digest()])
                     if e == selected[0] or e == selected[-1]:
                         for _,w in variants:
                             require(response(enrolled,ask,w) == ps,'native control variant disagrees')
@@ -175,14 +189,24 @@ def run(case):
             'cumulative and ordered controls did not compare the same source bodies and raw openings')
     result = dict(case=case,source_rows=len(raw_rows),epochs=len(dates),requests=len(selected)*len(names)*4,
                   ordinary_witness_files_with_postings=physical,matched=dict(sums),requested_answers=golden.hexdigest())
-    save_report(folder/'cumulative-native.json',result)
-    print(case,result['requests'],sums['complete_zstd_bytes'],physical,flush=True)
+    if incidence:
+        dest = Path('tmp/incidence-directory-2026-11-25')/case
+        result['held_transport'] = dict(transport)
+        result['body_commitments'] = sha256(encode(matched_answers)).hexdigest()
+        prior = json.loads((dest/'report.json').read_bytes())
+        require(result['body_commitments'] == prior['arms']['frequency']['windows']['answers'],
+                'different authenticated response cohort under original VIndex')
+        save_report(dest/'vindex.json',result)
+    else:
+        save_report(folder/'cumulative-native.json',result)
+    print(case,result['requests'],transport.get('held_complete_bytes',sums['complete_zstd_bytes']),physical,flush=True)
 
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('case',choices=('go','go49152','sabre','argon'))
     cli.add_argument('--core',type=int,default=min(os.sched_getaffinity(0)))
+    cli.add_argument('--incidence',action='store_true')
     args = cli.parse_args()
     os.sched_setaffinity(0,{args.core})
-    run(args.case)
+    run(args.case,args.incidence)
