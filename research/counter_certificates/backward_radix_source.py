@@ -88,7 +88,7 @@ def verify_cut(journal,cut,path):
     return cut
 
 
-def bind(journal,trust,signature,notes):
+def bind(journal,trust,signature,notes,*,compact=False):
     r=Reader(journal)
     require(r.take(8)==b'RdSrc001' and trust.parts[2]==2 and trust.rules().initial_vm==EMPTY_CHAIN and
             r.take(32)==trust.raw_image and r.take(32)==trust.policy,'wrong approved original issuer or policy')
@@ -96,13 +96,18 @@ def bind(journal,trust,signature,notes):
     seq=r.number(8);slots=r.number(8);r.take(64);r.done()
     require(0<epochs<trust.rules().stride and 1<=slots<=seq and
             parent==sha256(source_journal(trust.policy,n,epochs,chain)).digest(),'wrong original CARRY parent journal')
-    external,_=signed_link(trust.origin,signature,SimpleNamespace(size=n,raw=raw),notes)
+    if compact:
+        from shared_window_genesis_head import read_digest
+        external,_=read_digest(trust.origin,n,raw,signature,notes)
+    else:
+        external,_=signed_link(trust.origin,signature,SimpleNamespace(size=n,raw=raw),notes)
     return external
 
 
 class SlowDirectory:
     """Read immutable prior rows to determine a table independently of the guest's mutable latest cells."""
-    def __init__(self):
+    def __init__(self, observe=None):
+        self.observe=observe
         self.raw_slots=[(None,None)]
         self.slot_ids={}
         self.sorted=[]
@@ -129,6 +134,8 @@ class SlowDirectory:
             low+=width
         last=hashed(b'RdRow001',pack('>QQQ',len(self.rows)+1,slot,self.slots),body,ordered(columns,b'RdCol001'))
         self.rows.append((slot,last))
+        if self.observe is not None:
+            self.observe(slot,(name,following,posts.count,posts.root()),body,last)
 
     def append(self,groups):
         dirty=set()
@@ -164,14 +171,14 @@ def cut_path(history,idx):
     return tuple(sides)
 
 
-def prepare(case,n):
+def prepare(case,n,*,observe=None):
     original=original_input(case,n)
     expected=original.expected
     r=Reader(expected);require(r.take(8)==b'FQsrc001','wrong checked original fixture')
     image=r.take(32);policy=r.take(32);parent=r.take(32);epochs=r.number(4)
     require(image==original.original.trust.raw_image and policy==original.original.trust.policy and
             parent==sha256(original.original.prior).digest() and epochs==len(original.dates),'unbound source input preparation')
-    directory=SlowDirectory()
+    directory=SlowDirectory(observe)
     cuts=[directory.cut(0,0,TreeHash.empty,EMPTY_CHAIN)]
     history=Directory(IssueHash,True)
     history.append_leaf(cuts[0].leaf())
