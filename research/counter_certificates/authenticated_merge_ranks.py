@@ -154,6 +154,17 @@ class Merge:
         return self._make([bisect_left(keys,(lo,)) for keys in self.keys],
                           [bisect_left(keys,(hi,)) for keys in self.keys],parent)
 
+    def latest(self, lo, hi, *, parent=None):
+        require(lo <= hi, 'invalid latest request')
+        if lo == hi:
+            return [[], [] if parent is not None else None]
+        cut = [bisect_left(keys,(hi,)) for keys in self.keys]
+        packet = self._make(cut,cut,None)
+        if parent is not None:
+            before = [keys[i-1] for keys,i in zip(self.keys,cut,strict=True) if i]
+            packet[1] = parent.open(sum(cut)-1,sum(cut))[1] if before and max(before)[0]>=lo else []
+        return packet
+
     def _make(self, left, right, parent):
         parts = []
         for a,b,child in zip(left,right,self.children,strict=True):
@@ -195,14 +206,15 @@ class Merge:
         return [opened,side,guards]
 
 
-def verify_window(pins, request, packet, *, key=lambda row:row, parent=None):
+def verify_window(pins, request, packet, *, key=lambda row:row, parent=None, source_leaf=TreeHash.leaf):
     kind, lo, hi = request
-    require(kind in ('rank','key') and lo <= hi and all(uint(n) and type(root) is bytes and len(root)==32
-            for n,root in pins), 'invalid merge request or source pin')
+    require(kind in ('rank','key','latest') and lo <= hi and all(uint(n) and type(root) is bytes and len(root)==32
+            and (n or root==TreeHash.empty) for n,root in pins), 'invalid merge request or source pin')
     if kind == 'rank':
         require(uint(lo) and uint(hi) and hi<=sum(n for n,_ in pins),'out-of-range global rank')
     if parent is not None:
-        require(parent[0]==sum(n for n,_ in pins) and type(parent[1]) is bytes and len(parent[1])==32,
+        require(parent[0]==sum(n for n,_ in pins) and type(parent[1]) is bytes and len(parent[1])==32
+                and (parent[0] or parent[1]==TreeHash.empty),
                 'wrong proposed complete cardinality')
     if lo == hi:
         require(packet==[[], [] if parent is not None else None], 'nonempty vacuous rank proof')
@@ -211,8 +223,9 @@ def verify_window(pins, request, packet, *, key=lambda row:row, parent=None):
     runs, ranks, start_bounds, end_bounds = [], [0,0], [[],[]], [[],[]]
     for s,((n,root),(a,b,opened)) in enumerate(zip(pins,packet[0],strict=True)):
         require(uint(a) and uint(b) and a<=b<=n, 'invalid claimed local ranks')
+        require(kind!='latest' or a==b,'latest opens only a predecessor cut')
         first,stop = max(0,a-1),min(n,b+1)
-        rows = verify_open((n,root),first,stop,opened)
+        rows = verify_open((n,root),first,stop,opened,source_leaf)
         def entry(at):
             return s,at,rows[at-first]
         for at,bound in ((a,start_bounds),(b,end_bounds)):
@@ -227,11 +240,20 @@ def verify_window(pins, request, packet, *, key=lambda row:row, parent=None):
         require(uint(lo) and uint(hi) and [lo,hi] == ranks, 'incorrect global coranks')
         for left,right in (start_bounds,end_bounds):
             require(not left or not right or max(left)<min(right), 'overlapping input sides of rank cut')
-    else:
+    elif kind == 'key':
         for pivot,(left,right) in ((lo,start_bounds),(hi,end_bounds)):
             require(all(x[0] < pivot for x in left) and all(pivot <= x[0] for x in right),
                     'incomplete authenticated key window')
-    all_rows = list(merge(*runs,key=lambda e:order(e,key)))
+    if kind == 'latest':
+        left,right = start_bounds
+        require(all(v[0]<hi for v in left) and all(hi<=v[0] for v in right),
+                'incorrect upper predecessor cut')
+        winner = max(left,default=None)
+        all_rows = [] if winner is None or winner[0]<lo else [(winner[1],winner[2],winner[3])]
+        if all_rows:
+            ranks[0] -= 1
+    else:
+        all_rows = list(merge(*runs,key=lambda e:order(e,key)))
     if parent is not None:
         require(parent[0] == sum(n for n,_ in pins) and packet[1] is not None,
                 'wrong claimed merge cardinality or missing parent proof')
@@ -244,7 +266,7 @@ def verify_window(pins, request, packet, *, key=lambda row:row, parent=None):
     return all_rows
 
 
-def verify_refutation(pins, parent, at, packet, *, key=lambda row:row):
+def verify_refutation(pins, parent, at, packet, *, key=lambda row:row, source_leaf=TreeHash.leaf):
     """Acceptance proves this materialized parent disagrees with its true children."""
     n = sum(count for count,_ in pins)
     require(parent[0] == n and uint(at) and at<n, 'wrong challenged parent size or rank')
@@ -265,7 +287,7 @@ def verify_refutation(pins, parent, at, packet, *, key=lambda row:row):
         require(uint(s) and s < len(pins) and s not in used and uint(i) and i<pins[s][0],
                 'unlicensed or repeated child guard')
         used.add(s)
-        row = verify_open(pins[s],i,i+1,fact)[0]
+        row = verify_open(pins[s],i,i+1,fact,source_leaf)[0]
         boundary = order((s,i,row),key)
         require(candidate < boundary if side else boundary < candidate, 'wrong strict rank inequality')
         mass += pins[s][0]-i if side else i+1

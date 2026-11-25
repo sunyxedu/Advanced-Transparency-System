@@ -21,6 +21,11 @@ def main():
         verify_inclusion(guessed,0,leaf,old.pin[1],path)
     certificate=make(old.cut,ps,1,counted=True)
     require(open_old(old.pin[1],0,16,certificate).known_count==4,'wrong registered source count')
+    alternate=lambda row: TreeHash.leaf(b'custom'+row)
+    tagged=Sequence((b'a',b'b'),alternate)
+    typed=Merge((tagged,))
+    require(verify_window([tagged.pin],('latest',b'a',b'z'),typed.latest(b'a',b'z'),source_leaf=alternate)
+            ==[(0,1,b'b')],'failed to preserve the licensed input leaf domain')
     options=((),(b'a',),(b'b',),(b'a',b'a'),(b'a',b'b'),(b'b',b'b'))
     two=0
     for parts in product(options,repeat=2):
@@ -38,6 +43,9 @@ def main():
         pins=[a.pin for a in arrays]
         oracle=sorted((value,s,i) for s,data in enumerate(raw) for i,value in enumerate(data))
         require([split_token(b) for b in parent.rows]==[(s,i,v) for v,s,i in oracle],'wrong actual full merge')
+        for lo,hi in ((b'a',b'c'),(b'a',b'b'),(b'b',b'c'),(b'z',b'zz'),(b'b',b'b')):
+            latest=verify_window(pins,('latest',lo,hi),merged.latest(lo,hi,parent=parent),parent=parent.pin)
+            require(latest==[(s,i,v) for v,s,i in oracle if lo<=v<hi][-1:],'wrong authenticated latest')
         views+=1
         splits=list(product(*(range(len(x)+1) for x in raw)))
         for at in range(len(oracle)+1):

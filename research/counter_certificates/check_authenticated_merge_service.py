@@ -162,16 +162,20 @@ def receiver(blob, expected_names, expected_request, origin, note, operator, off
         require(size is not None,'unspecified native count')
         pins.append((size,v))
     kind,lo,hi=request
-    wanted=('rank',lo,hi) if kind=='rank' else ('key',be(lo),be(hi))
+    require(kind in ('key','rank','latest'),'unregistered query type')
+    wanted=('rank',lo,hi) if kind=='rank' else (kind,be(lo),be(hi))
     got=verify_window(pins,wanted,evidence,parent=new_pin)
     positions=sorted({int.from_bytes(v,'big') for _,_,v in got})
     raw_check(end,rawroot,positions,raw_wire)
     return got,dict(external_size=external,stock=stock)
 
 
-def ordinary_window(source,positions,end,lo,hi):
+def ordinary_window(source,positions,end,lo,hi,latest=False):
     """Direct prior value-root window without a registered ordinal count."""
     a,b=bisect_left(positions,lo),bisect_left(positions,hi)
+    expected=positions[a:b][-1:] if latest else positions[a:b]
+    if latest:
+        a = b
     first,stop=max(0,a-1),min(len(positions),b+1)
     hidden, ops=[],bytearray()
     def outside(i,n):
@@ -181,7 +185,7 @@ def ordinary_window(source,positions,end,lo,hi):
     before=positions[a-1] if a else None
     after=positions[b] if b<len(positions) else None
     proof=Opening(before,tuple(positions[a:b]),after,tuple(hidden),bytes(ops))
-    require(tuple(verify_positions(source.pin[1],0,end,lo,hi,False,proof))==tuple(positions[a:b]),
+    require(tuple(verify_positions(source.pin[1],0,end,lo,hi,latest,proof))==tuple(expected),
             'strong original posting-window control rejected')
     return [before,positions[a:b],after,hidden,bytes(ops)]
 
@@ -226,18 +230,20 @@ def native(case):
                 credentials.append([name,v,p,count])
             floor = end//2
             windows = []
-            for kind,lo,hi in (('key',floor,min(end,floor+257)),('key',end-1,end),
+            for kind,lo,hi in (('key',floor,min(end,floor+257)),('key',end-1,end),('latest',0,end),
                                ('rank',model.length//2,model.length//2+1)):
-                ranged = kind=='key'
+                ranged = kind!='rank'
                 request = [kind,lo,hi]
-                wanted = ('key',be(lo),be(hi)) if ranged else ('rank',lo,hi)
-                generate = model.key_window if ranged else model.rank_window
+                wanted = (kind,be(lo),be(hi)) if ranged else ('rank',lo,hi)
+                generate = {'rank':model.rank_window,'latest':model.latest,'key':model.key_window}[kind]
                 p = generate(*wanted[1:],parent=parent)
                 got = verify_window([s.pin for s in model.children],wanted,p,parent=parent.pin)
                 expected = sorted((v,j,i) for j,ps in enumerate(arrays) for i,v in enumerate(ps)
                                   if not ranged or lo<=v<hi)
                 if not ranged:
                     expected=expected[lo:hi]
+                elif kind=='latest':
+                    expected=expected[-1:]
                 require([(int.from_bytes(v,'big'),j,i) for j,i,v in got]==expected,
                         'cold merged historical raw window differs from original map')
                 originals = sorted({v for v,_,_ in expected})
@@ -255,7 +261,7 @@ def native(case):
                 virtual = bill([source_attach,None,request,generate(*wanted[1:]),raw_wire])
                 stock_wire = None
                 if ranged:
-                    direct=[ordinary_window(s,ps,end,lo,hi) for s,ps in zip(model.children,arrays,strict=True)]
+                    direct=[ordinary_window(s,ps,end,lo,hi,kind=='latest') for s,ps in zip(model.children,arrays,strict=True)]
                     stock_wire=bill([no_counts,request,direct,raw_wire])
                 windows.append(dict(request=request,rows=len(got),unique_originals=len(originals),
                                     native_projection=bill(p),raw_originals=bill(raw_wire),cold_with_materialized=bill(packet),
