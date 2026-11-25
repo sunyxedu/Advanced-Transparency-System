@@ -40,18 +40,9 @@ class Choice:
     before: object
 
 
-def cheapest(left,right,height):
-    """Any feasible cover refines coarsest. A DAG edge keeps one old node in one aligned slot."""
-    base = coarsest(left,right)
-    n = sum(v.head.n for _,v in base)
-    require(type(height) is int and height >= 0 and (max(0,n-1)).bit_length() <= height,
-            'requested height cannot hold original rows')
-    extent = endpoint(base)
-    if (max(0,extent-1)).bit_length() <= height:
-        return base
+def cursor_frontier(base,n,height):
+    """A prefix state keeps each undominated pair of cursor and paid word count."""
     limit = 1 << height
-    if limit == n:
-        return exact_fit(base)
     choices = defaultdict(list)
     first = 0
     for side,root in base:
@@ -81,11 +72,75 @@ def cheapest(left,right,height):
                 row = states.setdefault(stop,{})
                 if end not in row or prev.count+1 < row[end].count:
                     row[end] = Choice(prev.count+1,(side,v),prev)
-    current = min(states[n].values(),key=lambda x:x.count)
+    return min(states[n].values(),key=lambda x:x.count)
+
+
+def split_frontier(base,n,height,budget):
+    """At exact split cost keep only the earliest aligned end at each actual source prefix."""
+    incoming = defaultdict(list)
+    place = 0
+    for side,root in base:
+        stack = [(root,place,0,0)]
+        place += root.head.n
+        while stack:
+            v,i,left_steps,depth = stack.pop()
+            if v.head.height <= height:
+                incoming[i+v.head.n].append((i,left_steps,side,v))
+            if depth < budget and v.left is not None:
+                stack.append((v.right,i+v.left.head.n,0,depth+1))
+                stack.append((v.left,i,left_steps+1,depth+1))
+    possible = sorted(incoming)
+    limit = 1 << height
+    tables = []
+    for cost in range(budget+1):
+        row = {0:(0,None)} if cost == 0 else {}
+        tables.append(row)
+        for stop in possible:
+            best = None
+            for i,d,side,v in incoming[stop]:
+                if d > cost or i not in tables[cost-d]:
+                    continue
+                start,previous = tables[cost-d][i]
+                end = aligned_end(start,v.head.height)
+                if end+n-stop <= limit and (best is None or end < best[0]):
+                    best = end,Choice(cost,(side,v),previous)
+            if best is not None:
+                row[stop] = best
+        if n in row:
+            return row[n][1]
+    return None
+
+
+def refine_height(base,height):
+    """Solve for arbitrary proven base pieces, including fresh individual source rows."""
+    n = sum(v.head.n for _,v in base)
+    require(type(height) is int and height >= 0 and (max(0,n-1)).bit_length() <= height,
+            'requested height cannot hold original rows')
+    extent = endpoint(base)
+    if (max(0,extent-1)).bit_length() <= height:
+        return base
+    limit = 1 << height
+    if limit == n:
+        return exact_fit(base)
+    threshold = min(n-len(base),limit-n)
+    budget = 1
+    while True:
+        current = split_frontier(base,n,height,min(budget,threshold))
+        if current is not None:
+            break
+        if budget >= threshold:
+            current = cursor_frontier(base,n,height)
+            break
+        budget *= 2
     path = []
-    while current.piece is not None:
+    while current is not None and current.piece is not None:
         path.append(current.piece)
         current = current.before
     path.reverse()
     require((endpoint(path)-1).bit_length() <= height, 'infeasible selected native shape')
     return path
+
+
+def cheapest(left,right,height):
+    """Any feasible two-source cover refines their coarsest certified sorted pieces."""
+    return refine_height(coarsest(left,right),height)
