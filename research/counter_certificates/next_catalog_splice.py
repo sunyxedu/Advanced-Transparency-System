@@ -78,22 +78,28 @@ def refine(first,cut):
     return pieces,best.units
 
 
-def layout(first,cut):
-    chosen,units = refine(first,cut)
-    top,run = [],[]
+def units_for(chosen,cut):
+    groups,run = [],[]
     previous = None
     for _,v in chosen:
         dirty = cut(v.head.lo,v.head.hi)
         if run and (dirty or cut(previous,v.head.lo)):
-            top.append(assemble(run))
+            groups.append(run)
             run = []
         if dirty:
-            top.append(v)
+            groups.append([v])
         else:
             run.append(v)
         previous = v.head.hi
     if run:
-        top.append(assemble(run))
+        groups.append(run)
+    return groups
+
+
+def layout(first,cut):
+    chosen,units = refine(first,cut)
+    groups = units_for(chosen,cut)
+    top = [assemble(group) for group in groups]
     require(len(top) == units,'wrong number of protected sorted output spans')
     current = assemble(top)
     require(current.head.height <= (endpoint(first)-1).bit_length()+2,
@@ -117,13 +123,16 @@ def solve(left,right,next_root):
             count += 1
         else:
             predecessors[v.head.lo] = predecessors[v.head.hi] = count
-    current,one,units = layout(coarsest(left,right),lambda lo,hi:predecessors[hi] > predecessors[lo])
+    def cut(lo,hi):
+        return predecessors[hi] > predecessors[lo]
+    current,one,units = layout(coarsest(left,right),cut)
     final,two = splice(current,next_root)
     forced = len(all_pieces)-3
     actual = len(one)+len(two)-2
     require(actual == forced+units+1, 'unaccounted origin or intermediate connectors')
     return current,final,one,two,dict(total_joins=actual,unavoidable_original_splits=forced,
-                                      intermediate_units=units,first_pieces=len(one),next_pieces=len(two))
+                                      intermediate_units=units,first_pieces=len(one),next_pieces=len(two),
+                                      run_lengths=[len(group) for group in units_for(one,cut)])
 
 
 def causal(left,right):

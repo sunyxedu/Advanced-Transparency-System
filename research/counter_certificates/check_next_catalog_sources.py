@@ -17,10 +17,11 @@ from check_matched_vindex_pages import save_report
 from external_prefix_caps import decode, encode
 from issued_catalog_splice import multiway
 from next_catalog_splice import causal, solve
-from ordered_catalog_receipt import digest,merge_packet,proposed_packet,verify_merge,verify_proposed
-from ordered_catalog_splice import splice
+from ordered_catalog_receipt import certified_pieces,digest,merge_packet,proposed_packet,verify_merge,verify_proposed
+from ordered_catalog_splice import assemble,parent,splice
 from packed_digit_runs import require
 from rank_page_batches import Ed25519
+from two_catalog_receipts import both_from_cut, common_cut, hinted, read_hinted
 from vindex_external_audit import SourceValues
 
 
@@ -33,9 +34,20 @@ def read(trust,msg,sig,indices,body):
     require(0 <= k < len(peaks) and j == k+2 and i == k+1 and j < len(peaks),
             'unrelated old adjacent chronological scopes')
     flag,mid,root,h1,h2,one,two = decode(body)
-    v = verify_merge if flag == 0 else verify_proposed
-    require(flag in (0,1),'wrong old merge shape')
-    _,a = v([peaks[i],peaks[j]],one,result=mid,height=h1)
+    require(flag in (0,1,2,3),'wrong old merge shape')
+    if flag == 3:
+        pieces = certified_pieces([peaks[i],peaks[j]],one)
+        pairs = [parent(x,y) for x,y in zip(pieces[::2],pieces[1::2])]
+        if len(pieces)%2:
+            pairs.append(pieces[-1])
+        root1 = assemble(pairs)
+        require(digest(root1) == mid and root1.head.height <= h1,'bad deterministic paired layout')
+        a = len(pieces)
+    elif flag == 2:
+        _,a = read_hinted([peaks[i],peaks[j]],one,mid,h1)
+    else:
+        v = verify_merge if flag == 0 else verify_proposed
+        _,a = v([peaks[i],peaks[j]],one,result=mid,height=h1)
     _,b = verify_merge([mid,peaks[k]],two,result=root,height=h2)
     return a+b-4
 
@@ -72,18 +84,33 @@ def run(case,mode,maximum,calls):
             require([digest(x) for x in (a,b,c)] == [pins[i] for i in point],'wrong published peak material')
             opt,final,a1,a2,cert = solve(a,b,c)
             z_opt = cert['total_joins']-2
+            shared = common_cut(a,b,c)
+            base_pins = [digest(v) for v in (a,b,c)]
             item = dict(epoch=e+1,indices=point,sizes=[x.head.n for x in (a,b,c)],
-                        three_way_pieces=cert['unavoidable_original_splits']+3,arms={})
+                        three_way_pieces=cert['unavoidable_original_splits']+3,
+                        common_three_source_bytes=len(shared),common_three_source_zstd=len(ZIP.compress(shared)),arms={})
             for arm in stats:
                 if arm == 'two-stage':
                     mid,end,one,two = opt,final,a1,a2
                 else:
                     mid,one = splice(a,b) if arm == 'minimum-height' else causal(a,b)
                     end,two = splice(mid,c)
-                flag = int(arm != 'minimum-height')
-                w = proposed_packet(a,b,one,mid) if flag else merge_packet(a,b,one)
-                body = encode([flag,digest(mid),digest(end),mid.head.height,end.head.height,w,merge_packet(mid,c,two)])
+                if arm == 'minimum-height':
+                    versions = [(0,merge_packet(a,b,one))]
+                else:
+                    sizes = cert['run_lengths'] if arm == 'two-stage' else [2]*(len(one)//2)+([1] if len(one)%2 else [])
+                    versions = [(1,proposed_packet(a,b,one,mid)),(2,hinted(a,b,one,sizes))]
+                    if len(sizes) in (1,len(one)):
+                        versions.append((0,merge_packet(a,b,one)))
+                    if sizes == [2]*(len(one)//2)+([1] if len(one)%2 else []):
+                        versions.append((3,merge_packet(a,b,one)))
+                second = merge_packet(mid,c,two)
+                bodies = [encode([flag,digest(mid),digest(end),mid.head.height,end.head.height,w,second])
+                          for flag,w in versions]
+                body = min(bodies,key=lambda w:len(ZIP.compress(w)))
                 opened_splits = read(trust,msg,sig,point,body)
+                require(both_from_cut(base_pins,shared,arm) == (digest(mid),digest(end),opened_splits),
+                        'single joint disclosure failed to reproduce both declared ordered roots')
                 require(opened_splits == len(one)+len(two)-4 and opened_splits >= z_opt
                         and (arm != 'causal' or 2*opened_splits <= 3*z_opt),'false two-stage old-root price')
                 info = dict(splits=opened_splits,joins=opened_splits+2,first_pieces=len(one),second_pieces=len(two),
