@@ -17,13 +17,17 @@ def untouched(n, added):
 
 
 def carries(peaks, incoming, mode, *, split=None, finished=None):
-    require(mode in ('splice','perfect','patricia','cartesian'), 'unknown ordered catalogue merge plan')
+    require(mode in ('splice','perfect','patricia','cartesian','avl','avl-runs','avl-batched'),
+            'unknown ordered catalogue merge plan')
     work = 0
     stack = list(peaks)
-    if mode in ('patricia','cartesian'):
+    if mode not in ('splice','perfect'):
         from catalog_splice_controls import patricia, cartesian
+        from grouped_catalog_control import avl_catalog, avl_runs
+        from catalog_run_balancing import avl_batched
         from ordered_catalog_splice import parent
-        control = patricia if mode == 'patricia' else cartesian
+        control = {'patricia':patricia,'cartesian':cartesian,'avl':avl_catalog,'avl-runs':avl_runs,
+                   'avl-batched':avl_batched}[mode]
         def counted(a,b):
             nonlocal work
             work += 1
