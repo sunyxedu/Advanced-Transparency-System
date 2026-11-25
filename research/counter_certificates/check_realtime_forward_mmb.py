@@ -60,7 +60,7 @@ def heights(n):
     return [i+((n+1)>>i & 1) for i in reversed(range((n+1).bit_length()-1))]
 
 
-def memberships(leaves, roots, dates):
+def memberships(rows, leaves, roots, dates):
     from functools import cache
     @cache
     def sub(start, h):
@@ -92,7 +92,7 @@ def memberships(leaves, roots, dates):
                 for newer in after:
                     value = merkle_join(value,newer)
                 return value == roots[32*(n-1):32*n]
-            require(check(leaves[index]) and not check(bytes(x^1 for x in leaves[index])),
+            require(check(TreeHash.leaf(rows[index])) and not check(TreeHash.leaf(rows[index]+b'\0')),
                     'historical native membership failed or accepted a changed original leaf')
             samples.append((n,index,len(siblings)+int(j!=0)+len(after)))
     return samples
@@ -152,7 +152,7 @@ def run(case):
         rfc_commitments.update(result)
         max_extra = max(max_extra,reused.work-prev)
         max_reads = max(max_reads,reused.source_reads-reads)
-    old = memberships(leaves,oracle,dates)
+    old = memberships(rows,leaves,oracle,dates)
     last = len(rows)+1
     height = last.bit_length()-1
     obligatory = 3*(last-1)+1-last.bit_count()-height-height*(height+1)//2
