@@ -131,9 +131,12 @@ def encode_frame(old,end,groups,update,raw):
         if action is None:data.append(0)
         else:
             slot,g,n,parts=action
+            mark='existing_begin' not in at
+            if mark:at['existing_begin']=len(data)
             data.append(1);at.setdefault('old_slot',len(data)+7);data.extend(pack('>QQQ',slot,g,n))
             if parts:at.setdefault('old_posting',len(data))
             data.extend(parts)
+            if mark:at['existing_end']=len(data)
     if oldcuts:
         data.extend(U32(sum(v is not None for v in oldcuts)))
         for v in oldcuts:
@@ -272,5 +275,10 @@ def receive(case,questions,packet):
 
 
 if __name__=='__main__':
-    case,questions=sys.argv[1:]
-    sys.stdout.buffer.write(encode(receive(case,decode(Path(questions).read_bytes()),sys.stdin.buffer.read())))
+    case,questions,*mode=sys.argv[1:]
+    data=sys.stdin.buffer.read()
+    if mode:
+        require(mode==['--transport'],'unrecognized frequency history transport')
+        from ordered_catalog_cold_crossover import unpack
+        data=encode(unpack(data))
+    sys.stdout.buffer.write(encode(receive(case,decode(Path(questions).read_bytes()),data)))
