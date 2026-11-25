@@ -4,6 +4,7 @@ from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Sequence
 from operator import index
+from types import MappingProxyType
 
 from packed_digit_runs import require
 
@@ -34,7 +35,7 @@ class RawSlice(Sequence):
 
 class WindowBatch(Sequence):
     def __init__(self, columns, payloads, spans):
-        self.columns, self.payloads, self.spans = columns,payloads,spans
+        self.columns, self.payloads, self.spans = MappingProxyType(columns),MappingProxyType(payloads),spans
 
     def __len__(self):
         return len(self.spans)

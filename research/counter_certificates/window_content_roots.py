@@ -23,7 +23,7 @@ def _ends(residue, width, spans):
         yield from range(residue+(low+1)*width,residue+(high+1)*width,width)
 
 
-def native_ranges(leaves, requested):
+def native_ranges(leaves, requested, *, combine=join):
     """Build only native subexpressions demanded by the distinct intervals, in right-end order."""
     n = len(leaves)
     ordered = sorted(set(requested))
@@ -61,7 +61,7 @@ def native_ranges(leaves, requested):
         while heap and heap[0][0] <= end:
             p,w = heappop(heap)
             half = w//2
-            value = join(perfect(p-half,half),perfect(p,half))
+            value = combine(perfect(p-half,half),perfect(p,half))
             rings[w][p%(w+1)] = p,value
             work['perfect_joins'] += 1
             nxt = next(streams[w],None)
@@ -74,7 +74,7 @@ def native_ranges(leaves, requested):
                 return perfect(end,w)
             if length not in memo:
                 tail = length-w
-                memo[length] = join(perfect(end-tail,w),suffix(tail))
+                memo[length] = combine(perfect(end-tail,w),suffix(tail))
                 work['ragged_joins'] += 1
             return memo[length]
         for length in ending[end]:
@@ -86,16 +86,24 @@ def native_ranges(leaves, requested):
     return answers,work
 
 
-def content_roots(batch):
+def content_roots(batch, *, known_joins=None):
     """The independent result binds the sequence of true (raw position, RFC leaf hash) pairs."""
     leaves = {p:atom(p,TreeHash.leaf(raw)) for p,raw in batch.payloads.items()}
     by_key = defaultdict(list)
     for key,a,b in batch.spans:
         by_key[key].append((a,b))
     tables, total = {},Counter()
+    def combine(left,right):
+        if known_joins is not None and (left,right) in known_joins:
+            total['reused_original_joins'] += 1
+            return known_joins[left,right]
+        return join(left,right)
     for k,spans in by_key.items():
         words = [leaves[p] for p in batch.columns[k]]
-        tables[k],work = native_ranges(words,spans)
+        tables[k],work = native_ranges(words,spans,combine=combine)
+        peak = work.pop('peak_right_suffixes',0)
+        total['peak_right_suffixes'] = max(total['peak_right_suffixes'],peak)
+        total['max_key_ring_slots'] = max(total['max_key_ring_slots'],work['ring_slots'])
         total.update(work)
     return tuple(tables[k][a,b] for k,a,b in batch.spans),total
 
