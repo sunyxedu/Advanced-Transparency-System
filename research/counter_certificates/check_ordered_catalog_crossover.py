@@ -13,6 +13,7 @@ import catalog_output_conditioned as derived
 from check_extension_crossover import brotli_bytes
 from check_ordered_catalog_source import AREA, prepare
 from ct_cold_disclosure import TreeHash
+from ct_semantic_index import verified_journal
 from external_prefix_caps import decode,encode
 from mapper_directory_service import original_frames
 from multihead_repair_receiver import best_transport
@@ -83,11 +84,22 @@ def confirm(case,q,packet,name,folder,want):
 def run(action):
     case,end='sabre',464
     data=prepare(case,end)
-    db=build_case(case,end) if action=='controls' else None
+    db=build_case(case,end) if action in ('controls','bplus') else None
     folder=AREA/(case+str(end))
     out=folder/'crossover'
     out.mkdir(parents=True,exist_ok=True)
-    source=folder/'receipt' if action=='new' else data.parent
+    if action=='bplus':
+        import compact_snapshot_hash
+        import flat_sorted_source as flat
+        import snapshot_hash_archive
+        from ct_balance_log import route
+        base=AREA.parent/'flat-sorted-source-2026-11-22'
+        source=base/(case+str(end))/'receipt'
+        history=snapshot_hash_archive.Archive(stride=2,top_level=3)
+        material=flat.Material(db,history)
+        previous=verified_journal(db.host,db.images['ordinary'],db.receipts['ordinary'])
+    else:
+        source=folder/'receipt' if action=='new' else data.parent
     receipt=source.read_bytes()
     packed_receipt,_=best_transport(receipt)
     signed=origin.prove(data.trust.origin,data.signed,data.evidence_tree,end,data.notes,digest_only=True)
@@ -109,8 +121,25 @@ def run(action):
             packet,format=best(obj,packed_receipt)
             profile['carry']=dict(**confirm(case,q,packet,'carry',local,expected),codec=format,
                                   source_proof_cbor=len(encode(body)),context_receipt=len(receipt))
+        elif action=='bplus':
+            profile.update(json.loads((local/'controls.json').read_bytes()))
+            snapshot=history.snapshot(epoch)
+            req=[(route(key),lo,hi,last)]
+            plain=snapshot.prove(req,data.raw)
+            packed=compact_snapshot_hash.compact(snapshot.head,req,plain)
+            costs=[]
+            for mode,evidence in [('full',plain),('compact',packed)]:
+                obj=[b'OCBplus1',receipt,signed,previous,material.opening(epoch),evidence]
+                packet,codec=best(obj,packed_receipt)
+                costs.append((len(packet),mode,packet,codec,len(encode(evidence))))
+            _,mode,packet,codec,eb=min(costs,key=lambda c:c[0])
+            profile['bplus']=dict(**confirm(case,q,packet,'bplus',local,expected),mode=mode,codec=codec,
+                                  source_proof_cbor=eb,context_receipt=len(receipt),
+                                  alternatives={tag:size for size,tag,_,_,_ in costs})
         else:
             profile.update(json.loads((local/'controls.json').read_bytes()))
+            if (local/'bplus.json').exists():
+                profile['bplus']=json.loads((local/'bplus.json').read_bytes())['bplus']
             direct=query_packet(data.heads[epoch-1],key,lo,hi,latest=last)
             sent=[data.raw[p] for p in ps]
             conditioned=derived.query(data.heads[epoch-1],key,lo,hi,ps[-1] if last and ps else None,
@@ -125,7 +154,7 @@ def run(action):
                                       alternatives={tag:size for size,tag,_,_,_ in choices})
         (local/(action+'.json')).write_text(json.dumps(profile,indent=2)+'\n')
         rows.append(profile)
-        print(name,[(k,profile[k]['bytes']) for k in ('raw','carry','catalogue') if k in profile],flush=True)
+        print(name,[(k,profile[k]['bytes']) for k in ('raw','carry','bplus','catalogue') if k in profile],flush=True)
     (out/(action+'.json')).write_text(json.dumps(rows,indent=2)+'\n')
 
 
@@ -134,5 +163,5 @@ if __name__=='__main__':
         sys.stdout.buffer.write(encode(cold(sys.argv[2],decode(Path(sys.argv[3]).read_bytes()),sys.stdin.buffer.read())))
     else:
         p=argparse.ArgumentParser(description=__doc__)
-        p.add_argument('action',choices=('controls','new'))
+        p.add_argument('action',choices=('controls','bplus','new'))
         run(p.parse_args().action)

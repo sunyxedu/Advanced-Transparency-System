@@ -69,6 +69,25 @@ def cold(case,request,packet):
     tag,receipt,link,*fields=unpack(packet)
     epoch,n,pin,key,lo,hi,last=request
     require(type(epoch) is int and epoch>0 and 0<=lo<=hi<=n and type(last) is bool,'invalid protected request')
+    if tag==b'OCBplus1':
+        from check_online_slot_dictionary import infrastructure
+        from ct_balance_log import route
+        from flat_sorted_source import Anchor, Approved, bind_authorities, read_cut
+        from snapshot_hash_archive import read
+        require(len(fields)==3,'invalid sorted B+ source controls')
+        prior,history,proof=fields
+        base=HOST.parents[3]
+        _,_,original_image,_,_=infrastructure(case,'ordinary',base)
+        image=(base/'flat-sorted-source-2026-11-22/approved/flat_sorted_source.id').read_text().strip()
+        with TemporaryDirectory() as d:
+            f=Path(d)/'seal';f.write_bytes(receipt)
+            anchor=Anchor.parse(verified_journal(HOST,image,f))
+        native_source=bind_authorities('ordinary',trust,original_image,prior,anchor.policy,anchor.last,
+                                       anchor.certified,link,notes,compact_signature=True)
+        cut=read_cut(Approved(anchor,'ordinary',native_source),*history)
+        require((cut.epoch,cut.size,cut.raw)==(epoch,n,pin),'wrong original B+ raw issue')
+        answers=read(cut,[(route(key),lo,hi,last)],proof)
+        return [native_source[2],[list(v) for v in answers[0]]]
     if tag==b'OCcarry1':
         require(len(fields)==1,'invalid CARRY query response')
         with TemporaryDirectory() as d:

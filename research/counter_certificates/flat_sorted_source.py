@@ -146,7 +146,8 @@ def bind(kind,trust,approved_native_image,prior_journal,flat_journal,signed,note
     return Approved(anchor,kind,native)
 
 
-def bind_authorities(kind,trust,approved_native_image,prior_journal,source_policy,cut,certified,signed,notes):
+def bind_authorities(kind,trust,approved_native_image,prior_journal,source_policy,cut,certified,signed,notes,
+                     *, compact_signature=False):
     """Check the original signed endpoint and role against an already verified source statement."""
     policy=trust.rules()
     require(source_policy==trust.policy and trust.parts[2]==2 and policy.initial_vm==INITIAL
@@ -167,7 +168,11 @@ def bind_authorities(kind,trust,approved_native_image,prior_journal,source_polic
                 (cut.epoch,cut.size,cut.raw,cut.chain),"different original BG2 source")
     r.done()
     require(0<cut.epoch<policy.stride,"invalid native source endpoint")
-    n,raw=signed_link(trust.origin,signed,cut,notes)
+    if compact_signature:
+        from shared_window_genesis_head import read_digest
+        n,raw=read_digest(trust.origin,cut.size,cut.raw,signed,notes)
+    else:
+        n,raw=signed_link(trust.origin,signed,cut,notes)
     native=(policy,end,n,raw) if kind=="ordinary" else grouped.VerifiedGroupSource(policy,end,n,raw)
     return native
 
