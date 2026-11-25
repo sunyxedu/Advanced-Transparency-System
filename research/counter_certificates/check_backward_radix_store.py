@@ -1,0 +1,246 @@
+"""Build complete physical archives from genuine signed sources and check detached historical responses."""
+
+import argparse
+from bisect import bisect_left
+from collections import defaultdict
+from dataclasses import astuple
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+from subprocess import run
+import sys
+from tempfile import TemporaryDirectory
+from time import perf_counter, process_time
+
+import backward_radix_read as api
+import backward_radix_source as source
+from backward_radix_nav import Navigation
+from backward_radix_service import Archive as Publisher
+from backward_radix_store import Common, write
+from check_causal_cochange_origin import public
+from check_causal_native_archive import authority as original_authority
+from check_ct_certified_service import policy as mapper
+from compare_backward_origin import check_input
+from compare_backward_workload import AREA as EARLIER, NAMES, decompress, schedule
+import checkpoint_manifest
+from ct_cold_disclosure import TreeHash
+from external_prefix_caps import decode, encode
+import fork_checkpoint
+from packed_digit_runs import require
+from rank_page_cover import Directory
+from vindex_history import verify_raw_records
+
+
+REPO = Path(__file__).resolve().parents[2]
+AREA = REPO/"tmp/backward-radix-store-2026-11-25"
+LARGE = {v:k for k,v in NAMES.items()}
+SMALL = {"sabre16":("sabre",16), "go144":("go",144), "sabre464":("sabre",464)}
+
+
+def small_inputs(name):
+    case,n = SMALL[name]
+    job = source.prepare(case,n)
+    _,trust,wasm,driver,notes = public(case)
+    labels = []
+    with mapper(driver,wasm,trust.policy) as project:
+        for a in range(0,n,128):
+            labels.extend(project(job.records[a:a+128]))
+    folder = source.AREA/name
+    verified = (folder/"receipt").read_bytes() if (folder/"receipt").exists() else None
+    if verified:
+        require(source.stock_journal(folder/"receipt") == job.expected,"different enrolled original backward source")
+    else:
+        require((folder/"journal").read_bytes()==job.expected,"different original VM execution")
+    signed = source.bind(job.expected,trust,job.original.signed,notes)
+    role = [b"RdPrior1",case,list(astuple(trust)),job.original.signed,job.original.parent.read_bytes(),
+            verified,source.IMAGE.read_text().strip(),list(job.dates)]
+    direct = dict(records=job.records,labels=labels,dates=list(job.dates),cuts=job.cuts,
+                  source=role,signed=signed,journal=job.expected,base=job.original.names)
+    return direct
+
+
+def large_inputs(name):
+    case = LARGE[name]
+    parent = EARLIER/case
+    cfg = decode((parent/"public.cfg").read_bytes())
+    last = max(int(p.name.split("-")[1]) for p in parent.glob("source-[0-9]*"))
+    packet = decompress((parent/f"source-{last}").read_bytes())
+    raw,labels,signed,_ = check_input(cfg,packet)
+    dates,n,records,terminal,signature,sides,*anchor = packet
+    sig,frames,operator,_ = original_authority(case,dates)
+    require(sig==signature and raw.root()==terminal and not sides and not anchor,"different genuine signed raw release")
+    scopes = decode((parent/f"compile-{last}.scopes").read_bytes())
+    role = [b"RdReplay",cfg[0],cfg[2],sig,frames,operator.read_bytes(),list(dates)]
+    return dict(records=records,labels=labels,dates=dates,cuts=None,scopes=scopes,source=role,signed=signed,
+                journal=None,schedule=decode((parent/"schedule").read_bytes()))
+
+
+def compile_source(data):
+    records = data["records"]
+    labels = data["labels"]
+    dates = data["dates"]
+    all_positions = defaultdict(list)
+    raw = Directory(TreeHash,True)
+    owner = Publisher(1)
+    row = owner.writer.last
+    chain = fork_checkpoint.EMPTY_CHAIN
+    cuts = [source.Cut(0,0,row.seq,row.slots,TreeHash.empty,chain,row.root)]
+    policy = data["source"][2] if data["source"][0] == b"RdReplay" else data["source"][2][1]
+    if data["source"][0] == b"RdPrior1":
+        from detached_graph_read import Trust
+        policy = Trust(*data["source"][2]).policy
+    start = 0
+    for i,end in enumerate(dates,1):
+        groups = defaultdict(list)
+        for p in range(start,end):
+            raw.append_leaf(TreeHash.leaf(records[p]))
+            for k in set(labels[p]):
+                groups[k].append(p)
+                all_positions[k].append(p)
+        manifest,_ = checkpoint_manifest.make(policy,start,records[start:end],labels[start:end])
+        chain = fork_checkpoint.append(chain,manifest.statement())
+        native = owner.publish(end,groups)
+        cut = source.Cut(i,end,native.seq,native.slots,raw.root(),chain,native.root)
+        if data["cuts"] is not None:
+            require(cut==data["cuts"][i],"fresh original mapping disagrees with source journal")
+        else:
+            scope = data["scopes"][i-1]
+            require([end,cut.raw,cut.seq,cut.last]==scope[:4],"different independently enrolled source or directory")
+        cuts.append(cut)
+        start=end
+    if "base" in data:
+        require(dict(all_positions)==data["base"],"fresh WASM projection differs from original authorized CARRY")
+    return owner,raw,cuts,all_positions
+
+
+def build(name,g,gr,post_roots):
+    base = AREA/name
+    base.mkdir(parents=True,exist_ok=True)
+    start,cpu = perf_counter(), process_time()
+    data = small_inputs(name) if name in SMALL else large_inputs(name)
+    authority_s = perf_counter()-start
+    owner,raw,cuts,posts = compile_source(data)
+    material_s = perf_counter()-start-authority_s
+    tag = f"store-{g}-{gr}-{int(post_roots)}"
+    archive = base/tag
+    clock = perf_counter()
+    report = write(archive,owner,data["records"],cuts,data["source"],grain=g,raw_grain=gr,post_roots=post_roots)
+    physical_s = perf_counter()-clock
+    plan = list(data.get("schedule") or schedule(data["dates"],posts,raw))
+    # Include the genesis release and a genuine complete cut at every release on the two short schedules.
+    if name in SMALL:
+        plan.append(["genesis",0,0,TreeHash.empty,[[b"!empty",0,0,False]]])
+        samples = sorted(posts,key=lambda k:(-len(posts[k]),k))[:3]
+        for c in cuts[1:]:
+            plan.append(["source",c.index,c.end,c.raw,
+                         [[k,max(0,c.end-8),c.end,False] for k in [*samples,b"~unissued~"]]])
+    expected = []
+    for label,e,n,r,qs in plan:
+        require((n,r)==(cuts[e].end,cuts[e].raw),"wrong old workload")
+        answer = []
+        for k,a,b,last in qs:
+            ps=posts.get(k,())
+            taken=ps[bisect_left(ps,a):bisect_left(ps,b)]
+            if last:taken=taken[-1:]
+            answer.append([[p,sha256(data["records"][p]).digest()] for p in taken])
+        expected.append(sha256(encode(answer)).digest())
+    original_scope = [[]] if "scopes" not in data else [s[5] for s in data["scopes"]]
+    truth = [plan,[list(astuple(c)) for c in cuts],expected,data["journal"],data["signed"],original_scope]
+    (base/"reference").write_bytes(encode(truth))
+    report.update(name=name,method=tag,source_wall_s=authority_s,compile_wall_s=material_s,physical_wall_s=physical_s,
+                  process_cpu_s=process_time()-cpu,records=len(data["records"]),keys=len(posts),epochs=len(cuts)-1,
+                  occurrences=sum(map(len,posts.values())),versions=len(owner.bank),signed_size=data["signed"],
+                  verified_backward_receipt=bool(data["journal"] and data["source"][5]))
+    (base/(tag+"-build.json")).write_text(json.dumps(report,indent=2)+"\n")
+    print(name,tag,report["records"],sum(report["physical"].values()),"B",flush=True)
+
+
+def isolated(case,tag):
+    folder = AREA/case
+    from bench_backward_radix_store import measure
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp)/"result"
+        proc = run([sys.executable,Path(__file__).resolve().with_name("bench_backward_radix_store.py"),"sample",
+                    folder/tag,folder/"reference",path],cwd=tmp,capture_output=True)
+        require(proc.returncode==0,proc.stderr.decode()[-1600:])
+        report=json.loads(path.read_text())
+    (folder/(tag+"-cold.json")).write_text(json.dumps(report,indent=2)+"\n")
+    print(case,tag,report["verified_windows"],report["raw_bodies"],"checked",flush=True)
+
+
+def install_file(src,dst):
+    if dst.exists():
+        require(dst.samefile(src) or dst.read_bytes()==src.read_bytes(),"different physical control file")
+    else:
+        os.link(src,dst)
+
+
+def prepare_control(name,tag):
+    from native_history_exits import Exits,EXIT
+    from native_version_pages import ROW,Versions
+    from vindex_external_audit import ExternalAudit
+    base=AREA/name
+    install=base/"native-controls"
+    install.mkdir(exist_ok=True)
+    dates=[row[1] for row in decode((base/"reference").read_bytes())[1]][1:]
+    if name in LARGE:
+        case=LARGE[name]
+        original=(REPO/"tmp/vindex-stateless-map-2026-11-24/native" if case=="go" else
+                  REPO/"tmp/trillian-external-audit-2026-11-23"/name/"dated")
+        origin=REPO/"tmp/native-history-page-layout-2026-11-24"/(case+"-4096-1024-256")
+        paths={kind:origin/kind for kind in ("old-edges","placed-hashes","aligned-shelves")}
+    else:
+        data=small_inputs(name)
+        original=base/"producer-native"
+        if not (original/"roots").exists():
+            db=ExternalAudit(original)
+            try:
+                events=sorted((k,1+bisect_left(dates,p+1),p) for p,labels in enumerate(data["labels"]) for k in set(labels))
+                db.build(events,len(dates))
+            finally:db.close()
+        h=Versions(original);exits=Exits(h)
+        origin=base/"trained-pages";origin.mkdir(exist_ok=True)
+        paths={kind:origin/kind for kind in ("old-edges","placed-hashes")}
+        for kind,where in paths.items():
+            if not (where/"roots").exists():
+                placed=kind=="placed-hashes"
+                weights=dict(exits.placed_prices if placed else {arc:EXIT.size*w for arc,w in exits.arcs.items()})
+                partition,_=h.tree.partition(weights,1024,row=ROW.size,entry=0,digest=EXIT.size)
+                exits.pack(partition,4096,where,place_hashes=placed)
+    db=ExternalAudit(original,existing=True)
+    try:pins=[db.root(i)[1] for i in range(len(dates)+1)]
+    finally:db.close()
+    reference=decode((base/"reference").read_bytes())
+    if name in LARGE:
+        require(pins[1:]==reference[-1],"native page controls differ from independently issued stock snapshots")
+    (base/"mpt-pins").write_bytes(encode(pins))
+    for kind,where in paths.items():
+        archive=install/kind
+        archive.mkdir(exist_ok=True)
+        for part in ("pages","roots"):install_file(where/part,archive/part)
+        for part in ("keys","values"):install_file(original/part,archive/part)
+    ptr=install/"original"
+    ptr.mkdir(exist_ok=True)
+    for part in ("roots","nodes","keys","values"):install_file(original/part,ptr/part)
+    for p in list(paths)+["original"]:
+        dest=install/p
+        for k in Common.filenames:
+            install_file(base/tag/k,dest/k)
+    print(name,"placed original native controls",list(paths),flush=True)
+
+
+if __name__ == "__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("action",choices=("build","check","control"))
+    p.add_argument("case",choices=tuple(SMALL)+tuple(LARGE))
+    p.add_argument("--grain",type=int,default=8)
+    p.add_argument("--raw-grain",type=int,default=8)
+    p.add_argument("--post-roots",action="store_true")
+    a=p.parse_args()
+    if a.action=="build":
+        build(a.case,a.grain,a.raw_grain,a.post_roots)
+    elif a.action=="check":
+        isolated(a.case,f"store-{a.grain}-{a.raw_grain}-{int(a.post_roots)}")
+    else:
+        prepare_control(a.case,f"store-{a.grain}-{a.raw_grain}-{int(a.post_roots)}")
