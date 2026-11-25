@@ -19,11 +19,14 @@ def earliest_left(dates,deadlines,span=None):
             and all(x>=dates[i+1] for i,x in enumerate(deadlines)) and (span is None or span>0),
             "invalid original release clocks or service deadlines")
     # Release i with deadline less than t_j must already have been served at the start index.
-    expired=sorted((d,i) for i,d in enumerate(deadlines,1))
-    row=[0]; k=old=0
+    # Rightmost expired release equals rightmost expired suffix minimum. These
+    # minima are nondecreasing, including when the original deadlines are not.
+    suffix=list(deadlines)
+    for i in range(n-2,-1,-1):
+        suffix[i]=min(suffix[i],suffix[i+1])
+    row=[0];old=0
     for j in range(1,n+1):
-        while k<n and expired[k][0]<dates[j]:
-            old=max(old,expired[k][1]);k+=1
+        while old<n and suffix[old]<dates[j]: old+=1
         row.append(max(old,0 if span is None else j-span))
     return row
 
