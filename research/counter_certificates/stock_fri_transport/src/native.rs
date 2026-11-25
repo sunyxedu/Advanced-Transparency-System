@@ -152,8 +152,9 @@ impl Table {
         ensure!(ix < self.n && data.len() == self.cols, "bad original row");
         let d = *hash.hash_elem_slice(&field(&data)?);
         self.insert(self.n+ix,d)?;
-        if let Some(old) = self.rows.insert(ix,data.clone()) {
-            ensure!(old == data, "conflicting repeated query row");
+        match self.rows.entry(ix) {
+            Entry::Vacant(e) => { e.insert(data); }
+            Entry::Occupied(e) => { ensure!(e.get()==&data, "conflicting repeated query row"); }
         }
         Ok(())
     }
