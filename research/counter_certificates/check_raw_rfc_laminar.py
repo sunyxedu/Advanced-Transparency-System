@@ -41,6 +41,10 @@ def exhaustive(rows,dates,panels):
     recovered=[set() for _ in dates]
     for i,h,a,b,runs in terms:
         require(p.preimage(i,rows)==inputs[h],"wrong actual raw preimage")
+        children=p.operands(i)
+        require((not children)==(p.span_size(i)==1) and
+                (not children or (sum(p.span_size(j) for j in children)==p.span_size(i) and
+                 TreeHash.join(*(p.values[j] for j in children))==h)),"wrong canonical native operands")
         if i in p.pin_ids:continue
         for a,b in runs:
             for t in range(a,b+1):recovered[t].add(h)

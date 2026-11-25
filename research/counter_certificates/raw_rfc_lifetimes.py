@@ -43,7 +43,9 @@ class RawPlan:
         require(len(records)>=self.n,"missing original raw records")
         self.perfect_count=2*self.n-self.n.bit_count()
         self.canon=array("q");self.values=[];self.birth=array("I")
-        self._first=array("Q");self._size=array("Q");lefts=array("q");rights=array("q")
+        self._first=array("Q");self._size=array("Q")
+        self._left=array("q");self._right=array("q")
+        lefts,rights=self._left,self._right
         lookup={}
         def intern(h,start,size,l,r,date):
             idx=len(self.canon)
@@ -97,6 +99,16 @@ class RawPlan:
             rs=((self.birth[i],last),) if i<self.perfect_count else ranges(self.nonperfect_masks[i])
             a,b=rs[0] if len(rs)==1 else (None,None)
             yield i,h,a,b,rs
+
+    def operands(self,i):
+        """Canonical native child IDs, or () for a leaf. Only the offline plan retains these arrays."""
+        require(type(i)is int and 0<=i<len(self.canon),"unknown original raw term")
+        k=self.canon[i]
+        return () if self._left[k]<0 else (self._left[k],self._right[k])
+
+    def span_size(self,i):
+        require(type(i)is int and 0<=i<len(self.canon),"unknown original raw term")
+        return self._size[i]
 
     def preimage(self,i,records):
         """Exact SHA-256 input at a canonical or alias ID, for cross-domain equality audits."""
