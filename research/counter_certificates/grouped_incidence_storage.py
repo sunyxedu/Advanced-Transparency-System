@@ -52,7 +52,8 @@ class Build:
                 if self.policy is None:self.add("rp",self.post.posting(v.post))
                 elif self.row_heads:
                     # A complete perfect root already has the same directly addressable native word.
-                    missing=v.n>1 and not (v.n&(v.n-1)==0 and v.n>=self.policy.threshold(v.n))
+                    missing=(v.n>1 and not (v.n&(v.n-1)==0 and v.n>=self.policy.threshold(v.n))
+                             or v.n==1 and self.row_heads=="all")
                     self.mask.append(int(missing))
                     if missing:self.historical_posts.extend(v.post.digest)
             return self.rows[h]
@@ -90,7 +91,18 @@ class Build:
             sections.update(self.policy.build(SimpleNamespace(positions=positions),self.names,lambda k:k,raw))
         if self.row_heads:
             sections["row_head"]=_rank(self.mask)
-            sections["row_head_hash"]=(bytes(self.historical_posts),[])
+            words=bytes(self.historical_posts)
+            if self.row_heads=="all" and words:
+                identifiers={}
+                refs=[]
+                for start in range(0,len(words),32):
+                    value=words[start:start+32]
+                    refs.append(identifiers.setdefault(value,len(identifiers)))
+                codes=_packed(refs)
+                if len(codes[0])+32*len(identifiers)<len(words):
+                    sections["row_head_ids"]=codes
+                    words=b"".join(identifiers)
+            sections["row_head_hash"]=(words,[])
         return _write(path,MAGIC,[identity,int(self.neighbors),len(self.names),len(snaps),
                                   self.policy.name if self.policy else None,standalone,*([True] if self.row_heads else [])],sections)
 
@@ -103,7 +115,8 @@ class MaterializedRoot(Posting):
     @cached_property
     def digest(self):
         self.db.row_head_reads+=1
-        return self.db.table.digest("row_head_hash",self.rank)
+        i=self.db.table.number("row_head_ids",self.rank) if "row_head_ids" in self.db.table.tables else self.rank
+        return self.db.table.digest("row_head_hash",i)
 
 
 class Tree:

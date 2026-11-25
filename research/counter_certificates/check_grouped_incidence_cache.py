@@ -20,7 +20,7 @@ from vindex_dated_storage import _Sections
 from vindex_external_audit import SourceValues
 
 
-def run(case,heads_only=False):
+def run(case,heads_only=False,all_heads_only=False):
     rows,raw,dates,_,licensed,_,_=collect(case)
     groups=source_batches(rows,licensed,dates)
     out=AREA/"neighbors"/case
@@ -35,12 +35,14 @@ def run(case,heads_only=False):
     with closing(SourceValues(PRIOR/case,existing=True)) as source:
         asks=list(queries(rows,raw,dates,licensed,source))
     other=json.loads((BANKS/case/"cache.json").read_bytes())
-    result=json.loads((out/"standalone.json").read_bytes()) if heads_only else {}
+    result=json.loads((out/"standalone.json").read_bytes()) if heads_only or all_heads_only else {}
     variants=((2,True),(8,True),("adaptive",True)) if heads_only else (
             (None,False),(2,False),(8,False),("adaptive",False),(2,True),(8,True),("adaptive",True))
+    if all_heads_only: variants=((8,"all"),("adaptive","all"))
+    elif not heads_only: variants=(*variants,(8,"all"),("adaptive","all"))
     for how,materialize in variants:
         tag="explicit" if how is None else str(how)
-        flavor=tag+"+heads" if materialize else tag
+        flavor=tag+("+all-heads" if materialize=="all" else "+heads" if materialize else "")
         ours=price(case,roots,positions,asks,out/("standalone-"+flavor+".rows"),
                    neighbors=True,posting_cache=how,standalone=True,row_heads=materialize)
         same={}
@@ -67,4 +69,4 @@ def run(case,heads_only=False):
 
 if __name__=="__main__":
     for case in sys.argv[1:]:
-        if case!="--heads-only":run(case,"--heads-only" in sys.argv)
+        if not case.startswith("--"):run(case,"--heads-only" in sys.argv,"--all-heads-only" in sys.argv)
