@@ -1,7 +1,6 @@
 """Measure eager and paced roots against the same approved chronological mapper and old requests."""
 
 import argparse
-from bisect import bisect_right
 from collections import Counter
 from hashlib import sha256
 import json
@@ -16,6 +15,7 @@ from ct_cold_disclosure import TreeHash
 from delayed_run_schedule import Span, promotion
 from entropy_ready_catalog import History, covered, sum_work
 from entropy_ready_catalog_cut import open_window, receive
+from entropy_ready_fold import FlatHistory, fold, receive as receive_flat
 from external_prefix_caps import decode, encode
 from ordered_catalog_receipt import query_packet, verify_query
 from ordered_catalog_splice import leaf
@@ -35,14 +35,16 @@ def summary(values):
                 p99=ordered[(99*len(ordered)-1)//100] if ordered else 0)
 
 
-def full_run_clock(t):
+def full_run_clock(t, *, short_window=False):
     """Integer slots in the same causal clock if each child is scanned to singleton leaves."""
     quota = 0
     for h in range(1, t.bit_length()+1):
         s = 1 << h
         end = (t-1)//s*s
-        if end >= s and end + (s//4 if s >= 4 else 0) < t <= end+s//2:
-            quota += 3*s//max(1, s//4)
+        start = end + (s//4 if s >= 4 else 0)
+        duration = s//8 if short_window and s >= 8 else max(1, s//4)
+        if end >= s and start < t <= start+duration:
+            quota += 3*s//duration
     return quota
 
 
@@ -72,6 +74,8 @@ def signed_query(keys, asked, request, wire):
     require(0 <= lo <= hi <= raw_date, 'outside original calendar')
     if tag == b'priced-ready-01':
         hits = receive(roots, n, key, lo, hi, evidence, latest=latest)
+    elif tag == b'folded-ready-01':
+        hits = receive_flat(roots, n, key, lo, hi, evidence, latest=latest)
     else:
         require(tag == b'priced-eager-01' and len(roots) == n.bit_count(), 'wrong eager grammar')
         hits = verify_query(roots, key, lo, hi, evidence, latest=latest)
@@ -107,12 +111,14 @@ def run(case):
     n = len(nodes)
     pub, secret = Ed25519().new_key()
     clock = History()
+    flat = FlatHistory()
     eager, counts, baseline = [], Counter(), {}
     selected_occurrences = {sizes[t] for t in dates}
     eager_heads = {0: []}
     work = {k: [] for k in ('eager_join','ready_join','eager_steps','ready_steps','ready_reserved',
-                              'full_eager_join','full_ready_reserved')}
-    epoch_joins = {k: [] for k in ('eager','ready')}
+                              'full_eager_join','full_ready_reserved','full_flat_reserved','flat_join',
+                              'flat_steps','flat_reserved','flat_metadata')}
+    epoch_joins = {k: [] for k in ('eager','ready','flat')}
     for t, node in enumerate(nodes, 1):
         def finished(cell):
             width = cell.root.head.n
@@ -130,27 +136,39 @@ def run(case):
         work['eager_steps'].append(2*p-price['aligned_joins']+phase_joins+carries)
         work['full_eager_join'].append((1 << (carries+1))-2-carries)
         work['full_ready_reserved'].append(full_run_clock(t))
+        work['full_flat_reserved'].append(full_run_clock(t,short_window=True))
+        before = flat.hashes
+        flat_head, price = flat.append(node)
+        work['flat_join'].append(price['pure']+price['upper'])
+        work['flat_steps'].append(sum_work(price))
+        work['flat_reserved'].append(price['quota'])
+        work['flat_metadata'].append(flat.hashes-before)
         _, price = clock.append(node)
         work['ready_join'].append(price['pure']+price['upper'])
         work['ready_steps'].append(sum_work(price))
         work['ready_reserved'].append(price['quota'])
         span = promotion(t, t)
+        if t < 64 or t % 29 == 0 or t in selected_occurrences:
+            require(flat_head == fold(clock.ready[s].root.head.digest for s in covered(t)),
+                    'causal folded head differs from directly hashing every eager-authenticated ready root')
         if span is not None:
+            require(flat.ready[span].root.head.digest == baseline[span].head.digest, 'short-window root mismatch')
             require(clock.ready[span].root.head.digest == baseline[span].head.digest,
                     'announced catalogue differs from the independently completed eager tree')
     endpoints = [sizes[t] for t in dates]
-    for az in ('eager','ready'):
+    for az in ('eager','ready','flat'):
         first = 0
         for last in endpoints:
             epoch_joins[az].append(sum(work[az+'_join'][first:last]))
             first = last
 
-    algs = (b'priced-ready-01', b'priced-eager-01')
+    algs = (b'priced-ready-01', b'priced-eager-01', b'folded-ready-01')
     signed_heads = {alg: [] for alg in algs}
     for date, count in zip(dates,endpoints,strict=True):
         origin = [case.encode(),policy,date,raw.at(date).root]
         for tag in algs:
-            pin = clock.head(count) if tag == algs[0] else [v.head.digest for v in eager_heads[count]]
+            pin = {algs[0]:clock.head(count), algs[1]:[v.head.digest for v in eager_heads[count]],
+                   algs[2]:flat.head(count)}[tag]
             msg = encode([tag,*origin,count,pin])
             signed_heads[tag].append((msg,Ed25519().sign(secret,msg)))
     names = sorted(counts)
@@ -179,6 +197,9 @@ def run(case):
                     cut = open_window(clock,count,key,lo,hi,latest=latest)
                     _,_,inner = decode(cut)
                     metadata = len(cut)-len(inner)
+                elif tag == algs[2]:
+                    cut = flat.open(count,key,lo,hi,latest=latest)
+                    metadata = 0
                 else:
                     cut = query_packet(eager_heads[count],key,lo,hi,latest=latest)
                     metadata = 0
@@ -201,15 +222,28 @@ def run(case):
                     require(rejected(lambda: signed_query((tag,pub),ask,req,encode([*head,cut,[b'new value'],sides]))),
                             'substituted original row accepted')
 
+                if epoch == dates_chosen[-1] and test == 'latest' and tag == algs[2]:
+                    env = decode(cut)
+                    env[-1] = env[-1][:-1]+bytes([env[-1][-1]^1])
+                    require(rejected(lambda: receive_flat(flat.head(count),count,key,lo,hi,
+                                                          encode(env),latest=latest)), 'corrupt folded cut accepted')
+                    require(rejected(lambda: receive_flat(flat.head(count-1),count,key,lo,hi,cut,latest=latest)),
+                            'prior folded root accepted')
     eager_arch = archive_prices([*nodes,*baseline.values()])
     recent = archive_prices(c.root for c in clock.ready.values())
     physical = {}
     for tag, heads in signed_heads.items():
         physical[tag.decode()] = sum(len(msg)+len(seal) for msg,seal in heads)
+    raw_work = {k:summary([sum(v[sizes[p]:sizes[p+1]]) for p in range(len(rows))]) for k,v in work.items()}
+    remaining = {k:sum(work['eager_join'])-sum(work[k+'_join']) for k in ('ready','flat')}
     return dict(case=case, raw_rows=len(rows), original_dates=dates, distinct=len(names), normalized=n,
                 frequencies_entropy=sum(c/n*log2(n/c) for c in counts.values()), source=auth,
-                source_role='original signature and full approved local mapper replay; two locally signed derived formats',
-                ordinal_work={k:summary(v) for k,v in work.items()}, calendar_joins=epoch_joins,
+                source_role='original signature and full approved local mapper replay; three locally signed derived formats',
+                ordinal_work={k:summary(v) for k,v in work.items()}, per_original_row_work=raw_work,
+                calendar_joins=epoch_joins, uncomputed_eager_native_joins_at_last_release=remaining,
+                flat_scratch_mark_writes=flat.marks.writes, flat_live_mark_slots=flat.marks.occupied,
+                flat_native_fast_prepared=len(flat.prepared),
+                flat_published_heads=len(flat.folds)-1, flat_history_registration_hashes=flat.hashes,
                 calendar_occurrences=endpoints, cover_counts=[len(covered(z)) for z in endpoints],
                 eager_peak_counts=[z.bit_count() for z in endpoints], eager_complete=archive_prices(eager_heads[n]),
                 eager_archive=eager_arch, ready_archive=recent, unfinished_jobs=len(clock.jobs),

@@ -26,10 +26,36 @@ def fold(words):
     return head
 
 
+class PrefixMarks:
+    def __init__(self):
+        # Original catalogue sizes are unsigned 64-bit integers. A possible next
+        # power of two across the last input still fits this auxiliary slot set.
+        self.slots = [None] * (4*65)
+        self.occupied = self.writes = 0
+
+    @staticmethod
+    def _index(target, remaining):
+        return 4*(remaining.bit_length()-1)+((target//remaining) % 4)
+
+    def __setitem__(self, key, word):
+        target, remaining = key
+        slot = self._index(target, remaining)
+        if self.slots[slot] is None:
+            self.occupied += 1
+        self.slots[slot] = (target, word)
+        self.writes += 1
+
+    def __getitem__(self, key):
+        target, remaining = key
+        row = self.slots[self._index(target, remaining)]
+        require(row is not None and row[0] == target, 'requested an expired prefix mark')
+        return row[1]
+
+
 class FlatHistory(History):
     def __init__(self):
         super().__init__(short_window=True)
-        self.marks = {}
+        self.marks = PrefixMarks()
         self.folds = [EMPTY]
         self.hashes = 0
 
