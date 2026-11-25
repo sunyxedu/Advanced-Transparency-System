@@ -38,7 +38,8 @@ def path_length(n,i):
 def pack(pin,mode,lo,hi,last,fields):
     _,g,n,slot,size,path,below,above,a,tape,guards,sides = fields
     j = level(g,mode)
-    no_lower = below == lower_empty(j)
+    upper_count = sum(b[0] for b in above if b)
+    no_lower = below == lower_empty(j) and size+upper_count == pin.keys
     reverse = n-a < a
     ps = decode_increasing(tape)
     which,position_data = positions(ps,lo,hi)
@@ -56,7 +57,7 @@ def pack(pin,mode,lo,hi,last,fields):
                 count,h = item
                 out.extend(varint(count)+h)
     if no_lower:
-        require(size+sum(b[0] for b in above if b) == pin.keys,'inconsistent empty-prefix key count')
+        require(size+upper_count == pin.keys,'inconsistent empty-prefix key count')
     else:
         out.extend(varint(size)+below)
     if size != 1:
