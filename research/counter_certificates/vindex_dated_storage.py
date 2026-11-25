@@ -73,7 +73,7 @@ def _write(path,magic,config,sections):
     return {'header':len(magic)+len(header)+4,**{k:v[1] for k,v in offsets.items()}}
 
 
-def write_common(plan,path,*,calendar=False):
+def write_common(plan,path,*,calendar=False,posting_values=True):
     """Shared native topology sites, old values, direct root addresses and original posting file locations."""
     j,g=plan.branch_rows,len(plan.counts)
     sections={
@@ -81,9 +81,10 @@ def write_common(plan,path,*,calendar=False):
         'position_starts':_packed(plan.position_starts),
         'perfect_starts':_packed(plan.perfect_starts),
         'counts':_packed(plan.counts),
-        'nonperfect':_rank(plan.nonperfect),
-        'nonperfect_values':(b''.join(plan.other_values),[]),
     }
+    if posting_values:
+        sections['nonperfect']=_rank(plan.nonperfect)
+        sections['nonperfect_values']=(b''.join(plan.other_values),[])
     if not calendar:
         sections=dict(root_ids=_packed(plan.root_ids),branch_sites=_rank(_flags(j,plan.branch_starts)),
                       bits=_packed(plan.splits),leaf_sites=_rank(_flags(g,plan.leaf_starts)),**sections)
@@ -177,6 +178,7 @@ class _Sections(Source):
 
 class Archive:
     window=ExternalAudit.window
+    store_names=('keys','positions','perfect')
 
     def __init__(self,folder,source,mode,*,leaf_hashes=True,mapped=False,meter=True):
         p=Path(folder)
@@ -185,7 +187,7 @@ class Archive:
         identity,self.j,self.g,self.epochs=self.meta.config
         require(self.map.config==[identity,leaf_hashes],'different original native history catalogs')
         self.leaf_hashes=leaf_hashes
-        self.store={name:Source(Path(source)/name,mapped=mapped,meter=meter) for name in ('keys','positions','perfect')}
+        self.store={name:Source(Path(source)/name,mapped=mapped,meter=meter) for name in self.store_names}
         self.hash_calls=0
         self.cut_reads=0
         if self.map.magic==RANK:
