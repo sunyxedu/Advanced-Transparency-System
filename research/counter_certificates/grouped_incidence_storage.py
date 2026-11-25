@@ -7,6 +7,8 @@ from functools import cached_property
 from hashlib import sha256
 from itertools import accumulate
 from pathlib import Path
+from types import SimpleNamespace
+from time import process_time
 
 from catalog_splice_storage import COMMON
 from check_carry_splice_source import archive_input
@@ -16,8 +18,10 @@ from grouped_incidence_avl import Pin
 from incidence_directory import key_id
 from incidence_merkle import EMPTY,word
 from incidence_storage import Builder as NativeBuilder,DiskNode,Numbers
+from incidence_implicit_posting import Policy,Posting
 from packed_digit_runs import require
-from vindex_dated_storage import _Sections,_packed,_write
+from vindex_dated_storage import _Sections,_packed,_write,_rank
+from native_parent_words import present
 from vindex_external_audit import SourceValues
 
 
@@ -25,13 +29,15 @@ MAGIC=b"GAvFile1"
 
 
 class Build:
-    def __init__(self,names,neighbors):
+    def __init__(self,names,neighbors,policy=None,row_heads=False):
         self.names=names
         self.by_name={k:i for i,k in enumerate(names)}
         self.post=NativeBuilder([])
         self.rows={};self.branches={};self.fences={}
         self.cols=defaultdict(list);self.forks=bytearray()
         self.neighbors=neighbors
+        self.policy=policy
+        self.row_heads=row_heads;self.mask=[];self.historical_posts=bytearray()
 
     def add(self,col,value):
         self.cols[col].append(value)
@@ -42,7 +48,13 @@ class Build:
         if v.h==1:
             if h not in self.rows:
                 self.rows[h]=2*len(self.rows)+1
-                self.add("rk",self.by_name[v.name]);self.add("rn",v.n);self.add("rp",self.post.posting(v.post))
+                self.add("rk",self.by_name[v.name]);self.add("rn",v.n)
+                if self.policy is None:self.add("rp",self.post.posting(v.post))
+                elif self.row_heads:
+                    # A complete perfect root already has the same directly addressable native word.
+                    missing=v.n>1 and not (v.n&(v.n-1)==0 and v.n>=self.policy.threshold(v.n))
+                    self.mask.append(int(missing))
+                    if missing:self.historical_posts.extend(v.post.digest)
             return self.rows[h]
         if h not in self.branches:
             a,b=self.intern(v.left),self.intern(v.right)
@@ -59,7 +71,7 @@ class Build:
             self.add("fa",a);self.add("fb",b);self.add("fh",v.h);self.add("pivot",pivot)
         return self.branches[h]
 
-    def write(self,path,identity,snaps,positions):
+    def write(self,path,identity,snaps,positions,raw,standalone):
         for pin,root in snaps:
             self.add("root",self.intern(root))
             for field in ("through","keys","touches","occurrences"):self.add(field,getattr(pin,field))
@@ -70,7 +82,28 @@ class Build:
                                                      "through","keys","touches","occurrences","ploc","pos")}
         sections.update(pa=_packed(self.post.cols["pa"]),pb=_packed(self.post.cols["pb"]),
                         post=(bytes(self.post.words["post"]),[]),fork=(bytes(self.forks),[]))
-        return _write(path,MAGIC,[identity,int(self.neighbors),len(self.names),len(snaps)],sections)
+        if standalone:
+            sections["names"]=(b"".join(self.names),[])
+            sections["offset"]=_packed(accumulate(map(len,self.names),initial=0))
+        if self.policy:
+            for k in ("pa","pb","rp"):del sections[k]
+            sections.update(self.policy.build(SimpleNamespace(positions=positions),self.names,lambda k:k,raw))
+        if self.row_heads:
+            sections["row_head"]=_rank(self.mask)
+            sections["row_head_hash"]=(bytes(self.historical_posts),[])
+        return _write(path,MAGIC,[identity,int(self.neighbors),len(self.names),len(snaps),
+                                  self.policy.name if self.policy else None,standalone,*([True] if self.row_heads else [])],sections)
+
+
+class MaterializedRoot(Posting):
+    def __init__(self,db,key,n,rank):
+        super().__init__(db,key,0,n)
+        self.rank=rank
+
+    @cached_property
+    def digest(self):
+        self.db.row_head_reads+=1
+        return self.db.table.digest("row_head_hash",self.rank)
 
 
 class Tree:
@@ -94,7 +127,14 @@ class Tree:
     def n(self):return self.col("rn")
 
     @cached_property
-    def post(self):return DiskNode(self.reader,"post",self.col("rp"))
+    def post(self):
+        if self.reader.policy:
+            db=self.reader
+            if db.row_heads:
+                yes,i=present(db.table,"row_head",self.i)
+                if yes: return MaterializedRoot(db,self.col("rk"),self.n,i-1)
+            return Posting(db,self.col("rk"),0,self.n)
+        return DiskNode(self.reader,"post",self.col("rp"))
 
     @cached_property
     def left(self):return self.reader.at(self.col("fa")) if not self.leaf else None
@@ -108,18 +148,35 @@ class Tree:
                 if self.leaf else self.reader.table.digest("fork",self.i))
 
 
+class RawAccess:
+    def __init__(self,source):
+        self.source=source;self.calls=0
+
+    def subroot(self,p,w):
+        self.calls+=1
+        return self.source.subroot(p,w)
+
+
 class Store:
     def __init__(self,case,path,identity):
         self.stack=ExitStack()
         try:
             self.table=_Sections(path,(MAGIC,),mapped=True)
             self.stack.callback(self.table.close)
-            tag,self.neighbors,self.d,self.e=self.table.config
+            tag,self.neighbors,self.d,self.e,*extra=self.table.config
+            policy_name,standalone=(extra[:2] if extra else (None,False))
+            self.row_heads=bool(len(extra)>2 and extra[2])
+            self.row_head_reads=0
+            self.policy=Policy(policy_name) if policy_name is not None else None
+            self.post_leaves=self.post_joins=self.post_cache_hits=0
             require(tag==identity,"different archive")
-            self.common=_Sections(PRIOR/case/"common",(COMMON,),mapped=True)
-            self.stack.callback(self.common.close)
-            self.raw=SourceValues(PRIOR/case,existing=True)
-            self.stack.callback(self.raw.close)
+            if standalone:self.common=self.table
+            else:
+                self.common=_Sections(PRIOR/case/"common",(COMMON,),mapped=True)
+                self.stack.callback(self.common.close)
+            raw=SourceValues(PRIOR/case,existing=True)
+            self.stack.callback(raw.close)
+            self.raw=RawAccess(raw)
         except BaseException:
             self.stack.close();raise
 
@@ -147,27 +204,47 @@ class Store:
         return pin,v
 
 
-def price(case,snaps,positions,asks,path,*,neighbors):
+def price(case,snaps,positions,asks,path,*,neighbors,posting_cache=None,standalone=False,row_heads=False):
     if neighbors:import grouped_incidence_neighbor_query as q
     else:import grouped_incidence_query as q
     original,_=archive_input(PRIOR/case)
     require(dict(positions)==original,"different raw locator inventory")
     identity=sha256(encode([MAGIC,case,neighbors,[p.fields() for p,_ in snaps]])).digest()
-    writer=Build(list(original),neighbors)
-    sizes=writer.write(path,identity,snaps,positions)
+    policy=Policy(posting_cache) if posting_cache is not None else None
+    writer=Build(list(original),neighbors,policy,row_heads)
+    raw=SourceValues(PRIOR/case,existing=True)
+    try:sizes=writer.write(path,identity,snaps,positions,raw,standalone)
+    finally:raw.close()
     require(path.stat().st_size==sum(sizes.values()),"physical storage accounting")
     disk=Store(case,path,identity)
+    work=[];cpu=0
     try:
         for e,(known,_) in enumerate(snaps):
             actual,_=disk.snapshot(e);require(actual==known,"different physically stored historical map")
         for e,t,k,lo,hi,last,ps,bodies,_ in asks:
+            disk.post_leaves=disk.post_joins=disk.post_cache_hits=disk.row_head_reads=0;disk.raw.calls=0
+            before=process_time()
             actual,root=disk.snapshot(e)
             wire,found,_=q.serve(actual,root,disk,t,k,lo,hi,latest=last)
+            cpu+=process_time()-before
+            work.append((disk.post_leaves,disk.post_joins,disk.post_cache_hits,disk.raw.calls,disk.row_head_reads))
             golden,_,_=q.serve(snaps[e][0],snaps[e][1],positions,t,k,lo,hi,latest=last)
             require(wire==golden and found==ps and q.read(actual,t,k,lo,hi,wire,bodies,latest=last)==list(zip(ps,bodies,strict=True)),
                     "disk archive changed the old answer")
+        common_post=None
+        if policy:
+            section=disk.table.tables["post"]
+            common_post=sha256(disk.table.take(section[0],section[1])).hexdigest()
     finally:disk.stack.close()
-    return dict(file_bytes=path.stat().st_size,sections=sizes,directory_forks=len(writer.branches),
+    raw_files={f:(PRIOR/case/f).stat().st_size for f in ("raw.frames","raw.offsets","raw.perfect")}
+    return dict(posting_policy=posting_cache,materialized_row_heads=row_heads,standalone_names=standalone,common_raw_files=raw_files,
+                directory_plus_shared_raw_bytes=path.stat().st_size+sum(raw_files.values()),
+                common_post_sha256=common_post,old_query_generation_cpu_s=cpu,
+                serving=dict(queries=len(work),lookup_raw_leaf_reads=sum(x[0] for x in work),
+                             fresh_posting_joins=sum(x[1] for x in work),peak_fresh_posting_joins=max(x[1] for x in work),
+                             cached_posting_digests=sum(x[2] for x in work),actual_all_raw_digest_lookups=sum(x[3] for x in work),
+                             row_head_handle_reads=sum(x[4] for x in work)),
+                file_bytes=path.stat().st_size,sections=sizes,directory_forks=len(writer.branches),
                 native_post_forks=len(writer.post.ids["post"]),directory_row_versions=len(writer.rows),
                 retained_keys=len(original),verified_old_roots=len(snaps),reopened_original_queries=len(asks),
                 optional_unauthenticated_routing_hint_bytes=sizes["pivot"] if neighbors else 0)
