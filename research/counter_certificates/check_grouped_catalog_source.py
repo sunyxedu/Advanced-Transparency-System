@@ -45,10 +45,15 @@ def detached(trust,request,wire):
     require(Ed25519().verify(pub,msg,sig),'unaccepted experimental issuer signature')
     tag,origin,layout,policy,old,raw,n,pins=decode(msg)
     require((tag,origin,layout,policy,old)==(b'CAT-local-release-01',case,mode,mapper,t) and
-            len(pins)==len(peak_sizes(n)) and 0<=lo<=hi<=t,'different original source or release')
+            len(pins)==(int(n!=0) if mode.startswith(b'single-') else len(peak_sizes(n))) and
+            0<=lo<=hi<=t,'different original source or release')
     inner=decode(cut)[0] if cut else b''
     supplied=tuple(map(TreeHash.leaf,bodies))
-    if inner==b'CatOut01':
+    if inner==b'CAT-run1':
+        from catalog_returned_runs import receive
+        require(not mode.startswith(b'group-'),'unexpected grouped view for flat result runs')
+        hits=receive(pins,key,lo,hi,last,cut,supplied)
+    elif inner==b'CatOut01':
         require(not mode.startswith(b'group-'),'unexpected directory semantics for a flat witness')
         hits=raw_flat.read(pins,key,lo,hi,cut,latest=last,raw_digests=supplied)
     elif inner in (b'GrpCut01',b'GrpCut02'):

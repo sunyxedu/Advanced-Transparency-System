@@ -18,7 +18,7 @@ import zstandard
 
 from bench_split_native_service import opened
 from catalog_splice_epoch import publish, verify, peak_sizes
-from catalog_splice_storage import Archive, IssuedWriter, Writer, write_common
+from catalog_splice_storage import Archive, IssuedWriter, SingleWriter, Writer, write_common
 from check_causal_native_archive import authority
 from check_ct_certified_service import policy
 from check_matched_vindex_pages import save_report
@@ -41,6 +41,7 @@ OUT = Path('tmp/ordered-catalog-splice-2026-11-25')
 ZIP = zstandard.ZstdCompressor(level=3)
 MODES = ('splice','perfect','patricia','cartesian','avl','avl-runs','avl-batched')
 DIRECT = tuple('published-'+m for m in MODES)
+SINGLE = tuple('single-'+m for m in MODES if m != 'perfect')
 
 
 def collect(case):
@@ -102,8 +103,13 @@ def read_query(trust,request,packet):
     require(Ed25519().verify(key,msg,signature), 'unapproved derived checkpoint')
     tag,source,layout,wasm,t,raw,n,pins = decode(msg)
     require(tag == b'CAT-local-release-01' and (source,layout,wasm,t) == (origin,mode,policy_hash,asked)
-            and len(pins) == len(peak_sizes(n)) and 0 <= lo <= hi <= asked, 'unrelated requested source or date')
-    hits = verify_query(pins,k,lo,hi,cut,latest=latest)
+            and len(pins) == (int(n != 0) if mode.startswith(b'single-') else len(peak_sizes(n)))
+            and 0 <= lo <= hi <= asked, 'unrelated requested source or date')
+    if cut and decode(cut)[0] == b'CAT-run1':
+        from catalog_returned_runs import receive
+        hits = receive(pins,k,lo,hi,latest,cut,tuple(map(TreeHash.leaf,records)))
+    else:
+        hits = verify_query(pins,k,lo,hi,cut,latest=latest)
     ps = tuple(p for p,_ in hits)
     require(len(records) == len(hits) and all(d == TreeHash.leaf(r) for (_,d),r in zip(hits,records,strict=True))
             and type(rawproof) is bytes and len(rawproof)%32 == 0, 'wrong original bodies or raw proof')
@@ -119,12 +125,16 @@ def arm(case,mode,data,base):
     rows,raw,dates,labels,verified,mapper,auth = data
     leaves,oracle,counts,calendar,raw_size,common_bytes,raw_hashes = base
     output = OUT/case
-    direct = mode in DIRECT
-    ids = IssuedWriter(leaves) if direct else Writer(leaves)
-    if direct:
+    direct = mode in DIRECT or mode in SINGLE
+    if mode in SINGLE:
+        from single_catalog_splice import publish as issue_catalogues, verify as audit_catalogues
+        ids = SingleWriter(leaves)
+    elif direct:
         from issued_catalog_splice import publish as issue_catalogues, verify as audit_catalogues
+        ids = IssuedWriter(leaves)
     else:
         issue_catalogues,audit_catalogues = publish,verify
+        ids = Writer(leaves)
     sign = Ed25519()
     pub,secret = sign.new_key()
     trust = [case.encode(),mode.encode(),mapper,pub]
@@ -236,7 +246,7 @@ if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--case',choices=('go144','sabre464','go','go49152','sabre','argon'))
     cli.add_argument('--client',type=Path,nargs=3)
-    cli.add_argument('--modes',choices=MODES+DIRECT,nargs='+',default=MODES)
+    cli.add_argument('--modes',choices=MODES+DIRECT+SINGLE,nargs='+',default=MODES)
     cli.add_argument('--core',type=int,default=min(os.sched_getaffinity(0)))
     a = cli.parse_args()
     if a.client:

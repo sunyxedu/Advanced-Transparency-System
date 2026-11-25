@@ -20,6 +20,7 @@ from check_version_page_service import EARLY, GO_SIGNED
 from ct_cold_disclosure import TreeHash
 from external_prefix_caps import encode,decode
 from issued_catalog_splice import verify as issued_verify
+from single_catalog_splice import verify as single_verify
 from ordered_catalog_splice import leaf
 from packed_digit_runs import require
 from rank_page_batches import Ed25519
@@ -101,7 +102,7 @@ def audit(case,modes):
                 tag,kind,layout,identity,t,rr,n,pins = decode(msg)
                 require(tag == b'CAT-local-release-01' and [kind,layout,identity] == keys[mode][:3]
                         and (t,rr,n) == (end,raw_head,count+len(incoming)), 'wrong independent raw projection')
-                fn = issued_verify if mode.startswith('published-') else carry_verify
+                fn = single_verify if mode.startswith('single-') else issued_verify if mode.startswith('published-') else carry_verify
                 before = process_time()
                 accepted[mode],z = fn(count,accepted[mode],incoming,w,mode,claimed=pins)
                 costs = totals[mode]

@@ -126,6 +126,27 @@ class IssuedWriter(Writer):
                       'rootmask':_rank(mask),'roots':_packed(self.issued[i] for i in sorted(self.issued))})
 
 
+class SingleWriter(Writer):
+    def __init__(self, leaves):
+        super().__init__(leaves)
+        self.roots.clear()
+        self.heads = {}
+
+    def issue(self,n,peaks):
+        require(len(peaks) == int(n != 0),'wrong issued cumulative layout')
+        if n:
+            root = self.intern(peaks[0])
+            if n not in self.heads:
+                self.heads[n] = root
+                self.explicit += n-1
+            require(self.heads[n] == root,'old cumulative root changed')
+
+    def write(self,path,identity):
+        endpoints = sorted(self.heads)
+        return _write(path,LAYOUT,[identity,len(self.a)],{**self.node_sections(),'single_ns':_packed(endpoints),
+                      'roots':_packed(self.heads[n] for n in endpoints)})
+
+
 class DiskNode:
     def __init__(self, query, handle):
         self.query,self.handle = query,handle
@@ -176,6 +197,19 @@ class Query:
     def peaks(self, n):
         require(0 <= n <= self.db.source.config[0], 'invalid normalized prefix date')
         tbl = self.db.layout
+        if 'single_ns' in tbl.tables:
+            if not n:
+                return []
+            size = tbl.tables['single_ns'][2]
+            a,b = 0,size
+            while a < b:
+                m = (a+b)//2
+                if tbl.number('single_ns',m) < n:
+                    a = m+1
+                else:
+                    b = m
+            require(a < size and tbl.number('single_ns',a) == n,'unissued cumulative endpoint')
+            return [self.at(tbl.number('roots',a))]
         a = 0
         roots = []
         for size in peak_sizes(n):
