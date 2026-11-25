@@ -14,6 +14,7 @@ from lifetime_cache_frontier import minimum_cache, missing_counts
 from packed_digit_runs import require
 from posting_lifetime_plan import PostingPlan
 from raw_rfc_lifetimes import RawPlan
+from uniform_retirement_tracks import UniformCache
 from vindex_dated_plan import NativePlan
 from vindex_joint_lifetime import write_posting_cache
 from vindex_lifetime_cache import native_lifetimes, write_cache
@@ -27,12 +28,15 @@ def tiny():
         for intervals in combinations_with_replacement(spans,3):
             for budgets in product(range(3),repeat=e):
                 online=CausalCache()
+                tracks=UniformCache(budgets[0]) if len(set(budgets))==1 else None
                 for t in range(e):
                     born=[i for i,(a,b) in enumerate(intervals) if a==t]
                     dead=[i for i,(a,b) in enumerate(intervals) if b+1==t]
                     rng.shuffle(dead)
                     rng.shuffle(born)
                     online.publish(budgets[t],born,dead)
+                    if tracks is not None:
+                        tracks.publish(born,dead)
                     ids=[i for i,(a,b) in enumerate(intervals) if a<=t]
                     truncated=[(intervals[i][0],min(intervals[i][1],t)) for i in ids]
                     best=minimum_cache(truncated,budgets[:t+1])
@@ -40,6 +44,11 @@ def tiny():
                     counts=missing_counts(truncated,[i in bank for i in ids],t+1)
                     require(len(bank)==online.minimum_words()==sum(best) and all(a<=b for a,b in zip(counts,budgets))
                             and online.live_omissions<=budgets[t],"causal cache disagrees with prefix optimum")
+                    if tracks is not None:
+                        chosen=tracks.exact_bank()
+                        require(len(chosen)==tracks.minimum_words()==len(bank) and
+                                all(n<=budgets[t] for n in missing_counts(truncated,[v in chosen for v in ids],t+1)),
+                                "track policy missed the integral prefix frontier")
                     checks+=1
     print(checks,"prefix optima with varying capacities and shuffled retirement order")
 
@@ -103,6 +112,7 @@ def run(case):
     original=json.loads((dest/"frontier.json").read_bytes())
     require(not original["cross_aliases"] and len(expected)==original["eligible_words"],"unexpected shared record roles")
     new=CausalCache(),CausalCache()
+    tracks=UniformCache(64)
     plans=("64","quarter")
     budgets=[[],[]]
     history=[[],[]]
@@ -113,6 +123,7 @@ def run(case):
     sample_checks=[0,0]
     planning=[0.,0.]
     traversal=0.
+    track_time=0.
     for t,n in enumerate(dates):
         roots=[ro+r.root_ids[t]]
         if m.root_ids[t+1]:
@@ -130,11 +141,17 @@ def run(case):
         for v in deaths:
             spans[v][1]=t-1
         live=len(new[0].live)+len(birth)-len(deaths)
+        tic=process_time()
+        tracks.publish(birth,deaths)
+        track_opt=tracks.minimum_words()
+        track_time+=process_time()-tic
         for j,(state,b) in enumerate(zip(new,(64,live//4),strict=True)):
             budgets[j].append(b)
             tic=process_time()
             optimum=state.publish(b,birth,deaths)
             planning[j]+=process_time()-tic
+            if j==0:
+                require(track_opt==optimum,"uniform online tracks and the complete causal optimum disagree")
             stored=len(state.retired_retained)+len(state.live)
             require(len(state.live)==live and 0<=stored-optimum==state.live_omissions<=b,"incorrect live overhead")
             history[j].append([optimum,stored,live,b])
@@ -166,7 +183,7 @@ def run(case):
                           map_and_post_bank=sum(mfile.values())+sum(pfile.values()),
                           proved_work=missing_counts(list(expected.values()),[i in mask for i in expected],len(dates)))
     report=dict(source_records=dates[-1],root_changes=len(dates),unique_candidates=len(spans),
-                ref_events=active.edges,observed_transition_cpu=traversal,profiles=result)
+                ref_events=active.edges,observed_transition_cpu=traversal,verified_uniform_track_cpu=track_time,profiles=result)
     (dest/"causal.json").write_text(json.dumps(report,indent=2)+"\n")
     print(case,len(dates),len(spans),[(k,v["max_extra_live"],round(v["planning_cpu"],3)) for k,v in result.items()])
 
