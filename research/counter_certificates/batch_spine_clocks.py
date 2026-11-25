@@ -8,7 +8,8 @@ from tempfile import TemporaryDirectory
 
 from backward_radix_nav import Geometry
 from backward_radix_nav_posts import Posting,Samples
-from backward_radix_nav_wire import FrozenNavigation,Source,write as write_lists
+from backward_radix_nav_wire import HEADER,FrozenNavigation,Source,bytes_for,plan,writer_lists,write as write_lists
+import batch_spine_relation as relation
 from packed_digit_runs import require
 from vindex_dated_storage import _packed
 
@@ -110,13 +111,22 @@ class Clocks(Queries):
         self.height,self.slots,self.count=height,final_slots,next_clock
         self.releases+=1
 
-    def write(self,folder):
+    def write(self,folder,*,format="auto"):
         """Atomically replace a single seekable archive, including the empty-release calendar."""
         dest=Path(folder)
         dest.mkdir(parents=True,exist_ok=True)
         with TemporaryDirectory(dir=dest) as stage:
             file=Path(stage)/'times'
-            stats=write_lists(self,file,format="postings",batch_clock=True)
+            require(format in ("auto","relative","matrix"),"unknown frozen batch-clock layout")
+            use_matrix=format=="matrix"
+            if format=="auto" and relation.eligible(self):
+                addr=bytes_for(self.count)
+                size=items=0
+                for post in writer_lists(self):
+                    size+=plan(post,addr).size
+                    items+=1
+                use_matrix=relation.estimate(self)<HEADER.size+size+(items+1)*bytes_for(size)
+            stats=relation.write(self,file) if use_matrix else write_lists(self,file,format="postings",batch_clock=True)
             # A fully occupied real calendar is implicit. Other calendars provide O(1) rank and select.
             rw=sw=0
             with file.open('ab') as f:
@@ -170,10 +180,21 @@ class FrozenClocks(Queries):
         self.forward=n
         self.backward=n+(epochs*self.rw+7)//8
         require(self.backward+(count*self.sw+7)//8+FOOT.size==source.size,"incomplete prefix-clock file")
-        self.nav=FrozenNavigation(Slice(source,n),indexed,cache_lists,batch_clock=True)
-        require(self.nav.count==count,"relative clocks and publication chronology disagree")
-        self.geometry=self.nav.geometry
+        extent=Slice(source,n)
+        self.matrix=extent.read(0,8)==relation.MAGIC
+        self.nav=relation.Matrix(extent,indexed,cache_lists) if self.matrix else FrozenNavigation(
+            extent,indexed,cache_lists,batch_clock=True)
+        require(self.nav.count==count,"prefix clocks and publication chronology disagree")
+        self.geometry=Geometry(self.nav.profile,self.nav.exponent,self.nav.width) if self.matrix else self.nav.geometry
         self.count,self.releases,self.height,self.slots=count,epochs,self.nav.height,self.nav.slots
+
+    def previous(self,epoch,z,prefix):
+        if not self.matrix:return super().previous(epoch,z,prefix)
+        require(type(epoch) is int and -1<=epoch<self.releases and type(z) is int and z>=0
+                and type(prefix) is int and prefix>=0,"invalid historical prefix request")
+        if epoch<0:return None
+        rank=self.nav.previous(self._clock(epoch),z,prefix)
+        return self._epoch(rank) if rank else None
 
     def _position(self,start,i,w):
         if not w:return 0

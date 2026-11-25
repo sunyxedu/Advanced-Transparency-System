@@ -36,16 +36,17 @@ def visit_case(frames,profile,width,epoch_cap):
                     nchecks+=1
     with TemporaryDirectory() as dest:
         path=Path(dest)
-        stats=clocks.write(path)
-        assert stats['file_bytes']==(path/'prefix.times').stat().st_size
-        refuses(FrozenNavigation.open,path/'prefix.times')
-        for indexed in (False,True):
-            for access in ('pread','mmap'):
-                with FrozenClocks.open(path,indexed=indexed,access=access,cache_lists=8) as disk:
-                    for e,z,p,want in asks:
-                        assert disk.previous(e,z,p)==want
-                        nchecks+=1
-                    if disk.releases:assert disk.previous(-1,0,0) is None
+        for use in ("relative","matrix","auto"):
+            stats=clocks.write(path,format=use)
+            assert stats['file_bytes']==(path/'prefix.times').stat().st_size
+            refuses(FrozenNavigation.open,path/'prefix.times')
+            for indexed in (False,True):
+                for access in ('pread','mmap'):
+                    with FrozenClocks.open(path,indexed=indexed,access=access,cache_lists=8) as disk:
+                        for e,z,p,want in asks:
+                            assert disk.previous(e,z,p)==want
+                            nchecks+=1
+                        if disk.releases:assert disk.previous(-1,0,0) is None
         if clocks.releases<epoch_cap and clocks.slots+2<(1<<width)-1:
             known=clocks.visits,clocks.slots,clocks.releases
             refuses(clocks.append,[clocks.slots+1])

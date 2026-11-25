@@ -85,7 +85,7 @@ def typed_sections(history):
     return fields,[kinds.count(LEAF),kinds.count(BRANCH),kinds.count(SPINE_EXIT)]
 
 
-def _export(folder,publisher,records,releases,authority,grain,raw_grain,names_block,geometry):
+def _export(folder,publisher,records,releases,authority,grain,raw_grain,names_block,geometry,clock_format):
     history=publisher.history
     heads=history.heads;epochs=len(heads);profile=history.profile
     require(len(releases)==len(publisher.ends)==epochs and
@@ -107,7 +107,7 @@ def _export(folder,publisher,records,releases,authority,grain,raw_grain,names_bl
     for stop in history.ends:
         clock.append([s for _,s,_ in history.events[last:stop]])
         last=stop
-    nav=clock.write(folder)
+    nav=clock.write(folder,format=clock_format)
 
     if geometry:
         from batch_spine_owner_geometry import sections as owner_sections
@@ -129,11 +129,11 @@ def _export(folder,publisher,records,releases,authority,grain,raw_grain,names_bl
                 tokens=sum(kinds),leaves=kinds[0],branches=kinds[1],spines=kinds[2])
 
 
-def write(folder,publisher,records,releases,authority,*,grain=8,raw_grain=8,names_block=16,geometry=False):
+def write(folder,publisher,records,releases,authority,*,grain=8,raw_grain=8,names_block=16,geometry=False,clock_format="auto"):
     folder=Path(folder);folder.parent.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory(dir=folder.parent) as temp:
         out=Path(temp)/"complete";out.mkdir()
-        result=_export(out,publisher,records,releases,authority,grain,raw_grain,names_block,geometry)
+        result=_export(out,publisher,records,releases,authority,grain,raw_grain,names_block,geometry,clock_format)
         _install(out,folder)
         return result
 

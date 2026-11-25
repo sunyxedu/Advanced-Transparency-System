@@ -139,9 +139,10 @@ def build(name,format="typed"):
         gold.append(answer_hash(ans));native.append(sha256(encode(win)).digest())
     (root/"reference").write_bytes(encode([plan,[c.fields() for c in cuts],gold,journal,signed,native]))
     begin,cpu=perf_counter(),process_time()
-    require(format in ("typed","geometry","implicit"),"unknown physical token format")
+    require(format in ("typed","geometry","implicit","relation"),"unknown physical token format")
     fields=write(root/("archive" if format=="typed" else format),publisher,rows,cuts,role,
-                 geometry=False if format=="typed" else format)
+                 geometry=False if format=="typed" else "implicit" if format=="relation" else format,
+                 clock_format="auto" if format=="relation" else "relative")
     price=stats(begin,cpu)
     fields.update(source=orig,compile=compilation,physical_build=price,raw_records=len(rows),keys=len(posts),
                   events=len(publisher.history.events),epochs=len(dates),original_signed_size=signed,
