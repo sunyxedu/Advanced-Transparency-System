@@ -290,7 +290,14 @@ if __name__=="__main__":
     config = decode(Path(sys.argv[1]).read_bytes())
     request = decode(Path(sys.argv[2]).read_bytes())
     wire=sys.stdin.buffer.read()
-    if wire[:1] in (b"N",b"Z"):
+    if wire.startswith(b"CGZ1"):
+        from carry_splice_reader import unpack as carry_unpack
+        width=int.from_bytes(wire[4:8],"big")
+        require(0<width<len(wire)-8,"bad certificate transport")
+        receipt=carry_unpack(wire[8:8+width])
+        tag,*body=carry_unpack(wire[8+width:])
+        packet=[tag,receipt,*body]
+    elif wire[:1] in (b"N",b"Z"):
         from carry_splice_reader import unpack as carry_unpack
         packet=carry_unpack(wire)
     else: packet=unpack(wire)
