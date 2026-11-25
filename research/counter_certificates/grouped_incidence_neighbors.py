@@ -1,6 +1,5 @@
 """Separator-free native forks with strictly verified predecessor ownership for batch insertions."""
 
-from bisect import bisect_left
 from collections import Counter
 from hashlib import sha256
 

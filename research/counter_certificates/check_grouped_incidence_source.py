@@ -7,6 +7,7 @@ from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import json
 import subprocess
 import sys
@@ -96,7 +97,7 @@ def run(case):
             require(ps==want,"different original requested records")
             bodies=[raw.rows(p) for p in ps];gold=[[p,b] for p,b in zip(ps,bodies,strict=True)]
             for strict in (False,True):
-                sides=raw_sides(type("Cut",(),{"n":t,"root":raw_hash,"subroot":staticmethod(raw.subroot)})(),
+                sides=raw_sides(SimpleNamespace(n=t,root=raw_hash,subroot=raw.subroot),
                                 ps,dict(zip(ps,bodies,strict=True))) if strict and ps else b""
                 ask=[*q,strict]
                 packet=[state,entries[e-1],list(inclusion_path(clock.at(n),e-1)),proof,bodies,sides]
