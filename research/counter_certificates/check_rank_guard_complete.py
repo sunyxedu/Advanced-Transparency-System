@@ -1,0 +1,78 @@
+"""Finite independent checks of co-rank completeness and one-sided merge refutation."""
+
+from itertools import combinations, product
+import json
+
+from authenticated_merge_ranks import Merge, Sequence, split_token, token, verify_refutation, verify_window
+from packed_digit_runs import require
+
+
+def main():
+    options=((),(b'a',),(b'b',),(b'a',b'a'),(b'a',b'b'),(b'b',b'b'))
+    views=cuts=correct=wrong=honest_refutations=wrong_partition=0
+    for raw in product(options,repeat=3):
+        arrays=[Sequence(x) for x in raw]
+        merged=Merge(arrays)
+        parent=merged.materialize()
+        pins=[a.pin for a in arrays]
+        oracle=sorted((value,s,i) for s,data in enumerate(raw) for i,value in enumerate(data))
+        require([split_token(b) for b in parent.rows]==[(s,i,v) for v,s,i in oracle],'wrong actual full merge')
+        views+=1
+        splits=list(product(*(range(len(x)+1) for x in raw)))
+        for at in range(len(oracle)+1):
+            true=tuple(sum(s==j for _,s,_ in oracle[:at]) for j in range(3))
+            require(tuple(merged.coranks(at))==true,'search returned incorrect coranks')
+            cuts+=1
+            if at==len(oracle):
+                continue
+            right=merged.coranks(at+1)
+            for other in splits:
+                if sum(other)!=at or any(a>b for a,b in zip(other,right,strict=True)):
+                    continue
+                proof=merged._make(other,right,parent)
+                try:
+                    got=verify_window(pins,('rank',at,at+1),proof,parent=parent.pin)
+                except ValueError:
+                    require(other!=true,'rejected the unique true partition')
+                    wrong_partition+=1
+                else:
+                    require(other==true and got==[split_token(parent.rows[at])],'accepted untrue boundaries')
+                    correct+=1
+            # An independently chosen false parent can propose another original
+            # row, a new value at an existing origin, or a malformed occurrence.
+            for candidate in set(parent.rows)|{token(0,0,b'c'),b'bad',token(90,4,b'c')}:
+                try:
+                    claimed=split_token(candidate)
+                    valid=claimed[0]<3 and claimed[1]<len(raw[claimed[0]])
+                except ValueError:
+                    valid=False
+                if candidate==parent.rows[at]:
+                    # Trust no challenger. Enumerate both strict-side facts
+                    # from all original sources; even their union is insufficient.
+                    value,s,i=oracle[at]
+                    smaller=sum(q<(value,s,i) for q in oracle)
+                    greater=sum(q>(value,s,i) for q in oracle)
+                    require(smaller<at+1 and greater<len(oracle)-at,'genuine row can be falsely refuted')
+                    honest_refutations+=1
+                    continue
+                altered=Sequence([*parent.rows[:at],candidate,*parent.rows[at+1:]])
+                proof=merged.refute(altered,at)
+                require(verify_refutation(pins,altered.pin,at,proof),'wrong alternative rank passed')
+                if valid:
+                    s,i,v=claimed
+                    key=v,s,i
+                    smaller=[sum((r,j,l)<key for l,r in enumerate(a)) for j,a in enumerate(raw)]
+                    greater=[sum((r,j,l)>key for l,r in enumerate(a)) for j,a in enumerate(raw)]
+                    caps,goal=(smaller,at+1) if proof[1]==0 else (greater,len(oracle)-at)
+                    min_guards=next(count for count in range(4)
+                                    if any(sum(caps[j] for j in ss)>=goal for ss in combinations(range(3),count)))
+                    require(len(proof[2])==min_guards,'one-sided certificate did not minimize source count')
+                else:
+                    require(proof[1]==2 and not proof[2],'invalid identifier needed source guards')
+                wrong+=1
+    print(json.dumps(dict(views=views,cuts=cuts,correct_boundaries=correct,wrong_partitions_rejected=wrong_partition,
+                          correct_rows_unrefutable=honest_refutations,malformed_rows_refuted=wrong)))
+
+
+if __name__=='__main__':
+    main()
