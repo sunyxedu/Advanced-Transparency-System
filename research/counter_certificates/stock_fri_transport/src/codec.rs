@@ -249,6 +249,7 @@ fn open_table(
     mode: Mode,
     fs: &Transcript,
     bank: Option<&Control>,
+    packed: bool,
 ) -> Result<BTreeSet<usize>> {
     let xs = projected(prev, t.n);
     for &idx in &xs {
@@ -268,7 +269,11 @@ fn open_table(
         } else {
             row.extend(src.take(t.cols)?);
         }
-        t.record(idx, row, fs.suite.hashfn.as_ref())?;
+        if packed {
+            t.queue_row(idx, row)?;
+        } else {
+            t.record(idx, row, fs.suite.hashfn.as_ref())?;
+        }
     }
     let (mut sides, unseen) = t.cut(&xs);
     if !mode.caps() {
@@ -285,7 +290,11 @@ fn open_table(
         );
         ensure!(t.nodes.insert(n, d).is_none(), "duplicate compact boundary");
     }
-    t.fill(&xs, fs.suite.hashfn.as_ref())?;
+    if packed {
+        t.finish_queued(fs.suite.hashfn.as_ref())?;
+    } else {
+        t.fill(&xs, fs.suite.hashfn.as_ref())?;
+    }
     Ok(xs)
 }
 
@@ -296,6 +305,7 @@ pub fn decode(
     control: &Digest,
     suite: &Suite,
     bank: Option<&Control>,
+    packed: bool,
     capture: Option<&mut Option<crate::playback::Calls>>,
 ) -> Result<Vec<u32>> {
     if mode == Mode::Native {
@@ -373,6 +383,7 @@ pub fn decode(
             mode,
             &fs,
             if i == 1 { bank } else { None },
+            packed,
         )?;
     }
     let root: Vec<_> = p.tables[..4].iter().map(|t| *t.root()).collect();
@@ -386,7 +397,7 @@ pub fn decode(
     let mut prev = xs.clone();
     for t in &mut p.tables[4..] {
         let incoming = mode.known().then_some(&goals);
-        prev = open_table(t, &prev, incoming, &mut src, mode, &fs, None)?;
+        prev = open_table(t, &prev, incoming, &mut src, mode, &fs, None, packed)?;
         let mix = fs.fold_root(t.root());
         if mode.known() {
             goals = algebra::fold(t, mix)?;

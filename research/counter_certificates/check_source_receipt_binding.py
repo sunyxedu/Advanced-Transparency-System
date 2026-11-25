@@ -37,15 +37,20 @@ def run_checks():
         valid_journal = good_journal()
         checked([BIN, "pack", "positions", "words", original, packet], True)
         data = packet.read_bytes()
-        checked([BIN, "verify", "packet", "playback", image, packet, journal], True)
-        assert good_journal() == valid_journal
-        results["wrong approved source image"] = checked(
-            [BIN, "verify", "packet", "playback", other_image, packet, journal], False)
+        for backend in ("playback", "batch"):
+            checked([BIN, "verify", "packet", backend, image, packet, journal], True)
+            assert good_journal() == valid_journal
+        results["wrong approved source image"] = {
+            backend: checked([BIN, "verify", "packet", backend, other_image, packet, journal], False)
+            for backend in ("playback", "batch")
+        }
 
         def reject_input(name, changed):
             damaged.write_bytes(changed)
-            results[name] = checked(
-                [BIN, "verify", "packet", "playback", image, damaged, journal], False)
+            results[name] = {
+                backend: checked([BIN, "verify", "packet", backend, image, damaged, journal], False)
+                for backend in ("playback", "batch")
+            }
 
         reject_input("absent geometry", data[:20] + b"\x00" + data[21:])
         n = int.from_bytes(data[9:11], "little")

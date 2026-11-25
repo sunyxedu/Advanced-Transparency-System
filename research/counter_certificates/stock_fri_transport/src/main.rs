@@ -1,4 +1,5 @@
 mod algebra;
+mod batch_hash;
 mod codec;
 mod coins;
 mod control;
@@ -35,7 +36,7 @@ fn pack(
     bankfile: Option<&Path>,
 ) -> Result<Vec<u8>> {
     let (seal, tail) = native_parts(input)?;
-    let p = Proof::parse(&seal)?;
+    let p = Proof::parse_with_batch(&seal, env::var_os("ATS_PACK_NATIVE_BATCH").is_some())?;
     let id = control(tail)?;
     let bank = bankfile
         .map(|path| control::Control::read(path, &id))
@@ -77,13 +78,14 @@ fn pack(
 }
 
 fn unpack(input: &[u8], hash: &Suite, bankfile: Option<&Path>) -> Result<Vec<u8>> {
-    unpack_capture(input, hash, bankfile, None)
+    unpack_capture(input, hash, bankfile, false, None)
 }
 
 fn unpack_capture(
     input: &[u8],
     hash: &Suite,
     bankfile: Option<&Path>,
+    packed: bool,
     capture: Option<&mut Option<playback::Calls>>,
 ) -> Result<Vec<u8>> {
     ensure!(
@@ -153,7 +155,16 @@ fn unpack_capture(
             "wrong installed public layer"
         );
     }
-    let seal = codec::decode(&words, indices, mode, &id, hash, bank.as_ref(), capture)?;
+    let seal = codec::decode(
+        &words,
+        indices,
+        mode,
+        &id,
+        hash,
+        bank.as_ref(),
+        packed,
+        capture,
+    )?;
     Ok(receipt_bytes(&seal, tail))
 }
 
@@ -169,20 +180,24 @@ fn verify_file(
     let start = Instant::now();
     let enabled = match cache {
         "memo" => true,
-        "count" | "stock" | "playback" => false,
+        "count" | "stock" | "playback" | "batch" => false,
         _ => anyhow::bail!("unknown native verification mode"),
     };
     let (mut hash, stats) = verify::LocalHash::install(enabled);
-    if matches!(cache, "stock" | "playback") {
+    if matches!(cache, "stock" | "playback" | "batch") {
         hash = suite();
     }
+    let playback = matches!(cache, "playback" | "batch");
+    let packed = cache == "batch";
     let mut captured = None;
     let raw = match fmt {
         "receipt" => {
             ensure!(bank.is_none(), "extra bank for plain stock input");
-            if cache == "playback" {
+            if playback {
                 let (seal, _) = native_parts(&packet)?;
-                captured = Some(playback::Calls::from_proof(&Proof::parse(&seal)?));
+                captured = Some(playback::Calls::from_proof(&Proof::parse_with_batch(
+                    &seal, packed,
+                )?));
             }
             packet
         }
@@ -190,7 +205,8 @@ fn verify_file(
             &packet,
             &hash,
             bank,
-            (cache == "playback").then_some(&mut captured),
+            packed,
+            playback.then_some(&mut captured),
         )?,
         _ => anyhow::bail!("unknown verification input"),
     };

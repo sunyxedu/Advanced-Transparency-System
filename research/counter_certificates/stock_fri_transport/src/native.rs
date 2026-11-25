@@ -217,6 +217,22 @@ impl Table {
         Ok(())
     }
 
+    pub fn queue_row(&mut self, ix: usize, data: Vec<u32>) -> Result<()> {
+        ensure!(
+            ix < self.n && data.len() == self.cols,
+            "bad native row extent"
+        );
+        match self.rows.entry(ix) {
+            Entry::Vacant(entry) => {
+                entry.insert(data);
+            }
+            Entry::Occupied(entry) => {
+                ensure!(entry.get() == &data, "conflicting repeated native row")
+            }
+        }
+        Ok(())
+    }
+
     fn read_branch(&mut self, ix: usize, src: &mut Reader, hash: &Hash) -> Result<()> {
         self.record(ix, src.take(self.cols)?.to_vec(), hash)?;
         let mut n = self.n + ix;
@@ -230,6 +246,18 @@ impl Table {
                 self.insert(n, d)?;
                 self.evaluated_parents.insert(n);
             }
+        }
+        Ok(())
+    }
+
+    fn queue_branch(&mut self, ix: usize, src: &mut Reader, hash: &Hash) -> Result<()> {
+        self.queue_row(ix, src.take(self.cols)?.to_vec())?;
+        let mut n = self.n + ix;
+        while n >= 2 * self.cap {
+            let sibling = src.digest()?;
+            ensure!(hash.is_digest_valid(&sibling), "invalid native sibling");
+            self.insert(n ^ 1, sibling)?;
+            n /= 2;
         }
         Ok(())
     }
@@ -277,6 +305,61 @@ impl Table {
             }
         }
         self.build_top(hash)
+    }
+
+    fn batch_parents(&mut self, parents: &[usize], hash: &Hash) -> Result<()> {
+        let inputs: Result<Vec<_>> = parents
+            .iter()
+            .map(|p| {
+                Ok((
+                    *self
+                        .nodes
+                        .get(&(2 * p))
+                        .context("missing batched left digest")?,
+                    *self
+                        .nodes
+                        .get(&(2 * p + 1))
+                        .context("missing batched right digest")?,
+                ))
+            })
+            .collect();
+        for (&p, digest) in parents
+            .iter()
+            .zip(crate::batch_hash::pairs(&inputs?, hash, true)?)
+        {
+            self.insert(p, digest)?;
+            self.evaluated_parents.insert(p);
+        }
+        Ok(())
+    }
+
+    // Even when a child was supplied as another query's sibling, evaluate its
+    // opened preimage and check the supplied literal before recording the edge.
+    pub fn finish_queued(&mut self, hash: &Hash) -> Result<()> {
+        let indices: Vec<_> = self.rows.keys().copied().collect();
+        let inputs: Vec<_> = self.rows.values().map(Vec::as_slice).collect();
+        let leaves = crate::batch_hash::rows(&inputs, hash, true)?;
+        let mut active = Vec::with_capacity(indices.len());
+        for (&ix, leaf) in indices.iter().zip(leaves) {
+            self.insert(self.n + ix, leaf)?;
+            active.push(self.n + ix);
+        }
+        while active[0] >= 2 * self.cap {
+            for id in &mut active {
+                *id /= 2;
+            }
+            active.dedup();
+            self.batch_parents(&active, hash)?;
+        }
+        if !self.evaluated_parents.contains(&1) {
+            let mut start = self.cap / 2;
+            while start > 0 {
+                let layer: Vec<_> = (start..2 * start).collect();
+                self.batch_parents(&layer, hash)?;
+                start /= 2;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -326,6 +409,10 @@ impl Proof {
     }
 
     pub fn parse(words: &[u32]) -> Result<Self> {
+        Self::parse_with_batch(words, false)
+    }
+
+    pub fn parse_with_batch(words: &[u32], packed: bool) -> Result<Self> {
         let mut src = Reader(words);
         let mut p = Self::shape(src.take(CircuitImpl::OUTPUT_SIZE + 1)?)?;
         let mut fs = Transcript::new(&p.globals)?;
@@ -344,10 +431,19 @@ impl Proof {
         p.order = fs.queries(&p.final_poly, p.tables[0].n)?;
         for &ix in &p.order {
             for t in &mut p.tables {
-                t.read_branch(ix % t.n, &mut src, fs.suite.hashfn.as_ref())?;
+                if packed {
+                    t.queue_branch(ix % t.n, &mut src, fs.suite.hashfn.as_ref())?;
+                } else {
+                    t.read_branch(ix % t.n, &mut src, fs.suite.hashfn.as_ref())?;
+                }
             }
         }
         ensure!(src.0.is_empty(), "trailing native seal words");
+        if packed {
+            for t in &mut p.tables {
+                t.finish_queued(fs.suite.hashfn.as_ref())?;
+            }
+        }
         Ok(p)
     }
 
