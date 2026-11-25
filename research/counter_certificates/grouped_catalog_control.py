@@ -9,7 +9,7 @@ from catalog_splice_epoch import peak_sizes, untouched
 from external_prefix_caps import decode, encode
 import nested_postings as posting
 from ordered_catalog_receipt import _decode, _encode, digest
-from ordered_catalog_splice import balanced, coarsest, leaf, parent
+from ordered_catalog_splice import coarsest, leaf, parent
 from packed_digit_runs import require
 
 
@@ -195,7 +195,7 @@ def carry(stack,incoming,work,read,mode,finished=None):
             fn=union if mode=='avl' else linear_union
             current=fn(prev.tree,current,read,work.branch,work.combine)
             if finished is not None:
-                finished(prev.tree,old,current)
+                finished(prev.tree,old,current,2*size)
             size*=2
         stack.append(Peak(size,current))
     return stack
@@ -259,3 +259,58 @@ def verify_grouped(n,old_pins,incoming,packet,*,mode='avl',claimed=None):
     pins=list(old_pins[:keep])+[digest(p.tree) for p in peaks]
     require(claimed is None or pins==list(claimed),'different newly published grouped roots')
     return pins,stats
+
+
+def point_cut(roots,key):
+    stops,hits=set(),[]
+    target=(key,0)
+    for tree in roots:
+        stack=[tree]
+        while stack:
+            v=stack.pop()
+            h=v.head
+            if h.hi<target or target<h.lo:
+                stops.add(v)
+            elif h.n==1:
+                require(h.lo==target,'invalid local group')
+                stops.add(v)
+                hits.append(v)
+            else:
+                stack.extend((v.right,v.left))
+    return (_encode(roots,stops) if roots else b''),hits
+
+
+def query_packet(roots,key,lo,hi,*,latest=False,posting_at):
+    require(type(key) is bytes and 0<=lo<=hi<1<<64,'invalid grouped window')
+    if lo==hi:
+        return b''
+    cut,hits=point_cut(roots,key)
+    groups=tuple(posting_at(v) for v in hits)
+    tape=posting.prove(groups,lo,hi,latest)
+    # A branch is two complete public summaries. An unframed leaf is exactly 32 bytes.
+    wire=[x if type(x) is bytes else x[0].encode()+x[1].encode() for x in tape]
+    return encode([b'GrpQry01',cut,[g.ref.encode() for g in groups],wire])
+
+
+def read_query(pins,key,lo,hi,packet,*,latest=False):
+    require(type(key) is bytes and 0<=lo<=hi<1<<64 and type(latest) is bool,'invalid grouped window')
+    if lo==hi:
+        require(not packet,'unexpected evidence for an empty grouped range')
+        return []
+    tag,cut,headers,tape=decode(packet)
+    require(tag==b'GrpQry01' and type(headers) is list and type(tape) is list,'wrong original group proof')
+    decoded=_decode(pins,cut) if pins else ()
+    require(pins or not cut,'unrequested empty-tree cut')
+    it=iter(headers)
+    roots=[]
+    for _,pieces in decoded:
+        for v in pieces:
+            if v.head.lo<=(key,0)<=v.head.hi:
+                require(v.head.n==1 and v.head.lo==(key,0),'unopened potential source group')
+                ref=parse_ref(next(it,None))
+                require(commitment(ref)==v.head.body,'different source key posting')
+                roots.append(ref)
+    require(next(it,None) is None,'unexpected source group')
+    require(all(type(t) is bytes and len(t) in (32,2*REF.size) for t in tape),'malformed posting branch')
+    proof=tuple(t if len(t)==32 else (parse_ref(t[:REF.size]),parse_ref(t[REF.size:])) for t in tape)
+    return list(posting.read(tuple(roots),lo,hi,latest,proof))
