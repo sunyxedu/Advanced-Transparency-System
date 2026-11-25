@@ -27,7 +27,7 @@ def project(prices, total):
     return result
 
 
-def split_bound(jobs, first, prepaid, budget, numerator, denominator, *, depth, rounds):
+def split_bound(jobs, first, prepaid, budget, numerator, denominator, *, depth, rounds, feasible_cost=None, witness=False):
     require(depth >= 0 and rounds >= 1 and numerator > 0, "invalid CT price split")
     paid = set(prepaid)
     fringe, dated_paths = chains(jobs, first, paid)
@@ -36,22 +36,24 @@ def split_bound(jobs, first, prepaid, budget, numerator, denominator, *, depth, 
     denominator *= 256
     complete, parent, roots, potential, fixed = forest_problem(jobs, paid | fringe)
     compiled = complete, parent, roots, [v * denominator for v in potential], fixed * denominator
-    clone_node, clone_children, groups = [], [], {}
+    clone_node, clone_children, groups, origins = [], [], {}, []
 
-    def clone(v, levels):
+    def clone(v, levels, origin):
         if v in paid or levels == 0:
             return None
-        children = [c for child in jobs.child[v] if (c := clone(child, levels - 1)) is not None]
+        children = [c for child in jobs.child[v] if (c := clone(child, levels - 1, origin)) is not None]
         index = len(clone_node)
         clone_node.append(v)
         clone_children.append(children)
+        origins.append(origin)
         groups.setdefault(v, []).append(index)
         return index
 
-    entry = {r: [j for c in jobs.child[r] if c < first and (j := clone(c, depth)) is not None] for r in fringe}
+    entry = {r: [j for c in jobs.child[r] if c < first and (j := clone(c, depth, r)) is not None] for r in sorted(fringe)}
     clones = [0] * len(clone_node)
     original_price = [numerator] * len(jobs.child)
     best_bound = None
+    best_shares = []
     trajectory = []
     for iteration in range(rounds):
         raw, selected, _ = priced(jobs, numerator, prepaid=paid | fringe, compiled=compiled, tariffs=original_price)
@@ -100,19 +102,34 @@ def split_bound(jobs, first, prepaid, budget, numerator, denominator, *, depth, 
         lower = objective - numerator * budget
         if best_bound is None or lower > best_bound:
             best_bound = lower
-        disagreements = 0
+            if witness:
+                best_shares = clones.copy()
+        active = []
+        norm = 0
         step = 2 * numerator // (1 + isqrt(iteration + 1))
         for v, copies in groups.items():
             chosen = [v in selected, *[i in clone_bought for i in copies]]
-            if all(chosen) or not any(chosen):
+            buyers = sum(chosen)
+            if buyers == 0 or buyers == len(chosen):
                 continue
-            disagreements += 1
+            active.append((v, copies, chosen))
+            norm += (buyers * (len(chosen) - buyers) + len(chosen) - 1) // len(chosen)
+        if feasible_cost is not None:
+            gap = denominator * feasible_cost - lower
+            require(gap >= 0, "a dual trajectory exceeded the cost of real native words")
+            if norm and gap:
+                step = max(1, min(step, gap // norm))
+        for v, copies, chosen in active:
             prices = [original_price[v], *[clones[i] for i in copies]]
             values = project([x + step * taken for x, taken in zip(prices, chosen, strict=True)], numerator)
             original_price[v] = values[0]
             for i, price in zip(copies, values[1:], strict=True):
                 clones[i] = price
-        trajectory.append((lower, disagreements))
-        if not disagreements:
+        trajectory.append((lower, len(active)))
+        if not active:
             break
-    return best_bound, denominator, dict(clones=len(clones), distinct_originals=len(groups), trajectory=trajectory)
+    stats = dict(clones=len(clones), distinct_originals=len(groups), trajectory=trajectory)
+    if witness:
+        stats["witness"] = dict(price=str(numerator), denominator=str(denominator), depth=depth, budget=budget,
+                                shares=[[r, v, str(a)] for r, v, a in zip(origins, clone_node, best_shares, strict=True) if a])
+    return best_bound, denominator, stats

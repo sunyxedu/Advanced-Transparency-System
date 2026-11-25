@@ -7,6 +7,7 @@ from check_native_complete_block_cache import chronology
 from native_fringe_work_bound import bounded
 from native_fringe_price_split import split_bound
 from native_point_cache_gain import Jobs
+from verify_native_storage_bound import check
 
 
 def test():
@@ -30,8 +31,11 @@ def test():
                     lower, upper, selected, _ = bounded(jobs, len(full), paid, k, q, d)
                     assert lower <= actual * d <= upper * d
                     assert len(selected) <= k and upper == jobs.cost(selected | paid)
-                    shadow, scale, _ = split_bound(jobs, len(full), paid, k, q, d, depth=4, rounds=6)
+                    shadow, scale, stats = split_bound(jobs, len(full), paid, k, q, d, depth=4, rounds=6, witness=True)
                     assert lower * scale <= shadow * d and shadow <= actual * scale
+                    cert = stats["witness"]
+                    cert["scaled_lower"] = str(shadow)
+                    assert check(jobs, len(full), paid, cert) * scale == shadow
                     trials += 1
                     strict += lower < actual * d
     print(trials, "global arbitrary-word bounds matched exhaustive inequalities;", strict, "strict relaxations")
