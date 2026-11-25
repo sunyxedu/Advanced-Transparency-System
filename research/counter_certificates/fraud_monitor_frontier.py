@@ -67,18 +67,19 @@ class Example:
         self.good=self.make_world(None)
         self.bad=[self.make_world(i) for i in range(n)]
 
-    def make_world(self,p):
-        def oracle(address):
-            if p is not None:
-                u,v=self.good_pairs[p//2],self.bad_pairs[p]
-                if address==u:
-                    return child_hash(v)
-                if address==v:
-                    return child_hash(u)
-            return child_hash(address)
+    def make_world(self,changed):
+        positions=() if changed is None else (changed,) if type(changed) is int else changed
         actual=self.true.copy()
-        if p is not None:
+        for p in positions:
             actual[p]=self.alternative[p]
+        swap={}
+        for j in {p//2 for p in positions}:
+            u=self.good_pairs[j]
+            v=actual[2*j].digest+actual[2*j+1].digest
+            assert u!=v and u not in swap and v not in swap
+            swap[u],swap[v]=v,u
+        def oracle(address):
+            return child_hash(swap.get(address,address))
         roots=tuple(build(part,oracle)[0,self.n//2].digest for part in (self.true[::2],self.true[1::2]))
         return World(build(actual,oracle),build(self.true,oracle),oracle,roots)
 
