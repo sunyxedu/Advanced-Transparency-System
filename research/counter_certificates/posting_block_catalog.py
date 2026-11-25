@@ -7,7 +7,7 @@ from itertools import groupby
 
 from catalog_splice_epoch import peak_sizes, untouched
 from ordered_catalog_receipt import _decode, _encode, digest
-from ordered_catalog_splice import assemble, parent
+from ordered_catalog_splice import aligned_end, assemble, parent
 from packed_digit_runs import require
 from rfc_source_batch import aligned_widths
 
@@ -22,7 +22,45 @@ def rank_order(piece):
     return piece[1].head.lo[0],piece[0]
 
 
-def combine(left,right):
+def retained_parts(left,right,blocks):
+    """Reuse an old upper subtree only when its children span whole consecutive new posting blocks."""
+    by_digest = {node.head.digest:i for i,node in enumerate(blocks)}
+    all_nodes,perfect = {},{}
+    for cell in (left,right):
+        stops = {node.head.digest for _,node in cell.pieces}
+        def walk(v):
+            if v.head.digest in stops:
+                at = by_digest.get(v.head.digest)
+                return None if at is None else (at,at+1)
+            a,b = walk(v.left),walk(v.right)
+            if a is None or b is None or a[1] != b[0]:
+                return None
+            interval = (a[0],b[1])
+            # Traversal is postorder so the last interval at each start is the longest.
+            all_nodes[interval[0]] = (interval[1],v)
+            if v.head.n & (v.head.n-1) == 0 and v.head.height == v.head.n.bit_length()-1:
+                perfect[interval[0]] = (interval[1],v)
+            return interval
+        walk(cell.root)
+    def select(candidates):
+        out = []
+        i = 0
+        while i < len(blocks):
+            stop,node = candidates.get(i,(i+1,blocks[i]))
+            out.append(node)
+            i = stop
+        return out
+    chosen = select(all_nodes)
+    extent = 0
+    for node in chosen:
+        extent = aligned_end(extent,node.head.height)
+    size = left.root.head.n+right.root.head.n
+    if (extent-1).bit_length() <= (size-1).bit_length()+1:
+        return chosen
+    return select(perfect)
+
+
+def combine(left,right,*,reuse=False):
     pieces = []
     joins = 0
     for start,node in merge(left.pieces,right.pieces,key=rank_order):
@@ -37,12 +75,14 @@ def combine(left,right):
             start,node = prior,parent(sibling,node)
             joins += 1
         pieces.append((start,node))
-    root = assemble([node for _,node in pieces])
+    blocks = [node for _,node in pieces]
+    top = retained_parts(left,right,blocks) if reuse else blocks
+    root = assemble(top)
     require(root.head.height <= (root.head.n-1).bit_length()+1,'posting assembly exceeded its height bound')
-    return Cell(root,pieces),joins
+    return Cell(root,pieces),joins,len(top)-1
 
 
-def advance(peaks,counts,incoming,finished=None):
+def advance(peaks,counts,incoming,finished=None,*,reuse=False):
     """Return the new fringe and increments without modifying the holder's old key counts."""
     peaks = list(peaks)
     added = Counter()
@@ -56,9 +96,9 @@ def advance(peaks,counts,incoming,finished=None):
         while peaks and peaks[-1].root.head.n == cur.root.head.n:
             left = peaks.pop()
             read_pieces += len(left.pieces)+len(cur.pieces)
-            cur,joins = combine(left,cur)
+            cur,joins,upper = combine(left,cur,reuse=reuse)
             pure += joins
-            top += len(cur.pieces)-1
+            top += upper
             if finished is not None:
                 finished(cur)
         peaks.append(cur)
@@ -71,7 +111,7 @@ def old_cut(active):
     return _encode([cell.root for cell in active],{v for cell in active for _,v in cell.pieces})
 
 
-def recover(sizes,pins,counts,packet):
+def recover(sizes,pins,counts,packet,*,reuse=False):
     if not pins:
         require(not packet,'surplus old posting block opening')
         return []
@@ -99,18 +139,19 @@ def recover(sizes,pins,counts,packet):
                 pieces.append((start,v))
                 start += v.head.n
             before[key] = end
-        require(digest(assemble(parts)) == digest(root),'different earlier posting-block tree shape')
+        if not reuse:
+            require(digest(assemble(parts)) == digest(root),'different earlier posting-block tree shape')
         cells.append(Cell(root,pieces))
     return cells
 
 
-def verify_epoch(n,pins,counts,incoming,packet,claimed):
+def verify_epoch(n,pins,counts,incoming,packet,claimed,*,reuse=False):
     """A sequential auditor retains cumulative key counts authenticated from the source since genesis."""
     sizes = peak_sizes(n)
     require(len(pins) == len(sizes),'incomplete previously held catalogue fringe')
     keep = untouched(n,len(incoming))
-    active = recover(sizes[keep:],pins[keep:],counts,packet)
-    suffix,added,work = advance(active,counts,incoming)
+    active = recover(sizes[keep:],pins[keep:],counts,packet,reuse=reuse)
+    suffix,added,work = advance(active,counts,incoming,reuse=reuse)
     roots = [*pins[:keep],*[digest(v.root) for v in suffix]]
     require(roots == claimed and sizes[:keep]+[v.root.head.n for v in suffix] == peak_sizes(n+len(incoming)),
             'different proposed root or temporal peak population')

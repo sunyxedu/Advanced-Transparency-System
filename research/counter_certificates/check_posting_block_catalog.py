@@ -29,7 +29,7 @@ def literal(rows,prior):
     return assemble([v for _,v in pieces]),pieces
 
 
-def fixture(seq,dates):
+def fixture(seq,dates,*,reuse=False):
     counts,verified = Counter(),Counter()
     old,heads = [],[]
     result = []
@@ -40,9 +40,9 @@ def fixture(seq,dates):
         new = rows[start:t]
         keep = untouched(start,t-start)
         cut = old_cut(old[keep:])
-        peaks,delta,_ = advance(old,counts,new)
+        peaks,delta,_ = advance(old,counts,new,reuse=reuse)
         proposed = [digest(v.root) for v in peaks]
-        heads,changes,_ = verify_epoch(start,heads,verified,new,cut,proposed)
+        heads,changes,_ = verify_epoch(start,heads,verified,new,cut,proposed,reuse=reuse)
         counts.update(delta)
         verified.update(changes)
         require(verified == counts and sum(counts.values()) == t,'wrong global phases')
@@ -51,7 +51,7 @@ def fixture(seq,dates):
         for cell in peaks:
             size = cell.root.head.n
             direct,parts = literal(rows[pos:pos+size],prior)
-            require(digest(direct) == digest(cell.root) and
+            require((reuse or digest(direct) == digest(cell.root)) and cell.root.head.height <= (size-1).bit_length()+1 and
                     [(a,digest(v)) for a,v in parts] == [(a,digest(v)) for a,v in cell.pieces],
                     'incremental root differs from raw literal rank calculation')
             extra = max(extra,cell.root.head.height-(size-1).bit_length())
@@ -78,16 +78,17 @@ def main():
     for seq in [*product(range(3),repeat=6),*product(range(2),repeat=8),
                 *[rng.choices(range(7),k=33) for _ in range(64)]]:
         dates = sorted({0,1,2,3,len(seq)//2,len(seq)-1,len(seq)})
-        rows,result,extra = fixture(seq,dates)
-        slack[extra] += 1
-        t,_,peaks,_ = result[-1]
-        k = rows[-1].head.lo[0]
-        roots = [v.root for v in peaks]
-        for key,last in ((k,False),(k,True),(b'z',False)):
-            packet = query_packet(roots,key,0,t,latest=last)
-            got = verify_query([digest(v) for v in roots],key,0,t,packet,latest=last)
-            want = [(v.head.lo[1],v.head.body) for v in rows if v.head.lo[0] == key]
-            require(got == (want[-1:] if last else want),'wrong authenticated native query')
+        for reuse in (False,True):
+            rows,result,extra = fixture(seq,dates,reuse=reuse)
+            slack[reuse,extra] += 1
+            t,_,peaks,_ = result[-1]
+            k = rows[-1].head.lo[0]
+            roots = [v.root for v in peaks]
+            for key,last in ((k,False),(k,True),(b'z',False)):
+                packet = query_packet(roots,key,0,t,latest=last)
+                got = verify_query([digest(v) for v in roots],key,0,t,packet,latest=last)
+                want = [(v.head.lo[1],v.head.body) for v in rows if v.head.lo[0] == key]
+                require(got == (want[-1:] if last else want),'wrong authenticated native query')
         cases += 1
     rows,records,extra = fixture([0,1,1,1,0,0,1,0],[4,5,8])
     require(extra == 1,'the allowed one-level slack was never used')
@@ -104,6 +105,9 @@ def main():
     rejected(lambda:run(claim=[bytes(32)]))
     rejected(lambda:run(packet=_encode([v.root for v in old],set(rows[:5]))))
     require(prior == Counter(v.head.lo[0] for v in rows[:5]),'verification mutated retained frequencies')
+    ordered = [leaf(bytes([65+i]),i,sha256(bytes([i])).digest()) for i in range(32)]
+    _,_,work = advance([],{},ordered,reuse=True)
+    require(work['assembly_joins'] == 31,'disjoint ordered historical halves were rebuilt')
     print('histories',cases,'height slack',dict(slack),'rejected',6)
 
 
