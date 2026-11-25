@@ -1,0 +1,489 @@
+// Standalone standard-library SHA-256 verifier for this benchmark's explicit catalogue frontiers.
+package main
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"math/bits"
+	"math/rand"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"syscall"
+	"time"
+)
+
+type hash = [32]byte
+type coord struct {
+	k []byte
+	p uint64
+}
+type head struct {
+	n, h   uint64
+	lo, hi coord
+	d      hash
+}
+type reader struct {
+	b []byte
+	p int
+}
+
+func need(ok bool, why string) {
+	if !ok {
+		panic(why)
+	}
+}
+func (r *reader) take(n int) []byte {
+	need(n >= 0 && n <= len(r.b)-r.p, "truncated native bytes")
+	v := r.b[r.p : r.p+n]
+	r.p += n
+	return v
+}
+func (r *reader) nat() uint64 {
+	s := r.b[r.p:]
+	v, n := binary.Uvarint(s)
+	need(n > 0 && (n == 1 || s[n-1] != 0), "noncanonical LEB128")
+	r.p += n
+	return v
+}
+func (r *reader) blob() []byte {
+	n := r.nat()
+	need(n <= uint64(len(r.b)-r.p), "invalid byte count")
+	return r.take(int(n))
+}
+func (r *reader) done() { need(r.p == len(r.b), "unused wire bytes") }
+func (r *reader) cbor(major byte) uint64 {
+	b := r.take(1)[0]
+	need(b>>5 == major, "incorrect CBOR type")
+	n := b & 31
+	if n < 24 {
+		return uint64(n)
+	}
+	need(n <= 27, "indefinite CBOR")
+	k := 1 << (n - 24)
+	var v uint64
+	for _, x := range r.take(k) {
+		v = v*256 + uint64(x)
+	}
+	need(v >= 24 && (k == 1 || v >= uint64(1)<<(4*k)), "noncanonical CBOR integer")
+	return v
+}
+func (r *reader) cb() []byte {
+	n := r.cbor(2)
+	need(n <= uint64(len(r.b)-r.p), "CBOR length")
+	return r.take(int(n))
+}
+func (r *reader) ch() hash { v := r.cb(); need(len(v) == 32, "digest width"); return hash(v) }
+
+type fileSpec struct {
+	Path, Case, Origin, Public, Policy, Target, Auth, Arm string
+	Epoch                                                 int
+	Pair                                                  bool
+}
+type stamp struct {
+	t, n  uint64
+	raw   hash
+	roots []hash
+}
+
+func decodeHex(s string) []byte {
+	b, e := hex.DecodeString(s)
+	if e != nil {
+		panic(e)
+	}
+	return b
+}
+func readStamp(r *reader, spec fileSpec) stamp {
+	m := r.blob()
+	sig := r.take(64)
+	pub := decodeHex(spec.Public)
+	need(ed25519.Verify(pub, m, sig), "unaccepted actual signed release")
+	c := reader{b: m}
+	need(c.cbor(4) == 8 && string(c.cb()) == "CAT-local-release-01" && string(c.cb()) == spec.Case && string(c.cb()) == spec.Origin && bytes.Equal(c.cb(), decodeHex(spec.Policy)), "wrong signed source")
+	var z stamp
+	z.t = c.cbor(0)
+	z.raw = c.ch()
+	z.n = c.cbor(0)
+	count := c.cbor(4)
+	need(count <= 64, "excessive signed peaks")
+	z.roots = make([]hash, count)
+	for i := range z.roots {
+		z.roots[i] = c.ch()
+	}
+	c.done()
+	return z
+}
+
+type metrics struct {
+	OldHeaders, OldJoins, NewJoins, Fresh, Atoms, Heads, Blocks, RawSHA, RawBlocks, AuthSHA, AuthBlocks, ReadBytes, CutBytes, ShapeBytes, RawBodyBytes, AuthBytes, SortPieces, PeakStack int64
+	OutputHeight                                                                                                                                                                         uint64
+	ReadNS, HeaderNS, SourceNS, CutNS, SortNS, ShapeNS                                                                                                                                   int64
+}
+
+func position(a, b coord) int {
+	if x := bytes.Compare(a.k, b.k); x != 0 {
+		return x
+	}
+	if a.p < b.p {
+		return -1
+	}
+	if a.p > b.p {
+		return 1
+	}
+	return 0
+}
+
+type machine struct {
+	buf []byte
+	m   *metrics
+}
+
+func blocks(n int) int64 { return int64((n+8)/64 + 1) }
+func appendCoord(b []byte, c coord) []byte {
+	b = binary.AppendUvarint(b, uint64(len(c.k)))
+	b = append(b, c.k...)
+	return binary.BigEndian.AppendUint64(b, c.p)
+}
+func (z *machine) wrap(n, h uint64, lo, hi coord, d hash) head {
+	need(n > 0 && h >= uint64(bits.Len64(n-1)) && h < n && (n == 1 && position(lo, hi) == 0 || n > 1 && position(lo, hi) < 0), "impossible native Head")
+	b := append(z.buf[:0], "ATS-sort-head-v1\x00"...)
+	b = binary.AppendUvarint(b, n)
+	b = binary.AppendUvarint(b, h)
+	b = appendCoord(b, lo)
+	if n > 1 {
+		b = appendCoord(b, hi)
+	}
+	b = append(b, d[:]...)
+	z.buf = b
+	z.m.Heads++
+	z.m.Blocks += blocks(len(b))
+	return head{n, h, lo, hi, sha256.Sum256(b)}
+}
+func (z *machine) join(a, b head, old bool) head {
+	need(position(a.hi, b.lo) < 0 && a.n <= ^uint64(0)-b.n, "overlapping, doubled or overflowed native children")
+	var temp [96]byte
+	v := append(temp[:0], "ATS-sort-children-v1\x00"...)
+	v = append(v, a.d[:]...)
+	v = append(v, b.d[:]...)
+	if old {
+		z.m.OldJoins++
+	} else {
+		z.m.NewJoins++
+	}
+	z.m.Blocks += blocks(len(v))
+	return z.wrap(a.n+b.n, 1+max(a.h, b.h), a.lo, b.hi, sha256.Sum256(v))
+}
+
+type flags struct {
+	n, p uint64
+	b    []byte
+}
+
+func flagsOf(n uint64, b []byte) flags {
+	need(n <= uint64(len(b))*8 && uint64(len(b)) == (n+7)/8 && (n%8 == 0 || b[len(b)-1]>>uint(n%8) == 0), "noncanonical shape bits")
+	return flags{n: n, b: b}
+}
+func (f *flags) next() bool {
+	need(f.p < f.n, "missing tree instruction")
+	a := f.p
+	f.p++
+	return (f.b[a/8]>>uint(a%8))&1 != 0
+}
+
+type partial struct {
+	v     head
+	ready bool
+}
+
+func (z *machine) expression(f *flags, piece func() head, old bool) head {
+	st := []partial{}
+	for {
+		if f.next() {
+			st = append(st, partial{})
+			z.m.PeakStack = max(z.m.PeakStack, int64(len(st)))
+			continue
+		}
+		v := piece()
+		for {
+			if len(st) == 0 {
+				return v
+			}
+			p := &st[len(st)-1]
+			if !p.ready {
+				p.v = v
+				p.ready = true
+				break
+			}
+			v = z.join(p.v, v, old)
+			st = st[:len(st)-1]
+		}
+	}
+}
+func (z *machine) oldCut(packet []byte, pins []hash) [][]head {
+	c := reader{b: packet}
+	need(c.cbor(4) == 5 && string(c.cb()) == "CATcut01", "wrong signed-cut encoding")
+	n := c.cbor(4)
+	need(n <= uint64(len(packet)), "invalid key table")
+	keys := make([][]byte, int(n))
+	for i := range keys {
+		keys[i] = c.cb()
+		need(i == 0 || bytes.Compare(keys[i-1], keys[i]) < 0, "unordered key dictionary")
+	}
+	nbits := c.cbor(0)
+	f := flagsOf(nbits, c.cb())
+	w := reader{b: c.cb()}
+	c.done()
+	result := make([][]head, len(pins))
+	keycoord := func() coord {
+		i := w.nat()
+		need(i < uint64(len(keys)), "invalid original key index")
+		return coord{keys[i], w.nat()}
+	}
+	for i, pin := range pins {
+		components := []head{}
+		sum := z.expression(&f, func() head {
+			count, h := w.nat(), w.nat()
+			lo := keycoord()
+			hi := lo
+			if count > 1 {
+				hi = keycoord()
+			}
+			d := hash(w.take(32))
+			v := z.wrap(count, h, lo, hi, d)
+			components = append(components, v)
+			z.m.OldHeaders++
+			return v
+		}, true)
+		need(sum.d == pin, "old root mismatch")
+		result[i] = components
+	}
+	need(f.p == f.n, "extra input tree instructions")
+	w.done()
+	return result
+}
+func (z *machine) rawJoin(l, r hash) hash {
+	var b [65]byte
+	b[0] = 1
+	copy(b[1:], l[:])
+	copy(b[33:], r[:])
+	z.m.RawSHA++
+	z.m.RawBlocks += blocks(len(b))
+	return sha256.Sum256(b[:])
+}
+func (z *machine) rawLeaf(body []byte) hash {
+	b := append(z.buf[:0], 0)
+	b = append(b, body...)
+	z.buf = b
+	z.m.RawSHA++
+	z.m.RawBlocks += blocks(len(b))
+	return sha256.Sum256(b)
+}
+func (z *machine) fold(peaks []hash) hash {
+	if len(peaks) == 0 {
+		z.m.RawSHA++
+		z.m.RawBlocks++
+		return sha256.Sum256(nil)
+	}
+	v := peaks[len(peaks)-1]
+	for i := len(peaks) - 2; i >= 0; i-- {
+		v = z.rawJoin(peaks[i], v)
+	}
+	return v
+}
+func (z *machine) fresh(r *reader, a, b stamp, auth []byte) []head {
+	need(a.t < b.t && a.n < b.n && len(a.roots) == 1 && len(b.roots) == 1, "different positive actual transition")
+	count := r.nat()
+	need(count == uint64(bits.OnesCount64(a.t)), "incorrect old RFC frontier size")
+	peaks := make([]hash, count)
+	for i := range peaks {
+		peaks[i] = hash(r.take(32))
+	}
+	need(z.fold(peaks) == a.raw, "unbound old raw source")
+	rows := r.nat()
+	need(rows == b.t-a.t && rows <= uint64(len(r.b)-r.p), "wrong original raw batch")
+	raw := make([]hash, rows)
+	for i := range raw {
+		p := r.blob()
+		z.m.RawBodyBytes += int64(len(p))
+		raw[i] = z.rawLeaf(p)
+		x := raw[i]
+		for n := a.t + uint64(i); n&1 != 0; n >>= 1 {
+			need(len(peaks) > 0, "short RFC frontier")
+			x = z.rawJoin(peaks[len(peaks)-1], x)
+			peaks = peaks[:len(peaks)-1]
+		}
+		peaks = append(peaks, x)
+	}
+	need(z.fold(peaks) == b.raw, "wrong original raw extension")
+	normalized := r.blob()
+	h := sha256.Sum256(normalized)
+	need(bytes.Equal(h[:], auth), "unapproved original mapper projection")
+	z.m.AuthSHA++
+	z.m.AuthBytes += int64(len(normalized))
+	z.m.AuthBlocks += blocks(len(normalized))
+	nr := reader{b: normalized}
+	n := nr.nat()
+	need(n == b.n-a.n && n <= uint64(len(normalized)), "wrong original normalized length")
+	out := make([]head, n)
+	for i := range out {
+		k := nr.blob()
+		p := nr.nat()
+		need(a.t <= p && p < b.t, "occurrence outside original source interval")
+		co := coord{k, p}
+		out[i] = z.wrap(1, 0, co, co, raw[p-a.t])
+		z.m.Fresh++
+	}
+	nr.done()
+	sort.Slice(out, func(i, j int) bool { return position(out[i].lo, out[j].lo) < 0 })
+	return out
+}
+func merge(a, b []head) []head {
+	out := make([]head, 0, len(a)+len(b))
+	for len(a) > 0 || len(b) > 0 {
+		var v head
+		if len(b) == 0 || len(a) > 0 && position(a[0].lo, b[0].lo) < 0 {
+			v, a = a[0], a[1:]
+		} else {
+			v, b = b[0], b[1:]
+		}
+		need(len(out) == 0 || position(out[len(out)-1].hi, v.lo) < 0, "input frontier fails to isolate the merged order")
+		out = append(out, v)
+	}
+	return out
+}
+func verify(data []byte, s fileSpec) metrics {
+	m := metrics{ReadBytes: int64(len(data))}
+	z := machine{m: &m}
+	r := reader{b: data}
+	tm := time.Now()
+	need(string(r.take(8)) == "CATGoV01", "incorrect benchmark envelope")
+	kind := r.take(1)[0]
+	need((kind == 0) == s.Pair && kind < 2, "wrong role")
+	a := readStamp(&r, s)
+	pins := []hash{}
+	var right []head
+	var target hash
+	if kind == 0 {
+		left, other := r.nat(), r.nat()
+		need(left+1 == other && other < uint64(len(a.roots)), "not two contiguous enrolled peaks")
+		pins = append(pins, a.roots[left], a.roots[other])
+		m.HeaderNS = time.Since(tm).Nanoseconds()
+		target = hash(decodeHex(s.Target))
+	} else {
+		b := readStamp(&r, s)
+		pins = append(pins, a.roots[0])
+		target = b.roots[0]
+		need(target == hash(decodeHex(s.Target)), "wrong pre-existing signed output")
+		m.HeaderNS = time.Since(tm).Nanoseconds()
+		tm = time.Now()
+		right = z.fresh(&r, a, b, decodeHex(s.Auth))
+		m.SourceNS = time.Since(tm).Nanoseconds()
+	}
+	tm = time.Now()
+	cut := r.blob()
+	m.CutBytes = int64(len(cut))
+	pieces := z.oldCut(cut, pins)
+	if kind == 0 {
+		right = pieces[1]
+	}
+	m.CutNS = time.Since(tm).Nanoseconds()
+	tm = time.Now()
+	ordered := merge(pieces[0], right)
+	m.SortPieces = int64(len(ordered))
+	m.SortNS = time.Since(tm).Nanoseconds()
+	tm = time.Now()
+	n := r.nat()
+	sh := r.take(int((n + 7) / 8))
+	m.ShapeBytes = int64(len(sh))
+	r.done()
+	need(n == uint64(2*len(ordered)-1), "wrong output plan length")
+	f := flagsOf(n, sh)
+	i := 0
+	result := z.expression(&f, func() head { need(i < len(ordered), "missing output atom"); v := ordered[i]; i++; return v }, false)
+	need(f.p == f.n && i == len(ordered) && result.d == target, "wrong output shape, target or source coverage")
+	m.OutputHeight = result.h
+	m.Atoms = int64(len(ordered))
+	m.ShapeNS = time.Since(tm).Nanoseconds()
+	return m
+}
+
+type result struct {
+	Group            string
+	Epochs, Run      int
+	CPU, Wall, Alloc int64
+	Observations     []metrics
+}
+
+func cpu() int64 {
+	var r syscall.Rusage
+	err := syscall.Getrusage(syscall.RUSAGE_SELF, &r)
+	if err != nil {
+		panic(err)
+	}
+	return r.Utime.Nano() + r.Stime.Nano()
+}
+func main() {
+	need(len(os.Args) == 3, "manifest and repetition count required")
+	directory := filepath.Dir(os.Args[1])
+	metadata, e := os.ReadFile(os.Args[1])
+	if e != nil {
+		panic(e)
+	}
+	var specs []fileSpec
+	e = json.Unmarshal(metadata, &specs)
+	if e != nil {
+		panic(e)
+	}
+	var rounds int
+	_, e = fmt.Sscan(os.Args[2], &rounds)
+	need(e == nil && rounds > 0, "positive repetitions required")
+	runtime.GOMAXPROCS(1)
+	groups := map[string][]fileSpec{}
+	var order []string
+	for _, s := range specs {
+		if _, ok := groups[s.Arm]; !ok {
+			order = append(order, s.Arm)
+		}
+		groups[s.Arm] = append(groups[s.Arm], s)
+	}
+	need(len(groups) > 0, "no actual source samples")
+	rng := rand.New(rand.NewSource(805117))
+	out := json.NewEncoder(os.Stdout)
+	for rep := -1; rep < rounds; rep++ {
+		rng.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
+		for _, name := range order {
+			runtime.GC()
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			a := cpu()
+			w := time.Now()
+			sample := result{Group: name, Epochs: len(groups[name]), Run: rep}
+			for _, s := range groups[name] {
+				start := time.Now()
+				payload, err := os.ReadFile(filepath.Join(directory, s.Path))
+				if err != nil {
+					panic(err)
+				}
+				t := time.Since(start).Nanoseconds()
+				m := verify(payload, s)
+				m.ReadNS = t
+				sample.Observations = append(sample.Observations, m)
+			}
+			sample.Wall = time.Since(w).Nanoseconds()
+			sample.CPU = cpu() - a
+			runtime.ReadMemStats(&after)
+			sample.Alloc = int64(after.TotalAlloc - before.TotalAlloc)
+			if rep >= 0 {
+				if err := out.Encode(sample); err != nil {
+					panic(err)
+				}
+			}
+		}
+	}
+}
