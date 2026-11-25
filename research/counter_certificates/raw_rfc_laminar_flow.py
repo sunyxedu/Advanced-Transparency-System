@@ -108,3 +108,29 @@ def solve(plan,budgets):
     missing=plan.active_counts(keep)
     require(all(a<=b for a,b in zip(missing,budgets,strict=True)),"unmet original restore cap")
     return Solution(frozenset(keep),prices,tuple(missing),len(edges),augment)
+
+
+def singleton_suffixes(plan,budgets):
+    """O(E) after populations are grouped: each nonperfect content lives at one original cut."""
+    E=len(plan.dates)
+    require(len(budgets)==E and all(type(x)is int and x>=0 for x in budgets)
+            and all(not mask&(mask-1) for mask in plan.suffix_groups),"unsupported singleton closure")
+    current=permanent=temporary=0;last=None;best=pos=0;mandatory=[]
+    for i,b in enumerate(budgets):
+        current+=len(plan.perfect_groups.get(i,()))
+        count=len(plan.suffix_groups.get(1<<i,()))
+        extra=count-b
+        permanent=max(permanent,current+min(extra,0))
+        if current+extra+pos>best:best=current+extra+pos;last=i
+        if extra>0:
+            mandatory.append((i,extra));temporary+=extra;pos+=extra
+    saved=set();remaining=permanent
+    for first,ids in sorted(plan.perfect_groups.items()):
+        take=min(remaining,len(ids));saved.update(ids[:take]);remaining-=take
+        if not remaining:break
+    for i,needed in mandatory:saved.update(plan.suffix_groups[1<<i][-needed:])
+    require(not remaining and len(saved)==permanent+temporary==best,"wrong arithmetic native frontier")
+    certificate=() if last is None else tuple([i for i,needed in mandatory if i<last]+[last])
+    missing=plan.active_counts(saved)
+    require(all(a<=b for a,b in zip(missing,budgets,strict=True)),"infeasible closed-form cache")
+    return Solution(frozenset(saved),certificate,tuple(missing),len(plan.perfect_groups)+len(plan.suffix_groups),0)

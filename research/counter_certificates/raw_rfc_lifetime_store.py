@@ -75,6 +75,52 @@ def write(plan,kept,path):
                 alias_index=alias_mode,duplicate_coordinates=len(repeat))
 
 
+def write_prefix(plan,kept,path):
+    """Exact closed-form form, directly addressed, for a history with no duplicated native content."""
+    require(all(i==x for i,x in enumerate(plan.canon)),"prefix-only representation requires unique native coordinates")
+    selected=set(kept)
+    permanent=sorted(i for i in selected if i<plan.perfect_count)
+    cutoff=permanent[-1]+1 if permanent else 0
+    require(permanent==[i for i in range(cutoff) if i not in plan.pin_ids],"unequal earliest retained perfect prefix")
+    offsets=[0];ids=list(permanent)
+    for i,n in enumerate(plan.dates):
+        start=plan.perfect_count+plan.spine_starts[i]
+        mass=max(0,n.bit_count()-2)
+        count=sum(j in selected for j in range(start,start+mass))
+        ids.extend(range(start+mass-count,start+mass));offsets.append(offsets[-1]+count)
+    require(set(ids)==selected,"unequal contiguous retained right edges")
+    sections={"words":(b"".join(plan.values[i] for i in ids),[])}
+    if offsets[-1]:sections["retained_suffix_starts"]=_packed(offsets)
+    header=[identity(plan.dates,plan.roots),plan.n,plan.perfect_count,len(plan.canon),"native_prefix","empty",cutoff]
+    sizes=_write(Path(path),MAGIC,header,sections)
+    return dict(file_bytes=sum(sizes.values()),selected_words=len(ids),sections=sizes,index="native_prefix",
+                alias_index="empty",duplicate_coordinates=0)
+
+
+class PrefixIndex:
+    list=None
+    def __init__(self,table,cutoff,perfect,dates,spine):
+        self.cutoff,self.perfect,self.spine,self.dates=cutoff,perfect,spine,dates
+        self.heights=sum(1<<(n.bit_length()-1) for n in dates if not n&(n-1))
+        self.first=cutoff-self.excluded(cutoff)
+        self.extra=([table.number("retained_suffix_starts",i) for i in range(len(dates)+1)]
+                    if "retained_suffix_starts" in table.tables else None)
+
+    def excluded(self,address):
+        # Root at a perfect prefix of width 2^h is always at address 2^(h+1)-2.
+        count=(address+1).bit_length()-1
+        return (self.heights&((1<<count)-1)).bit_count()
+
+    def at(self,i,epoch):
+        if i<self.perfect:return i<self.cutoff,i-self.excluded(i)
+        if self.extra is None:return False,0
+        a,b=self.extra[epoch:epoch+2]
+        rank=i-self.perfect-self.spine[epoch]
+        end=max(0,self.dates[epoch].bit_count()-2)
+        start=end-(b-a)
+        return start<=rank<end,self.first+a+rank-start
+
+
 class Index:
     def __init__(self,table,key,mode):
         self.table,self.key,self.mode=table,key,mode
@@ -98,14 +144,24 @@ class Store:
         self.table=_Sections(Path(file),(MAGIC,),mapped=True,meter=True)
         self.raw=RawRows(folder)
         try:
-            ident,self.n,self.perfect,self.total,keep,alias=self.table.config
+            ident,self.n,self.perfect,self.total,keep,alias,*extra=self.table.config
             self.dates=tuple(dates);self.pins=tuple(pins)
-            require(ident==identity(dates,pins) and len(dates)==len(pins) and
-                    list(dates)==[self.table.number("dates",i) for i in range(len(dates))],
-                    "different already authenticated original calendar")
-            self.spine=[self.table.number("spine",i) for i in range(len(dates)+1)]
-            self.held={self.table.number("root_id",i):v for i,v in enumerate(pins)}
-            self.keep=Index(self.table,"presence",keep);self.alias=Index(self.table,"alias",alias)
+            require(ident==identity(dates,pins) and len(dates)==len(pins),"different paid original calendar")
+            self.prefix=keep=="native_prefix"
+            self.alias=Index(self.table,"alias",alias)
+            if self.prefix:
+                self.spine=[0];self.held={}
+                for n,r in zip(dates,pins,strict=True):
+                    self.spine.append(self.spine[-1]+n.bit_count()-1)
+                    key=self.perfect+self.spine[-1]-1 if n&(n-1) else 2*n-2
+                    self.held[key]=r
+                self.keep=PrefixIndex(self.table,extra[0],self.perfect,dates,self.spine)
+            else:
+                require(list(dates)==[self.table.number("dates",i) for i in range(len(dates))],
+                        "different original raw offsets")
+                self.spine=[self.table.number("spine",i) for i in range(len(dates)+1)]
+                self.held={self.table.number("root_id",i):v for i,v in enumerate(pins)}
+                self.keep=Index(self.table,"presence",keep)
         except BaseException:
             self.close();raise
         self.reset()
@@ -136,7 +192,7 @@ class Store:
         if key in self.held:
             h=self.held[key];self.work["pin_reads"]+=1
         else:
-            retained,ix=self.keep.at(key)
+            retained,ix=self.keep.at(key,cut.epoch) if self.prefix else self.keep.at(key)
             if retained:
                 h=self.table.digest("words",ix);self.work["native_digest_reads"]+=1
             elif size==1:

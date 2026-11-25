@@ -112,6 +112,9 @@ class RawPlan:
                 bit=mask&-mask;per[bit.bit_length()-1]+=count;mask-=bit
         return per
 
-    def solve(self,budgets):
-        from raw_rfc_laminar_flow import solve
+    def solve(self,budgets,*,method="auto"):
+        from raw_rfc_laminar_flow import solve,singleton_suffixes
+        require(method in ("auto","flow","singleton"),"unknown raw optimization method")
+        if method=="singleton" or method=="auto" and all(not m&(m-1) for m in self.suffix_groups):
+            return singleton_suffixes(self,budgets)
         return solve(self,budgets)
