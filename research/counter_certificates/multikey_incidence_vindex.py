@@ -140,19 +140,19 @@ def run(case):
             sides=raw_sides(SimpleNamespace(n=t,root=pin,subroot=source.subroot),used,dict(zip(used,bodies,strict=True))) if used else b""
             full_map,work=prove(db,epoch,names,cache)
             unmasked,full,_=ordinary(map_root,names,full_map)
-            points=[[],[],[]]
+            points=[[],[],[],[]]
             for k in names:
                 val,raw_path,_=provider.lookup(epoch,k)
                 require(val==full.lookup(k),"ordinary and shared root disagree")
                 single,_=prove(db,epoch,[k],cache)
                 expanded,_,_=ordinary(map_root,[k],single)
-                a,b=[0,val,raw_path],[1,expanded]
-                for collection,item in zip(points,(a,b,min((a,b),key=lambda v:len(compress(v)[0]))),strict=True):
+                a,b,c=[0,val,raw_path],[1,expanded],[1,single]
+                for collection,item in zip(points,(a,b,c,min((a,b,c),key=lambda v:len(compress(v)[0]))),strict=True):
                     collection.append(item)
             posts_wire=value_proofs(db,epoch,t,names,qs)
             # Give both controls the same choice of posting encodings and the same true raw multiproof.
             items={}
-            for tag,choices in [(b"VIunion1",[unmasked]),(b"VIpoint1",points)]:
+            for tag,choices in [(b"VIunion1",list(dict.fromkeys([unmasked,full_map]))),(b"VIpoint1",points)]:
                 costs=[]
                 for choice in choices:
                     wire=compress([tag,choice,posts_wire,bodies,sides])[0]
