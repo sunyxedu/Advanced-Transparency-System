@@ -130,6 +130,18 @@ def unpack_optional(data,defaults):
     require(p==len(data),'unused lane evidence')
     return out
 
+def packet(labels,values,rear,cut,fresh):
+    if not (labels or values or rear or cut):
+        return b'\0'+fresh if fresh else b''
+    return encode([b'MmbTick1',labels,values,rear,cut,fresh])
+
+
+def fields(wire):
+    if not wire or wire[0]==0:return b'',[],b'',b'',wire[1:]
+    tag,labels,values,rear,cut,fresh=decode(wire)
+    require(tag==b'MmbTick1','different transition grammar')
+    return labels,values,rear,cut,fresh
+
 
 @dataclass
 class Client:
@@ -193,7 +205,7 @@ class Server:
         fresh=b'' if supplied else b''.join(self.source.word(v) for v in front)
         vals=[pack_value(v,old_values[v]) for v in sorted(old_values)]
         self.now=n
-        return encode([b'MmbTick1',codes(pop_lanes+push_lanes,len(self.stacks)),vals,rear,cut,fresh])
+        return packet(codes(pop_lanes+push_lanes,len(self.stacks)),vals,rear,cut,fresh)
 
 
 def attach(profile,m,pin,wire,lanes,local,*,sealed=False):
@@ -213,8 +225,8 @@ def attach(profile,m,pin,wire,lanes,local,*,sealed=False):
 def advance(profile,state,n,pin,wire,*,atoms=None,observed=None,in_place=False):
     """Old state is immutable on rejection. Colors guide availability; typed pop authentication binds the data."""
     m=state.size
-    tag,labels,raw_old,rear,cut,fresh=decode(wire)
-    require(tag==b'MmbTick1' and type(fresh) is bytes and len(fresh)%32==0,'invalid increment message')
+    labels,raw_old,rear,cut,fresh=fields(wire)
+    require(type(fresh) is bytes and len(fresh)%32==0,'invalid increment message')
     old,new,roots,front,planned=jump_plan(m,n)
     pops=ordered(old,False,state.local_cutoff);pushes=ordered(new,True,state.local_cutoff)
     tags=unpack_codes(labels,len(pops)+len(pushes),state.lanes)
