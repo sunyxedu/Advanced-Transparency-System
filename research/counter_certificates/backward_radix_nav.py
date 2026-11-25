@@ -130,6 +130,20 @@ class Navigation(Queries):
         self.counts = []
         self.lists = {}
 
+    @classmethod
+    def resume(cls, path, *, indexed=True, access="mmap"):
+        """Recover the mutable helper by replaying slots from one frozen file."""
+        from backward_radix_nav_wire import FrozenNavigation
+        with FrozenNavigation.open(path,indexed=indexed,access=access) as frozen:
+            geometry = getattr(frozen,"geometry",None)
+            if geometry is None:
+                result = cls(frozen.profile,frozen.exponent,frozen.width)
+            else:
+                result = cls(geometry.profile,geometry.exponent,geometry.width,absolute=geometry.absolute)
+            for i in range(1,frozen.count+1):
+                result.append(frozen.slot_at(i))
+        return result
+
     def _posting(self, z, upper, group):
         return self.lists[z, upper][group]
 

@@ -137,6 +137,23 @@ def exact(directory):
             work["rejected"] += 1
         else:
             raise AssertionError("unlicensed dense slot birth")
+    # A physical helper can be resumed without the original scalar tape or
+    # any explicit row table. Exercise the high-domain fallback as well.
+    stream = [0] * 20 + list(range(1,1026)) + [rng.randrange(1026) for _ in range(150)]
+    bank, truths = row_sequence(stream,1)
+    grow = Navigation(1,4,16)
+    for row in bank[:1100]:
+        grow.append(row.slot)
+    resumed_path = directory / "resume"
+    report = grow.write(resumed_path)
+    assert report["codec"] == "routed"
+    restored = Navigation.resume(resumed_path, indexed=False)
+    for row in bank[1100:]:
+        restored.append(row.slot)
+    for i in [0,1,20,513,1024,1099,1100,len(bank)-1]:
+        assert restored.slot_at(i+1) == bank[i].slot
+        assert restored.lookup(bank[i]) == truths[i]
+        work["old_tables"] += 1
     boundary = Navigation(word_bits=8)
     for _ in range(255):
         boundary.append(0)

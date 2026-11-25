@@ -79,6 +79,7 @@ class WaveletNavigation:
         if (magic != MAGIC or not 2 <= self.width <= 64 or self.count >= 1 << self.width or
                 self.slots > self.count or not 1 <= self.profile <= 64 or not 1 <= exponent <= 64):
             raise ValueError("invalid wavelet history")
+        self.exponent = exponent
         self.height = max(0, self.slots - 1).bit_length()
         self.addr = bytes_for(self.count)
         self.step = block_bits(self.width)
