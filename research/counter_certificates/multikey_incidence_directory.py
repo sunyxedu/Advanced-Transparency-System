@@ -39,7 +39,7 @@ def read_birth(pin,missing,wire):
     return len(fringe)
 
 
-def bank_write(db,snap,t,qs):
+def bank_write(db,snap,t,qs,*,skip=False):
     names=active(qs);statuses=[None]*len(names)
     locations=defaultdict(dict);lookups={};missing=[]
     for ix,k in enumerate(names):
@@ -65,13 +65,13 @@ def bank_write(db,snap,t,qs):
                 require(row.key==key_id(k) and level(row.touches,db.mode)==j,"unrelated native location")
                 statuses[ix]=[row.touches,row.count,s]
                 rows[k]=(row.count,row.post)
-    post,answers,used,work=write_posts(qs,rows,lookups,t)
+    post,answers,used,work=(None,[],[],{}) if skip else write_posts(qs,rows,lookups,t)
     wire=encode([b"IBmulti1",statuses,regs,below,levels,post])
     return wire,answers,used,dict(**work,directory_forks=visits,bank_boundaries=side_count,spine=len(levels),
                                   missing=len(missing),birth_witness_bytes=len(regs))
 
 
-def bank_read(pin,mode,t,qs,wire,bodies):
+def bank_read(pin,mode,t,qs,wire,bodies,*,post_result=None):
     require(type(t) is int and pin.through<=t<1<<64,"wrong raw cutoff")
     tag,statuses,registry,below,levels,post=decode(wire)
     names=active(qs)
@@ -87,7 +87,9 @@ def bank_read(pin,mode,t,qs,wire,bodies):
         slots[j][s]=k;properties[k]=(g,n)
     missing=[k for k in names if k not in properties]
     read_birth(pin,missing,registry)
-    roots,answers,used=read_posts(qs,{k:n for k,(g,n) in properties.items()},t,post,bodies)
+    roots,answers,used=(read_posts(qs,{k:n for k,(g,n) in properties.items()},t,post,bodies)
+                       if post_result is None else post_result)
+    require(set(roots)==set(properties),"different named native rows")
     if slots:
         lo=min(slots);hi=highest(pin.incidence,mode)
         require(len(levels)==hi-lo+1 and is_hash(below) and (lo or below==STACK_EMPTY),"bad bank spine")
@@ -127,7 +129,7 @@ def _selected(root,ask):
     return known,hit
 
 
-def grouped_write(db,pin,root,t,qs):
+def grouped_write(db,pin,root,t,qs,*,skip=False):
     names=active(qs);known,found=_selected(root,names)
     indices={k:i for i,k in enumerate(names)};terminal=0
     def tree(v):
@@ -139,12 +141,12 @@ def grouped_write(db,pin,root,t,qs):
     cut=tree(root) if names and root is not None else None
     ph={k:(v.n,v.post) for k,v in found.items()}
     loc={k:db.for_row(v) for k,v in found.items()}
-    post,answers,used,work=write_posts(qs,ph,loc,t)
+    post,answers,used,work=(None,[],[],{}) if skip else write_posts(qs,ph,loc,t)
     return encode([b"IGmulti1",cut,post]),answers,used,dict(**work,directory_forks=sum(v.h>1 for v in known),
                                    directory_boundary=terminal,missing=len(names)-len(found))
 
 
-def grouped_read(pin,t,qs,wire,bodies):
+def grouped_read(pin,t,qs,wire,bodies,*,post_result=None):
     require(type(t)is int and pin.through<=t<1<<64,"wrong registered raw size")
     tag,cut,post=decode(wire);names=active(qs);seen={};marks=[]
     require(tag==b"IGmulti1","unrelated ordered proof")
@@ -169,7 +171,8 @@ def grouped_read(pin,t,qs,wire,bodies):
         marks.append(k)
     if names and pin.keys:count(cut)
     else:require(cut is None,"unused directory proof")
-    roots,answers,used=read_posts(qs,seen,t,post,bodies)
+    roots,answers,used=(read_posts(qs,seen,t,post,bodies) if post_result is None else post_result)
+    require(set(roots)==set(seen),"different opened original POST keys")
     if not names or not pin.keys:return answers,used
     def checked(v):
         if len(v)==2:return tuple(v)

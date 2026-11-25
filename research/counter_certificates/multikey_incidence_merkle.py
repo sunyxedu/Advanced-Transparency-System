@@ -4,7 +4,7 @@ from bisect import bisect_left
 from collections import defaultdict
 from hashlib import sha256
 
-from catalog_returned_runs import positions,unpositions
+from catalog_returned_runs import positions as positions_encoding,unpositions
 from ct_cold_disclosure import TreeHash
 from external_prefix_caps import encode
 from incidence_directory import hashes
@@ -98,9 +98,6 @@ def write_posts(queries,rows,positions,raw_size):
     missing=sorted(guard_hashes.keys()-set(used))
     stats.update(unique_returned=len(used),logical_returns=sum(map(len,answers)),distinct_extra_guard_hashes=len(missing))
     return [sections,b"".join(guard_hashes[p] for p in missing)],answers,used,stats
-
-
-positions_encoding=positions
 
 
 def read_posts(queries,counts,raw_size,wire,bodies):
