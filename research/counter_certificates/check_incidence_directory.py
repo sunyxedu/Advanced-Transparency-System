@@ -8,6 +8,7 @@ from ct_cold_disclosure import TreeHash
 from external_prefix_caps import decode,encode
 from incidence_directory import GENESIS,Publisher,check_update
 from incidence_query import read,serve
+from incidence_query_codec import alternatives
 from packed_digit_runs import require
 
 
@@ -71,6 +72,9 @@ def trial(seed,mode):
                 bodies = [data[i] for i in ps]
                 answer = read(snap.pin,mode,t,key,lo,hi,proof,bodies,latest=last)
                 require(ps == wanted and answer == list(zip(wanted,bodies)),'wrong genuine old occurrence window')
+                for _,packed in alternatives(owner,snap,key,lo,hi,last,proof):
+                    require(read(snap.pin,mode,t,key,lo,hi,packed,bodies,latest=last) == answer,
+                            'compact evidence changed an original answer')
                 if ps:
                     reject(lambda:read(snap.pin,mode,t,key,lo,hi,proof,[b'altered',*bodies[1:]],latest=last))
                 queries += 1

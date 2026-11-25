@@ -5,7 +5,7 @@ from bisect import bisect_left
 from ct_cold_disclosure import TreeHash
 from external_prefix_caps import encode,decode
 from incidence_directory import Bank,Row,STACK_EMPTY,hashes,highest,key_id,level,stack_hash,top_range
-from incidence_merkle import array_path,digest,interval_cut,is_hash,opaque,read_path
+from incidence_merkle import array_path,interval_cut,is_hash,opaque,read_path
 from ordered_catalog_receipt import query_packet,verify_query
 from packed_digit_runs import require
 from vindex_cold_public import encode_increasing,decode_increasing
@@ -59,7 +59,16 @@ def read(pin,mode,raw_size,key,lo,hi,wire,records,*,latest=False):
     if lo == hi:
         require(not wire and not records,'unnecessary empty-window material')
         return []
-    fields = decode(wire)
+    if wire[:4] == b'IQa1':
+        from incidence_query_codec import absence
+        require(not records,'extra original records in absence proof')
+        absence(pin,key,wire)
+        return []
+    if wire[:4] == b'IQp1':
+        from incidence_query_codec import expand
+        fields = expand(pin,mode,lo,hi,latest,wire,len(records))
+    else:
+        fields = decode(wire)
     if fields[0] == b'IncMiss1':
         require(len(fields) == 2 and not records and not verify_query([pin.births] if pin.keys else [],key,0,1,fields[1]),
                 'incorrect genuine absence claim')
