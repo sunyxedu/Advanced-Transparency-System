@@ -212,14 +212,14 @@ def physical_sections(target,report):
                 original_native_posting_perfect_hashes=(target/'post'/'perfect').stat().st_size)
 
 
-def audit_opens(case,binary,core):
+def audit_opens(case,binary,core,*,expanded=False):
     target=OUT/case
     one=target/'oracle'/'strace-query'
     item=next(iter(workload(NAMES[case])))
     one.write_bytes(native_queries([(0,*item)]))
-    trace=target/'runs'/'file-opens.txt'
+    trace=target/'runs'/('file-opens-expanded.txt' if expanded else 'file-opens.txt')
     subprocess.run(['strace','-qq','-e','trace=openat','-o',trace,'taskset','-c',str(core),binary,
-                    target/'routing',target/'post',target/'banks'/'global','selected',one,
+                    target/'routing',target/'post',target/'banks'/'global','selected-expanded' if expanded else 'selected',one,
                     target/'runs'/'strace.measure','-'],check=True,stdout=subprocess.DEVNULL)
     opened=[]
     for line in trace.read_text().splitlines():
@@ -275,7 +275,7 @@ def check(case,rounds,core,*,expanded=False,binary=None):
                 cohort[name+'_median_trial']={k:median(m[k] for m in trials) for k in trials[0]}
     outcome=dict(case=case,rounds=rounds,pinned_cpu=core,source=report,returned_stream_sha256=digest,
                  shared_physical_breakdown=physical_sections(target,report),expanded=expanded,
-                 read_only_input_file_trace=audit_opens(case,binary,core),binary_sha256=sha256(binary.read_bytes()).hexdigest(),
+                 read_only_input_file_trace=audit_opens(case,binary,core,expanded=expanded),binary_sha256=sha256(binary.read_bytes()).hexdigest(),
                  method_comparison='same C++20/OpenSSL SHA, direct mmap of existing immutable on-disk format, fresh process per method; page cache not flushed',
                  timing_scope='per point only: includes original historical root, lookup, reconstruction and original proof bytes; signed attachment and source generation outside',
                  compiler=subprocess.check_output(['c++','--version'],text=True).splitlines()[0],
