@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 
 from ct_semantic_index import varint
-from external_prefix_caps import encode
+from external_prefix_caps import decode,encode
 from incidence_merkle import word,digest,post_parts,posting_transition
 from packed_digit_runs import require
 from traffic_aware_merkle import _huffman,heaviest_tree
@@ -112,6 +112,32 @@ class Snapshot:
     overflow:int
 
 
+def read_positive(pinned,key,packet,*,tiered=False):
+    side,size,bits,words,other,n,post=decode(packet)
+    require(type(side) is int and type(size) is int and size>=0 and type(bits) is bytes and
+            len(bits)==(size+7)//8 and (not size%8 or not bits[-1]>>(size%8)) and
+            type(words) is bytes and len(words)==32*size and type(other) is bytes and
+            type(n) is int and n>0 and type(post) is bytes and len(post)==32,'wrong member proof frame')
+    tape=[((bits[i//8]>>(i%8))&1,words[32*i:32*i+32]) for i in range(size)]
+    if not tiered:
+        require(len(other)==32 or (other==b'' and side==0),'wrong base or overflow peer')
+        require(verify_membership(pinned,key,n,post,side,tape,other or EMPTY),'unlicensed single-tier member')
+    else:
+        require(side in (0,1,2) and len(other) in (32,64) and (side!=0 or len(other)==32)
+                and (side!=2 or len(other)==64),'wrong original tier siblings')
+        h=H(b'HctEntry',varint(len(key))+key+word(n),post)
+        for bit,v in tape:
+            h=H(b'HctInner',v,h) if bit else H(b'HctInner',h,v)
+        if side==0:
+            value=H(b'HctTiers',h,other)
+        else:
+            peer=other[32:] or EMPTY
+            hot=exported(h,peer) if side==1 else exported(peer,h)
+            value=H(b'HctTiers',other[:32],hot)
+        require(value==pinned,'unlicensed two-tier member')
+    return n,post
+
+
 def run_huff(frames,period):
     bank=Nodes();weights=Counter()
     rows,current={},{}
@@ -151,6 +177,7 @@ def run_huff(frames,period):
             directions=sum(side<<i for i,(side,_) in enumerate(path)).to_bytes((len(path)+7)//8,'little')
             wire=encode([j,len(path),directions,b''.join(sib for _,sib in path),
                          peer if j or peer!=EMPTY else b'',n,post])
+            require(read_positive(state.root,key,wire)==(n,post),'serialized old HuffMHT response differs')
             sample.update(verified=1,sibling_words=len(path)+int(bool(j) or peer!=EMPTY),membership_wire_bytes=len(wire))
     return dict(rebuild_period=period,rebuilds=rebuilds,root_count=len(set(s.root for s in states)),
                 genuine_leaf_versions=len(bank.leaf_ids),distinct_native_forks=len(bank.by_pair),
@@ -279,6 +306,7 @@ def ratio_hmt(frames,period=500,capacity=16000):
             require(where!=pin,'mutated member payload accepted')
             dirs=sum(b<<i for i,(b,_) in enumerate(chain)).to_bytes((len(chain)+7)//8,'little')
             packet=encode([j,len(chain),dirs,b''.join(v for _,v in chain),b''.join(extra),n,post])
+            require(read_positive(pin,k,packet,tiered=True)==(n,post),'serialized global HMT response differs')
             candidates.update(verified=1,membership_bytes=len(packet),native_sibling_words=len(chain)+len(extra))
     return dict(incidences=positions,period=period,capacity=capacity,score='g/e > 0.05',
                 policy='exact counters and all cold candidates, packed cold/overflow; SHA study ABI, assumed disjoint root',
