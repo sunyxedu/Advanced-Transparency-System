@@ -51,7 +51,7 @@ def old_cut(trees, packet, refine):
 
 
 def input_for(case, limit=None, *, refine=False):
-    name, _, _, archived_names, all_dates, _, signature, frames, pins, saved_cuts, _ = assets(case)
+    name, archive, _, archived_names, all_dates, _, signature, frames, pins, saved_cuts, _ = assets(case)
     _, trust, _, _, notes = public(case)
     limit = all_dates[-1] if limit is None else limit
     require(limit in all_dates, "unknown original issuance")
@@ -89,6 +89,7 @@ def input_for(case, limit=None, *, refine=False):
     chain = fork_checkpoint.EMPTY_CHAIN
     mutated = False
     stages = []
+    history = []
     for e, (end,tiles) in enumerate(frames[:count]):
         manifest = _payload(retained,trust.policy,base,retained.number(4),retained.number(4))
         require(base + manifest.count == end and b"".join(manifest.roots) == tiles, "wrong genuine raw tiles")
@@ -161,9 +162,11 @@ def input_for(case, limit=None, *, refine=False):
         expected.extend(pack(">Q",end) + pins[e][1] + chain + pack(">QI",old_total,len(new)))
         for v in new:
             expected.extend(pack(">Q",v.head.n) + digest(v))
+        history.append(new)
         old = new
         base = end
     require(not refine or mutated, "expected at least one reusable old internal subtree")
     require(prior == fork_checkpoint.source_journal(trust.policy,base,count,chain),"different original CARRY parent")
     return SimpleNamespace(job=bytes(job), journal=bytes(expected), at=at, stages=stages, parent=parent,
-                           trust=trust, signed=signature, notes=notes, size=limit)
+                           trust=trust, signed=signature, notes=notes, size=limit, names=names, history=history,
+                           archive=archive, prior=prior)
