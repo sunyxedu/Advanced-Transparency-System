@@ -15,7 +15,7 @@ from packed_digit_runs import require
 def reject(call):
     try:
         call()
-    except (ValueError,IndexError,StopIteration,TypeError):
+    except (ValueError,IndexError,StopIteration,TypeError,EOFError):
         return
     raise ValueError('accepted incorrect cumulative evidence')
 
