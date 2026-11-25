@@ -9,7 +9,7 @@ from ct_semantic_index import varint
 from external_prefix_caps import decode,encode
 from monotone_graph import Reader
 from ordered_catalog_receipt import EMPTY, verify_query
-from ordered_catalog_splice import coord_bytes
+from ordered_catalog_splice import coord_bytes,leaf,parent
 from packed_digit_runs import require
 from rank_page_batches import Ed25519
 from vindex_history import verify_raw_records
@@ -126,6 +126,14 @@ def structural(root,claim_n,cap,packet):
     return 'order' if lmax>=rmin else 'summary'
 
 
+def authorized_row(scope,key,p,source_no,cut):
+    candidates,_,_=scope.pins(p)
+    require(type(source_no) is int and 0<=source_no<len(candidates),'wrong genuine source peak')
+    rows=verify_query([candidates[source_no]],key,p,p+1,cut)
+    require(len(rows)==1,'missing independently authorized occurrence')
+    return rows
+
+
 def judge(pub,scope,msg,sig,packet):
     claimed,root=signed_assertion(pub,scope,msg,sig)
     kind,proof=decode(packet)
@@ -144,6 +152,18 @@ def judge(pub,scope,msg,sig,packet):
         # The registered namespace permits one committed root per scope token.
         return 'two-incompatible-issuer-commitments'
     require(claimed==scope.expected_count,'use the signed cardinality contradiction')
+    if kind=='saturated-pair':
+        path,facts=proof
+        data,_=authenticate_preimage(root,path)
+        n,h,lo,hi,_=parse_native(data)
+        require((n,h)==(2,1) and len(facts)==2,'target is not a two-row subtree')
+        rows=[]
+        for bound,(key,p,idx,cut) in zip((lo,hi),facts,strict=True):
+            require((key,p)==bound,'the genuine row does not match the signed extremum')
+            value=authorized_row(scope,key,p,idx,cut)[0][1]
+            rows.append(leaf(key,p,value))
+        require(parent(*rows).head.digest!=sha(data),'both authentic rows produce the signed commitment')
+        return 'incompatible-two-row-commitment'
     if kind=='outside':
         key,p,new=proof
         require(type(p) is int and scope.new_raw<=p<1<<64 and
@@ -159,9 +179,8 @@ def judge(pub,scope,msg,sig,packet):
         old=verify_query(candidates,key,p,p+1,source_cut)
         require(not old,'coordinate already occurs in the authoritative prefix')
         return 'unauthorized-coordinate'
-    require(type(source_no) is int and 0<=source_no<len(candidates),'wrong genuine source peak')
-    old=verify_query([candidates[source_no]],key,p,p+1,source_cut)
-    require(len(old)==1 and new!=old,'no disagreement with an authorized occurrence')
+    old=authorized_row(scope,key,p,source_no,source_cut)
+    require(new!=old,'no disagreement with an authorized occurrence')
     if raw is not None:
         body,siblings=raw
         require(type(siblings) is bytes and not len(siblings)%32 and TreeHash.leaf(body)==old[0][1],

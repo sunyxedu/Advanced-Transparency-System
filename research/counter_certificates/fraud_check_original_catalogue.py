@@ -53,13 +53,15 @@ def rejected(fn):
     raise AssertionError('non-evidence blamed an issuer')
 
 
-def cherry(root):
-    t,path=root,[]
-    while t.left.head.n!=1 or t.right.head.n!=1:
-        side=0 if t.left.head.n>=2 else 1
-        path.append(side)
-        t=t.left if side==0 else t.right
-    return t,path
+def cherry(root,choose=lambda t:True):
+    todo=[(root,())]
+    while todo:
+        t,path=todo.pop()
+        if t.head.n==2 and choose(t):
+            return t,path
+        if t.head.n>2:
+            todo.extend(((t.right,path+(1,)),(t.left,path+(0,))))
+    raise ValueError('no matching two-row subtree')
 
 
 def substitute(root,path,new):
@@ -92,20 +94,21 @@ def run():
     correct=balanced(rows)
     replacement_key=b'!!local-semantic-fault-fixture!!'
     require(all(v.head.lo[0]!=replacement_key for v in rows),'sentinel occurs in genuine source')
-    def facts(tree,row,material=True):
+    def source_fact(row):
         k,p=row.head.lo
         before=p<scope.old_raw
         peaks=source[0] if before else source[1]
-        corpus,end,pin=scope.pins(p)
-        own=None
+        corpus,_,_=scope.pins(p)
         for j,v in enumerate(peaks):
             q=query_packet([v],k,p,p+1)
             if verify_query([corpus[j]],k,p,p+1,q)==[(p,row.head.body)]:
-                own=(j,q)
-                break
-        assert own is not None
+                return [k,p,j,q]
+        raise ValueError('missing input fact')
+    def facts(tree,row,material=True):
+        k,p=row.head.lo
+        _,end,_=scope.pins(p)
         raw=None if not material else [data.raw[p],raw_sides(data.tree.at(end),[p],data.raw)]
-        return [k,p,*own,query_packet([tree],k,p,p+1),raw]
+        return [*source_fact(row),query_packet([tree],k,p,p+1),raw]
     cases=[]
     def publish(label,root,kind,body,**opts):
         msg=message(scope,root,**opts);sig=key.sign(secret,msg);evidence=encode([kind,body]);verdict=judge(pub,scope,msg,sig,evidence)
@@ -138,6 +141,14 @@ def run():
                       ('false-subtree-count',Node(Head(3,2,x.lo,x.hi,x.body),node.left,node.right))]:
         wrong=substitute(correct,path,bad)
         publish(label,digest(wrong),'structural',[opening(wrong,path),[native_preimage(bad.left.head),native_preimage(bad.right.head)]])
+    pair,route=cherry(correct,lambda v:(v.head.lo[1]<scope.old_raw)!=(v.head.hi[1]<scope.old_raw))
+    a,b=pair.left,pair.right
+    k,p=a.head.lo
+    incorrect=parent(leaf(k,p,sha(b'saturated local test'+a.head.body)),b)
+    wrong=substitute(correct,route,incorrect)
+    pair_source=[source_fact(a),source_fact(b)]
+    pair_opening=opening(wrong,route)
+    pair_claim,pair_sig=publish('mixed-epochs-withheld-candidate-leaves',digest(wrong),'saturated-pair',[pair_opening,pair_source])
     x=correct.head
     tall=Node(Head(x.n,scope.height_limit+1,x.lo,x.hi,x.body),correct.left,correct.right)
     publish('height-claim',digest(tall),'structural',[opening(tall,[]),None])
@@ -153,6 +164,9 @@ def run():
     rejected(lambda: judge(pub,scope,original_msg,original_sig,encode(['structural',[[rawheader,[]],[b'fake left',b'fake right']]])))
     rejected(lambda: judge(pub,scope,original_msg,b'\0'*64,cases[0][3]))
     rejected(lambda: judge(pub,scope,original_msg,original_sig,encode(['silence',None])))
+    rejected(lambda: judge(pub,scope,original_msg,original_sig,encode(['saturated-pair',[opening(correct,route),pair_source]])))
+    rejected(lambda: judge(pub,scope,pair_claim,pair_sig,encode(['saturated-pair',[pair_opening,pair_source[:1]]])))
+    rejected(lambda: judge(pub,scope,pair_claim,pair_sig,encode(['saturated-pair',[pair_opening,pair_source[::-1]]])))
     config=OUT/'sabre464.trust';config.write_bytes(encode(rule))
     packet=OUT/'sabre464.cbor';packet.write_bytes(encode([receipt,carry,data.signed,cases]))
     def fresh():
@@ -164,7 +178,8 @@ def run():
                 source_receipt_bytes=len(receipt),explicit_prior_CARRY_bytes=len(carry),external_signed_link_bytes=len(encode(data.signed)),
                 source_program=rule[1].hex(),cases=[dict(name=name,verdict=result,witness_bytes=len(proof),
                     signed_claim_bytes=len(msg)+len(sig),warm_full_bytes=len(encode([msg,sig,proof]))) for name,msg,sig,proof,result in cases],
-                cold_report=transcript,negative_checks=5)
+                saturated_positions=[a.head.lo[1],b.head.lo[1]],saturated_candidate_leaf_openings=0,
+                cold_report=transcript,negative_checks=8)
     (OUT/'summary.json').write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps(result))
 
