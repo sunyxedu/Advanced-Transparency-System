@@ -42,7 +42,8 @@ def track(src):
 
 def metered(store):
     sources=[store.meta,store.common.meta,*store.files.values(),*store.common.files.values()]
-    return [s.pages for s in sources]+[track(store.bank.source),track(store.nav.source)]
+    bank=store.bank.source
+    return [s.pages for s in sources]+[bank.pages if hasattr(bank,"pages") else track(bank),track(store.nav.source)]
 
 
 def serve(store_path,schedule,destination):
@@ -62,9 +63,12 @@ def serve(store_path,schedule,destination):
             wire=encode(data)
             (out/str(i)).write_bytes(wire)
             packets.append(dict(case=label,epoch=e,size=n,keys=len(questions),raw_bodies=len(data[-2]),
-                                bytes=len(wire),pages4096=sum(map(len,pages)),**timing))
+                                bytes=len(wire),proof_sha256=sha256(wire).hexdigest(),pages4096=sum(map(len,pages)),**timing))
+        observed={"root_restores":db.bank.lookups,"max_original_rows_per_restore":db.bank.max_rebuilt,
+                  "peak_query_restored_roots":db.bank.peak_batch_roots,
+                  "total_original_rows_recomputed":db.bank.rebuilt} if hasattr(db.bank,"limit") else {}
         (out/"server.json").write_text(json.dumps(dict(startup=setup,packets=packets,
-                  rss_kib=getrusage(RUSAGE_SELF).ru_maxrss)))
+                  rss_kib=getrusage(RUSAGE_SELF).ru_maxrss,**observed)))
 
 
 def trusted(name):
@@ -170,6 +174,30 @@ class Native:
             self.batch=batch
             for k,f in self.index.files.items():
                 f.meter=True;self.pages[k]=f.pages
+        elif self.kind.startswith("lifetime-"):
+            from vindex_lifetime_cache import Reader
+            common=self.common
+            class PackedPostingReader(Reader):
+                store_names=("keys",)
+                def _leaf(self,i,requested=None,*,key_id=None):
+                    v=i-self.j
+                    k=self.meta.rank("leaf_sites",v)-1 if key_id is None else key_id
+                    offset=self.meta.number("name_offsets",k)
+                    names=self.store["keys"]
+                    size=int.from_bytes(names.take(offset,2),"big")
+                    key=names.take(offset+2,size)
+                    n=self.meta.number("counts",v)
+                    count_base=common.meta.number("position_starts",k+1)
+                    h=common.post_root(k+1,0,n)
+                    return key,(8*count_base,0,n,h)
+            self.index=PackedPostingReader(self.folder,self.folder,self.folder/"cache",mapped=False,meter=True)
+            def batch(e,keys):
+                response=self.index.batch(e,keys)
+                for key,f in dict(meta=self.index.meta,map=self.index.map,cache=self.index.words,
+                                  keys=self.index.store["keys"]).items():
+                    self.pages[key]=f.pages
+                return response
+            self.batch=batch
         else:
             reader=ExitReader if self.kind=="old-edges" else PlacedReader
             self.index=reader(self.folder,self.folder,physical_block=4096)
@@ -299,10 +327,39 @@ def native_measure(store,reference,pinfile,output):
         Path(output).write_text(json.dumps(rows,indent=2)+"\n")
 
 
+def equivalence(base,alternative,reference,output,indices=""):
+    old=Path(base);new=Path(alternative)
+    plan,wire,answers,journal,_,_=decode(Path(reference).read_bytes())
+    cuts=[Cut(*c) for c in wire]
+    if indices:
+        ids=list(map(int,indices.split(",")))
+        plan=[plan[i] for i in ids];answers=[answers[i] for i in ids]
+    with TemporaryDirectory() as tmp:
+        w=Path(tmp)
+        query=w/"queries";query.write_bytes(encode(plan))
+        outputs=[]
+        for i,path in enumerate((old,new)):
+            dest=w/str(i);dest.mkdir()
+            proc=run([sys.executable,HERE,"serve",path.resolve(),query,dest],cwd=tmp,capture_output=True)
+            require(proc.returncode==0,proc.stderr.decode()[-1300:])
+            outputs.append(dest)
+        report=json.loads((outputs[-1]/"server.json").read_text())
+        for i,(_,e,_,_,qs) in enumerate(plan):
+            a=(outputs[0]/str(i)).read_bytes()
+            b=(outputs[1]/str(i)).read_bytes()
+            require(a==b,"derived physical archive changed the original proof bytes")
+            groups=verify_batch(cuts[e],qs,decode(b),journal=journal)
+            require(sha256(encode([[[p,sha256(body).digest()] for p,body in g] for g in groups])).digest()==answers[i],
+                    "different genuine historical response")
+        report["physical"]={f.name:f.stat().st_size for f in new.iterdir()}
+        Path(output).write_text(json.dumps(report,indent=2)+"\n")
+
+
 if __name__=="__main__":
     action,*args=sys.argv[1:]
     if action=="serve":serve(*args)
     elif action=="sample":measure(*args)
     elif action=="native-serve":native_serve(*args)
     elif action=="native":native_measure(*args)
+    elif action=="equal":equivalence(*args)
     else:raise ValueError("unknown historical archive experiment")

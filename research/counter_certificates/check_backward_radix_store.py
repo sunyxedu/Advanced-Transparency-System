@@ -17,7 +17,7 @@ import backward_radix_read as api
 import backward_radix_source as source
 from backward_radix_nav import Navigation
 from backward_radix_service import Archive as Publisher
-from backward_radix_store import Common, write
+from backward_radix_store import Common, compact_semantics, sparse_archives, write
 from check_causal_cochange_origin import public
 from check_causal_native_archive import authority as original_authority
 from check_ct_certified_service import policy as mapper
@@ -227,12 +227,69 @@ def prepare_control(name,tag):
         dest=install/p
         for k in Common.filenames:
             install_file(base/tag/k,dest/k)
+    if name in LARGE:
+        compact_control(name,original,base/tag)
     print(name,"placed original native controls",list(paths),flush=True)
+
+
+def compact_control(name,original,common_store):
+    # Give the original lifetime cache the same packed postings and physical
+    # subtrees. Leaf roots may always be derived from those common bytes.
+    from vindex_dated_storage import COMMON,_Sections,_rank,_write
+    from vindex_lifetime_cache import MAGIC,_Words
+    case=LARGE[name]
+    layout=REPO/"tmp/native-lifetime-minmax-2026-11-25"/case
+    root=AREA/name/"native-controls"
+    for source in ("0-direct","half-direct","pins"):
+        dest=root/("lifetime-"+source)
+        dest.mkdir(exist_ok=True)
+        meta=_Sections(layout/"common",(COMMON,),mapped=True,meter=False)
+        try:
+            identity,j,g,epochs=meta.config
+            parts={}
+            for key in ("root_ids","branch_sites","bits","leaf_sites","name_offsets","counts"):
+                at,n,*shape=meta.tables[key]
+                parts[key]=(meta.take(at,n),shape)
+            _write(dest/"common",COMMON,meta.config,parts)
+            if source=="pins":
+                mask=bytearray(j+g)
+                for e in range(epochs+1):
+                    index=meta.number("root_ids",e)
+                    if index:mask[index-1]=1
+                full=_Words(layout/"0-direct",(MAGIC,),mapped=True,meter=False)
+                try:digests=b"".join(full.get(i) for i,yes in enumerate(mask) if yes)
+                finally:full.close()
+                _write(dest/"cache",MAGIC,[identity,j+g],dict(present=_rank(mask),words=(digests,[])))
+            else:install_file(layout/source,dest/"cache")
+        finally:meta.close()
+        install_file(layout/"rank-derived",dest/"rank-derived")
+        install_file(original/"keys",dest/"keys")
+        for k in Common.filenames:install_file(common_store/k,dest/k)
+
+
+def sparse(name,tag):
+    base=AREA/name
+    report=json.loads((base/(tag+"-build.json")).read_text())
+    count=report["versions"]
+    budgets=sorted({0,1,min(4,count),min(16,count),min(64,count),min(256,count),count})
+    result=sparse_archives(base/tag,[(h,base/(tag+"-h"+str(h))) for h in budgets])
+    (base/"sparse.json").write_text(json.dumps(result,indent=2)+"\n")
+    print(name,[(h,r["saved_roots"]) for h,r in result.items()],flush=True)
+
+
+def derived(name,tag):
+    base=AREA/name
+    sparse=json.loads((base/"sparse.json").read_text())
+    reports={}
+    for sample in ("",*("-h"+h for h in sparse)):
+        reports[tag+sample]=compact_semantics(base/(tag+sample),base/(tag+sample+"-derived"))
+    (base/"derived.json").write_text(json.dumps(reports,indent=2)+"\n")
+    print(name,{k:sum(z.values()) for k,z in reports.items()},flush=True)
 
 
 if __name__ == "__main__":
     p=argparse.ArgumentParser()
-    p.add_argument("action",choices=("build","check","control"))
+    p.add_argument("action",choices=("build","check","control","sparse","derived"))
     p.add_argument("case",choices=tuple(SMALL)+tuple(LARGE))
     p.add_argument("--grain",type=int,default=8)
     p.add_argument("--raw-grain",type=int,default=8)
@@ -242,5 +299,9 @@ if __name__ == "__main__":
         build(a.case,a.grain,a.raw_grain,a.post_roots)
     elif a.action=="check":
         isolated(a.case,f"store-{a.grain}-{a.raw_grain}-{int(a.post_roots)}")
-    else:
+    elif a.action=="control":
         prepare_control(a.case,f"store-{a.grain}-{a.raw_grain}-{int(a.post_roots)}")
+    elif a.action=="sparse":
+        sparse(a.case,f"store-{a.grain}-{a.raw_grain}-{int(a.post_roots)}")
+    else:
+        derived(a.case,f"store-{a.grain}-{a.raw_grain}-{int(a.post_roots)}")
