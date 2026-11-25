@@ -28,6 +28,10 @@ def main():
                     assert av==bounds[s]
                     assert all(c>=av+price*(s-k) for k,c in bounds.items())
                     tests+=1
+                costs=[Fraction(rng.randrange(15),3) for _ in ch]
+                av,a,_=priced(job,0,leaves=allowed,prepaid=prepaid,tariffs=costs)
+                bv,b,_=priced(job,0,leaves=allowed,prepaid=prepaid,tariffs=costs,compact=False)
+                assert a==b and av==bv
     print(tests,"distinct- and single-position priced optima agree in both solvers and with exact budget optima")
 
 

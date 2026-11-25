@@ -15,9 +15,11 @@ def merged(a,b):
     out.extend(a[i:]);out.extend(b[j:]);return out
 
 
-def priced(jobs,price,*,leaves=True,compact=True,compiled=None,prepaid=()):
+def priced(jobs,price,*,leaves=True,compact=True,compiled=None,prepaid=(),tariffs=None):
     """Ties are bypassed. Exact integral or rational rates stay exact without computing a breakpoint quotient."""
     require(price>=0,"negative price for native retention")
+    if tariffs is not None:
+        require(len(tariffs)==len(jobs.child) and all(q>=0 for q in tariffs),"invalid per-word prices")
     prepaid=set(prepaid)
     _,_,roots,p,fixed=compiled if compiled is not None else forest_problem(jobs,prepaid)
     hcuts=[-1]*len(p);ops=dict(bins=0,probes=0,states=0);path=[0]
@@ -26,7 +28,8 @@ def priced(jobs,price,*,leaves=True,compact=True,compiled=None,prepaid=()):
         path.append(p[v]);cs=jobs.child[v]
         left=explicit(cs[0]) if cs else None
         right=explicit(cs[1]) if cs else None
-        purchase=(0 if v in prepaid else price)+(left[-1]+right[-1] if cs else 0)
+        quote=price if tariffs is None else tariffs[v]
+        purchase=(0 if v in prepaid else quote)+(left[-1]+right[-1] if cs else 0)
         path.pop();out=[]
         for j,t in enumerate(path):
             raw=jobs.weights[v]*(p[v]-t)+(left[j]+right[j] if cs else 0)
@@ -47,7 +50,8 @@ def priced(jobs,price,*,leaves=True,compact=True,compiled=None,prepaid=()):
         if cs or leaves:
             moment=sum(m for _,_,m in events)
             mass=sum(d for _,d,_ in events)
-            y=(slope+mass)*p[v]-moment-price
+            quote=price if tariffs is None else tariffs[v]
+            y=(slope+mass)*p[v]-moment-quote
             if y>0:
                 offset=0;old_moment=0;d=slope
                 while offset<len(events):
@@ -83,5 +87,6 @@ def priced(jobs,price,*,leaves=True,compact=True,compiled=None,prepaid=()):
         stack.extend((c,depth+1,anchor) for c in jobs.child[v])
     value=jobs.cost(retained|prepaid)
     if not compact:
-        require(result==value+price*len(retained) or abs(result-(value+price*len(retained)))<=1e-8*max(1,abs(result)),"incorrect explicit priced root")
+        bill=price*len(retained) if tariffs is None else sum(tariffs[v] for v in retained)
+        require(result==value+bill or abs(result-(value+bill))<=1e-8*max(1,abs(result)),"incorrect explicit priced root")
     return value,retained,ops
