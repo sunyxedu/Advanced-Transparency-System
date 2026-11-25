@@ -60,7 +60,23 @@ def issue(db,raw,epoch,key,lo,hi,latest,independent,prior):
     return value,path,page,material,consistency_path(cut,prior)
 
 
-def run(case,core,priced=False,check_restores=False):
+def questions(dates,posts):
+    live=sorted((ps[0],k) for k,ps in posts.items())
+    hot=max(posts,key=lambda k:(len(posts[k]),k))
+    sample=sorted({0,len(dates)-1,*range(0,len(dates),max(1,len(dates)//16))})
+    requests=[]
+    for index in sample:
+        t=dates[index]
+        born=bisect_left(live,(t,b""))
+        present=live[max(0,born-1)][1]
+        for k,lo,hi,latest in ((hot,0,t,True),(present,0,t,False),(b"!!absent-lifetime!!",t//3,t,False),
+                                (hot,max(0,t-64),t,False)):
+            requests.append((index+1,k,lo,hi,latest,(index*167+3)%t,dates[index-1] if index else 0))
+    require(b"!!absent-lifetime!!" not in posts,"test miss is registered")
+    return sample,requests
+
+
+def run(case,core,priced=False,check_restores=False,extra=None):
     os.sched_setaffinity(0,{core})
     folder=AREA/case/"joint"
     dest=AREA/case/"whole"
@@ -79,27 +95,25 @@ def run(case,core,priced=False,check_restores=False):
     layout=json.loads((folder/"frontier.json").read_bytes())
     raw_dir=RAW/case
     raw_base=sum((raw_dir/("raw."+k)).stat().st_size for k in ("frames","offsets"))
-    live=sorted((ps[0],k) for k,ps in posts.items())
-    hot=max(posts,key=lambda k:(len(posts[k]),k))
-    sample=sorted({0,len(dates)-1,*range(0,len(dates),max(1,len(dates)//16))})
-    requests=[]
-    for index in sample:
-        t=dates[index]
-        born=bisect_left(live,(t,b""))
-        present=live[max(0,born-1)][1]
-        for k,lo,hi,latest in ((hot,0,t,True),(present,0,t,False),(b"!!absent-lifetime!!",t//3,t,False),
-                                (hot,max(0,t-64),t,False)):
-            requests.append((index+1,k,lo,hi,latest,(index*167+3)%t,dates[index-1] if index else 0))
-    require(b"!!absent-lifetime!!" not in posts,"test miss is registered")
+    sample,requests=questions(dates,posts)
     results={}
     signatures=set()
     arms=(("full","original"),("64","selected"),("64","snapshots"),("quarter","selected"),("quarter","snapshots"))
     if priced:
-        arms=(("full","original"),("64","priced"),("64","priced-snapshots"),("quarter","priced"),("quarter","priced-snapshots"))
+        arms=(("full","original"),("64","priced"),("64","priced-snapshots"),("64","internal"),
+              ("quarter","priced"),("quarter","priced-snapshots"),("quarter","internal"))
         pricing=json.loads((dest/"priced-queries.json").read_bytes())
         for tag in ("64","quarter"):
             manifest["profiles"][tag]["priced"]=pricing["profiles"][tag]
             manifest["profiles"][tag]["priced-snapshots"]=pricing["profiles"][tag]["snapshot_priced"]
+            manifest["profiles"][tag]["internal"]=pricing["profiles"][tag]["keep_internal"]
+    if extra is not None:
+        require(not priced,"select one comparison family per run")
+        tags=("quarter",) if extra=="onehash" else ("64","quarter")
+        arms=(("full","original"),*((tag,extra) for tag in tags))
+        data=json.loads((dest/(extra+".json")).read_bytes())["profiles"]
+        for tag in tags:
+            manifest["profiles"][tag][extra]=data[tag]
     for tag,mode in arms:
         key=tag+"-"+mode
         if tag=="full":
@@ -166,13 +180,13 @@ def run(case,core,priced=False,check_restores=False):
             db.close()
             raw.close()
     require(len(signatures)==1,"different proof or payload from the same origin")
-    if priced:
+    if priced or extra is not None:
         previous=json.loads((dest/"service.json").read_bytes())["arms"]["full-original"]
         require(previous["wire_sha256"]==next(iter(signatures)),"priced and baseline service queries differ")
     output=dict(arms=results,core=core,dates_checked=[dates[i] for i in sample],scope_bytes=len(scoped),
                 registered_source_replay_bytes=authority["input_wire_with_registered_mapper"],
                 registered_source_replay_wall=authority["wall"],mapper_installation_bytes=authority["mapper_bytes"])
-    target="priced-service.json" if priced else "service.json"
+    target=extra+"-service.json" if extra is not None else "priced-service.json" if priced else "service.json"
     (dest/target).write_text(json.dumps(output,indent=2)+"\n")
     print(case,[(k,v["bytes"],v["sums"]["hash_calls"]) for k,v in results.items()],flush=True)
 
@@ -183,5 +197,6 @@ if __name__=="__main__":
     cli.add_argument("--core",type=int,default=min(os.sched_getaffinity(0)))
     cli.add_argument("--priced",action="store_true")
     cli.add_argument("--check-restores",action="store_true")
+    cli.add_argument("--extra",choices=("onehash","causal"))
     args=cli.parse_args()
-    run(args.case,args.core,args.priced,args.check_restores)
+    run(args.case,args.core,args.priced,args.check_restores,args.extra)

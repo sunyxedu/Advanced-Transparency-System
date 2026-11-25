@@ -78,6 +78,10 @@ def run(case):
     require(len(periods)==whole["eligible_words"],"joint public pins and candidate scopes differ")
     md,rd=all_name_demand(plan),raw_weight(raw)
     weights=[md[i] for i in mrows]+post.demand+[rd[i] for i in rr]
+    terminal=[i>=plan.branch_rows for i in mrows]+[not kids for kids in post.children]+[not raw.operands(i) for i in rr]
+    literal_indices=[i for i,flag in enumerate(terminal) if flag]
+    literal_periods=[periods[i] for i in literal_indices]
+    literal_prices=[weights[i] for i in literal_indices]
     active=missing_counts(periods,bytearray(len(periods)),len(dates))
     map_questions=sum(c[2] for c in point_work(plan,pins))
     report=dict(point_types=dict(raw_inclusions=sum(dates),registered_lookups=map_questions,
@@ -122,6 +126,15 @@ def run(case):
                                        forced_misses=sum(w for w,k in zip(weights,smask,strict=True) if not k),
                                        proved_work=missing_counts(periods,smask,len(dates)),
                                        map_and_post_bank=store(smask,"priced-snapshots",snapshot))
+        literal,lc=maximize_retained(literal_periods,budgets,literal_prices)
+        internal=bytearray(not flag for flag in terminal)
+        for i,present in zip(literal_indices,literal,strict=True):
+            internal[i]=present
+        internal_items=parts(internal)
+        result["keep_internal"]=dict(paid=sum(internal),optional_terminals=lc["retained_count"],
+                                    unfolded=unfolded_work(plan,post,raw,internal_items,md,post.demand,rd),
+                                    proved_work=missing_counts(periods,internal,len(dates)),
+                                    map_and_post_bank=store(internal,"internal",internal_items))
         report["profiles"][tag]=result
     (dest/"priced-queries.json").write_text(json.dumps(report,indent=2)+"\n")
     print(case,[(tag,v["linear_lower"],sum(v["unfolded_selected"]),sum(v["unfolded_prior"]))
