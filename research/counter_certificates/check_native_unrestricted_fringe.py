@@ -5,6 +5,7 @@ from random import Random
 
 from check_native_complete_block_cache import chronology
 from native_point_cache_gain import Jobs
+from native_forest_separator import optimize
 from native_unrestricted_fringe import unrestricted
 
 
@@ -23,6 +24,14 @@ def check():
                                  for words in combinations(candidates, budget))
                     value, _, _ = unrestricted(jobs, budget, roots, leaves=leaves)
                     assert value == oracle
+                    value, _, _ = optimize(jobs, budget, roots, leaves=leaves)
+                    assert value == oracle
+                    cases += 1
+                guard = {i for i in candidates if rng.randrange(3) == 0}
+                live = sorted(set(candidates) - guard)
+                for budget in range(min(4, len(live) + 1)):
+                    oracle = min(jobs.cost(set(roots) | guard | set(words)) for words in combinations(live, budget))
+                    assert optimize(jobs, budget, set(roots) | guard, leaves=leaves)[0] == oracle
                     cases += 1
     print(cases, "all-native arbitrary-location quotas matched exhaustive choices")
 
