@@ -24,7 +24,7 @@ from rfc_source_batch import aligned_widths, fold, push_aligned
 import rolling_carry_catalog as roll
 from shared_manifest_source import authenticate
 from shared_window_genesis import records
-from vindex_cold_public import decode_increasing,encode_increasing
+from vindex_cold_public import decode_increasing
 from vindex_history import verify_raw_records
 
 
@@ -114,14 +114,19 @@ def restore_columns(cfg,held,want,q,packet):
     tag,cert,profile,link,state,fields,bank,old_mode,old_proofs,bodies,raw_proof,previous = packet
     scope = roll.context(Trust(*cfg[0]))
     trust = Trust(*cfg[0])
-    require(tag in (b"CGbulk01",b"CGeach01") and roll.state_digest(scope,state)==held,
+    genesis_rebuild = tag==b"CGgen001"
+    require((genesis_rebuild and state==roll.genesis()) or
+            (tag in (b"CGbulk01",b"CGeach01") and roll.state_digest(scope,state)==held),
             "wrong retained state or restoration contract")
     base,e,_,old_raw,old_n,old_heads,old_history = state
     roll.checked_peaks(base,old_raw)
     roll.checked_peaks(old_n,old_heads)
     roll.checked_peaks(e,old_history)
     start,finish,end = want
-    require(e==start and 0 < len(fields)==finish-e and fields[-1][0]==end,"different requested contact")
+    require(0<=start<finish and (genesis_rebuild or e==start) and 0<len(fields)==finish-e
+            and fields[-1][0]==end,"different requested contact")
+    if genesis_rebuild and start==0:
+        require(roll.state_digest(scope,state)==held,"unrelated genesis")
     target,flat = authorization(cfg,trust,cert,profile,link,(finish,end))
     require(target is not None,"enrolled catch-up requires source authorization")
     dates,frame_material,by_key = [],[],defaultdict(list)
@@ -158,7 +163,7 @@ def restore_columns(cfg,held,want,q,packet):
         m,added,tiles,_ = roll.group_delta(trust.policy,lo,t,cols,digest_bytes,opaque)
         fresh.append(added)
         frames.append((t,m,tiles))
-    if tag == b"CGbulk01":
+    if tag in (b"CGbulk01",b"CGgen001"):
         all_heads,costs = cuts.verify(old_n,old_heads,fresh,bank)
     else:
         require(len(bank)==len(fresh),"missing separated transition proofs")
@@ -176,6 +181,8 @@ def restore_columns(cfg,held,want,q,packet):
     for i,((t,m,tiles),new,h) in enumerate(zip(frames,fresh,all_heads,strict=True),e+1):
         current,entry = state_step(scope,current,t,m,tiles,len(new),h)
         received[i] = entry
+        if genesis_rebuild and i==start:
+            require(roll.state_digest(scope,current)==held,"not the previously held registered state")
     require(current[2]==target,"new source statements do not extend the registered old chain")
     terminal_raw = received[finish][1]
     if flat is None:
@@ -196,7 +203,7 @@ def restore_columns(cfg,held,want,q,packet):
         verify_raw_records(end,terminal_raw,tuple(used),tuple(bodies),tuple(raw_proof))
     else: require(not raw_proof,"unrequested raw path")
     answers = [[len(ps),sha256(encode([[p,raw[p]] for p in ps])).digest()] for ps in positions]
-    return [roll.state_digest(scope,current),current,[received[i] for i in range(e+1,finish+1)],answers,
+    return [roll.state_digest(scope,current),current,[received[i] for i in range(start+1,finish+1)],answers,
             dict(**costs,signed=signed,source_receipts=1,external_links=1)]
 
 
@@ -245,8 +252,35 @@ def raw_replay(cfg,held,want,questions,packet):
             dict(signed=signed,source_receipts=int(target is not None),external_links=1,mapped_raw_rows=end)]
 
 
+def flat_queries(cfg,questions,packet):
+    import flat_sorted_source as flat
+    import snapshot_hash_archive
+    tag,receipt,link,prior,by_cut = packet
+    require(tag==b"CGquery1","wrong direct B+ reader")
+    trust = Trust(*cfg[0])
+    with TemporaryDirectory() as tmp:
+        f=Path(tmp)/"receipt"
+        f.write_bytes(receipt)
+        authority=flat.cold("ordinary",trust,cfg[5],f,cfg[6],prior,link,cfg[1],cfg[2])
+    grouped=defaultdict(list)
+    for index,question in enumerate(questions):
+        e,t,pin,k,lo,hi,last=parse_request(question)
+        grouped[e].append((index,t,pin,k,lo,hi,last))
+    require(len(grouped)==len(by_cut),"missing B+ opening")
+    answers=[None]*len(questions)
+    from ct_balance_log import route
+    for (e,queries),(opening,proof) in zip(grouped.items(),by_cut,strict=True):
+        cut=flat.read_cut(authority,*opening)
+        require(all((cut.epoch,cut.size,cut.raw)==(e,v[1],v[2]) for v in queries),"different raw history")
+        hits=snapshot_hash_archive.read(cut,[(route(v[3]),*v[4:]) for v in queries],proof)
+        for v,items in zip(queries,hits,strict=True):
+            answers[v[0]]=[len(items),sha256(encode([list(x) for x in items])).digest()]
+    return [answers,authority.native[2]]
+
+
 def receive(cfg,request,packet):
     held,want,queries = request
+    if packet[0]==b"CGquery1": return flat_queries(cfg,queries,packet)
     return raw_replay(cfg,held,want,queries,packet) if packet[0]==b"CGraw001" else restore_columns(cfg,held,want,queries,packet)
 
 
@@ -255,4 +289,9 @@ if __name__=="__main__":
     from external_prefix_caps import decode
     config = decode(Path(sys.argv[1]).read_bytes())
     request = decode(Path(sys.argv[2]).read_bytes())
-    sys.stdout.buffer.write(encode(receive(config,request,unpack(sys.stdin.buffer.read()))))
+    wire=sys.stdin.buffer.read()
+    if wire[:1] in (b"N",b"Z"):
+        from carry_splice_reader import unpack as carry_unpack
+        packet=carry_unpack(wire)
+    else: packet=unpack(wire)
+    sys.stdout.buffer.write(encode(receive(config,request,packet)))
