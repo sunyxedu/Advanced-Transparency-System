@@ -25,6 +25,7 @@ import checkpoint_manifest as manifest
 import checkpoint_service as checkpoint
 import compact_checkpoint_query as cold
 from ct_cold_disclosure import TreeHash
+from endpoint_answer_classes import EndpointClasses
 from external_vm_prefix import View
 from live_vindex_release import LiveVIndex
 from nested_postings import atom
@@ -210,6 +211,8 @@ def counter():
     service = checkpoint.Archive(evidence['mode'],policy_id,Random(637),raw_view=(sample.tree,sample.rows))
     labels, altered, verified = [],0,0
     fingerprints = []
+    classifications = EndpointClasses(sha256(b'counter/externally-audited-source'+policy_id).digest())
+    past, contents = {},{}
     with policy(reader,wasm,policy_id) as machine:
         for state in states:
             first,end = service.state.size,state.size
@@ -221,6 +224,8 @@ def counter():
             frame, normalized = manifest.make(policy_id, first, records, names)
             service.ingest(frame,normalized,frame.statement(),stride=1)
             require(service.state == state.logical,'original stateful checkpoint not reproduced')
+            for i,keys in enumerate(names,first):
+                classifications.append(i,keys)
             labels.extend(names)
             keys = sorted({v for group in labels for v in group}|{b'absent-canonical-range.example.'})
             covers,queries = {},[]
@@ -234,18 +239,23 @@ def counter():
                             queries.append([0,end,state.raw,key,lo,hi,last,state.mapping])
             compiled = compile_windows(covers,queries)
             ids,_ = content_roots(compiled)
+            classes = classifications.answers(compiled)
             transcript = sha256()
-            for item,view,root in zip(queries,compiled,ids,strict=True):
+            for item,view,root,identity in zip(queries,compiled,ids,classes,strict=True):
                 _,_,_,k,lo,hi,last,_ = item
                 wanted = tuple((p,sample.rows[p]) for p in range(lo,hi) if k in labels[p])
                 require(tuple(view) == (wanted[-1:] if last else wanted),'new view misunderstood a stateful key')
+                keyed = tuple(p for p,_ in view)
+                require(past.setdefault(keyed,identity) == identity and contents.setdefault(identity,keyed) == keyed,
+                        'source-scoped identity incorrectly changed after the original stateful release')
                 transcript.update(b'\0' if root is None else b'\1'+root.encode())
                 verified += 1
             fingerprints.append(transcript.hexdigest())
     require(altered,'test application did not exercise persistent policy state')
     save_report(OUT/'counter.json',dict(original=origin,policy=policy_id.hex(),dates=[s.size for s in states],
                 source_digest=sha256(path.read_bytes()).hexdigest(),different_if_restarted=altered,
-                full_latest_empty_views=verified,content_fingerprints=fingerprints))
+                full_latest_empty_views=verified,content_fingerprints=fingerprints,
+                distinct_including_empty=len(contents),stable_class_runs=classifications.census()[1]))
     print('counter',verified,altered,flush=True)
 
 
