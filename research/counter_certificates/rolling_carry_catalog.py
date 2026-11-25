@@ -30,8 +30,8 @@ def framed_entry(scope,t,raw,n,roots):
     return encode([b'CATentry1',scope,t,raw,n,roots])
 
 
-def context(trust):
-    return sha256(encode([b'CATroll1',astuple(trust),b'published-splice'])).digest()
+def context(trust,layout=b'published-splice'):
+    return sha256(encode([b'CATroll1',astuple(trust),layout])).digest()
 
 
 def genesis():
@@ -80,9 +80,11 @@ def group_delta(policy,base,end,columns,words,opaque):
 
 
 def update(trust,host,go_note,held,packet):
-    scope = context(trust)
     tag,state,receipt,t,columns,words,opaque,cut,external = packet
-    require(tag == b'CATdelta1' and state_digest(scope,state) == held,'unrecognized previously held rolling state')
+    require(tag in (b'CATdelta1',b'CATpostdelta1'),'unknown catalogue update')
+    posting = tag == b'CATpostdelta1'
+    scope = context(trust,b'posting-block-reuse' if posting else b'published-splice')
+    require(state_digest(scope,state) == held,'unrecognized previously held rolling state')
     base,e,chain,old_raw,n,old_heads,old_history = state
     require(type(t) is int and base < t <= base+(1<<20),'invalid original raw advance')
     raw_stack = checked_peaks(base,old_raw)
@@ -101,7 +103,12 @@ def update(trust,host,go_note,held,packet):
     raw = [v for _,v in raw_stack]
     raw_root = fold(tuple(raw))
     signed_size,_ = signed_link(trust.origin,external,SimpleNamespace(size=t,raw=raw_root),go_note)
-    heads,work = verify(n,old_heads,fresh,cut,'published-splice')
+    if posting:
+        from posting_block_catalog import from_roots
+        heads,parts = from_roots(n,old_heads,fresh,cut)
+        work = parts['aligned_joins']+parts['assembly_joins']
+    else:
+        heads,work = verify(n,old_heads,fresh,cut,'published-splice')
     entry = framed_entry(scope,t,raw_root,n+len(fresh),heads)
     push_aligned(hist_stack,1,TreeHash.leaf(entry))
     out = [t,e+1,after,raw,n+len(fresh),heads,[v for _,v in hist_stack]]
@@ -109,8 +116,8 @@ def update(trust,host,go_note,held,packet):
                                                  genuine_raw_signed_size=signed_size,receipt_bytes=len(receipt))
 
 
-def old_entry(trust,held,state,index,entry,witness):
-    scope = context(trust)
+def old_entry(trust,held,state,index,entry,witness,layout=b'published-splice'):
+    scope = context(trust,layout)
     require(state_digest(scope,state) == held,'unrecognized history root')
     _,e,_,_,_,_,old_history = state
     checked_peaks(e,old_history)
@@ -120,10 +127,10 @@ def old_entry(trust,held,state,index,entry,witness):
     return t,raw,n,heads
 
 
-def historical_reads(trust,held,state,requests,entries,openings,bodies):
+def historical_reads(trust,held,state,requests,entries,openings,bodies,layout=b'published-splice'):
     roots = []
     for i,entry,path in entries:
-        roots.append(old_entry(trust,held,state,i,entry,path))
+        roots.append(old_entry(trust,held,state,i,entry,path,layout))
     require({r[0] for r in roots} == {q[0] for q in requests if q[0]},'unused or missing historical entries')
     return read_enrolled(roots,requests,openings,bodies)
 
@@ -132,9 +139,10 @@ def receive(cfg,held,packet):
     from detached_graph_read import Trust
     rule,host,note = cfg
     trust = Trust(*rule)
-    if packet[0] == b'CATreads1':
-        _,state,requests,entries,openings,bodies = packet
-        answers = historical_reads(trust,held,state,requests,entries,openings,bodies)
+    if packet[0] in (b'CATreads1',b'CATpostreads1'):
+        kind,state,requests,entries,openings,bodies = packet
+        layout = b'posting-block-reuse' if kind == b'CATpostreads1' else b'published-splice'
+        answers = historical_reads(trust,held,state,requests,entries,openings,bodies,layout)
         return [[len(v),sha256(encode(v)).digest()] for v in answers]
     return update(trust,host,note,held,packet)
 

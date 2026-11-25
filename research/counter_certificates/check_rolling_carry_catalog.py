@@ -2,6 +2,7 @@
 
 import argparse
 from bisect import bisect_left
+from collections import Counter
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
@@ -20,6 +21,8 @@ from ct_cold_disclosure import TreeHash
 from detached_graph_read import Trust
 from external_prefix_caps import decode, encode
 from ordered_catalog_receipt import query_packet
+from ordered_catalog_splice import leaf
+from posting_block_catalog import advance,prove_from_roots
 from packed_digit_runs import require
 from rank_page_cover import Directory
 from rfc_catalog_query import consistency_path, inclusion_path
@@ -72,7 +75,7 @@ def opaque_tiles(start,end,covered,tiles):
     return bytes(data)
 
 
-def historical(state,held,cfg,history,pins,names,catalog,raw):
+def historical(state,held,cfg,history,pins,names,catalog,raw,posting):
     requests,openings,positions,gold = [],[],set(),[]
     entries = [[i,p,list(inclusion_path(history.at(len(pins)),i))] for i,p in enumerate(pins)]
     for t,raw_root,n,_ in pins:
@@ -92,7 +95,8 @@ def historical(state,held,cfg,history,pins,names,catalog,raw):
             openings.append([cut,sides])
             positions.update(hits)
             gold.append([len(hits),sha256(encode(list(bodies.items()))).digest()])
-    packet = [b'CATreads1',state,requests,entries,openings,[raw.rows(p) for p in sorted(positions)]]
+    packet = [b'CATpostreads1' if posting else b'CATreads1',state,requests,entries,openings,
+              [raw.rows(p) for p in sorted(positions)]]
     wire,_ = compress(packet)
     require(detached(cfg,held,wire) == gold,'wrong historical answer under the final retained digest')
     return packet,dict(queries=len(requests),returned=sum(r[0] for r in gold),distinct_raw=len(positions),
@@ -140,7 +144,28 @@ def rejected(cfg,held,step,final,last_reads):
     return [name for name,_,_ in changes]
 
 
-def check(case):
+def chronological(names,hashes,lo,hi):
+    coordinates = []
+    for k,ps in names.items():
+        coordinates.extend((p,k) for p in ps[bisect_left(ps,lo):bisect_left(ps,hi)])
+    return [leaf(k,p,hashes[p]) for p,k in sorted(coordinates)]
+
+
+def posting_replay(src):
+    cells,counts,table = [],Counter(),[]
+    start = total = joins = 0
+    for t,raw in zip(src.dates,src.raw_roots,strict=True):
+        fresh = chronological(src.names,src.hashes,start,t)
+        cells,delta,work = advance(cells,counts,fresh,reuse=True)
+        counts.update(delta)
+        total += len(fresh)
+        joins += work['aligned_joins']+work['assembly_joins']
+        table.append([t,raw,total,[v.root.head.digest for v in cells]])
+        start = t
+    return table,joins
+
+
+def check(case,posting):
     name,folder,cfg,names,dates,_,signed,frames,pins,cuts,identity = assets(case)
     trust,host,note = Trust(*cfg[0]),cfg[1],cfg[2]
     sample_name = 'go49152' if case == 'go' else 'sabre8192'
@@ -149,14 +174,22 @@ def check(case):
     sample = load(sample_file.read_bytes(),verifier,ct_log=None if case == 'go' else case)
     sample_tree = sample.tree.at(signed[1])
     require(sample_tree.root == signed[2],'different published sample anchor')
-    out = OUT/name
+    out = OUT/name if not posting else OUT/'posting-block'/name
     out.mkdir(parents=True,exist_ok=True)
-    state,scope = roll.genesis(),roll.context(trust)
+    layout = b'posting-block-reuse' if posting else b'published-splice'
+    state,scope = roll.genesis(),roll.context(trust,layout)
     held = roll.state_digest(scope,state)
     history = Directory(TreeHash,True)
     results,rebuild_frames = [],[]
     raw = SourceValues(folder,existing=True)
-    catalog = Archive(folder/'common',folder/'published-splice.rows',identity,raw_digest=lambda p:raw.subroot(p,1))
+    rows_path = folder/'published-splice.rows'
+    if posting:
+        result = Path('tmp/one-level-posting-blocks-2026-11-25/reuse')/name
+        pins = decode((result/'authorized.cbor').read_bytes())
+        identity = sha256(encode([b'ATS-posting-blocks-reuse',name,trust.policy,pins])).digest()
+        rows_path = result/'issued.rows'
+    catalog = Archive(folder/'common',rows_path,identity,raw_digest=lambda p:raw.subroot(p,1))
+    cells,counts = [],Counter()
     try:
         mapped = {p for ps in names.values() for p in ps}
         hashes = {p:raw.subroot(p,1) for p in mapped}
@@ -167,7 +200,12 @@ def check(case):
             cols,covered,words = opening(base,t,names,hashes)
             opaque = opaque_tiles(base,t,covered,tiles)
             link = [*signed[:3],list(consistency_path(sample_tree,t)),*signed[4:]]
-            packet = [b'CATdelta1',state,proof,t,cols,words,opaque,cut,link]
+            if posting:
+                fresh = chronological(names,hashes,base,t)
+                cut = prove_from_roots(cells,fresh)
+                cells,delta,_ = advance(cells,counts,fresh,reuse=True)
+                counts.update(delta)
+            packet = [b'CATpostdelta1' if posting else b'CATdelta1',state,proof,t,cols,words,opaque,cut,link]
             wire,codings = compress(packet)
             old = held
             held,state,entry,work = detached(cfg,old,wire)
@@ -180,19 +218,19 @@ def check(case):
             all_cols,_,all_words = opening(0,t,names,hashes)
             body = [link,rebuild_frames,all_cols,all_words,[]]
             rebuilt = source(trust,receipt,host,note,body,[])
-            roots,rebuild_joins = directories(rebuilt)
+            roots,rebuild_joins = posting_replay(rebuilt) if posting else directories(rebuilt)
             require(roots == pins[:i+1],'replayed original source derives other historical roots')
             full,full_codings = compress([b'CATcold1',proof,body])
             results.append(dict(t=t,rows=state[4],delta_bytes=len(wire),rebuild_bytes=len(full),
                                 delta_formats=codings,rebuild_formats=full_codings,delta_cut=len(cut),
                                 opened_old_state_cbor=len(encode(packet[1])),receipt=sha256(proof).hexdigest(),
                                 new_words=len(covered),all_words=len(all_words)//32,rebuild_joins=rebuild_joins,**work))
-        last_packet,q = historical(state,held,cfg,history,pins,names,catalog,raw)
+        last_packet,q = historical(state,held,cfg,history,pins,names,catalog,raw,posting)
         negatives = rejected(cfg,old,packet,held,last_packet)
     finally:
         catalog.close()
         raw.close()
-    report = dict(case=name,initial_held=roll.state_digest(scope,roll.genesis()).hex(),final_held=held.hex(),
+    report = dict(case=name,layout=layout.decode(),initial_held=roll.state_digest(scope,roll.genesis()).hex(),final_held=held.hex(),
                   held_digest_bytes=len(held),signed_anchor_size=signed[1],steps=results,historical=q,rejected=negatives,
                   per_issue_delta_bytes=sum(x['delta_bytes'] for x in results),
                   per_issue_rebuild_bytes=sum(x['rebuild_bytes'] for x in results),
@@ -204,5 +242,7 @@ def check(case):
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
+    cli.add_argument('--posting-blocks',action='store_true')
     cli.add_argument('case',choices=['sabre','go'])
-    check(cli.parse_args().case)
+    args = cli.parse_args()
+    check(args.case,args.posting_blocks)
