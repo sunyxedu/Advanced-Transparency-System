@@ -243,7 +243,7 @@ def hold(tip,scope,accepted_gossip_digest):
     return tip
 
 
-def fallback_slot(latest,end,span,key,proof):
+def fallback_slot(latest,end,span,key,proof,*,index=None):
     """Use only the currently accepted head, including after an unanswered appointment."""
     require(closure(end,span)<=latest.epoch,'provisional fallback catalogue')
     top_i,top_path,chain,value,slot_path=proof
@@ -263,7 +263,7 @@ def fallback_slot(latest,end,span,key,proof):
             if s==1:
                 require(value==table and not slot_path,'wrong original atomic slot')
             else:
-                i=slot_for(salt,key,s)
+                i=slot_for(salt,key,s) if index is None else index
                 leaf=slot_hash(latest.scope,e,s,salt,i,value)
                 require(lift(slots(s),i,leaf,slot_path)==table,'false ordinarily opened bucket')
             return value

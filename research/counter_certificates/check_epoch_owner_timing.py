@@ -18,9 +18,9 @@ def rejects(f):
 
 class Replay:
     """A publisher uses ordinary whole-vector roots. An independent auditor uses timed joins."""
-    def __init__(self,scope,bucket,raw,salt):
+    def __init__(self,scope,bucket,raw,salt,*,auditor=None):
         self.scope,self.bucket,self.raw,self.salt=scope,bucket,raw,salt
-        self.auditor=Auditor(scope)
+        self.auditor=Auditor(scope) if auditor is None else auditor
         self.tips,self.rows,self.tables,self.closed={},{},{},{}
         self.counts=Counter()
 
@@ -80,7 +80,7 @@ class Replay:
         return [ticket(self.tips[e],self.rows[e],('announce',e,s,0)),
                 ticket(self.tips[when],self.rows[when],('cell',e,s,i))]
 
-    def fallback(self,t,end,span,key):
+    def fallback(self,t,end,span,key,*,index=None):
         cover=ready_cover(t)
         idx=next(i for i,(e,s) in enumerate(cover) if e-s<=end-span and end<=e)
         e,s=cover[idx]
@@ -95,7 +95,7 @@ class Replay:
             s//=2
         if s==1:
             chain.append((b'',self.bucket(e,1,0),b'',b''))
-        i=0 if s==1 else slot_for(salt,key,s)
+        i=0 if s==1 else (slot_for(salt,key,s) if index is None else index)
         table_path=[] if s==1 else path(self.tables[e,s],i)
         heads=[self.closed[c] for c in cover]
         return idx,path(heads,idx),chain,self.bucket(e,s,i),table_path
