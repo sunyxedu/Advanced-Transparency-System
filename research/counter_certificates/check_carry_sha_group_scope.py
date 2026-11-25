@@ -43,6 +43,29 @@ def all_versions(cfg,qs,objects,wanted,folder,label):
     return out
 
 
+def fq_union(s,qs,parent,link):
+    from bench_incidence_directory import OUT
+    from incidence_storage import Reader
+    from multikey_incidence_directory import bank_write
+    from vindex_cold_public import encode_increasing
+    source=OUT/s.data.name
+    descriptor=json.loads((source/"cache.json").read_bytes())["frequency"]["8"]
+    db=Reader(s.data.name,source/"frequency-8.rows",bytes.fromhex(descriptor["identity"]))
+    groups=defaultdict(list)
+    for e,t,pin,k,l,h,last in qs:groups[e].append((k,l,h,last))
+    used=sorted({p for v in s.data.outputs(qs) for p in v})
+    ids={p:i for i,p in enumerate(used)}
+    openings=[]
+    try:
+        for e,jobs in groups.items():
+            snap=db.snapshot(e);proof,_,selected,_=bank_write(db,snap,s.data.dates[e],jobs)
+            selected_ids=[ids[p] for p in selected]
+            choice=None if selected_ids==list(range(len(used))) else encode_increasing(selected_ids)
+            openings.append([proof,choice])
+    finally:db.close()
+    return [b"FQunion1",parent,link,openings,[s.data.rows[p] for p in used]]
+
+
 def controls(s,qs,upto,cfg,folder,wanted):
     d=s.data;e=max(q[0] for q in qs);raw=raw_packet(s.fixture,max(q[1] for q in qs))
     external(cfg,qs,raw,wanted);(folder/"raw.wire").write_bytes(raw)
@@ -83,7 +106,7 @@ def controls(s,qs,upto,cfg,folder,wanted):
                 ids.append(by[record])
             reduced.append([proof,ids,path])
         result["FQ"]=all_versions(cfg,qs,[[b"FQcold02",parent,link,openings],
-                                           [b"FQshare1",parent,link,reduced,bodies]],
+                                           [b"FQshare1",parent,link,reduced,bodies],fq_union(s,qs,parent,link)],
                                    wanted,folder,"fq")
     elif d.case=="sabre" and len(qs)==1:
         label=next((k for k,v in s.questions if v==qs[0]),None)
@@ -180,7 +203,7 @@ def run(case):
             wanted=[signed,job.truth]
             sources,_=source_profiles(s,qs,upto,folder,wanted)
             comparators=controls(s,qs,upto,cfg,folder,wanted)
-            tests[name]=dict(quarters=upto,size=d.dates[upto],true_original_parent_sha256=sha256(d.steps[upto-1][2]).hexdigest(),
+            tests[name]=dict(epochs=upto,size=d.dates[upto],true_original_parent_sha256=sha256(d.steps[upto-1][2]).hexdigest(),
                              profiles=sources,controls=comparators,unique_returned=len(job.bodies),
                              total_returns=sum(map(len,job.truth)),answers_sha256=sha256(encode(wanted)).hexdigest())
             (folder/"report.json").write_text(json.dumps(tests[name],indent=2)+"\n")

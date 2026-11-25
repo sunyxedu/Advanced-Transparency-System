@@ -49,6 +49,27 @@ def checked():
     assert len(c.bytes)==174 and confirmed(0,300,2,64,c.bytes[64:])==[]
     assert sha.segment(c.states[1],1,c.bytes[64:],final=True)==c.root
     assert c.choice([b"z"],suffix=True)[0]==0
+    from carry_sha_group_service import Known,partial_group
+    from nested_postings import Group,Node
+    from ct_cold_disclosure import TreeHash
+    ps=[0,3,8,13,21,34,55,89]
+    raw={p:TreeHash.leaf(str(p).encode()) for p in ps}
+    g=Group()
+    for p in ps:g.append(Node.single(p,raw[p]))
+    v=g.root()
+    windows=[(5,24,False),(5,24,True),(56,82,False),(10,12,True)]
+    known=Known({p:h for p,h in raw.items() if 5<=p<24},{})
+    got,proof=partial_group(v.ref,windows,1,0,100,known,node=v)
+    checked,_=partial_group(v.ref,windows,1,0,100,known,evidence=proof)
+    for lo,hi,last in windows:
+        selected=[p for p in ps if lo<=p<hi]
+        assert got[lo,hi,last]==checked[lo,hi,last]==(selected[-1:] if last else selected)
+    bad=[*proof]
+    bad[0]=[list(part) for part in proof[0]];bad[0][0][-1]=bytes(32)
+    try:partial_group(v.ref,windows,1,0,100,known,evidence=bad)
+    except ValueError:pass
+    else:raise ValueError("accepted changed native NP children")
+    print("shared ambiguous native NP queries",len(windows),"expanded real forks",len(proof))
     print("rows",rows,"aligned SHA/true-boundary checks",views,"ambiguous last record correctly fell back to the IV")
 
 

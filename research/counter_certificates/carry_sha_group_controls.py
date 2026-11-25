@@ -70,11 +70,26 @@ def read(cfg,qs,wire):
                 vals=snapshot_hash_archive.read(head,[(route(v[3]),*v[4:]) for v in rows],proof)
                 for v,hits in zip(rows,vals,strict=True):out[v[0]]=[list(z) for z in hits]
             return [native[2],out]
-        require(cfg[8] and tag in (b"FQcold02",b"FQshare1"),"unavailable true issued FQ window path")
+        require(cfg[8] and tag in (b"FQcold02",b"FQshare1",b"FQunion1"),"unavailable true issued FQ window path")
         import frequency_bank_source as fq
         from incidence_query import read as ask
         from vindex_history import verify_raw_records
         views,signed=fq.read_journal(verified_journal(host,cfg[8],path),trust,link,note,compact=True)
+        if tag==b"FQunion1":
+            from collections import defaultdict
+            from multikey_incidence_directory import bank_read
+            from vindex_cold_public import decode_increasing
+            openings,shared=fields
+            grouped=defaultdict(list)
+            for i,(e,t,raw,k,l,h,last) in enumerate(qs):
+                require(1<=e<=len(views) and views[e-1][:2]==(t,raw),"wrong original FQ query pin")
+                grouped[e].append((i,(k,l,h,last)))
+            out=[None]*len(qs)
+            for (e,items),(proof,selection) in zip(grouped.items(),openings,strict=True):
+                bodies=shared if selection is None else [shared[j] for j in decode_increasing(selection)]
+                accepted,_=bank_read(views[e-1][2],"frequency",views[e-1][0],[v for _,v in items],proof,bodies)
+                for (i,_),entries in zip(items,accepted,strict=True):out[i]=entries
+            return [signed,out]
         if tag==b"FQshare1":
             openings,shared=fields;parts=[[proof,[shared[i] for i in ids],sides] for proof,ids,sides in openings]
         else: [parts]=fields
