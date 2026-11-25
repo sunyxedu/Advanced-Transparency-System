@@ -146,3 +146,50 @@ def single_tree_optimum(children,root,budget,k=1,*,distinct=False,weights=None):
             pending.extend(((children[v][0],anchor,left),(children[v][1],anchor,b-keep-left)))
     require(len(retained)<=budget and jobs.cost(retained)==value,"inconsistent exact cache construction")
     return value,retained
+
+
+def contiguous_spans(children,roots):
+    dates=[r for r in roots if r>=0]
+    n=len(dates);first=[n]*len(children);last=[-1]*len(children);count=[0]*len(children)
+    for e,r in enumerate(dates):
+        first[r]=min(first[r],e);last[r]=e;count[r]+=1
+    for u in reversed(range(len(children))):
+        for v in children[u]:
+            first[v]=min(first[v],first[u]);last[v]=max(last[v],last[u]);count[v]+=count[u]
+    require(all(c==b-a+1 for a,b,c in zip(first,last,count,strict=True)),"an issued handle has nonconsecutive visibility")
+    return list(zip(first,last)),dates
+
+
+def population_factors(children,roots,selected,k=1,*,distinct=False,weights=None):
+    """Exact small-instance population sweep. The native implementation counting-sorts endpoints."""
+    span,dates=contiguous_spans(children,roots)
+    sizes=[]
+    for cs in children:sizes.append(sum(sizes[c] for c in cs) if cs else 1)
+    weights=[1]*len(children) if weights is None else weights
+    demands={};sums=[[0,0,0] for _ in children]
+    for u,cs in enumerate(children):
+        if not cs:continue
+        a,b=span[u]
+        for j,v in enumerate((u,*cs)):
+            ls=demands.setdefault(sizes[v],[])
+            ls.extend(((a,u,j,-1),(b+1,u,j,1)))
+    profiles=[sizes[v] for v in dates]
+    ks=[k]*len(dates) if isinstance(k,int) else k
+    require(len(ks)==len(dates) and all(type(v) is int and v>0 for v in ks),"invalid query population law")
+    for s,ops in demands.items():
+        active=prev=0;prefix=Fraction(0)
+        for e,u,j,sign in sorted(ops):
+            if e!=prev:
+                if active:
+                    for d in range(prev,e):
+                        n=profiles[d];b=ks[d]
+                        prefix+=(Fraction(comb(n-s,min(n,b)),comb(n,min(n,b))) if distinct else Fraction(n-s,n)**b)
+                else:prefix=Fraction(0)
+                prev=e
+            sums[u][j]+=sign*prefix;active-=sign
+    need=[0]*len(children);work=list(weights)
+    for u in reversed(range(len(children))):
+        for j,v in enumerate(children[u],1):
+            need[v]+=sums[u][j]-sums[u][0]+(0 if u in selected else need[u])
+    for u,cs in enumerate(children):work[u]+=sum(work[v] for v in cs if v not in selected)
+    return need,work

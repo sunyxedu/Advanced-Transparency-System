@@ -4,7 +4,7 @@ from fractions import Fraction
 from itertools import combinations,product
 from math import comb
 
-from native_point_cache_gain import Jobs,single_tree_optimum
+from native_point_cache_gain import Jobs,single_tree_optimum,population_factors
 
 
 def leaves(edges,root):
@@ -36,6 +36,8 @@ def main():
                 oracle=sum(p*cost(edges,r,asks,kept,weights) for r,asks,p in queries)
                 assert jobs.cost(kept)==oracle
                 need,work=jobs.factors(kept)
+                other=population_factors(edges,roots,kept,k,distinct=distinct,weights=weights)
+                assert other==(need,work)
                 assert all(oracle-jobs.cost(kept|{i})==need[i]*work[i] for i in range(len(edges)) if i not in kept)
                 count+=1
             order,gains,_=jobs.greedy(8,check=True)
