@@ -190,3 +190,34 @@ def evaluate(profile,m,n,pin,old,roots,frontier,fresh,*,observed=None):
     require(profile.root(values[(1,n+1,1)])==pin,'inconsistent proposed actual native root')
     if observed is not None:observed.update(cache)
     return values
+
+
+class CausalSource:
+    """Keep arrived original atoms and only the native gates scheduled by this append."""
+    def __init__(self,profile):
+        self.profile=profile
+        self.literals={}
+        self.size=0
+        self.pins=[profile.root(profile.empty())]
+
+    def word(self,v):
+        if fixed(v):return self.profile.empty()
+        require(v in self.literals,'the requested native value is not yet available')
+        return self.literals[v]
+
+    def append(self,atom):
+        from mmb_clock_tickets import events
+        require(type(atom) is bytes and len(atom)==32,'a native input digest is required')
+        self.size+=1
+        for v in events(self.size):
+            if v[0]==0 and v[2]==1:
+                require(v[1]+1==self.size,'mismatched leaf time')
+                self.literals[v]=atom
+            else:
+                a,b=dependencies(v)
+                self.literals[v]=self.profile.step(v,self.word(a),self.word(b))
+        self.pins.append(self.profile.root(self.word((1,self.size+1,1))))
+        return self.pins[-1]
+
+    def root(self,n):
+        return self.pins[n]
