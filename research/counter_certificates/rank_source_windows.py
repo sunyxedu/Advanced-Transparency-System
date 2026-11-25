@@ -180,6 +180,9 @@ def _read(kind,carry,requests,packet,raw_link,*,alternate_heads=(),known_names=(
                 "unbound cumulative original group or raw forest")
         signed_size,signed_root=raw_link(n,cover)
         if kind=="raw":
+            if observed is not None:
+                observed['issued_sizes']=(0,*(stop for _,stop,_ in frames))
+                observed['external_signed_size']=signed_size
             return
         by_key,endpoints,last,grouped=source._histories(trust,manifests)
         if kind=="ordinary":
