@@ -7,6 +7,7 @@ from hashlib import sha256
 from external_prefix_caps import encode,decode
 from grouped_incidence_neighbor_query import pair
 from incidence_directory import Bank,Row,level,highest,stack_hash,top_range,key_id,STACK_EMPTY
+from incidence_storage import DiskQuery
 from incidence_merkle import BANK,digest,is_hash,opaque,word
 from multikey_incidence_merkle import active,read_posts,write_posts,subset
 from ordered_catalog_receipt import _encode,_decode,EMPTY as BIRTH_EMPTY
@@ -16,11 +17,11 @@ from rank_page_cover import split_size
 
 def birth_cut(root,missing):
     if not missing or root is None:return b""
-    stops=set();todo=[root]
+    stops=set();todo=[root];at=0
     while todo:
         v=todo.pop();h=v.head
-        i=bisect_left(missing,h.lo[0])
-        if i==len(missing) or missing[i]>h.hi[0]:stops.add(v)
+        while at<len(missing) and missing[at]<h.lo[0]:at+=1
+        if at==len(missing) or missing[at]>h.hi[0]:stops.add(v)
         else:
             require(v.left is not None and v.right is not None,"asked negative name exists")
             todo.extend((v.right,v.left))
@@ -33,17 +34,35 @@ def read_birth(pin,missing,wire):
         return 0
     [(root,fringe)]=_decode([pin.births],wire)
     require(root.head.n==pin.keys,"incorrect name-registry cardinality")
+    at=0
     for v in fringe:
-        i=bisect_left(missing,v.head.lo[0])
-        require(i==len(missing) or missing[i]>v.head.hi[0],"unresolved possible original registered name")
+        while at<len(missing) and missing[at]<v.head.lo[0]:at+=1
+        require(at==len(missing) or missing[at]>v.head.hi[0],"unresolved possible original registered name")
     return len(fringe)
+
+
+def locate(db,names):
+    """Batched lower bounds in the preexisting sorted raw name table, with no per-key locator oracle."""
+    result={}
+    def search(a,b,lo,hi):
+        if a==b:return
+        if lo==hi:
+            result.update((k,None) for k in names[a:b]);return
+        m=(a+b)//2;k=names[m]
+        idx=bisect_left(range(db.d),k,lo,hi,key=db.name)
+        found=idx<hi and db.name(idx)==k
+        result[k]=idx if found else None
+        search(a,m,lo,idx);search(m+1,b,idx+int(found),hi)
+    search(0,len(names),0,db.d)
+    return result
 
 
 def bank_write(db,snap,t,qs,*,skip=False):
     names=active(qs);statuses=[None]*len(names)
     locations=defaultdict(dict);lookups={};missing=[]
+    addresses=locate(db,names)
     for ix,k in enumerate(names):
-        loc=db.request(k);kid=key_id(k)
+        kid=key_id(k);loc=DiskQuery(db,kid,addresses[k])
         found=loc.old_slot(kid,snap.epoch)
         if found is None:missing.append(k);continue
         j,slot=found
@@ -71,7 +90,7 @@ def bank_write(db,snap,t,qs,*,skip=False):
                                   missing=len(missing),birth_witness_bytes=len(regs))
 
 
-def bank_read(pin,mode,t,qs,wire,bodies,*,post_result=None):
+def _bank_read(pin,mode,t,qs,wire,bodies,*,post_result=None):
     require(type(t) is int and pin.through<=t<1<<64,"wrong raw cutoff")
     tag,statuses,registry,below,levels,post=decode(wire)
     names=active(qs)
@@ -146,7 +165,7 @@ def grouped_write(db,pin,root,t,qs,*,skip=False):
                                    directory_boundary=terminal,missing=len(names)-len(found))
 
 
-def grouped_read(pin,t,qs,wire,bodies,*,post_result=None):
+def _grouped_read(pin,t,qs,wire,bodies,*,post_result=None):
     require(type(t)is int and pin.through<=t<1<<64,"wrong registered raw size")
     tag,cut,post=decode(wire);names=active(qs);seen={};marks=[]
     require(tag==b"IGmulti1","unrelated ordered proof")
@@ -193,3 +212,11 @@ def grouped_read(pin,t,qs,wire,bodies,*,post_result=None):
                 (0<i<len(bounds) and ordered[i-1]<k<ordered[i] and bounds[i-1][1]+1==bounds[i][1]),
                 "unproven absence in partial sorted directory")
     return answers,used
+
+
+def bank_read(pin,mode,t,qs,wire,bodies):
+    return _bank_read(pin,mode,t,qs,wire,bodies)
+
+
+def grouped_read(pin,t,qs,wire,bodies):
+    return _grouped_read(pin,t,qs,wire,bodies)

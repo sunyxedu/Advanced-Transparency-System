@@ -21,28 +21,30 @@ def subset(n,ranks,split,tag,*,node=None,known=None,proof=None):
     if not make:
         words=iter(hashes(proof))
         require(set(known)==set(ranks),"missing authorized marked leaves")
-    opened={};hidden=[];visits=0
-    def go(v,base,size,lo,hi):
-        nonlocal visits
-        if lo==hi:
+    opened={};hidden=[];visits=0;cursor=0
+    def go(v,base,size):
+        nonlocal visits,cursor
+        if cursor==len(ranks) or ranks[cursor]>=base+size:
             if make: hidden.append(v.digest); return v
             return opaque(next(words,None))
         if size==1:
+            require(ranks[cursor]==base,"unexpected marked rank")
+            cursor+=1
             if make: opened[base]=v;return v
             return known[base]
         visits+=1
         width=split(size)
-        mid=bisect_left(ranks,base+width,lo,hi)
-        left=go(v.left if make else None,base,width,lo,mid)
-        right=go(v.right if make else None,base+width,size-width,mid,hi)
+        left=go(v.left if make else None,base,width)
+        right=go(v.right if make else None,base+width,size-width)
         return v if make else join(tag,left,right)
-    root=go(node,0,n,0,len(ranks))
-    require(make or next(words,None) is None,"extra native sides")
+    root=go(node,0,n)
+    require(cursor==len(ranks) and (make or next(words,None) is None),"extra native sides")
     return root,opened,b"".join(hidden),visits
 
 
 def active(queries):
-    return sorted({k for k,lo,hi,last in queries if lo<hi})
+    keys=list(dict.fromkeys(k for k,lo,hi,last in queries if lo<hi))
+    return keys if all(a<b for a,b in zip(keys,keys[1:])) else sorted(keys)
 
 
 def question_rows(queries,names,raw_size):

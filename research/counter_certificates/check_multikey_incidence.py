@@ -117,7 +117,6 @@ def run(case):
             snap=db.snapshot(e+1)
             require(snap.pin.fields()==ifp[mode][e],"different registered packed history")
             banks[mode]=(db,snap)
-        bank_population=sorted(weights)
         for cohort,qs in queries.items():
             folder=out/cohort;folder.mkdir(exist_ok=True)
             raw_pin=raw.at(t).root

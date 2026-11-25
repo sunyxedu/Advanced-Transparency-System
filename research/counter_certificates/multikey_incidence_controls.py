@@ -55,8 +55,8 @@ def separate_read(scheme,pin,t,qs,wire,bodies):
     for k,part in zip(names,parts,strict=True):
         dummy=[(k,0,1,False)];exist={k:roots[k]} if k in roots else {}
         ext=encode([*part,None])
-        if scheme=="ordered":joint.grouped_read(pin,t,dummy,ext,[],post_result=(exist,[],[]))
-        else:joint.bank_read(pin,scheme,t,dummy,ext,[],post_result=(exist,[],[]))
+        if scheme=="ordered":joint._grouped_read(pin,t,dummy,ext,[],post_result=(exist,[],[]))
+        else:joint._bank_read(pin,scheme,t,dummy,ext,[],post_result=(exist,[],[]))
     return answers,used
 
 
