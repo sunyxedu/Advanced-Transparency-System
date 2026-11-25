@@ -9,6 +9,7 @@ from grouped_incidence_neighbor_query import pair
 from incidence_directory import Bank,Row,level,highest,stack_hash,top_range,key_id,STACK_EMPTY
 from incidence_storage import DiskQuery
 from incidence_merkle import BANK,digest,is_hash,opaque,word
+import multikey_incidence_birth as birth_codec
 from multikey_incidence_merkle import active,read_posts,write_posts,subset
 from ordered_catalog_receipt import _encode,_decode,EMPTY as BIRTH_EMPTY
 from packed_digit_runs import require
@@ -25,13 +26,17 @@ def birth_cut(root,missing):
         else:
             require(v.left is not None and v.right is not None,"asked negative name exists")
             todo.extend((v.right,v.left))
-    return _encode([root],stops)
+    native=_encode([root],stops)
+    options=[native,birth_codec.pack(root,stops)]
+    if root.head.n<=4*len(missing):options.append(birth_codec.pack(root,stops,full=True))
+    return min(options,key=len)
 
 
 def read_birth(pin,missing,wire):
     if not missing or pin.keys==0:
         require(not wire and (pin.keys>0 or pin.births==BIRTH_EMPTY),"unneeded birth proof")
         return 0
+    if wire.startswith(birth_codec.TAG):return birth_codec.read(pin.births,pin.keys,missing,wire)
     [(root,fringe)]=_decode([pin.births],wire)
     require(root.head.n==pin.keys,"incorrect name-registry cardinality")
     at=0
@@ -204,9 +209,10 @@ def _grouped_read(pin,t,qs,wire,bodies,*,post_result=None):
     bounds=[(k,i) for i,k in enumerate(marks) if k is not None]
     ordered=[k for k,_ in bounds]
     require(all(a<b for a,b in zip(ordered,ordered[1:])),"bad native order")
+    i=0
     for k in names:
+        while i<len(ordered) and ordered[i]<k:i+=1
         if k in seen:continue
-        i=bisect_left(ordered,k)
         require((i==0 and bounds and bounds[0][1]==0 and k<ordered[0]) or
                 (i==len(bounds) and bounds and bounds[-1][1]==len(marks)-1 and ordered[-1]<k) or
                 (0<i<len(bounds) and ordered[i-1]<k<ordered[i] and bounds[i-1][1]+1==bounds[i][1]),

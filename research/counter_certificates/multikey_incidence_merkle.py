@@ -68,6 +68,16 @@ def ranks(n,a,m,last):
     return lower,b,([a-1] if before else [])+([b] if b<n else [])
 
 
+def range_union(spans):
+    """Consecutive native ranks in all requested windows; sorting costs depend on window count, not output length."""
+    out=[];through=0
+    for a,b in sorted(spans):
+        if b>through:
+            out.extend(range(max(through,a),b))
+            through=b
+    return out
+
+
 def write_posts(queries,rows,positions,raw_size):
     """rows[k]=(native count, native POST); locate for this historical count only."""
     names=sorted(rows)
@@ -75,7 +85,7 @@ def write_posts(queries,rows,positions,raw_size):
     answers=[[] for _ in queries];sections=[];guard_hashes={};stats=dict(post_forks=0,post_sides=0)
     for k in names:
         n,root=rows[k];ps=positions[k]
-        meta=[];returned=set();guards=set()
+        meta=[];returned=set();guards=set();spans=[]
         for ix,lo,hi,last in plan[k]:
             b=bisect_left(ps,hi,0,n)
             a=b if last else bisect_left(ps,lo,0,b)
@@ -84,10 +94,11 @@ def write_posts(queries,rows,positions,raw_size):
             which,wire=positions_encoding(hit,lo,hi)
             reverse=n-a<a
             meta.append([which|4*reverse,n-a if reverse else a,len(hit),wire])
-            first,_,sides=ranks(n,a,len(hit),last)
+            first,b,sides=ranks(n,a,len(hit),last)
+            spans.append((max(0,a-1),min(n,b+1)))
             returned.update(range(first,first+len(hit)));guards.update(sides)
         guard_ranks=sorted(guards-returned)
-        marked=sorted(guards|returned)
+        marked=range_union(spans)
         _,leaves,hidden,visits=subset(n,marked,post_split,POST,node=root)
         gp=[]
         for r in guard_ranks:
@@ -111,11 +122,12 @@ def read_posts(queries,counts,raw_size,wire,bodies):
     for k,(meta,gp,hidden) in zip(names,sections,strict=True):
         n=counts[k]
         require(type(n)is int and n>0 and len(meta)==len(jobs[k]),"wrong posting population or windows")
-        leaves={};guards=set();ranges=[]
+        leaves={};guards=set();ranges=[];spans=[]
         for (ix,lo,hi,last),(flags,at,m,data) in zip(jobs[k],meta,strict=True):
             require(type(flags)is int and 0<=flags<8 and type(at)is int,"wrong protected position encoding")
             a=n-at if flags&4 else at
             first,b,wanted=ranks(n,a,m,last)
+            spans.append((max(0,a-1),min(n,b+1)))
             ps=unpositions(flags&3,data,lo,hi,m)
             require(all(lo<=p<hi for p in ps),"raw ranks beyond the protected window")
             answers[ix]=ps
@@ -125,7 +137,8 @@ def read_posts(queries,counts,raw_size,wire,bodies):
         unseen=sorted(guards-leaves.keys());pvals=decode_increasing(gp)
         require(len(pvals)==len(unseen),"missing shared ordered POST guards")
         leaves.update(zip(unseen,pvals,strict=True));guard_positions.update(pvals)
-        marked=sorted(leaves)
+        marked=range_union(spans)
+        require(len(marked)==len(leaves),"incomplete shared native ranks")
         require(all(0<=p<raw_size for p in leaves.values()) and
                 all(leaves[a]<leaves[b] for a,b in zip(marked,marked[1:])),"inconsistent original rank order")
         for a,b,lo,hi,before in ranges:
