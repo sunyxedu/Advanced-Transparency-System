@@ -2,6 +2,7 @@
 
 import argparse
 from bisect import bisect_right
+from dataclasses import replace
 from hashlib import sha256
 from itertools import product
 import json
@@ -11,6 +12,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 from backward_radix_nav import FrozenNavigation, Navigation
+from backward_radix_nav_bank import RowBank, write as write_bank
 from backward_radix_nav_literal import Literal, write as write_literal
 from backward_radix_nav_posts import Posting, Samples
 from backward_radix_nav_wire import DiskPosting, ELIAS_FANO, IDENTITY, PACKED, Source, encode, plan
@@ -154,6 +156,13 @@ def exact(directory):
         assert restored.slot_at(i+1) == bank[i].slot
         assert restored.lookup(bank[i]) == truths[i]
         work["old_tables"] += 1
+    physical = directory / "digests"
+    write_bank(physical,bank)
+    changed = [replace(bank[0],body=bytes(32)),*bank[1:]]
+    with RowBank(physical,restored,access="pread") as previous:
+        write_bank(physical,changed)
+        with RowBank(physical,restored) as current:
+            assert previous[0].body == bank[0].body and current[0].body == bytes(32)
     boundary = Navigation(word_bits=8)
     for _ in range(255):
         boundary.append(0)

@@ -203,7 +203,10 @@ class Source:
             raise ValueError("navigation read outside file")
         self.calls += 1
         self.bytes += size
-        return self.map[at:at + size] if self.map is not None else os.pread(self.file.fileno(), size, at)
+        data = self.map[at:at + size] if self.map is not None else os.pread(self.file.fileno(), size, at)
+        if len(data) != size:
+            raise ValueError("short read in an immutable navigation file")
+        return data
 
     def number(self, at, size):
         return int.from_bytes(self.read(at, size), "little")

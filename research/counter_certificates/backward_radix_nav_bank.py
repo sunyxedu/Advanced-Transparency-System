@@ -1,7 +1,10 @@
 """Read only two historical digest planes; derive all row coordinates from navigation."""
 
 from functools import lru_cache
+import os
+from pathlib import Path
 from struct import Struct
+from tempfile import NamedTemporaryFile
 
 from backward_radix_nav_wire import Source
 
@@ -11,12 +14,19 @@ MAGIC = b"BRBANK01"
 
 
 def write(path, bank):
-    with open(path,"wb") as file:
-        file.write(HEADER.pack(MAGIC,len(bank)))
-        for row in bank:
-            file.write(row.root)
-        for row in bank:
-            file.write(row.body)
+    path = Path(path)
+    with NamedTemporaryFile(dir=path.parent,delete=False) as file:
+        try:
+            file.write(HEADER.pack(MAGIC,len(bank)))
+            for row in bank:
+                file.write(row.root)
+            for row in bank:
+                file.write(row.body)
+            file.flush()
+            os.replace(file.name,path)
+        finally:
+            if os.path.exists(file.name):
+                os.unlink(file.name)
 
 
 class Entry:
