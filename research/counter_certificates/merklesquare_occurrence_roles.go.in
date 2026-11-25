@@ -54,6 +54,7 @@ type request struct {
 	Queries     []question
 	Signed      bool
 	OwnerBudget int
+	IssueOnly   bool
 	Check       []trial
 }
 type counts struct{ Calls, Input, Perms uint64 }
@@ -469,10 +470,54 @@ func run(in request) *results {
 	return out
 }
 
+// Rebuild only authenticators from the real source occurrences, without the proving server's maps or queries.
+func issueOnly(in request) []*core.Digest {
+	tree := core.NewMerkleSquare(uint32(bits.Len(uint(max(1, len(in.Entries))))))
+	owners := map[string]ed25519.PrivateKey{}
+	var p uint32
+	var heads []*core.Digest
+	for _, cut := range in.Cuts {
+		if cut.N < p || uint64(cut.N) > uint64(len(in.Entries)) {
+			panic("invalid real occurrence boundary")
+		}
+		for ; p < cut.N; p++ {
+			e := in.Entries[p]
+			if e.RawPos >= uint64(cut.RawEnd) || len(e.Leaf) != 32 {
+				panic("incorrect source occurrence")
+			}
+			value := make([]byte, 40)
+			binary.BigEndian.PutUint64(value, e.RawPos)
+			copy(value[8:], e.Leaf)
+			var sig []byte
+			if in.Signed {
+				sk := owners[string(e.Key)]
+				if sk == nil {
+					sk = ownerKey(e.Key, 0)
+					owners[string(e.Key)] = sk
+				}
+				value = append(value, sk.Public().(ed25519.PublicKey)...)
+				sig = ed25519.Sign(sk, signedMessage(e.Key, value, p))
+			}
+			tree.Append(e.Key, value, sig)
+		}
+		heads = append(heads, tree.GetDigest())
+	}
+	if int(p) != len(in.Entries) {
+		panic("omitted source tail")
+	}
+	return heads
+}
+
 func main() {
 	var in request
 	if err := json.NewDecoder(os.Stdin).Decode(&in); err != nil {
 		panic(err)
+	}
+	if in.IssueOnly {
+		if err := json.NewEncoder(os.Stdout).Encode(issueOnly(in)); err != nil {
+			panic(err)
+		}
+		return
 	}
 	if in.Check != nil {
 		got := [][]uint32{}
