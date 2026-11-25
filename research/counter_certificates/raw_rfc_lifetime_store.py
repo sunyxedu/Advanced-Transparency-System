@@ -3,6 +3,7 @@
 from bisect import bisect_left
 from collections import Counter
 from hashlib import sha256
+import mmap
 import os
 from pathlib import Path
 
@@ -26,7 +27,7 @@ class RawRows:
         self.reset()
 
     def reset(self):
-        self.pages=set();self.bytes=self.calls=0
+        self.pages=set();self.bytes=self.calls=0;self.provided={}
 
     def _get(self,file,at,n,label):
         if n:self.pages.update((label,i) for i in range(at//4096,(at+n-1)//4096+1))
@@ -35,6 +36,7 @@ class RawRows:
         return data
 
     def row(self,p):
+        if p in self.provided:return self.provided[p]
         off=int.from_bytes(self._get(self.offsets,8*p,8,"offsets"),"big")
         n=int.from_bytes(self._get(self.frames,off,4,"frames"),"big")
         return self._get(self.frames,off+4,n,"frames")
@@ -330,13 +332,16 @@ class Cut:
 
 class AllPerfect:
     """The unmodified dense arithmetic perfect file. The required nonperfect right tail is computed per query."""
-    def __init__(self,folder,dates,pins):
+    def __init__(self,folder,dates,pins,*,mapped=False):
         self.file=open(Path(folder)/"raw.perfect","rb")
+        self.mapping=mmap.mmap(self.file.fileno(),0,access=mmap.ACCESS_READ) if mapped else None
         self.raw=RawRows(folder);self.dates=tuple(dates);self.pins=tuple(pins)
         self.paid=dict(zip(dates,pins,strict=True))
         self.reset()
 
-    def close(self):self.file.close();self.raw.close()
+    def close(self):
+        if self.mapping is not None:self.mapping.close()
+        self.file.close();self.raw.close()
 
     def reset(self):self.memo={};self.raw.reset();self.pages=set();self.work=Counter()
 
@@ -354,7 +359,8 @@ class AllPerfect:
         else:
             require(start%size==0,"misaligned dense control")
             idx=perfect_address(start+size,size.bit_length()-1);at=32*idx
-            h=os.pread(self.file.fileno(),32,at);require(len(h)==32,"missing native perfect word")
+            h=self.mapping[at:at+32] if self.mapping is not None else os.pread(self.file.fileno(),32,at)
+            require(len(h)==32,"missing native perfect word")
             self.pages.add(at//4096);self.work["native_digest_reads"]+=1
         self.memo[key]=h;return h
 
