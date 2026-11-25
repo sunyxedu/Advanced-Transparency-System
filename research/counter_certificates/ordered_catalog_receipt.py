@@ -101,7 +101,7 @@ def merge_packet(left,right,pieces):
     return _encode((left,right),{v for _,v in pieces})
 
 
-def verify_merge(old_heads, packet, *, result=None, height=None):
+def certified_pieces(old_heads, packet):
     require(len(old_heads) == 2, 'two prior catalogue roots required')
     components = _decode(old_heads,packet)
     queues = [list(reversed(row)) for _,row in components]
@@ -113,11 +113,64 @@ def verify_merge(old_heads, packet, *, result=None, height=None):
         original.append(v)
     for q in queues:
         original.extend(reversed(q))
+    return original
+
+
+def verify_merge(old_heads, packet, *, result=None, height=None):
+    original = certified_pieces(old_heads,packet)
     root = assemble(original)
     require(result is None or digest(root) == result, 'new catalogue does not commit to the exact sorted merge')
     if height is not None:
         require(root is None or root.head.height <= height, 'new sorted catalogue exceeded the height limit')
     return digest(root),len(original)
+
+
+def proposed_packet(left,right,pieces,new):
+    """The shape is advice. Each old piece must appear once in sorted order regardless of its source."""
+    cut = merge_packet(left,right,pieces)
+    stop = {v for _,v in pieces}
+    bits = bytearray()
+    n = 0
+    stack = [new] if new is not None else []
+    while stack:
+        v = stack.pop()
+        if not n%8:
+            bits.append(0)
+        if v not in stop:
+            require(v.left is not None and v.right is not None, 'proposed layout introduced an unknown row')
+            bits[-1] |= 1 << (n%8)
+            stack.extend((v.right,v.left))
+        n += 1
+    return encode([b'CATshape1',cut,n,bytes(bits)])
+
+
+def verify_proposed(old_heads,packet,*,result=None,height=None):
+    tag,cut,n,bits = decode(packet)
+    pieces = certified_pieces(old_heads,cut)
+    require(tag == b'CATshape1' and n == max(0,2*len(pieces)-1) and type(bits) is bytes
+            and len(bits) == (n+7)//8 and (not n%8 or not bits[-1] >> (n%8)), 'bad output shape')
+    tasks = [False] if pieces else []
+    out = []
+    k = j = 0
+    while tasks:
+        if tasks.pop():
+            b = out.pop()
+            out[-1] = parent(out[-1],b)
+        else:
+            require(k < n,'truncated output layout')
+            fork = bits[k//8] >> (k%8) & 1
+            k += 1
+            if fork:
+                tasks.extend((True,False,False))
+            else:
+                require(j < len(pieces),'extra old subtree request')
+                out.append(pieces[j])
+                j += 1
+    require(k == n and j == len(pieces),'incomplete output layout')
+    root = out[0] if out else None
+    require(result is None or digest(root) == result,'wrong verified sorted output')
+    require(height is None or root is None or root.head.height <= height,'proposed layout too high')
+    return digest(root),j
 
 
 def _disjoint(h,key,lo,hi):

@@ -3,7 +3,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 
-from ordered_catalog_splice import aligned_end, assemble, coarsest
+from ordered_catalog_splice import aligned_end, coarsest
 from packed_digit_runs import require
 
 
@@ -87,5 +87,5 @@ def cheapest(left,right,height):
         path.append(current.piece)
         current = current.before
     path.reverse()
-    require(assemble([v for _,v in path]).head.height <= height, 'infeasible selected native shape')
+    require((endpoint(path)-1).bit_length() <= height, 'infeasible selected native shape')
     return path
