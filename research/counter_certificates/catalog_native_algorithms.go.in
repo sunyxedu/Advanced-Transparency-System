@@ -1,0 +1,176 @@
+package main
+
+import (
+	"math/big"
+	"math/bits"
+)
+
+func (z *machine) children(h head) (head, head) {
+	need(h.kids != nil, "missing native planner children")
+	z.m.PlannerReads++
+	return h.kids[0], h.kids[1]
+}
+func (z *machine) coarsest(a, b head) []head {
+	q := [2][]head{{a}, {b}}
+	out := []head{}
+	for len(q[0]) != 0 && len(q[1]) != 0 {
+		l, r := q[0][len(q[0])-1], q[1][len(q[1])-1]
+		c := position(l.lo, r.lo)
+		need(c != 0, "duplicate source coordinates")
+		side := 0
+		if c > 0 {
+			side = 1
+		}
+		last := len(q[side]) - 1
+		v := q[side][last]
+		q[side] = q[side][:last]
+		peer := q[1-side][len(q[1-side])-1]
+		if position(v.hi, peer.lo) < 0 {
+			out = append(out, v)
+		} else {
+			l, r := z.children(v)
+			q[side] = append(q[side], r, l)
+		}
+	}
+	for _, tail := range q {
+		for i := len(tail) - 1; i >= 0; i-- {
+			out = append(out, tail[i])
+		}
+	}
+	return out
+}
+
+func cutLevels(p []head) []int {
+	cuts := make([]int, len(p))
+	end, prev := uint64(0), uint64(0)
+	small := true
+	for i, x := range p {
+		if x.h >= 64 {
+			small = false
+			break
+		}
+		s := uint64(1) << x.h
+		z, carry := bits.Add64(end, s-1, 0)
+		if carry != 0 {
+			small = false
+			break
+		}
+		start := z &^ (s - 1)
+		end, carry = bits.Add64(start, s, 0)
+		if carry != 0 {
+			small = false
+			break
+		}
+		if i > 0 {
+			cuts[i] = bits.Len64(prev ^ start)
+		}
+		prev = start
+	}
+	if small {
+		return cuts
+	}
+	var cursor, prior, step, mask, at, delta, one big.Int
+	one.SetUint64(1)
+	for i, x := range p {
+		step.Lsh(&one, uint(x.h))
+		mask.Sub(&step, &one)
+		at.Add(&cursor, &mask)
+		at.AndNot(&at, &mask)
+		cursor.Add(&at, &step)
+		if i > 0 {
+			delta.Xor(&prior, &at)
+			cuts[i] = delta.BitLen()
+		}
+		prior.Set(&at)
+	}
+	return cuts
+}
+
+func (z *machine) alphabetic(p []head) head {
+	need(len(p) > 0, "empty ordered catalogue")
+	cuts := cutLevels(p)
+	stack := []head{}
+	levels := []int{}
+	for i, v := range p {
+		if i > 0 {
+			cut := cuts[i]
+			for len(levels) > 0 && levels[len(levels)-1] < cut {
+				n := len(stack)
+				stack[n-2] = z.join(stack[n-2], stack[n-1], false)
+				stack = stack[:n-1]
+				levels = levels[:len(levels)-1]
+			}
+			need(len(levels) == 0 || levels[len(levels)-1] > cut, "repeated dyadic split")
+			levels = append(levels, cut)
+		}
+		stack = append(stack, v)
+		z.m.PeakStack = max(z.m.PeakStack, int64(len(stack)))
+	}
+	for len(stack) > 1 {
+		n := len(stack)
+		stack[n-2] = z.join(stack[n-2], stack[n-1], false)
+		stack = stack[:n-1]
+	}
+	return stack[0]
+}
+
+func (z *machine) rebalance(a, b head) head {
+	if a.h > b.h+1 {
+		need(a.h == b.h+2, "invalid native AVL rotation")
+		l, r := z.children(a)
+		if l.h >= r.h {
+			return z.join(l, z.join(r, b, false), false)
+		}
+		rl, rr := z.children(r)
+		return z.join(z.join(l, rl, false), z.join(rr, b, false), false)
+	}
+	if b.h > a.h+1 {
+		need(b.h == a.h+2, "invalid native AVL rotation")
+		l, r := z.children(b)
+		if r.h >= l.h {
+			return z.join(z.join(a, l, false), r, false)
+		}
+		ll, lr := z.children(l)
+		return z.join(z.join(a, ll, false), z.join(lr, r, false), false)
+	}
+	return z.join(a, b, false)
+}
+func (z *machine) avl(a, b head) head {
+	if a.h > b.h+1 {
+		l, r := z.children(a)
+		return z.rebalance(l, z.avl(r, b))
+	}
+	if b.h > a.h+1 {
+		l, r := z.children(b)
+		return z.rebalance(z.avl(a, l), r)
+	}
+	return z.join(a, b, false)
+}
+
+func (z *machine) construct(p []head) head {
+	if z.algorithm == 1 {
+		return z.alphabetic(p)
+	}
+	paired := make([]head, 0, (len(p)+1)/2)
+	if z.algorithm == 2 {
+		for i := 0; i+1 < len(p); i += 2 {
+			paired = append(paired, z.join(p[i], p[i+1], false))
+		}
+		if len(p)%2 != 0 {
+			paired = append(paired, p[len(p)-1])
+		}
+		return z.alphabetic(paired)
+	}
+	need(z.algorithm == 3, "unknown native planner")
+	for len(p) > 1 {
+		paired = make([]head, 0, (len(p)+1)/2)
+		for i := 0; i+1 < len(p); i += 2 {
+			paired = append(paired, z.avl(p[i], p[i+1]))
+		}
+		if len(p)%2 != 0 {
+			paired = append(paired, p[len(p)-1])
+		}
+		p = paired
+	}
+	return p[0]
+}

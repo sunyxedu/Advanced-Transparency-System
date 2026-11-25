@@ -36,14 +36,16 @@ HERE=Path(__file__).resolve().parent
 def build_kernel():
     OUT.mkdir(parents=True,exist_ok=True)
     src=(HERE/'catalog_native_verify.go.in').read_bytes()
+    alg=(HERE/'catalog_native_algorithms.go.in').read_bytes()
     go=Path.home()/'go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.0.linux-amd64/bin/go'
     with TemporaryDirectory(dir=OUT) as tmp:
         temp=Path(tmp).resolve()
         (temp/'main.go').write_bytes(src)
-        subprocess.run([go,'build','-trimpath','-buildvcs=false','-o',temp/'kernel',temp/'main.go'],check=True,
+        (temp/'layout.go').write_bytes(alg)
+        subprocess.run([go,'build','-trimpath','-buildvcs=false','-o',temp/'kernel',temp/'main.go',temp/'layout.go'],check=True,
                        env=dict(os.environ,GOWORK='off',GOTOOLCHAIN='local',GOPROXY='off'))
         os.replace(temp/'kernel',OUT/'kernel')
-    (OUT/'build.json').write_text(json.dumps(dict(source_sha256=sha256(src).hexdigest(),binary_sha256=sha256((OUT/'kernel').read_bytes()).hexdigest(),
+    (OUT/'build.json').write_text(json.dumps(dict(source_sha256=sha256(src).hexdigest(),algorithms_sha256=sha256(alg).hexdigest(),binary_sha256=sha256((OUT/'kernel').read_bytes()).hexdigest(),
                 go=subprocess.check_output([go,'version'],text=True).strip()),indent=2)+'\n')
 
 
@@ -74,6 +76,19 @@ def old_cut(roots,allowed):
                 require(v.head.n>1,'output dropped an immutable original leaf')
                 todo.extend((v.right,v.left))
     return _encode(roots,stops),{v.head.digest for v in stops}
+
+
+def execution_cut(roots,opened):
+    stops=set()
+    stack=list(roots)
+    while stack:
+        node=stack.pop()
+        if node.head.digest not in opened:
+            stops.add(node)
+        else:
+            require(node.head.n>1,'attempted to open an original leaf')
+            stack.extend((node.right,node.left))
+    return _encode(roots,stops)
 
 
 def shape(root,stops):
@@ -132,7 +147,14 @@ def prepare(case,limit):
             bank=opened(st,Archive(data/'common',data/(mode+'.rows'),identity,raw_digest=lambda p:src.subroot(p,1)))
             candidates=[i for i,z in enumerate(enrolled) if len(z[3])>=2] if pairs else [i for i in range(1,len(enrolled)) if 0<enrolled[i-1][2]<enrolled[i][2]]
             chosen=sample(candidates,limit)
+            if not pairs:
+                largest=max(candidates,key=lambda i:enrolled[i][2]-enrolled[i-1][2])
+                if largest not in chosen:
+                    chosen[len(chosen)//2]=largest
+                    chosen=sorted(chosen)
             stats[mode+'_sampled_epochs']=chosen
+            facts=[]
+            stats[mode+'_inputs']=facts
             for e in chosen:
                 msg,sig,n,pins,t=enrolled[e]
                 base='pair' if pairs else 'signed-delta'
@@ -143,6 +165,7 @@ def prepare(case,limit):
                     require([digest(v) for v in roots]==pins,'different mmap source history')
                     left,right=roots[:2]
                     roots=[left,right]
+                    facts.append(dict(epoch=e,raw=t,normalized=n,left=left.head.n,right=right.head.n))
                     results={};times={}
                     for method,fn in [('min-height',lambda:assemble([v for _,v in coarsest(left,right)])),
                                       ('alphabetic-pairs',lambda:causal(left,right)[0]),
@@ -154,8 +177,14 @@ def prepare(case,limit):
                     for layout,result in results.items():
                         target_lookup[layout]=digest_set(result)
                     common=set.intersection(*target_lookup.values())
+                    early,rotated=set(),set()
+                    coarsest(left,right,on_split=lambda v:early.add(v.head.digest))
+                    avl_runs(left,right,lambda v:rotated.add(v.head.digest))
+                    accesses={'min-height':early,'alphabetic-pairs':early,'avl-join':rotated}
                 else:
                     before,old_sig,start,prior,lo=enrolled[e-1]
+                    facts.append(dict(epoch=e,old_raw=lo,raw=t,old_normalized=start,normalized=n,
+                                      fresh_occurrences=n-start,new_raw_rows=t-lo))
                     roots=bank.query().peaks(start);targets=bank.query().peaks(n)
                     require([digest(v) for v in roots]==prior and [digest(v) for v in targets]==pins,'genuine signed transition differs')
                     results={'signed-target':targets[0]};target_lookup={'signed-target':digest_set(targets[0])}
@@ -177,6 +206,14 @@ def prepare(case,limit):
                         (output/name).write_bytes(prefix_bytes+framed(cut)+shape_bytes)
                         specs.append(dict(Path=name,Case=case,Origin=mode,Public=trust[-1].hex(),Policy=policy.hex(),Target=digest(result).hex(),
                                           Auth=auth.hex(),Arm=f'{base}/{layout}/{control}',Epoch=e,Pair=pairs))
+                    if pairs:
+                        for control,exposures in [('own',accesses[layout]),('common',early|rotated)]:
+                            native_cut=execution_cut(roots,exposures)
+                            tag={'min-height':2,'alphabetic-pairs':3,'avl-join':4}[layout]
+                            name=f'planner-{layout}-{control}-{e}.wire'
+                            (output/name).write_bytes(prefix_bytes[:8]+bytes([tag])+prefix_bytes[9:]+framed(native_cut))
+                            specs.append(dict(Path=name,Case=case,Origin=mode,Public=trust[-1].hex(),Policy=policy.hex(),
+                                Target=digest(result).hex(),Auth='',Arm=f'planner/{layout}/{control}',Epoch=e,Pair=True))
     (output/'manifest.json').write_text(json.dumps(specs,indent=2)+'\n')
     (output/'enrollment.json').write_text(json.dumps(stats,indent=2)+'\n')
     return output

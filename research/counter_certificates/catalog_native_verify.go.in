@@ -28,6 +28,7 @@ type head struct {
 	n, h   uint64
 	lo, hi coord
 	d      hash
+	kids   *[2]head
 }
 type reader struct {
 	b []byte
@@ -121,6 +122,7 @@ func readStamp(r *reader, spec fileSpec) stamp {
 }
 
 type metrics struct {
+	PlannerReads, PlannerOldRetained, PlannerNewRetained                                                                                                                                 int64
 	OldHeaders, OldJoins, NewJoins, Fresh, Atoms, Heads, Blocks, RawSHA, RawBlocks, AuthSHA, AuthBlocks, ReadBytes, CutBytes, ShapeBytes, RawBodyBytes, AuthBytes, SortPieces, PeakStack int64
 	OutputHeight                                                                                                                                                                         uint64
 	ReadNS, HeaderNS, SourceNS, CutNS, SortNS, ShapeNS                                                                                                                                   int64
@@ -140,8 +142,10 @@ func position(a, b coord) int {
 }
 
 type machine struct {
-	buf []byte
-	m   *metrics
+	buf       []byte
+	m         *metrics
+	algorithm byte
+	oldRoots  []head
 }
 
 func blocks(n int) int64 { return int64((n+8)/64 + 1) }
@@ -163,7 +167,7 @@ func (z *machine) wrap(n, h uint64, lo, hi coord, d hash) head {
 	z.buf = b
 	z.m.Heads++
 	z.m.Blocks += blocks(len(b))
-	return head{n, h, lo, hi, sha256.Sum256(b)}
+	return head{n: n, h: h, lo: lo, hi: hi, d: sha256.Sum256(b)}
 }
 func (z *machine) join(a, b head, old bool) head {
 	need(position(a.hi, b.lo) < 0 && a.n <= ^uint64(0)-b.n, "overlapping, doubled or overflowed native children")
@@ -177,7 +181,16 @@ func (z *machine) join(a, b head, old bool) head {
 		z.m.NewJoins++
 	}
 	z.m.Blocks += blocks(len(v))
-	return z.wrap(a.n+b.n, 1+max(a.h, b.h), a.lo, b.hi, sha256.Sum256(v))
+	out := z.wrap(a.n+b.n, 1+max(a.h, b.h), a.lo, b.hi, sha256.Sum256(v))
+	if z.algorithm > 0 && (old || z.algorithm == 3) {
+		out.kids = &[2]head{a, b}
+		if old {
+			z.m.PlannerOldRetained++
+		} else {
+			z.m.PlannerNewRetained++
+		}
+	}
+	return out
 }
 
 type flags struct {
@@ -261,6 +274,7 @@ func (z *machine) oldCut(packet []byte, pins []hash) [][]head {
 			return v
 		}, true)
 		need(sum.d == pin, "old root mismatch")
+		z.oldRoots = append(z.oldRoots, sum)
 		result[i] = components
 	}
 	need(f.p == f.n, "extra input tree instructions")
@@ -364,12 +378,15 @@ func verify(data []byte, s fileSpec) metrics {
 	tm := time.Now()
 	need(string(r.take(8)) == "CATGoV01", "incorrect benchmark envelope")
 	kind := r.take(1)[0]
-	need((kind == 0) == s.Pair && kind < 2, "wrong role")
+	need((kind != 1) == s.Pair && kind <= 4, "wrong role")
+	if kind >= 2 {
+		z.algorithm = kind - 1
+	}
 	a := readStamp(&r, s)
 	pins := []hash{}
 	var right []head
 	var target hash
-	if kind == 0 {
+	if kind != 1 {
 		left, other := r.nat(), r.nat()
 		need(left+1 == other && other < uint64(len(a.roots)), "not two contiguous enrolled peaks")
 		pins = append(pins, a.roots[left], a.roots[other])
@@ -393,6 +410,20 @@ func verify(data []byte, s fileSpec) metrics {
 		right = pieces[1]
 	}
 	m.CutNS = time.Since(tm).Nanoseconds()
+	if z.algorithm > 0 {
+		r.done()
+		tm = time.Now()
+		seq := z.coarsest(z.oldRoots[0], z.oldRoots[1])
+		m.SortPieces = int64(len(seq))
+		m.Atoms = int64(len(seq))
+		m.SortNS = time.Since(tm).Nanoseconds()
+		tm = time.Now()
+		result := z.construct(seq)
+		need(result.d == target, "native planner selected wrong original target")
+		m.OutputHeight = result.h
+		m.ShapeNS = time.Since(tm).Nanoseconds()
+		return m
+	}
 	tm = time.Now()
 	ordered := merge(pieces[0], right)
 	m.SortPieces = int64(len(ordered))
