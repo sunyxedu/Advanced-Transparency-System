@@ -52,6 +52,9 @@ def run():
         require(raw_levels["records"]==batch["raw_records"]==source["records"] and
                 raw_levels["true_signed_size"]==batch["external_signed_size"]==source["signed_size"],
                 "causal chronological and compact-batch tests used different signed sources")
+        require(profile["profiles"]["quarter"]["paid"]<=augmentation["global_lower"]<=augmentation["paid"]
+                and augmentation["base_paid"]+augmentation["sigma_lower"]<=augmentation["paid"],
+                "confused conditional and unrestricted one-hop lower bounds")
         require(full["profiles"]["quarter"]["digest_words"]==profile["profiles"]["quarter"]["paid"] and
                 full["profiles"]["quarter"]["snap_words"]==profile["profiles"]["quarter"]["snapshot_priced"]["paid"],
                 "different theoretical/physical archive objective")
@@ -67,7 +70,8 @@ def run():
                            point_lower=lower,point_upper=upper,point_pairs=point["point_pairs"],curve_budgets=curve["integer_budgets"],
                            curve_segments=curve["segments"],onehash_paid=augmentation["paid"],onehash_bytes=one["bytes"],
                            onehash_extra_sha=one["sums"]["hash_calls"],onehash_conditional_lower=augmentation["sigma_lower"],
-                           onehash_augmentation=augmentation["sigma"],causal_uniform_cpu=causal["verified_uniform_track_cpu"],
+                           onehash_augmentation=augmentation["sigma"],onehash_global_lower=augmentation["global_lower"],
+                           causal_uniform_cpu=causal["verified_uniform_track_cpu"],
                            paired_requests=paired["requests"],paired_cpu={k:v["median_cpu"] for k,v in paired["methods"].items()},
                            causal_raw_words=raw_levels["aux_words"],causal_raw_bytes=raw_levels["complete_raw_bytes"],
                            original_raw_archive_bytes=raw_levels["original_all_perfect_bytes"],raw_worst=raw_levels["proof_worst"]["hashes"])
