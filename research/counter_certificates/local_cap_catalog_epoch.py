@@ -1,7 +1,7 @@
 """One original old-root cut for all exact minimum-work +1 merges in an actual release."""
 
 from catalog_splice_epoch import peak_sizes, untouched
-from catalog_splice_height import refine_height
+from catalog_splice_height import refine_height,try_refine_height
 from certify_catalog_height_price import backward
 from external_prefix_caps import decode, encode
 from ordered_catalog_receipt import _decode, _encode, digest
@@ -57,7 +57,7 @@ def carries(peaks,incoming,select,closed,split):
             n=a.head.n+node.head.n
             cap=(n-1).bit_length()+1
             base=coarsest(a,node,on_split=split)
-            final=select(merges,base,cap)
+            final=select(merges,base,cap,a,node)
             final_node=assemble([v for _,v in final])
             require(final_node.head.n==n and final_node.head.height<=cap,'unacceptable actual sorted peak height')
             if closed is not None:
@@ -71,7 +71,18 @@ def carries(peaks,incoming,select,closed,split):
     return out,dict(merges=merges,forced_splits=forced,voluntary_splits=extra,new_connectors=joins)
 
 
-def publish(old,incoming,*,closed=None,certify=False):
+def plan_local_merge(left,right,base,cap,split_budget):
+    if split_budget is None:
+        return refine_height(base,cap),False
+    final=try_refine_height(base,cap,split_budget)
+    if final is not None:
+        return final,False
+    from macro_height_splice import macro_refine
+    final,_=macro_refine(left,right,base)
+    return final,True
+
+
+def publish(old,incoming,*,closed=None,certify=False,split_budget=None):
     """Return a time fringe, one byte packet, and native work for this original issue."""
     n=sum(v.head.n for v in old)
     require([v.head.n for v in old]==peak_sizes(n),'incorrect earlier ranked forest')
@@ -84,8 +95,11 @@ def publish(old,incoming,*,closed=None,certify=False):
             opened.add(v)
             known.update((v.left,v.right))
     plan=[]
-    def compile(i,base,cap):
-        final=refine_height(base,cap)
+    fallbacks=0
+    def compile(i,base,cap,left,right):
+        nonlocal fallbacks
+        final,used_macro=plan_local_merge(left,right,base,cap,split_budget)
+        fallbacks+=used_macro
         extras=selected_rules(base,final,expose)
         require(len(extras)==len(final)-len(base),'optional split price mismatch')
         if extras:
@@ -94,6 +108,8 @@ def publish(old,incoming,*,closed=None,certify=False):
             plan.append([i,extras])
         return final
     tail,work=carries(active,incoming,compile,closed,expose)
+    if split_budget is not None:
+        work['budget_fallbacks']=fallbacks
     cut=_encode(active,known-opened) if active else b''
     return [*old[:keep],*tail],encode([b'LOCcap01',cut,plan]),work
 
@@ -121,7 +137,7 @@ def verify(n,old_pins,incoming,wire,*,claimed=None):
         pairs={tuple(r) for r in rule}
         require(len(pairs)==len(rule),'repeated native range selector')
         plan[no]=pairs
-    def choose(i,base,cap):
+    def choose(i,base,cap,left,right):
         return pieces_with_rules(base,plan.pop(i,())) if i in plan else base
     tail,work=carries(active,incoming,choose,None,None)
     require(not plan,'extra condition for a nonexisting merge')
