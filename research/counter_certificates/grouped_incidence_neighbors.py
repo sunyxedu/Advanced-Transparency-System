@@ -143,4 +143,5 @@ def epoch(pin,source,*,old=None,wire=None,stage=1):
     else:
         act.work["old_row_hashes"]=checked["row_hashes"];act.work["old_fork_hashes"]=checked["fork_hashes"]
         act.work["authenticated_old_nodes"]=sum(checked.values())
+        act.work["neighbor_extras"]=sum(checked.values())-len(act.opened)
     return new,result,wire,dict(act.work)
