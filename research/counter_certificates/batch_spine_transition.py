@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from batch_spine_hashes import (BRANCH, COL, LEAF, NIL, SPINE_EXIT, TAB, Head, column_shape, directory,
     empty, fork, join, layout_for, leaf, recover_columns, recover_table, require, spine, table_cut, uint, word)
 from batch_spine_history import Token, change_tree, normalize, table_tree
+from batch_spine_live import open_cut
 
 
 def header(t):
@@ -43,6 +44,29 @@ class Attest:
 
     def done(self):
         pass
+
+
+class LiveAttest(Attest):
+    def table(self,t,j,layout,indices):
+        z,b=layout[j]
+        prefix=t.coordinate if t.kind==BRANCH else t.coordinate>>(z+b)
+        key=(t.epoch,t.top,t.coordinate if t.kind==BRANCH else t.coordinate>>t.top)
+        require(self.history.live_owner[z+b,prefix]==self.history.owners[key],"different live prefix owner")
+        table=self.history.table[z,prefix]
+        masked=None if t.kind==BRANCH else (t.coordinate>>z)&((1<<b)-1)
+        require(masked is None or masked in indices,"old own direction missing in exposed cut")
+        known={c:NIL if c==masked else table.subroot(c,1) for c in indices}
+        sides=table_cut(b,indices,table.subroot)
+        self.proof[1].append([list(known.values()),sides])
+        return known,sides
+
+    def columns(self,t,layout,start,end,selected):
+        digest=self.history.owners[t.epoch,t.top,t.coordinate>>t.top]
+        root,size,limit=self.history.live_columns[digest]
+        require(size==end-start and max(selected)<limit,"spine no longer owns the selected columns")
+        out=open_cut(root,size,selected)
+        self.proof[2].append(out)
+        return out
 
 
 class Check:
@@ -228,9 +252,11 @@ def perform(old,changes,data):
     return Head(epoch,slots,old.profile,token),prior,dict(work)
 
 
-def make(history,epoch,changes):
+def make(history,epoch,changes,*,live=None):
     require(uint(epoch) and epoch<len(history.heads),"unknown historical prior")
-    data=Attest(history)
+    possible=epoch+1==len(history.heads) and getattr(history,"custody",False)
+    require(live is not True or possible,"live custody only covers its current release")
+    data=LiveAttest(history) if possible and live is not False else Attest(history)
     perform(history.heads[epoch],changes,data)
     return data.proof
 

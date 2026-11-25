@@ -4,7 +4,8 @@ from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from backward_radix_nav import Navigation
+from batch_spine_clocks import Clocks, SortedBatch
+import batch_spine_live as live
 from batch_spine_hashes import (BRANCH, COL, LEAF, NIL, SPINE_EXIT, SPINE_THROUGH, TAB, Head,
     column_shape, directory, empty, fork, join, layout_for, leaf, recover_columns, recover_table,
     require, spine, table_cut, uint, word)
@@ -101,7 +102,7 @@ class Token:
 
 
 class History:
-    def __init__(self,profile=1,sentinel=None):
+    def __init__(self,profile=1,sentinel=None,*,custody=True):
         base=Head(0,0,profile,NIL)
         self.profile=profile
         self.heads=[]
@@ -110,8 +111,12 @@ class History:
         self.tokens={}
         self.owners={}
         self.table={}
-        self.nav=Navigation(profile=profile)
+        self.clocks=Clocks(profile=profile)
+        self.batches=[]
         self.events=[]
+        self.custody=custody
+        self.live_owner={}
+        self.live_columns={}
         self._build(base,0,[] if sentinel is None else [(0,sentinel)])
 
     def publish(self,changes):
@@ -130,6 +135,17 @@ class History:
             layout,bounds=layout_for(slots,self.profile)
             indices={z:i for i,z in enumerate(bounds)}
             old_layout,_=layout_for(old.slots,self.profile)
+            retire={}
+            def own(top,prefix,now):
+                if not self.custody:return
+                before=self.live_owner.get((top,prefix))
+                if before is not None:
+                    prior=self.tokens[before]
+                    if prior.kind==SPINE_EXIT:
+                        limit=indices[top]-indices[prior.bottom]-1
+                        require(limit>=0,"invalid previous unary-path owner")
+                        retire[before]=min(retire.get(before,limit),limit)
+                self.live_owner[top,prefix]=now
             def bank(z,b,prefix):
                 table=self.table.get((z,prefix))
                 if table is None:
@@ -152,16 +168,25 @@ class History:
                         c=(slot>>z)&((1<<b)-1)
                         sections.append(table.masked(c,combine));tables.append((z,c,table))
                     child=build(bottom,node,mask)
-                    columns,_=directory(column_shape(len(sections)),sections,combine)
+                    node_cache=live.build(sections,combine) if self.custody else None
+                    if node_cache is None:
+                        columns,_=directory(column_shape(len(sections)),sections,combine)
+                    else:
+                        columns=node_cache.value
                     value=spine(epoch,top,bottom,slot,child,columns)
                     token=Token(SPINE_EXIT,epoch,top,bottom,slot,columns,child)
                     for z,c,table in tables:
                         table.replace({c:child if z==bottom else value},combine)
+                        group_top=bounds[indices[z]+1]
+                        own(group_top,slot>>group_top,value)
+                    if node_cache is not None:
+                        self.live_columns[value]=(node_cache,len(sections),len(sections))
                     work["spine"]+=1
                 elif top==0:
                     value=leaf(epoch,slot,node.body)
                     token=Token(LEAF,epoch,0,0,slot,node.body)
                     masks[slot]=mask
+                    own(0,slot,value)
                     work["leaf"]+=1
                 else:
                     z,b=layout[indices[top]-1]
@@ -171,18 +196,29 @@ class History:
                     table=bank(z,b,prefix).replace(parts,combine)
                     value=fork(epoch,top,prefix,table)
                     token=Token(BRANCH,epoch,top,z,prefix,table)
+                    own(top,prefix,value)
                     work["branch"]+=1
                 self.tokens[value]=token
                 self.owners[epoch,top,slot>>top]=value
                 return value
 
             token=build(bounds[-1],change_tree(entries,layout),0)
+            for old_token,limit in retire.items():
+                node,size,old_limit=self.live_columns[old_token]
+                require(limit<old_limit,"inconsistent previous unary-path cutoff")
+                if limit:
+                    live.clip(node,size,limit)
+                    self.live_columns[old_token]=(node,size,limit)
+                else:
+                    del self.live_columns[old_token]
             for slot,_ in entries:
-                self.nav.append(slot)
                 self.events.append((epoch,slot,masks[slot]))
         else:
             token=old.token
         head=Head(epoch,slots,self.profile,token)
+        batch=tuple(k for k,_ in entries)
+        self.clocks.append(batch)
+        self.batches.append(SortedBatch(batch))
         self.heads.append(head);self.ends.append(len(self.events));self.work.append(dict(work))
         return head
 
@@ -193,22 +229,12 @@ class History:
         head=self.heads[epoch]
         if group<<z >= head.slots:
             return NIL
-        cutoff=self.ends[epoch]
-        if not cutoff:
-            return NIL
-        nav=self.nav
-        level=z;prefix=group;path=[]
-        while level<nav.height:
-            upper=nav.geometry.step[level]
-            path.append(nav._posting(level,upper,prefix))
-            prefix>>=upper-level;level=upper
-        rank=cutoff
-        for post in reversed(path):
-            rank=post.rank(rank)
-            if not rank:return NIL
-        for post in path:
-            rank=post.select(rank)
-        owner,slot,mask=self.events[rank-1]
+        owner=self.clocks.previous(epoch,z,group)
+        if owner is None:return NIL
+        chosen=self.batches[owner].witness(z,group)
+        require(chosen is not None,"wrong last publication for child prefix")
+        start=self.ends[owner-1] if owner else 0
+        _,slot,mask=self.events[start+chosen]
         above=(mask>>z)<<z
         top=(above&-above).bit_length()-1 if above else mask.bit_length()-1
         return self.owners[owner,top,slot>>top]
