@@ -109,6 +109,9 @@ class Fixture:
                     memo[v]=oracle(b"\1"+value(l)+value(r))
                 return memo[v]
             oracle(b"ordinary arbitrary length background probe "+bytes(100+group))
+            if self.advice:
+                opaque=value(next(iter(self.advice)))
+                oracle(b"unprogrammed literal containing a real digest "+opaque+bytes(73))
             if group<len(self.probes):
                 a,b=self.probes[group]
                 oracle(b"\1"+value(a)+value(b))
