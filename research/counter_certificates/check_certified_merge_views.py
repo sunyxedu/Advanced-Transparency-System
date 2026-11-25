@@ -113,6 +113,10 @@ def check(case,end):
                     'raw genesis replay does not reproduce the protected native source')
             native_control=original_queries.checked(data,kind,qs,original_queries.native(data,kind,qs),truth)
             total=len(rows)
+            for empty in (['rank',total,total],['latest',cut.size,cut.size],['key',0,0]):
+                empty_wire,no_rows=produce(snapshot,names,empty,data.raw)
+                require(not no_rows and receive(cut,names,empty,decode(encode(empty_wire)))==[],
+                        'vacuous historic source query failed')
             queries=[['rank',total//2,total//2+1],['rank',0,min(total,4)],
                      ['key',cut.size//2,min(cut.size,cut.size//2+8)],['latest',0,cut.size]]
             measures=[]

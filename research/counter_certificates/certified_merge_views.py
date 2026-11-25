@@ -23,6 +23,13 @@ def produce(snapshot, names, request, records):
     spans=[(snapshot.rank((k,0)),snapshot.rank((k,snapshot.head.size))) for k in ids]
     kind,lo,hi=request
     counts=[v-u for u,v in spans]
+    if lo==hi:
+        if kind=='rank':
+            require(0<=lo<=sum(counts),'empty query beyond the true union')
+            zeros=[(0,0)]*len(ids)
+            return [spans,zeros,snapshot._cut(geometry(snapshot.head,names,spans,zeros)),[]],[]
+        require(kind in ('key','latest') and 0<=lo<=snapshot.head.size,'empty time query beyond raw cutoff')
+        return [[],[],[],[]],[]
     def lower(raw_position):
         return [snapshot.rank((k,raw_position))-u for k,(u,_) in zip(ids,spans,strict=True)]
     def corank(t):
@@ -68,9 +75,20 @@ def receive(head, names, request, wire):
     require(names and len(set(names))==len(names) and len(set(ids))==len(ids),'repeated source route')
     require(type(request) in (tuple,list) and len(request)==3,'bad historical request')
     kind,lo,hi=request
-    require(kind in ('rank','key','latest') and uint(lo) and uint(hi) and lo<hi,'invalid rank/time window')
+    require(kind in ('rank','key','latest') and uint(lo) and uint(hi) and lo<=hi,'invalid rank/time window')
     if kind!='rank':
         require(hi<=head.size,'query beyond the original raw cutoff')
+        if lo==hi:
+            require(wire==[[],[],[],[]],'unexpected source information in a vacuous time query')
+            return []
+    elif lo==hi:
+        require(not raw and len(parts)==len(ids) and all(tuple(p)==(0,0) for p in parts),
+                'invalid empty rank controls')
+        needed=geometry(head,names,spans,parts)
+        nodes=authenticate_ranks(head,needed,program)
+        certify_runs(head,ids,spans,nodes)
+        require(lo<=sum(v-u for u,v in spans),'empty request beyond true source union')
+        return []
     require(len(parts)==len(ids) and all(len(p)==2 and all(uint(n) for n in p) for p in parts),
             'malformed native co-rank request')
     if kind=='rank':
@@ -179,7 +197,7 @@ def guard_ranks(head,guards):
 def refutation(head,names,parent,rank,packet):
     """Selected true route runs suffice; unrelated routes need no size proofs."""
     value,side,guards,program=packet
-    require(uint(rank) and uint(parent[0]) and rank<parent[0] and side in (0,1) and guards,
+    require(uint(rank) and uint(parent[0]) and rank<parent[0] and type(side) is int and side in (0,1) and guards,
             'invalid proposed rank refutation')
     candidate=order(split_token(verify_open(parent,rank,rank+1,value)[0]),lambda row:row[:8])
     ids=[route(k) for k in names]
