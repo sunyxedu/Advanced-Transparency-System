@@ -39,11 +39,17 @@ def suffix_widths(n,top):
 
 
 def native_prefix(src,stamp,end):
+    def fetch(v):
+        if not hasattr(src,'literals') or v in src.literals:
+            return src.word(v)
+        _,a,w=v
+        require(w>=2 and a+w<=end,'requested an unreceived cold source row')
+        return H(fetch((0,a,w//2)),fetch((0,a+w//2,w//2)))
     h=IV
     last=0
     for v in peaks(stamp-1):
         if v[1]+v[2]>end:break
-        h=H(h,src.word(v));last=v[1]+v[2]
+        h=H(h,fetch(v));last=v[1]+v[2]
     require(last==end,'not a true prefix of the historical peak sequence')
     return h
 
@@ -95,7 +101,8 @@ def bootstrap(src,n,B):
 
 
 def open_boot(n,pin,B,wire):
-    require(type(n) is int and 0<=n<1<<63 and B>=2 and B.bit_count()==1,'invalid original checkpoint')
+    require(type(n) is int and 0<=n<1<<63 and B>=2 and B.bit_count()==1 and
+            type(pin) is bytes and len(pin)==32 and (n or pin==IV),'invalid original checkpoint')
     active,cur,front,j=attach_cut(n,B)
     if not active:
         require(not wire,'unneeded old projections')
@@ -165,6 +172,7 @@ class Server:
     def __init__(self,src,B,n=0):
         self.src,self.B,self.rows=src,B,[]
         for t,s,u in active_at(n,B):
+            require(t-u<=n,'cannot initialize a future raw prefix before it arrives')
             self.push(t,native_prefix(src,t,t-s),native_prefix(src,t,t-u))
         self.state=State(n,src.root(n),self.rows[-1][3] if self.rows else NIL,B)
 
@@ -178,9 +186,10 @@ class Server:
         return wire,price
 
 
-def transition(old,atom,claimed,*,server=None,wire=None):
+def transition(old,atom,claimed,*,server=None,wire=None,derive=False):
     """Verify one actual append. Only honor a cached future prefix after its typed old stack opens."""
-    require(type(atom) is bytes and len(atom)==32 and type(claimed) is bytes and len(claimed)==32,'wrong input length')
+    require(type(atom) is bytes and len(atom)==32 and
+            ((derive and claimed is None) or (type(claimed) is bytes and len(claimed)==32)), 'wrong input length')
     producing=server is not None
     src=server.src if producing else None
     t=old.n+2;r=lowbit(t);B=old.B
@@ -233,7 +242,7 @@ def transition(old,atom,claimed,*,server=None,wire=None):
         base=H(before,merged)
         actual=H(fold(base,words),atom) if r>=2 else base
         tape.available(base);tape.available(merged)
-    require(actual==claimed,'the proposed F-MMB head is inconsistent')
+    require(derive and claimed is None or actual==claimed,'the proposed F-MMB head is inconsistent')
     tape.available(actual)
 
     if start or extend:

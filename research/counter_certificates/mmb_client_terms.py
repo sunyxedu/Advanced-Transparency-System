@@ -118,6 +118,7 @@ def pure_fetch(profile,cache,v):
 
 
 def bootstrap_need(m):
+    require(type(m) is int and 0<=m<1<<63,'invalid original MMB date')
     tickets=live(m)
     words=set(peaks(m))
     for _,_,v in tickets:
@@ -143,6 +144,7 @@ def boot_values(profile,m,pin,frontier,words,tickets):
 
 
 def jump_plan(m,n):
+    require(type(m) is int and type(n) is int and 0<=m<n<1<<63,'invalid historical MMB endpoints')
     old,new=changes(m,n)
     permitted={v for _,_,v in old}
     roots={v for _,_,v in new}|{(1,n+1,1)}

@@ -187,7 +187,7 @@ def run(case,limit,seq,levels,phase,raws,dates,auth):
                 outcome=scenario(src,atoms,gold,layout,checked,seq,ctrl,sealed=sealed,hist=low in (0,max(levels)))
                 outcome.update(public_plan_seconds=planning,public_plan_through=layout.planned_until,public_tickets=len(layout.colors))
                 results[str(low)+('-sealed' if sealed else '-heads')]=outcome
-        modes[mode]=dict(all_genuine_heads=n,original_manager_hash_count=stats(hash_cost),
+        modes[mode]=dict(all_genuine_heads=n,causal_helper_native_hash_count=stats(hash_cost),
             cold_sequence_old=stats(seq_old),cold_sequence_fresh=stats(seq_new),
             direct_literal_cache_optimal_old_word_sum={str(cap):literal_optimum(trace,cap) for cap in (0,1,2,4,6,8,12,16)},
             root_files_sha256=sha256(goldbytes[:32*n]).hexdigest(),scenarios=results)
