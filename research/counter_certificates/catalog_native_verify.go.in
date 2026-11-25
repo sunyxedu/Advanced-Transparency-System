@@ -86,6 +86,7 @@ type fileSpec struct {
 	Path, Case, Origin, Public, Policy, Target, Auth, Arm string
 	Epoch                                                 int
 	Pair                                                  bool
+	OldRaw, OldN, NewRaw, NewN                            uint64
 }
 type stamp struct {
 	t, n  uint64
@@ -383,17 +384,19 @@ func verify(data []byte, s fileSpec) metrics {
 		z.algorithm = kind - 1
 	}
 	a := readStamp(&r, s)
+	need(a.t == s.OldRaw && a.n == s.OldN, "different enrolled old raw or normalized cutoff")
 	pins := []hash{}
 	var right []head
 	var target hash
 	if kind != 1 {
 		left, other := r.nat(), r.nat()
-		need(left+1 == other && other < uint64(len(a.roots)), "not two contiguous enrolled peaks")
+		need(left == 0 && other == 1 && other < uint64(len(a.roots)) && len(a.roots) == bits.OnesCount64(a.n), "not the two designated signed temporal peaks")
 		pins = append(pins, a.roots[left], a.roots[other])
 		m.HeaderNS = time.Since(tm).Nanoseconds()
 		target = hash(decodeHex(s.Target))
 	} else {
 		b := readStamp(&r, s)
+		need(b.t == s.NewRaw && b.n == s.NewN, "different enrolled new raw or normalized cutoff")
 		pins = append(pins, a.roots[0])
 		target = b.roots[0]
 		need(target == hash(decodeHex(s.Target)), "wrong pre-existing signed output")
@@ -406,6 +409,13 @@ func verify(data []byte, s fileSpec) metrics {
 	cut := r.blob()
 	m.CutBytes = int64(len(cut))
 	pieces := z.oldCut(cut, pins)
+	if kind == 1 {
+		need(z.oldRoots[0].n == a.n, "wrong old cumulative count")
+	} else {
+		width := uint64(1) << uint(bits.Len64(a.n)-1)
+		second := uint64(1) << uint(bits.Len64(a.n-width)-1)
+		need(z.oldRoots[0].n == width && z.oldRoots[1].n == second, "wrong native counts for the enrolled temporal peaks")
+	}
 	if kind == 0 {
 		right = pieces[1]
 	}

@@ -205,6 +205,7 @@ def prepare(case,limit):
                         name=f'{base}-{layout}-{control}-{e}.wire'
                         (output/name).write_bytes(prefix_bytes+framed(cut)+shape_bytes)
                         specs.append(dict(Path=name,Case=case,Origin=mode,Public=trust[-1].hex(),Policy=policy.hex(),Target=digest(result).hex(),
+                                          OldRaw=t if pairs else lo,OldN=n if pairs else start,NewRaw=0 if pairs else t,NewN=0 if pairs else n,
                                           Auth=auth.hex(),Arm=f'{base}/{layout}/{control}',Epoch=e,Pair=pairs))
                     if pairs:
                         for control,exposures in [('own',accesses[layout]),('common',early|rotated)]:
@@ -213,7 +214,8 @@ def prepare(case,limit):
                             name=f'planner-{layout}-{control}-{e}.wire'
                             (output/name).write_bytes(prefix_bytes[:8]+bytes([tag])+prefix_bytes[9:]+framed(native_cut))
                             specs.append(dict(Path=name,Case=case,Origin=mode,Public=trust[-1].hex(),Policy=policy.hex(),
-                                Target=digest(result).hex(),Auth='',Arm=f'planner/{layout}/{control}',Epoch=e,Pair=True))
+                                Target=digest(result).hex(),Auth='',Arm=f'planner/{layout}/{control}',Epoch=e,Pair=True,
+                                OldRaw=t,OldN=n,NewRaw=0,NewN=0))
     (output/'manifest.json').write_text(json.dumps(specs,indent=2)+'\n')
     (output/'enrollment.json').write_text(json.dumps(stats,indent=2)+'\n')
     return output
