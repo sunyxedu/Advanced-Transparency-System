@@ -4,8 +4,8 @@ from itertools import groupby
 from math import isqrt
 
 from catalog_splice_height import endpoint
-from ordered_catalog_receipt import _decode, _encode, digest, merge_packet, verify_merge
-from ordered_catalog_splice import aligned_end, assemble, coarsest
+from ordered_catalog_receipt import _decode, _encode, digest, merge_packet, proposed_packet, verify_merge
+from ordered_catalog_splice import Node, aligned_end, assemble, coarsest
 from packed_digit_runs import require
 
 
@@ -199,3 +199,31 @@ def verify_planner(pins,wire,*,expected):
     require(len(visited)==sum(len(c)-1 for v,c in data if v is not None), 'unused old opening in deterministic replay')
     require(digest(root)==expected,'different independently reproduced one-level layout')
     return digest(root),len(parts),info['phase']
+
+
+def retained_target(pins,replay,root):
+    """Reuse an original term restored by the chosen final assembly, even if the planner inspected it."""
+    original=[v for v,_ in _decode(pins,replay)]
+    known={}
+    for side,source in enumerate(original):
+        stack=[source] if source is not None else []
+        while stack:
+            v=stack.pop()
+            known[v.head.digest]=(side,v)
+            if v.left is not None:
+                stack.extend((v.right,v.left))
+    parts=[]
+    def bind(v):
+        match=known.get(v.head.digest)
+        if match is not None:
+            parts.append(match)
+            return match[1]
+        require(v.left is not None and v.right is not None,'output introduced an unbound input')
+        return Node(v.head,bind(v.left),bind(v.right))
+    target=bind(root) if root is not None else None
+    explicit=proposed_packet(*original,parts,target)
+    if digest(assemble([v for _,v in parts]))==digest(target):
+        implicit=merge_packet(*original,parts)
+        if len(implicit)<=len(explicit):
+            return implicit,len(parts),'implicit'
+    return explicit,len(parts),'explicit'

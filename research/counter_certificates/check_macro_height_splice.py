@@ -6,10 +6,10 @@ from hashlib import sha256
 from itertools import combinations
 from random import Random
 
-from catalog_splice_height import endpoint,refine_height
-from macro_height_splice import certify,choose,macro_refine,verify_cut,verify_planner
-from ordered_catalog_receipt import digest
-from ordered_catalog_splice import coarsest,leaf,parent
+from catalog_splice_height import endpoint,refine_height,try_refine_height
+from macro_height_splice import certify,choose,macro_refine,retained_target,verify_cut,verify_planner
+from ordered_catalog_receipt import digest,verify_merge,verify_proposed
+from ordered_catalog_splice import assemble,coarsest,leaf,parent
 
 
 class Shape:
@@ -73,6 +73,9 @@ def authentic(l,r):
     pins=(digest(a),digest(b))
     assert verify_cut(pins,p,expected=digest(out),cap=stats['limit'])==(digest(out),stats['pieces'])
     assert verify_planner(pins,q,expected=digest(out))==(digest(out),stats['pieces'],stats['phase'])
+    smallest,num,method=retained_target(pins,q,out)
+    reader=verify_proposed if method=='explicit' else verify_merge
+    assert reader(pins,smallest,result=digest(out),height=stats['limit'])[0]==digest(out)
     truth=sorted(left+right)
     got=[]
     stack=[out]
@@ -85,7 +88,16 @@ def authentic(l,r):
     assert got==truth
     base=coarsest(a,b)
     optimal=refine_height(base,stats['limit'])
-    return {**stats,'optimal':len(optimal),'input_heights':[l.height,r.height]}
+    return {**stats,'optimal':len(optimal),'input_heights':[l.height,r.height],
+            'remaining_pieces_in_target':num,'target_frontier_encoding':method,'target_frontier_bytes':len(smallest)}
+
+
+def reject(check):
+    try:
+        check()
+    except ValueError:
+        return
+    raise AssertionError('accepted a different catalogue, budget, or incomplete planner opening')
 
 
 def one_exists(base,h):
@@ -135,6 +147,44 @@ def two_source(rng,m,runs):
     return [sample_shape(p,m.bit_length(),rng) for p in output]
 
 
+def four_to_three():
+    def balanced(nodes):
+        if len(nodes)==1:
+            return nodes[0]
+        m=len(nodes)//2
+        return Shape(balanced(nodes[:m]),balanced(nodes[m:]))
+    def make(points):
+        blocks=[]
+        for a in range(0,len(points),16):
+            xs=[Shape(p) for p in points[a:a+16]]
+            blocks.append(Shape(xs[0],balanced(xs[1:])))
+        return balanced(blocks)
+    old=make([*range(8),*range(24,2064)]),make([*range(8,24),*range(2064,4096)])
+    roots=[actual(v,i,2048)[0] for i,v in enumerate(old)]
+    base=coarsest(*roots)
+    pieces,detail=macro_refine(*roots,base)
+    root=assemble([v for _,v in pieces])
+    from ordered_catalog_receipt import merge_packet
+    proof=merge_packet(*roots,pieces)
+    assert verify_cut(tuple(map(digest,roots)),proof,expected=digest(root),cap=13)==(digest(root),len(pieces))
+    assert detail['source_macros']==detail['slot_budget']==256 and detail['initial_slots']==257
+    assert detail['deficit']==1 and detail['repair']=='four-to-three'
+    chosen,semantic,replay,choice=certify(*roots)
+    assert digest(chosen)==digest(root) and semantic==proof and choice['phase']=='macro'
+    assert verify_planner(tuple(map(digest,roots)),replay,expected=digest(root))==(digest(root),len(pieces),'macro')
+    pins=tuple(map(digest,roots))
+    reject(lambda:verify_cut(pins,proof,expected=digest(root),cap=12))
+    reject(lambda:verify_cut((bytes(32),pins[1]),proof,expected=digest(root),cap=13))
+    reject(lambda:verify_planner(pins,replay,expected=bytes(32)))
+    reject(lambda:verify_planner(pins,semantic,expected=digest(root)))
+    smaller,num,method=retained_target(pins,replay,root)
+    assert (verify_proposed if method=='explicit' else verify_merge)(pins,smaller,result=digest(root),height=13)[0]==digest(root)
+    minimum=try_refine_height(base,13,8)
+    return dict(**detail,coarsest=len(base),height=root.head.height,pieces=len(pieces),policy_phase=choice['phase'],
+                certificate_bytes=len(proof),replay_bytes=len(replay),rejections=4,optimal=len(minimum) if minimum is not None else None,
+                remaining_pieces_in_target=num,target_frontier_encoding=method,target_frontier_bytes=len(smaller))
+
+
 def random_search(limit):
     rng=Random(1689044)
     phases=Counter()
@@ -165,4 +215,5 @@ if __name__=='__main__':
     import sys
     a,b=exact_small()
     p,r,f=random_search(int(sys.argv[1]) if len(sys.argv)>1 else 20000)
-    print(json.dumps(dict(exhaustive=a,unconditionally_applying_macro=b,targeted=p,macro_repairs=r,fixtures=f),indent=2))
+    print(json.dumps(dict(exhaustive=a,unconditionally_applying_macro=b,targeted=p,macro_repairs=r,fixtures=f,
+                          dedicated_four_to_three=four_to_three()),indent=2))
