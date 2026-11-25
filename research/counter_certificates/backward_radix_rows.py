@@ -66,32 +66,44 @@ def divergence(layout,target,source):
     raise ValueError("digit does not exist in this row")
 
 
-def vector_root(values,domain):
+def split_at(offset,n,domain):
+    # Fixed bottom band, then doubling bands. On at most sixteen columns this is exactly RFC splitting.
+    if domain==b"RdCol001" and (offset==0 or offset>=8 and offset&(offset-1)==0):
+        band=max(8,offset)
+        if n>band:return band
+    return 1<<((n-1).bit_length()-1)
+
+
+def vector_root(values,domain,offset=0):
     require(len(values)>0,"empty radix vector")
-    if len(values)==1:return values[0]
-    cut=1<<((len(values)-1).bit_length()-1)
-    return join(domain,vector_root(values[:cut],domain),vector_root(values[cut:],domain))
+    def walk(start,n):
+        if n==1:return values[start]
+        cut=split_at(offset+start,n,domain)
+        return join(domain,walk(start,cut),walk(start+cut,n-cut))
+    return walk(0,len(values))
 
 
-def vector_path(values,index,domain):
+def vector_path(values,index,domain,offset=0):
     require(0<=index<len(values),"radix opening outside vector")
     if len(values)==1:return []
-    cut=1<<((len(values)-1).bit_length()-1)
+    cut=split_at(offset,len(values),domain)
     if index<cut:
-        return vector_path(values[:cut],index,domain)+[vector_root(values[cut:],domain)]
-    return vector_path(values[cut:],index-cut,domain)+[vector_root(values[:cut],domain)]
+        return vector_path(values[:cut],index,domain,offset)+[vector_root(values[cut:],domain,offset+cut)]
+    return vector_path(values[cut:],index-cut,domain,offset+cut)+[vector_root(values[:cut],domain,offset)]
 
 
 def recover(value,index,n,siblings,domain):
-    require(0<=index<n and isinstance(siblings,(list,tuple)) and all(word(s) for s in siblings),
-            "invalid radix branch")
+    require(0<=index<n and isinstance(siblings,(list,tuple)),"invalid radix branch")
     right=[]
+    offset=0
     while n>1:
-        cut=1<<((n-1).bit_length()-1)
+        cut=split_at(offset,n,domain)
         right.append(index>=cut)
         if index<cut:n=cut
-        else:index,n=index-cut,n-cut
-    require(len(right)==len(siblings),"wrong radix branch length")
+        else:
+            index,n=index-cut,n-cut
+            offset+=cut
+    require(len(right)==len(siblings) and all(word(s) for s in siblings),"wrong radix branch encoding")
     for side,s in zip(reversed(right),siblings):
         value=join(domain,s,value) if side else join(domain,value,s)
     return value
@@ -104,6 +116,7 @@ class Row:
     slots:int
     body:bytes
     root:bytes
+    columns:bytes|None=None
 
     def meta(self):
         return [self.seq,self.slot,self.slots,self.body]
@@ -113,22 +126,31 @@ def row_hash(seq,slot,slots,body,columns):
     return sha256(b"RdRow001"+pack(">QQQ",seq,slot,slots)+body+columns).digest()
 
 
+@lru_cache(maxsize=65)
+def empty_table(height):
+    if height==0:return ZERO
+    child=empty_table(height-1)
+    return join(b"RdTab001",child,child)
+
+
 class Table:
     def __init__(self,bits):
-        width=1<<bits
-        self.width=width
-        self.tree=[ZERO]*(2*width)
-        for i in range(width-1,0,-1):
-            self.tree[i]=join(b"RdTab001",self.tree[2*i],self.tree[2*i+1])
-        self.ids=[0]*width
+        self.width=1<<bits
+        self.tree={}
+        self.ids={}
 
     def siblings(self,branch):
         i=self.width+branch
         path=[]
         while i>1:
-            path.append(self.tree[i^1])
+            path.append(self.tree.get(i^1,empty_table(len(path))))
             i//=2
         return path
+
+    def subroot(self,start,size):
+        require(size>0 and size&(size-1)==0 and start%size==0 and 0<=start<=self.width-size,
+                "invalid digit subtree")
+        return self.tree.get((self.width+start)//size,empty_table(size.bit_length()-1))
 
     def masked(self,branch):
         return recover(ZERO,branch,self.width,self.siblings(branch),b"RdTab001")
@@ -137,9 +159,12 @@ class Table:
         self.ids[branch]=seq
         i=self.width+branch
         self.tree[i]=value
+        height=0
         while i>1:
             i//=2
-            self.tree[i]=join(b"RdTab001",self.tree[2*i],self.tree[2*i+1])
+            empty=empty_table(height)
+            self.tree[i]=join(b"RdTab001",self.tree.get(2*i,empty),self.tree.get(2*i+1,empty))
+            height+=1
 
 
 class Writer:
@@ -171,11 +196,12 @@ class Writer:
             sections.append(table.masked(a))
             changes.append((table,a))
             if capture:
-                entries=table.ids.copy()
+                entries=[table.ids.get(child,0) for child in range(table.width)]
                 entries[a]=0
                 ids.append(entries)
-        root=row_hash(n+1,slot,slots,body,vector_root(sections,b"RdCol001"))
-        self.last=Row(n+1,slot,slots,body,root)
+        columns=vector_root(sections,b"RdCol001")
+        root=row_hash(n+1,slot,slots,body,columns)
+        self.last=Row(n+1,slot,slots,body,root,columns)
         for table,a in changes:table.put(a,n+1,root)
         return self.last,ids
 
@@ -198,6 +224,9 @@ def prove(bank,seq,target,profile,lookup):
     result=[]
     while seq:
         row=bank[seq-1]
+        if (row.slot==target or target>=row.slots) and row.columns is not None:
+            result.append(row.meta()+[row.columns])
+            break
         ids=lookup(row)
         values,columns=fields(row,bank,profile,ids)
         if row.slot==target or target>=row.slots:
