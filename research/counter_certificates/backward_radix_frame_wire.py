@@ -1,6 +1,7 @@
 """Transport old semantic hints with source-name references and one copy of each original posting peak."""
 
 from backward_radix_joint import Words
+from batch_spine_literals import ordered_names
 from backward_radix_rows import POST_EMPTY,natural
 from compact_manifest_projection import natural as take_int
 from ct_cold_disclosure import TreeHash
@@ -11,7 +12,7 @@ from packed_digit_runs import require
 
 class Names:
     def __init__(self,groups,stream=None):
-        self.names=[None,*sorted(groups)]
+        self.names=[None,*ordered_names(groups)]
         self.table={k:i for i,k in enumerate(self.names)}
         self.write=stream is None
         self.stream=bytearray() if self.write else Reader(stream)

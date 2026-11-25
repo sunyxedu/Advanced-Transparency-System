@@ -1,18 +1,13 @@
 """Authorize literal births, gap repairs and cumulative posting appends from a single earlier radix head."""
 
-from bisect import bisect_right
-
 import birth_predecessors as births
+from batch_spine_literals import ordered_names,ordered_slots
 from backward_radix_rows import LIMIT,POST_EMPTY,natural,word
 from backward_radix_service import Archive,State
 from backward_radix_transition import LiveWriter,verify_assignment
 from ct_cold_disclosure import TreeHash
 from packed_digit_runs import require
 from vindex_external_audit import U64
-
-
-def ordering(name):
-    return (0,b"") if name is None else (1,name)
 
 
 def advance_post(count,old,peaks,positions):
@@ -94,14 +89,19 @@ def assignments(old_slots,old_end,end,groups,entries):
         old[s]=value
         peaks[s]=ps
         keys[k]=s
-    names=sorted(ordering(k) for k in keys)
+    old_names=ordered_names(k for k in keys if k is not None)
+    old_pos=0
+    pred=keys.get(None)
     used=set()
     by_pred={}
     allocation={}
     next_slot=old_slots
     new_values=dict(old)
-    for k in sorted(groups):
+    for k in ordered_names(groups):
         positions=groups[k]
+        while old_pos<len(old_names) and old_names[old_pos]<=k:
+            pred=keys[old_names[old_pos]]
+            old_pos+=1
         require(type(k) is bytes and isinstance(positions,(tuple,list)) and positions
                 and all(natural(p) and old_end<=p<end for p in positions)
                 and all(a<b for a,b in zip(positions,positions[1:])),"bad normalized event range")
@@ -109,10 +109,7 @@ def assignments(old_slots,old_end,end,groups,entries):
             s=keys[k]
             used.add(s)
         else:
-            at=bisect_right(names,ordering(k))-1
-            require(at>=0,"no authenticated predecessor for new name")
-            pair=names[at]
-            pred=keys[pair[1] if pair[0] else None]
+            require(pred is not None,"no authenticated predecessor for new name")
             after=old[pred].successor
             require(after is None or k<after,"new name outside its previous gap")
             used.add(pred)
@@ -134,7 +131,7 @@ def assignments(old_slots,old_end,end,groups,entries):
             s=allocation[k]
             head=new_values[s]
             new_values[s]=State(k,following,head.count,head.post)
-    return {s:(old[s].digest() if s in old else None,new_values[s].digest()) for s in sorted(new_values)}
+    return {s:(old[s].digest() if s in old else None,new_values[s].digest()) for s in ordered_slots(new_values)}
 
 
 def verify_frame(old_seq,old_slots,old_root,old_end,end,groups,profile,packet):

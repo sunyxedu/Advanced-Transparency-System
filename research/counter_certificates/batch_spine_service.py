@@ -2,9 +2,9 @@
 
 from bisect import bisect_left,bisect_right
 
-import birth_predecessors as births
-from backward_radix_rows import POST_EMPTY,natural
-from backward_radix_service import LiteralProjection,State,check_literal,check_window
+from backward_radix_rows import natural
+from backward_radix_service import check_literal,check_window
+from batch_spine_literals import Projection
 from batch_spine_history import History,read
 from packed_digit_runs import require
 from vindex_external_audit import indexed_window
@@ -12,7 +12,7 @@ from vindex_history import verify_raw_records
 from check_signed_native_hard import raw_sides
 
 
-class Archive(LiteralProjection):
+class Archive(Projection):
     def __init__(self,profile=1):
         super().__init__()
         self.current={0:self.state(0)}
@@ -23,11 +23,11 @@ class Archive(LiteralProjection):
         dirty=self.update_literals(end,groups)
         epoch=len(self.ends)
         updates={}
+        while len(self.versions)<len(self.names):self.versions.append([])
         for s in dirty:
             value=self.state(s)
             updates[s]=value.digest()
             self.current[s]=value
-            if s==len(self.versions):self.versions.append([])
             self.versions[s].append((epoch,value))
         self.history.publish(updates)
         self.ends.append(end)
@@ -36,7 +36,7 @@ class Archive(LiteralProjection):
     def target(self,epoch,k):
         require(natural(epoch) and epoch<len(self.ends) and type(k) is bytes,"unknown old literal query")
         head=self.history.heads[epoch]
-        return self.ids[births.at(self.births,k,head.slots-1)]
+        return self.ids[self.ordered.previous(k,head.slots-1)]
 
     def state_at(self,epoch,s):
         versions=self.versions[s]
