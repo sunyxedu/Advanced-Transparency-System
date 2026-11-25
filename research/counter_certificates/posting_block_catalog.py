@@ -1,11 +1,13 @@
 """Flat native catalogues with per-key aligned posting blocks and at most one extra level of search."""
 
+from bisect import bisect_left
 from collections import Counter
 from dataclasses import dataclass
 from heapq import merge
 from itertools import groupby
 
 from catalog_splice_epoch import peak_sizes, untouched
+from external_prefix_caps import decode, encode
 from ordered_catalog_receipt import _decode, _encode, digest
 from ordered_catalog_splice import aligned_end, assemble, parent
 from packed_digit_runs import require
@@ -111,11 +113,7 @@ def old_cut(active):
     return _encode([cell.root for cell in active],{v for cell in active for _,v in cell.pieces})
 
 
-def recover(sizes,pins,counts,packet,*,reuse=False):
-    if not pins:
-        require(not packet,'surplus old posting block opening')
-        return []
-    old = _decode(pins,packet)
+def recover(sizes,old,counts,*,reuse=False):
     before = {}
     for _,parts in old:
         for v in parts:
@@ -145,14 +143,77 @@ def recover(sizes,pins,counts,packet,*,reuse=False):
     return cells
 
 
+def open_old(pins,packet):
+    if pins:
+        return _decode(pins,packet)
+    require(not packet,'surplus old posting block opening')
+    return []
+
+
 def verify_epoch(n,pins,counts,incoming,packet,claimed,*,reuse=False):
     """A sequential auditor retains cumulative key counts authenticated from the source since genesis."""
     sizes = peak_sizes(n)
     require(len(pins) == len(sizes),'incomplete previously held catalogue fringe')
     keep = untouched(n,len(incoming))
-    active = recover(sizes[keep:],pins[keep:],counts,packet,reuse=reuse)
+    active = recover(sizes[keep:],open_old(pins[keep:],packet),counts,reuse=reuse)
     suffix,added,work = advance(active,counts,incoming,reuse=reuse)
     roots = [*pins[:keep],*[digest(v.root) for v in suffix]]
     require(roots == claimed and sizes[:keep]+[v.root.head.n for v in suffix] == peak_sizes(n+len(incoming)),
             'different proposed root or temporal peak population')
     return roots,added,work
+
+
+def intersects(h,keys):
+    i = bisect_left(keys,h.lo[0])
+    return i < len(keys) and keys[i] <= h.hi[0]
+
+
+def count_cut(cells,keys):
+    if not cells or not keys:
+        return b''
+    roots = [v.root for v in cells]
+    stack,stops = list(roots),set()
+    while stack:
+        v = stack.pop()
+        h = v.head
+        if h.lo[0] == h.hi[0] or not intersects(h,keys):
+            stops.add(v)
+        else:
+            stack.extend((v.left,v.right))
+    return _encode(roots,stops)
+
+
+def prove_from_roots(old,incoming):
+    n = sum(v.root.head.n for v in old)
+    keep = untouched(n,len(incoming))
+    prior,active = old[:keep],old[keep:]
+    keys = {v.head.lo[0] for v in incoming}
+    keys.update(v.head.lo[0] for c in active for _,v in c.pieces)
+    return encode([b'CATphase1',old_cut(active),count_cut(prior,sorted(keys))])
+
+
+def from_roots(n,pins,incoming,packet):
+    """Authenticate global posting phases using only the previously accepted chronological peak digests."""
+    tag,tail,guard = decode(packet)
+    sizes = peak_sizes(n)
+    require(tag == b'CATphase1' and len(sizes) == len(pins),'unknown cold phase opening')
+    keep = untouched(n,len(incoming))
+    old = open_old(pins[keep:],tail)
+    counts = Counter()
+    for _,pieces in old:
+        for v in pieces:
+            counts[v.head.lo[0]] += v.head.n
+    keys = sorted(set(counts)|{v.head.lo[0] for v in incoming})
+    if keys:
+        for _,parts in open_old(pins[:keep],guard):
+            for v in parts:
+                h = v.head
+                if intersects(h,keys):
+                    require(h.lo[0] == h.hi[0],'rank of a required key remained hidden in the prior prefix')
+                    counts[h.lo[0]] += h.n
+    else:
+        require(not guard,'unnecessary prior-key rank proof')
+    active = recover(sizes[keep:],old,counts,reuse=True)
+    suffix,_,work = advance(active,counts,incoming,reuse=True)
+    require(sizes[:keep]+[v.root.head.n for v in suffix] == peak_sizes(n+len(incoming)),'wrong new widths')
+    return [*pins[:keep],*[v.root.head.digest for v in suffix]],work

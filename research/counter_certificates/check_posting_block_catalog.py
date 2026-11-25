@@ -6,10 +6,11 @@ from itertools import product
 from random import Random
 
 from catalog_splice_epoch import untouched
+from external_prefix_caps import decode,encode
 from ordered_catalog_receipt import _encode, digest, query_packet, verify_query
 from ordered_catalog_splice import assemble, balanced, leaf
 from packed_digit_runs import require
-from posting_block_catalog import advance, old_cut, verify_epoch
+from posting_block_catalog import advance, from_roots, old_cut, prove_from_roots, verify_epoch
 
 
 def literal(rows,prior):
@@ -42,6 +43,9 @@ def fixture(seq,dates,*,reuse=False):
         cut = old_cut(old[keep:])
         peaks,delta,_ = advance(old,counts,new,reuse=reuse)
         proposed = [digest(v.root) for v in peaks]
+        if reuse:
+            sealed,_ = from_roots(start,heads,new,prove_from_roots(old,new))
+            require(sealed == proposed,'canonical posting phases changed in a bare-root-only audit')
         heads,changes,_ = verify_epoch(start,heads,verified,new,cut,proposed,reuse=reuse)
         counts.update(delta)
         verified.update(changes)
@@ -108,7 +112,16 @@ def main():
     ordered = [leaf(bytes([65+i]),i,sha256(bytes([i])).digest()) for i in range(32)]
     _,_,work = advance([],{},ordered,reuse=True)
     require(work['assembly_joins'] == 31,'disjoint ordered historical halves were rebuilt')
-    print('histories',cases,'height slack',dict(slack),'rejected',6)
+    rank_rows,rank_history,_ = fixture([0,1,0,1,2,0],[5,6],reuse=True)
+    _,prior_roots,_,_ = rank_history[-1]
+    old_pins = [digest(v.root) for v in prior_roots]
+    packet = prove_from_roots(prior_roots,rank_rows[5:])
+    tag,tail,guard = decode(packet)
+    require(bool(guard),'cold rank test has no prior count opening')
+    overbroad = _encode([prior_roots[0].root],{prior_roots[0].root})
+    for invalid in (b'',overbroad,guard[:-1]):
+        rejected(lambda:from_roots(5,old_pins,rank_rows[5:],encode([tag,tail,invalid])))
+    print('histories',cases,'height slack',dict(slack),'rejected',9)
 
 
 if __name__ == '__main__':
