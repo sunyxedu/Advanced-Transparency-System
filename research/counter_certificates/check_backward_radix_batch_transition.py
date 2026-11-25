@@ -6,6 +6,7 @@ from random import Random
 
 from backward_radix_batch_transition import prove_frontier,publish,verify,verify_frontier
 from backward_radix_frame import Publisher
+import backward_radix_frame_wire as compact
 from backward_radix_rows import ZERO,Writer
 from backward_radix_transition import LiveWriter
 from check_backward_radix_frame import refuses
@@ -59,6 +60,12 @@ def service():
                 for name in rng.sample(pool,n):
                     groups.setdefault(name,[]).append(p)
             new,packet=publish(writer,stop,groups)
+            compact_hints=decode(encode(compact.pack(groups,packet[0])))
+            assert compact.unpack(groups,compact_hints)==packet[0]
+            for i in range(3):
+                corrupt=compact_hints.copy(); corrupt[i]+=b"x"
+                refuses(compact.unpack,groups,corrupt)
+                bad+=1
             assert new==sequential.publish(stop,groups)
             assert verify(old.seq,old.slots,old.root,start,stop,groups,profile,decode(encode(packet)))==(
                 new.seq,new.slots,new.root)
