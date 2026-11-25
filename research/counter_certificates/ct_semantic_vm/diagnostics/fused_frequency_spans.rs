@@ -161,11 +161,36 @@ pub fn seal(
     Ok(())
 }
 
+pub fn delta(program: &Path, dir: &Path) -> Result<()> {
+    let elf = fs::read(program)?;
+    let program_id = compute_image_id(&elf)?;
+    let receipt: SuccinctReceipt<ReceiptClaim> = read_value(&dir.join("prefix.succinct"))?;
+    let expected = certify_split(&Arc::new(receipt), &VerifierContext::default(), program_id)?;
+    let mut stored: MemoryImage = read_value(&dir.join("image.bin"))?;
+    let params =
+        hybrid::frequency_delta(&mut stored, ProgramBinary::decode(&elf)?.to_image()?, dir)?;
+    let mut checked = hybrid::frequency_image(ProgramBinary::decode(&elf)?.to_image()?, dir)?;
+    ensure!(
+        SystemState {
+            pc: 0,
+            merkle_root: checked.image_id()
+        }
+        .digest()
+            == expected,
+        "unlicensed native delta"
+    );
+    println!("{params}");
+    Ok(())
+}
+
 pub fn restore(program: &Path, dir: &Path, tape: &Path, expected: &Path) -> Result<()> {
-    let id = compute_image_id(&fs::read(program)?)?;
+    let elf = fs::read(program)?;
+    let id = compute_image_id(&elf)?;
     let receipt: SuccinctReceipt<ReceiptClaim> = read_value(&dir.join("prefix.succinct"))?;
     let prior = certify_split(&Arc::new(receipt), &VerifierContext::default(), id)?;
-    let mut image: MemoryImage = read_value(&dir.join("image.bin"))?;
+    // Rebuild every supplied page from the installed program and rehash it.
+    // A serialized SDK MemoryImage can contain cached internal digests.
+    let mut image = hybrid::frequency_image(ProgramBinary::decode(&elf)?.to_image()?, dir)?;
     let physical = image.image_id();
     ensure!(
         prior
