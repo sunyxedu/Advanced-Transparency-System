@@ -14,6 +14,7 @@ from backward_radix_nav_posts import Block, Samples
 
 HEADER = Struct(">8sBBBQQB")
 MAGIC = b"BRNAV001"
+DIRECT_MAGIC = b"BRDIR001"
 IDENTITY, PACKED, ELIAS_FANO = range(3)
 
 
@@ -80,7 +81,7 @@ def plan(post, addr):
     count = len(post) - post.identity
     if count == 0:
         return Plan(IDENTITY, 1 + addr)
-    base, bits = raw_bits(post, count)
+    _, bits = raw_bits(post, count)
     raw = Plan(PACKED, 2 + 3 * addr + packed_size(count, bits), bits)
     if not post.blocks or post.cap == 1:
         return raw
@@ -142,7 +143,8 @@ def write(nav, path):
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as file:
         name = file.name
         try:
-            file.write(HEADER.pack(MAGIC, nav.geometry.profile, nav.geometry.exponent,
+            magic = DIRECT_MAGIC if nav.geometry.absolute else MAGIC
+            file.write(HEADER.pack(magic, nav.geometry.profile, nav.geometry.exponent,
                                    nav.geometry.width, nav.count, nav.slots, width))
             file.seek(HEADER.size + (count + 1) * width)
             for post in writer_lists(nav):
@@ -320,10 +322,10 @@ class FrozenNavigation(Queries):
     def __init__(self, source, indexed, cache_lists):
         self.source = source
         magic, profile, exponent, w, self.count, self.slots, self.offset_width = HEADER.unpack(source.read(0, HEADER.size))
-        if (magic != MAGIC or self.slots > self.count or not 1 <= self.offset_width <= 8 or
+        if (magic not in (MAGIC, DIRECT_MAGIC) or self.slots > self.count or not 1 <= self.offset_width <= 8 or
                 not 2 <= w <= 64 or self.count >= 1 << w):
             raise ValueError("invalid navigation header")
-        self.geometry = Geometry(profile, exponent, w)
+        self.geometry = Geometry(profile, exponent, w, magic == DIRECT_MAGIC)
         self.height = max(0, self.slots - 1).bit_length()
         self.addr = bytes_for(self.count)
         self.sections = {}

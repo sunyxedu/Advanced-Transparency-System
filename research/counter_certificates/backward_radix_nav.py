@@ -5,17 +5,21 @@ from backward_radix_rows import digit, digit_layout
 
 
 class Geometry:
-    def __init__(self, profile, exponent, width):
+    def __init__(self, profile, exponent, width, absolute=False):
         if not (type(width) is int and 2 <= width <= 64 and
                 type(exponent) is int and 1 <= exponent <= 64):
             raise ValueError("invalid address width or jump exponent")
         self.width = width
         self.profile = profile
         self.exponent = exponent
+        self.absolute = absolute
         self.edges = []
         native = {z: min(width, z + b) for z, b in digit_layout((1 << width) - 1, profile)}
         jump = 1 << max(1, ((width - 1).bit_length() + exponent - 1) // exponent)
         for z in range(width):
+            if absolute:
+                self.edges.append((width,) if z in native else ())
+                continue
             ends = set()
             length = 1
             while z % length == 0 and z + length <= width:
@@ -63,6 +67,13 @@ class Queries:
             valid = min(len(values), ((row.slots - 1) >> z) + 1 - base)
             for child in range(valid):
                 group = base + child
+                if self.geometry.absolute and z < self.height:
+                    post = self._posting(z, self.geometry.width, group)
+                    if child != own:
+                        local = post.rank(row.seq - 1)
+                        if local:
+                            values[child] = post.select(local)
+                    continue
                 if z >= self.height:
                     local = ranks if group == 0 else 0
                 else:
@@ -77,8 +88,8 @@ class Queries:
 
 
 class Navigation(Queries):
-    def __init__(self, profile=1, jump_exponent=4, word_bits=64):
-        self.geometry = Geometry(profile, jump_exponent, word_bits)
+    def __init__(self, profile=1, jump_exponent=4, word_bits=64, *, absolute=False):
+        self.geometry = Geometry(profile, jump_exponent, word_bits, absolute)
         self.count = 0
         self.slots = 0
         self.height = 0
