@@ -59,13 +59,15 @@ def measure(case,modes=('splice','perfect','patricia','cartesian')):
                         conditioned=raw_flat.query(peaks,k,lo,hi,points[0] if last and points else None,tuple(map(TreeHash.leaf,raw)))
                         runs=compact_runs.produce(peaks,k,lo,hi,last,points,mode)
                         sizes=[]
+                        pinned=[]
                         for name,cut in (('ordinary',normal),('output',conditioned),('runs',runs)):
                             packet=encode([*signed[e],cut,raw,sides])
                             assert detached(trust,(t,k,lo,hi,last),packet)==points
                             spent=len(ZIP.compress(packet))
                             sizes.append(spent)
+                            pinned.append(len(ZIP.compress(encode([cut,raw,sides]))) if lo != hi else 0)
                             stats[name]+=spent
-                        stats.update(queries=1,minimum=min(sizes),returned=len(points))
+                        stats.update(queries=1,minimum=min(sizes),held_minimum=min(pinned),returned=len(points))
         out[mode]=dict(stats)
     return out
 

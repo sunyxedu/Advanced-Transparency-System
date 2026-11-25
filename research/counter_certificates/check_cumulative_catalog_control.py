@@ -161,13 +161,14 @@ def run(case):
                         variants = [(tag+'-'+str(kind),encode([msg,sig,kind,body,form,rows,sides]))
                                     for tag,form in forms for kind,body in ((1,[val,path]),(2,coded))]
                     tag,wire = min(variants,key=lambda x:len(ZIP.compress(x[1])))
+                    held = min(len(ZIP.compress(encode(decode(w)[2:]))) for _,w in variants) if lo != hi else 0
                     require(response(enrolled,ask,wire) == ps,'matched old window was not authenticated')
                     if e == selected[0] or e == selected[-1]:
                         for _,w in variants:
                             require(response(enrolled,ask,w) == ps,'native control variant disagrees')
                     golden.update(encode([t,k,lo,hi,last,list(ps)]))
                     sums.update(queries=1,returned=len(ps),raw_body_bytes=sum(map(len,rows)),raw_side_bytes=len(sides),
-                                actual_selected_wire=len(wire),complete_zstd_bytes=len(ZIP.compress(wire)))
+                                actual_selected_wire=len(wire),complete_zstd_bytes=len(ZIP.compress(wire)),held_minimum=held)
                     sums['chosen_'+tag] += 1
     comparison = json.loads((folder/'published-splice.json').read_bytes())['matched']
     require(all(sums[k] == comparison[k] for k in ('queries','returned','raw_body_bytes','raw_side_bytes')),

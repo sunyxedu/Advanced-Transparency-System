@@ -13,7 +13,8 @@ from catalog_splice_storage import COMMON
 from check_catalog_splice_source import OUT
 from check_matched_vindex_pages import save_report
 from external_prefix_caps import decode
-from issued_catalog_splice import verify
+from issued_catalog_splice import verify as verify_issued
+from single_catalog_splice import verify as verify_single
 from ordered_catalog_splice import leaf
 from packed_digit_runs import require
 from rank_page_batches import Ed25519
@@ -24,7 +25,7 @@ from vindex_external_audit import SourceValues
 DEFAULT = ('published-splice','published-perfect','published-patricia','published-avl','published-avl-batched')
 
 
-def run(case,modes,rounds,maximum,calls):
+def run(case,modes,rounds,maximum,calls,report):
     folder = OUT/case
     histories = {}
     for mode in modes:
@@ -45,6 +46,7 @@ def run(case,modes,rounds,maximum,calls):
     require(all([(a,b) for a,b,*_ in table] == [(a,b) for a,b,*_ in reference]
                 for table in histories.values()), 'different source slices')
     possible = [i for i,(a,b,*_) in enumerate(reference) if 0 < b-a <= maximum]
+    require(possible and rounds > 0 and calls > 0, 'empty matched audit schedule')
     selected = sorted({possible[(len(possible)-1)*k//max(1,calls-1)] for k in range(calls)})
     incoming = {}
     with ExitStack() as st:
@@ -63,6 +65,7 @@ def run(case,modes,rounds,maximum,calls):
     hashes = {}
     def batch(mode):
         total = 0
+        verify = verify_single if mode.startswith('single-') else verify_issued
         for e in selected:
             # No cached, input-dependent transformation carries into a different cold audit.
             priority.cache_clear()
@@ -84,7 +87,7 @@ def run(case,modes,rounds,maximum,calls):
             require(z == hashes[mode],'different timed audit')
             samples[mode].append(sample)
     result = {m:dict(samples=s,median_cpu=median(x['cpu_seconds'] for x in s),joins=hashes[m]) for m,s in samples.items()}
-    save_report(folder/'matched-auditor-cpu.json',
+    save_report(folder/report,
                 dict(case=case,epochs=selected,eligible=len(possible),records=sum(map(len,incoming.values())),
                      repetitions=rounds,maximum_new_per_epoch=maximum,modes=result,core=sorted(os.sched_getaffinity(0))))
     print(case,len(selected),{m:round(x['median_cpu'],5) for m,x in result.items()},flush=True)
@@ -98,6 +101,7 @@ if __name__ == '__main__':
     p.add_argument('--maximum',type=int,default=16384)
     p.add_argument('--calls',type=int,default=32)
     p.add_argument('--core',type=int,default=min(os.sched_getaffinity(0)))
+    p.add_argument('--report',default='matched-auditor-cpu.json')
     args = p.parse_args()
     os.sched_setaffinity(0,{args.core})
-    run(args.case,args.modes,args.rounds,args.maximum,args.calls)
+    run(args.case,args.modes,args.rounds,args.maximum,args.calls,args.report)

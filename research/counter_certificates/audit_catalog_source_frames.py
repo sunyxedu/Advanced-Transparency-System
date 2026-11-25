@@ -16,7 +16,7 @@ from check_ct_certified_service import policy
 from check_matched_vindex_pages import save_report
 from check_shared_window_genesis import config
 from check_catalog_splice_source import OUT
-from check_version_page_service import EARLY, GO_SIGNED
+from check_version_page_service import EARLY
 from ct_cold_disclosure import TreeHash
 from external_prefix_caps import encode,decode
 from issued_catalog_splice import verify as issued_verify
@@ -125,6 +125,7 @@ if __name__ == '__main__':
     cli.add_argument('case')
     cli.add_argument('--modes',nargs='+',default=['splice','perfect','published-splice','published-perfect'])
     cli.add_argument('--read',action='store_true')
+    cli.add_argument('--report',default='detached-source-audit.json')
     cli.add_argument('--core',type=int,default=min(os.sched_getaffinity(0)))
     args = cli.parse_args()
     os.sched_setaffinity(0,{args.core})
@@ -133,5 +134,5 @@ if __name__ == '__main__':
     else:
         make_link(args.case)
         report = json.loads(subprocess.check_output([sys.executable,__file__,args.case,'--read','--modes',*args.modes]))
-        save_report(OUT/args.case/'detached-source-audit.json',report)
+        save_report(OUT/args.case/args.report,report)
         print(args.case,report['issued'],report['normalized'],report['external_signed_size'],flush=True)
