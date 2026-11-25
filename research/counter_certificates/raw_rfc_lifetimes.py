@@ -144,12 +144,12 @@ class RawPlan:
         saved=set(kept);E=len(self.dates)
         totals=[0]*(E+1)
         for first,ids in self.perfect_groups.items():
-            totals[first]+=sum(i not in saved for i in ids)
+            totals[first]+=sum(i not in saved for i in ids) if saved else len(ids)
         live=0;per=[]
         for t in range(E):
             live+=totals[t];per.append(live)
         for dates,ids in self.suffix_dates.items():
-            count=sum(i not in saved for i in ids)
+            count=sum(i not in saved for i in ids) if saved else len(ids)
             if count:
                 for date in dates:per[date]+=count
         return per

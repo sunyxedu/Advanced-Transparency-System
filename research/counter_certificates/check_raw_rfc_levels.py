@@ -74,7 +74,7 @@ def run(case):
         print(case,mode,len(kept),archive["file_bytes"],max(missing),metrics["hashes"],flush=True)
     result=dict(case=case,N=p.n,target=target,required_snapshot_budget=B,width=width,omitted_at_or_above_threshold=high,
                 native_parent_and_calendar=certificate(p,solution.kept,old.certificate,budgets),candidates=summary)
-    (out/"logspace-queries.json").write_text(json.dumps(result,indent=2)+"\n")
+    (out/"n-over-log-n.json").write_text(json.dumps(result,indent=2)+"\n")
 
 
 if __name__=="__main__":

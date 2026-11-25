@@ -136,7 +136,7 @@ def run(case):
     E=len(dates);raw_path=RAW/case
     rawcost={k:(raw_path/("raw."+k)).stat().st_size for k in ("frames","offsets","perfect")}
     report=dict(case=case,raw_count=p.n,epochs=E,geometry_cpu_s=planning,external=ctx,raw_file_bytes=rawcost,
-                proper_coordinates=p.perfect_count,nonperfect_coordinates=len(p.canon)-p.perfect_count,
+                perfect_coordinates=p.perfect_count,proper_perfect_coordinates=p.n-p.n.bit_count(),nonperfect_coordinates=len(p.canon)-p.perfect_count,
                 unique_words=len(set(p.canon)),nonconvex_unpinned=sum(a is None and i not in p.pin_ids
                   for i,h,a,b,rs in p.native_terms()),max_uncached_nonperfect=max(active_spine),
                 active_unique_range=[min(complete),max(complete)],plans={})
@@ -153,7 +153,7 @@ def run(case):
     goals["asymmetric"]=[0 if i%17==0 else 241+i%23 for i in range(E)]
     solutions={}
     for name,budgets in goals.items():
-        start=process_time();sol=p.solve(budgets);dt=process_time()-start
+        start=process_time();sol=p.solve(budgets,method="flow");dt=process_time()-start
         cert=certificate(p,sol.kept,sol.certificate,budgets)
         report["plans"][name]=dict(saved_words=len(sol.kept),native_tree_edges=sol.tree_edges,
                   augmentations=sol.augmentations,solver_cpu_s=dt,maximum_actual_missing=max(sol.missing),**cert)

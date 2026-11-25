@@ -128,6 +128,9 @@ def singleton_suffixes(plan,budgets):
     for i,needed in mandatory:saved.update(plan.suffix_dates[i,][-needed:])
     require(not remaining and len(saved)==permanent+temporary==best,"wrong arithmetic native frontier")
     certificate=() if last is None else tuple([i for i,needed in mandatory if i<last]+[last])
-    missing=plan.active_counts(saved)
+    missing=[];active=0
+    for t,b in enumerate(budgets):
+        active+=len(plan.perfect_groups.get(t,()))
+        missing.append(max(0,active-permanent)+min(b,len(plan.suffix_dates.get((t,),()))))
     require(all(a<=b for a,b in zip(missing,budgets,strict=True)),"infeasible closed-form cache")
     return Solution(frozenset(saved),certificate,tuple(missing),len(plan.perfect_groups)+len(plan.suffix_dates),0)

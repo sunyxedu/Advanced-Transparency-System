@@ -95,7 +95,11 @@ def solve(plan,budgets):
     witnesses=set(prices)
     union=permanent[prices[-1]] if prices else 0
     union+=sum(len(g) for dates,g in plan.suffix_dates.items() if any(i in witnesses for i in dates))
-    missing=plan.active_counts(keep)
+    missing=[a-min(best,p) for a,p in zip(actual,permanent,strict=True)]
+    for (dates,group),c in zip(sorted(plan.suffix_dates.items(),key=lambda row:(-len(row[0]),row[0][0])),constants,strict=True):
+        quantity=amount(best,c)
+        if quantity:
+            for t in dates:missing[t]-=quantity
     require(union-sum(budgets[i] for i in prices)==best_value and
             all(a<=b for a,b in zip(missing,budgets,strict=True)),"invalid original word/cut certificate")
     return Solution(frozenset(keep),tuple(prices),tuple(missing),len(ids)-1+len(plan.perfect_groups),0)
