@@ -136,8 +136,8 @@ def restore_columns(cfg,held,want,q,packet,*,approved_frames=None,resident=False
     start,finish,end = want
     require(0<=start<finish and (genesis_rebuild or e==start) and 0<len(fields)==finish-e
             and fields[-1][0]==end,"different requested contact")
-    if genesis_rebuild and start==0:
-        require(roll.state_digest(scope,state)==held,"unrelated genesis")
+    if start==0:
+        require(state==roll.genesis() and roll.state_digest(scope,state)==held,"unrelated genesis")
     target,flat = authorization(cfg,trust,cert,profile,link,(finish,end))
     require(target is not None,"enrolled catch-up requires source authorization")
     dates,frame_material,by_key = [],[],defaultdict(list)
@@ -304,7 +304,7 @@ def original_native_views(cfg,request,packet):
     from monotone_graph import Reader
     from shared_manifest_source import TAG,Carry,_payload,_histories,check_frame_chain
     tag,cert,old_tape,*body=packet
-    held,want,questions=request
+    held,want,questions=request[:3]
     trust=Trust(*cfg[0])
     new=[]
     restored=restore_columns(cfg,held,want,questions,[b"CGbulk01",cert,*body],approved_frames=new)
@@ -328,11 +328,42 @@ def original_native_views(cfg,request,packet):
     return [restored,rows]
 
 
+def unchanged(cfg,held,want,queries,packet):
+    _,state,old_entries,proofs,bodies,raw_side=packet
+    trust=Trust(*cfg[0]);scope=roll.context(trust)
+    a,b,end=want
+    require(roll.state_digest(scope,state)==held and a==b==state[1] and end==state[0],
+            "unrelated retained checkpoint")
+    if a==0: require(state==roll.genesis() and not queries,"noncanonical empty state")
+    roll.checked_peaks(state[0],state[3]);roll.checked_peaks(state[4],state[5]);roll.checked_peaks(a,state[-1])
+    certified={a:[end,fold(tuple(state[3])),state[4],state[5]]} if a else {}
+    earlier=sorted({q[0] for q in queries if q[0]<a})
+    require(len(earlier)==len(old_entries) and len(queries)==len(proofs),"wrong retained history evidence")
+    for i,(entry,path) in zip(earlier,old_entries,strict=True):
+        certified[i]=roll.old_entry(trust,held,state,i-1,entry,path)
+    hits=[]
+    for request,proof in zip(queries,proofs,strict=True):
+        i,t,raw,k,lo,hi,last=parse_request(request)
+        require(i in certified and list(certified[i][:2])==[t,raw],"wrong retained original raw pin")
+        hits.append(verify_query(certified[i][3],k,lo,hi,proof,latest=last))
+    positions=sorted({p for row in hits for p,_ in row})
+    require(len(positions)==len(bodies),"wrong retained body count")
+    returned=dict(zip(positions,bodies,strict=True))
+    if positions: verify_raw_records(end,certified[a][1],tuple(positions),tuple(bodies),tuple(raw_side))
+    else: require(not raw_side,"unused raw inclusion")
+    out=[]
+    for row in hits:
+        require(all(TreeHash.leaf(returned[p])==h for p,h in row),"incorrect old original body")
+        out.append([len(row),sha256(encode([[p,returned[p]] for p,_ in row])).digest()])
+    return [held,state,[],out,dict(source_receipts=0,external_links=0)]
+
+
 def receive(cfg,request,packet):
     require(len(request) in (3,4),"invalid contact request")
     held,want,queries = request[:3]
     if len(request)==4:
         require(len(cfg)>9 and request[3]==cfg[9],"wrong declared raw cache")
+    if packet[0]==b"CGstay01": return unchanged(cfg,held,want,queries,packet)
     if packet[0]==b"CGloc001":
         _,cert,tag,*fields=packet
         return restore_columns(cfg,held,want,queries,[tag,cert,*fields],resident=True)
