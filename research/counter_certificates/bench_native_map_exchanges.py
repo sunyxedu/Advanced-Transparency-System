@@ -10,13 +10,14 @@ from check_matched_vindex_pages import save_report
 from check_vindex_dated_storage import LARGE, OLD
 from check_vindex_lifetime_cache import NAMES
 from native_cache_exchange import improve
+from native_exchange_batches import improve_batch
 from native_point_cache_gain import Jobs, native_graph
 from packed_digit_runs import require
 from vindex_dated_plan import NativePlan
 from vindex_lifetime_cache import MAGIC, _Words, write_cache
 
 
-def run(case, core):
+def run(case, core, batch=False):
     os.sched_setaffinity(0, {core})
     area = OUT / FULL[case]
     plan = NativePlan(LARGE if case == "go" else OLD / NAMES[case] / "dated")
@@ -33,9 +34,10 @@ def run(case, core):
             old.close()
         previous = jobs.cost(seed)
         started = process_time()
-        cost, selected, stats = improve(jobs, seed)
+        method = improve_batch if batch else improve
+        cost, selected, stats = method(jobs, seed)
         seconds = process_time() - started
-        dest = area / f"exchanged-{mode}"
+        dest = area / (f"batched-exchange-{mode}" if batch else f"exchanged-{mode}")
         dest.mkdir(parents=True, exist_ok=True)
         write_cache(plan, dest / "cache", {ids[v] for v in selected}, [], [])
         require((dest / "cache").stat().st_size == (directory / "cache").stat().st_size,
@@ -58,5 +60,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("case")
     p.add_argument("--core", type=int, required=True)
+    p.add_argument("--batch", action="store_true")
     a = p.parse_args()
-    run(a.case, a.core)
+    run(a.case, a.core, a.batch)
