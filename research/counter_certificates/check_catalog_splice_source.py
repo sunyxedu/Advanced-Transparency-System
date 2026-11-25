@@ -41,7 +41,7 @@ OUT = Path('tmp/ordered-catalog-splice-2026-11-25')
 ZIP = zstandard.ZstdCompressor(level=3)
 MODES = ('splice','perfect','patricia','cartesian','avl','avl-runs','avl-batched')
 DIRECT = tuple('published-'+m for m in MODES)
-SINGLE = tuple('single-'+m for m in MODES if m != 'perfect')
+SINGLE = tuple('single-'+m for m in MODES if m != 'perfect')+('single-cap2','single-cap4')
 
 
 def collect(case):
