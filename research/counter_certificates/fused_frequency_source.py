@@ -2,7 +2,6 @@
 
 from bisect import bisect_left
 from collections import defaultdict
-from dataclasses import dataclass
 from pathlib import Path
 from struct import pack
 import sys
@@ -29,22 +28,19 @@ import shared_window_genesis_head as signed_head
 from vindex_history import verify_raw_records
 
 
-def births(old,groups,cut):
-    group_keys={k for k,_ in groups}
+def birth_sidecar(old_root,group_keys,proof):
+    group_keys=set(group_keys)
     names=set(group_keys)
     ops=[]
-    if groups:
-        tag,actions,proof,*_=decode(cut)
-        require(tag==b'IncUpd01' and len(actions)==len(groups),'wrong current reference update')
-        if proof:
-            root,_=_decode([old.births],proof)[0]
-            stack=[(root,False)]
-            while stack:
-                v,done=stack.pop()
-                if done:ops.append(None)
-                elif v.left is None:
-                    names.update((v.head.lo[0],v.head.hi[0]));ops.append(v.head)
-                else:stack.extend(((v,True),(v.right,False),(v.left,False)))
+    if proof:
+        root,_=_decode([old_root],proof)[0]
+        stack=[(root,False)]
+        while stack:
+            v,done=stack.pop()
+            if done:ops.append(None)
+            elif v.left is None:
+                names.update((v.head.lo[0],v.head.hi[0]));ops.append(v.head)
+            else:stack.extend(((v,True),(v.right,False),(v.left,False)))
     extra=sorted(names-group_keys)
     indices={k:j for j,k in enumerate(sorted(names))}
     data=bytearray(pack('>I',len(extra)))
@@ -57,6 +53,14 @@ def births(old,groups,cut):
             if v.n>1:data.extend(pack('>I',indices[v.hi[0]]))
             data.extend(v.body)
     return bytes(data)
+
+
+def births(old,groups,cut):
+    proof=b''
+    if groups:
+        tag,actions,proof,*_=decode(cut)
+        require(tag==b'IncUpd01' and len(actions)==len(groups),'wrong current reference update')
+    return birth_sidecar(old.births,(k for k,_ in groups),proof)
 
 
 def fixture(case,records,labels,dates,policy):
