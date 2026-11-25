@@ -85,10 +85,13 @@ def measure(leaves,schedule,mode,expected):
     return elapsed*1e-9,joins
 
 
-def bench(case,rounds,core,bounded):
+def bench(case,rounds,core,bounded,modes):
     leaves,schedule,arms = inputs(case)
     if bounded:
         arms['bounded8'] = decode((Path('tmp/bounded-macro-publisher-2026-11-25/8')/case/'authorized.cbor').read_bytes())
+    if modes:
+        require(len(modes) == len(set(modes)) and set(modes) <= arms.keys(),'unknown or duplicated comparison arm')
+        arms = {k:arms[k] for k in modes}
     samples = {k:[] for k in arms}
     joins = {}
     rng = Random(9162)
@@ -103,7 +106,10 @@ def bench(case,rounds,core,bounded):
                 samples[k].append(elapsed)
     report = dict(case=case,occurrences=len(leaves),true_publications=len(schedule),rounds=rounds,cpu=core,
                   native_joins=joins,median_cpu_s={k:median(v) for k,v in samples.items()},samples=samples)
-    save_report(OUT/case/('paired-bounded-publisher.json' if bounded else 'paired-publisher.json'),report)
+    file = 'paired-bounded-publisher.json' if bounded else 'paired-publisher.json'
+    if modes:
+        file = 'paired-'+'-'.join(modes)+'.json'
+    save_report(OUT/case/file,report)
     print(case,joins,report['median_cpu_s'],flush=True)
 
 
@@ -112,9 +118,10 @@ if __name__ == '__main__':
     cli.add_argument('cases',nargs='+')
     cli.add_argument('--rounds',type=int,default=5)
     cli.add_argument('--with-bounded',action='store_true')
+    cli.add_argument('--modes',nargs='+',choices=['perfect','splice','posting','reused-posting','local-cap1','bounded8'])
     cli.add_argument('--core',type=int,default=min(os.sched_getaffinity(0)))
     args = cli.parse_args()
     require(args.core in os.sched_getaffinity(0) and args.rounds >= 1,'invalid CPU or round count')
     os.sched_setaffinity(0,{args.core})
     for case in args.cases:
-        bench(case,args.rounds,args.core,args.with_bounded)
+        bench(case,args.rounds,args.core,args.with_bounded or 'bounded8' in (args.modes or ()),args.modes)
