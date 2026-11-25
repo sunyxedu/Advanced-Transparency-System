@@ -44,9 +44,9 @@ def exhaustive():
     return count, pools
 
 
-def native_family(height, epochs):
+def native_family(height, epochs, area=AREA):
     d = 1 << height
-    folder = AREA / f"{height}-{epochs}"
+    folder = area / f"{height}-{epochs}"
     folder.mkdir(parents=True, exist_ok=True)
     src = folder / "original"
     keys = [format(i, f"0{height}b").encode() for i in range(d)]

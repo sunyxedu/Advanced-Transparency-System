@@ -6,10 +6,11 @@ import json
 import os
 from pathlib import Path
 from statistics import median
+from tempfile import TemporaryDirectory
 from time import process_time
 
 from bench_vindex_dated_storage import workload
-from check_lifetime_query_chains import AREA as FAMILY, native_family
+from check_lifetime_query_chains import native_family
 from check_vindex_dated_storage import LARGE, OLD
 from check_vindex_lifetime_cache import AREA, NAMES, quantiles
 from lifetime_cache_frontier import cache_certificate, minimum_cache, missing_counts
@@ -50,8 +51,9 @@ def brute():
             require(exact<=relaxed and worst==expected and (exact==relaxed)==all(a<=b for a,b in zip(worst,budgets)),
                     "dual partition lost a minimum cache or misstated its sufficient condition")
             cases += 1
-    native_family(2,2)
-    plan = NativePlan(FAMILY/"2-2"/"original")
+    with TemporaryDirectory() as directory:
+        native_family(2,2,area=Path(directory))
+        plan = NativePlan(Path(directory)/"2-2"/"original")
     pins,rows,periods = native_lifetimes(plan)
     demands = all_name_demand(plan)
     all_costs = {}

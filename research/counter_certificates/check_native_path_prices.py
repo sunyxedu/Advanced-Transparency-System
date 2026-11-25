@@ -2,8 +2,10 @@
 
 from itertools import product
 from random import Random
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from check_lifetime_query_chains import AREA, native_family
+from check_lifetime_query_chains import native_family
 from native_path_prices import path_prices, permutation_prices
 from native_query_coverage import Marginals, all_name_demand
 from vindex_dated_plan import NativePlan
@@ -11,8 +13,9 @@ from vindex_lifetime_cache import native_lifetimes
 
 
 def test():
-    native_family(2,2)
-    plan=NativePlan(AREA/"2-2"/"original")
+    with TemporaryDirectory() as directory:
+        native_family(2,2,area=Path(directory))
+        plan=NativePlan(Path(directory)/"2-2"/"original")
     pins,rows,_=native_lifetimes(plan)
     demand=all_name_demand(plan)
     rng=Random(28694)
