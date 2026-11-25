@@ -5,9 +5,22 @@ import json
 
 from authenticated_merge_ranks import Merge, Sequence, split_token, token, verify_refutation, verify_window
 from packed_digit_runs import require
+from rfc_catalog_query import inclusion_path, verify_inclusion
+from ct_cold_disclosure import TreeHash
+from universal_posting_append import make, open_old
 
 
 def main():
+    # This genuine four-leaf root has a leftmost membership proof that also
+    # verifies when an untrusted transport calls the opaque right half one leaf.
+    ps=[3,6,9,12]
+    old=Sequence(p.to_bytes(8,'big') for p in ps)
+    leaf=TreeHash.leaf(old.rows[0])
+    path=inclusion_path(old.cut,0)
+    for guessed in (3,4):
+        verify_inclusion(guessed,0,leaf,old.pin[1],path)
+    certificate=make(old.cut,ps,1,counted=True)
+    require(open_old(old.pin[1],0,16,certificate).known_count==4,'wrong registered source count')
     options=((),(b'a',),(b'b',),(b'a',b'a'),(b'a',b'b'),(b'b',b'b'))
     views=cuts=correct=wrong=honest_refutations=wrong_partition=0
     for raw in product(options,repeat=3):
@@ -71,6 +84,7 @@ def main():
                     require(proof[1]==2 and not proof[2],'invalid identifier needed source guards')
                 wrong+=1
     print(json.dumps(dict(views=views,cuts=cuts,correct_boundaries=correct,wrong_partitions_rejected=wrong_partition,
+                          identical_genuine_membership_accepted_counts=[3,4],certified_native_count=4,
                           correct_rows_unrefutable=honest_refutations,malformed_rows_refuted=wrong)))
 
 
