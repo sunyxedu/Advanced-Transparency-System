@@ -59,20 +59,20 @@ def execute(case,n,threads,negative):
     print(case,n,'execute',stats,'controls',prior,flush=True)
 
 
-def prove(case,n,threads):
+def prove(case,n,threads,*,adapter=source):
     require(case=='sabre' and n==16,'only the approved Sabre16 stock proof is in this experiment')
-    job=source.prepare(case,n);folder=source.AREA/(case+str(n))
+    job=adapter.prepare(case,n);folder=adapter.AREA/(case+str(n))
     require((folder/'input').read_bytes()==job.job and (folder/'journal').read_bytes()==job.expected,'first execute the final approved image')
     dest=folder/'receipt';pending=folder/'receipt.pending'
     with (folder/'proof.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
         if dest.exists():
-            require(source.stock_journal(dest)==job.expected,'existing stock backward receipt invalid');return
+            require(adapter.stock_journal(dest)==job.expected,'existing stock source receipt invalid');return
         if not pending.exists():
-            stats=stock(['prove',source.PROGRAM,folder/'input',pending,'succinct',job.original.parent],folder,'prove',threads)
+            stats=stock(['prove',adapter.PROGRAM,folder/'input',pending,'succinct',job.original.parent],folder,'prove',threads)
             stats.update(affinity=sorted(os.sched_getaffinity(0)),parent_sha256=sha256(job.original.parent.read_bytes()).hexdigest())
             save(folder/'proof.json',stats)
-        require(source.stock_journal(pending)==job.expected,'unresolved or different original source statement')
+        require(adapter.stock_journal(pending)==job.expected,'unresolved or different original source statement')
         pending.replace(dest)
     print('resolved',case,n,dest.stat().st_size,sha256(dest.read_bytes()).hexdigest(),flush=True)
 
