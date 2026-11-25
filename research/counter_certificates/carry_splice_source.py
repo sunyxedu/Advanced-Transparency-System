@@ -103,8 +103,11 @@ def source(trust, receipt, host, note, packet, queries):
         raw_roots.append(raw.fold(tuple(d for _,d in stack)))
     groups = [[] for _ in dates]
     incidences = count = 0
+    routes = set()
     for k,ps in names.items():
         rk = route(k)
+        require(rk not in routes, 'colliding literal source routes')
+        routes.add(rk)
         i = 0
         while i < len(ps):
             e = bisect_right(dates,ps[i])
@@ -161,18 +164,31 @@ def answer(src, queries):
     return [[(p,src.bodies[p]) for p in hits] for hits in requested(src.names,queries,src.dates)]
 
 
-def opened_queries(roots, requests, cuts, expected):
-    """Consume the original optional catalogue and raw multiproofs using only the newly derived roots."""
+def read_enrolled(roots, requests, cuts, records):
+    """The roots are separately retained from a successful original CARRY enrollment."""
     table = {t:(raw,heads) for t,raw,_,heads in roots}
-    require(len(cuts) == len(requests) == len(expected),'wrong splice query opening count')
-    for q,(cut,sides),answer in zip(requests,cuts,expected,strict=True):
+    require(len(cuts) == len(requests),'wrong splice query opening count')
+    claims, hashes = [],{}
+    for q,(cut,sides) in zip(requests,cuts,strict=True):
         t,key,lo,hi,last = q
+        require(type(t) is int and t in table and key_bytes(key) and type(lo) is int and type(hi) is int and
+                0 <= lo <= hi <= t and type(last) is bool, 'unrelated enrolled historical window')
         root,pins = table[t]
         found = verify_query(pins,key,lo,hi,cut,latest=last)
-        require(tuple(found) == tuple((p,TreeHash.leaf(v)) for p,v in answer),'different historical catalogue output')
+        for p,h in found:
+            require(hashes.setdefault(p,h) == h,'conflicting original raw position')
         require(type(sides) is bytes and len(sides)%32 == 0,'invalid native raw frontier')
+        claims.append((t,root,[p for p,_ in found],sides))
+    require(len(records) == len(hashes) and all(type(v) is bytes for v in records), 'different original output population')
+    payloads = dict(zip(sorted(hashes),records,strict=True))
+    require(all(TreeHash.leaf(v) == hashes[p] for p,v in payloads.items()), 'incorrect actual returned record')
+    results = []
+    for t,root,positions,sides in claims:
+        answer = [(p,payloads[p]) for p in positions]
         if answer:
-            verify_raw_records(t,root,tuple(p for p,_ in answer),tuple(v for _,v in answer),
+            verify_raw_records(t,root,tuple(positions),tuple(v for _,v in answer),
                                tuple(sides[i:i+32] for i in range(0,len(sides),32)))
         else:
-            require(not sides,'unexpected raw words for empty answer')
+            require(not sides,'unused raw words for empty answer')
+        results.append(answer)
+    return results
