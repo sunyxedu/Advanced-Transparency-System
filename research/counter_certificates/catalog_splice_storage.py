@@ -1,7 +1,9 @@
 """Bit-packed exact historical catalogue rows with common original leaves and old-root addressing."""
 
 from functools import cached_property
+import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from catalog_splice_epoch import peak_sizes
 from native_parent_words import present
@@ -28,10 +30,18 @@ def write_common(path, leaves, raw_hashes, calendar, *, embed_raw=True):
         require(v.head.n == 1 and v.head.body == raw_hashes[p], 'different shared raw source leaf')
         keys.append(by_name[k])
         positions.append(p)
-    return _write(path,COMMON,[len(leaves),len(raw_hashes),embed_raw],{
+    sections = {
         'names':(b''.join(names),[]), 'offset':_packed(offsets), 'keys':_packed(keys), 'positions':_packed(positions),
         'raw':(b''.join(raw_hashes) if embed_raw else b'',[]), 'raw_dates':_packed(t for t,_ in calendar),
-        'occ_dates':_packed(n for _,n in calendar)})
+        'occ_dates':_packed(n for _,n in calendar)}
+    with NamedTemporaryFile(dir=path.parent,prefix='.'+path.name,delete=False) as stream:
+        tmp = Path(stream.name)
+    try:
+        size = _write(tmp,COMMON,[len(leaves),len(raw_hashes),embed_raw],sections)
+        os.replace(tmp,path)
+        return size
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 class Writer:

@@ -10,6 +10,7 @@ from pathlib import Path
 from struct import pack
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from time import process_time
 from types import SimpleNamespace
 
@@ -77,16 +78,21 @@ def collect(case):
 
 
 def raw_files(out,rows,digests,root):
-    with (out/'raw.frames').open('wb') as f:
-        store = SourceValues(out)
-        try:
-            for body,d in zip(rows,digests,strict=True):
-                store.append(f.tell(),d)
-                f.write(pack('>I',len(body))+body)
-            require(store.root() == root, 'physical input store has a different original root')
-        finally:
-            store.close()
-    return sum((out/f).stat().st_size for f in ('raw.frames','raw.offsets','raw.perfect'))
+    files = ('raw.frames','raw.offsets','raw.perfect')
+    with TemporaryDirectory(dir=out,prefix='.source-') as name:
+        pending = Path(name)
+        with (pending/'raw.frames').open('wb') as f:
+            store = SourceValues(pending)
+            try:
+                for body,d in zip(rows,digests,strict=True):
+                    store.append(f.tell(),d)
+                    f.write(pack('>I',len(body))+body)
+                require(store.root() == root, 'physical input store has a different original root')
+            finally:
+                store.close()
+        for f in files:
+            os.replace(pending/f,out/f)
+    return sum((out/f).stat().st_size for f in files)
 
 
 def read_query(trust,request,packet):
