@@ -98,6 +98,17 @@ class RawPlan:
             a,b=rs[0] if len(rs)==1 else (None,None)
             yield i,h,a,b,rs
 
+    def preimage(self,i,records):
+        """Exact SHA-256 input at a canonical or alias ID, for cross-domain equality audits."""
+        i=self.canon[i];a=self._first[i];w=self._size[i];t=self.birth[i]
+        if w==1:return b"\0"+records[a]
+        k=1<<((w-1).bit_length()-1)
+        def word(s,n):
+            idx=(self.perfect_count+self.spine_starts[t]+suffix_address(self.dates[t],s,n)
+                 if n&(n-1) else perfect_address(s+n,n.bit_length()-1))
+            return self.values[idx]
+        return b"\1"+word(a,k)+word(a+k,w-k)
+
     def active_counts(self,kept=()):
         saved=set(kept);E=len(self.dates)
         totals=[0]*(E+1)
