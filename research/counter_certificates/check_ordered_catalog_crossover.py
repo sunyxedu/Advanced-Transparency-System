@@ -18,7 +18,7 @@ from external_prefix_caps import decode,encode
 from mapper_directory_service import original_frames
 from multihead_repair_receiver import best_transport
 from ordered_catalog_cold_crossover import best,cold
-from ordered_catalog_receipt import query_packet
+from ordered_catalog_receipt import digest,query_packet,verify_query
 from original_extension_indexes import build_case
 from packed_digit_runs import require
 import shared_window_genesis as genesis
@@ -141,8 +141,11 @@ def run(action):
             if (local/'bplus.json').exists():
                 profile['bplus']=json.loads((local/'bplus.json').read_bytes())['bplus']
             direct=query_packet(data.heads[epoch-1],key,lo,hi,latest=last)
-            sent=[data.raw[p] for p in ps]
-            conditioned=derived.query(data.heads[epoch-1],key,lo,hi,ps[-1] if last and ps else None,
+            found=verify_query([digest(root) for root in data.heads[epoch-1]],key,lo,hi,direct,latest=last)
+            sent=[data.raw[p] for p,_ in found]
+            require([p for p,_ in found]==ps and [h for _,h in found]==[TreeHash.leaf(v) for v in sent],
+                    'ordinary authenticated search changed the full original result')
+            conditioned=derived.query(data.heads[epoch-1],key,lo,hi,found[-1][0] if last and found else None,
                                       [TreeHash.leaf(body) for body in sent])
             forms=[(b'OCdirect',direct),(b'OCknown1',conditioned)]
             # Exact sufficient break-even in the separable wire (8 framing
