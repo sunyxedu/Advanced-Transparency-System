@@ -330,3 +330,14 @@ def read(pin,raw_date,key,lo,hi,wire,records,*,latest=False):
         h=branch(name,body,h,other) if key<name else branch(name,body,other,h)
     require(h==pin.root,'incorrect authenticated historical root')
     return ps
+
+
+def checkpoint(pin,raw_date,raw_root,policy):
+    require(type(raw_date) is int and pin.through<=raw_date<1<<64 and is_hash(raw_root) and is_hash(policy),
+            'invalid original checkpoint attachment')
+    return hashed(b'WTrHist1',word(raw_date),raw_root,policy,pin.seal())
+
+
+def read_attached(accepted,pin,raw_date,raw_root,policy,key,lo,hi,wire,records,*,latest=False):
+    require(accepted==checkpoint(pin,raw_date,raw_root,policy),'wrong old original release or map')
+    return read(pin,raw_date,key,lo,hi,wire,records,latest=latest)
