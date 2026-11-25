@@ -77,7 +77,8 @@ def confirm(case,q,packet,name,folder,want):
     require(child.returncode==0,'detached custody failure for '+name+': '+child.stderr.decode(errors='replace')[-800:])
     got=decode(child.stdout)
     require(got==want,'old signed receipt gave different original query answers')
-    return dict(bytes=len(packet),sha256=sha256(packet).hexdigest(),isolated_check_seconds=perf_counter()-t,
+    return dict(bytes=len(packet),round_trip_bytes=len(packet)+len(encode(q)),
+                sha256=sha256(packet).hexdigest(),isolated_check_seconds=perf_counter()-t,
                 answers_sha256=sha256(encode(got)).hexdigest())
 
 
@@ -164,6 +165,10 @@ def run(action):
                                           source_proof_cbor=proof_bytes,context_receipt=len(receipt),
                                           separate_receipt_bytes=len(packed_receipt),
                                           alternatives={tag:size for size,tag,_,_,_ in choices})
+        profile['public_request_bytes']=len(encode(q))
+        for arm in ('raw','carry','bplus','catalogue'):
+            if arm in profile:
+                profile[arm]['round_trip_bytes']=profile['public_request_bytes']+profile[arm]['bytes']
         (local/(action+'.json')).write_text(json.dumps(profile,indent=2)+'\n')
         rows.append(profile)
         print(name,[(k,profile[k]['bytes']) for k in ('raw','carry','bplus','catalogue') if k in profile],flush=True)
