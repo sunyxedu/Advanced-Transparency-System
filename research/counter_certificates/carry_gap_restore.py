@@ -329,7 +329,10 @@ def original_native_views(cfg,request,packet):
 
 
 def receive(cfg,request,packet):
-    held,want,queries = request
+    require(len(request) in (3,4),"invalid contact request")
+    held,want,queries = request[:3]
+    if len(request)==4:
+        require(len(cfg)>9 and request[3]==cfg[9],"wrong declared raw cache")
     if packet[0]==b"CGloc001":
         _,cert,tag,*fields=packet
         return restore_columns(cfg,held,want,queries,[tag,cert,*fields],resident=True)
