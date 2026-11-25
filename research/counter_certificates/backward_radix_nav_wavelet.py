@@ -1,5 +1,6 @@
 """A complete historical slot wavelet matrix for the bounded binary-height regime."""
 
+from bisect import bisect_left
 from functools import lru_cache
 from struct import Struct
 
@@ -89,8 +90,15 @@ class WaveletNavigation:
             raise ValueError("incorrect wavelet file size")
         self.zeros = []
         self.samples = {}
+        self.rank_tables = [] if indexed else None
         self._block = lru_cache(maxsize=cache_lists)(self._read_block)
         for level in range(self.height):
+            if indexed:
+                start = HEADER.size + level*self.level_bytes
+                packed = source.read(start,self.directory_bytes)
+                ones = [int.from_bytes(packed[i:i+self.addr],"little") for i in range(0,len(packed),self.addr)]
+                zero = [min(self.count,i*self.step)-v for i,v in enumerate(ones)]
+                self.rank_tables.append((zero,ones))
             if self._count(level,0):
                 raise ValueError("invalid initial wavelet rank")
             total = self._count(level,self.blocks)
@@ -108,6 +116,8 @@ class WaveletNavigation:
         self.startup_reads, self.startup_bytes = source.calls, source.bytes
 
     def _count(self, level, boundary):
+        if self.rank_tables is not None:
+            return self.rank_tables[level][1][boundary]
         pos = HEADER.size + level * self.level_bytes + boundary * self.addr
         return self.source.number(pos,self.addr)
 
@@ -132,20 +142,30 @@ class WaveletNavigation:
         if index is not None:
             left = index.rank(rank - 1) * self.width
             right = min(right,left + self.width)
-        while right - left > 1:
-            mid = (left + right) // 2
-            ones = self._count(level,mid)
-            prev = ones if bit else min(self.count,mid*self.step) - ones
-            if prev < rank:
-                left = mid
-            else:
-                right = mid
+        if self.rank_tables is not None:
+            left = bisect_left(self.rank_tables[level][bit],rank,left+1,right+1)-1
+        else:
+            while right - left > 1:
+                mid = (left + right) // 2
+                ones = self._count(level,mid)
+                prev = ones if bit else min(self.count,mid*self.step) - ones
+                if prev < rank:
+                    left = mid
+                else:
+                    right = mid
         word, prev = self._block(level,left)
         if not bit:
             prev = left*self.step - prev
             real = min(self.step,self.count - left*self.step)
             word ^= (1 << real) - 1
         return left*self.step + select_bit(word,rank-prev-1)
+
+    def _global(self, index, depth, group):
+        for level in range(depth - 1,-1,-1):
+            bit = (group >> (depth - level - 1)) & 1
+            rank = index - (self.zeros[level] if bit else 0) + 1
+            index = self._select(level,bit,rank)
+        return index + 1
 
     def previous(self, end, z, group):
         lo, hi = 0, end
@@ -159,32 +179,72 @@ class WaveletNavigation:
                 lo, hi = lo - a, hi - b
             if lo == hi:
                 return 0
-        index = hi - 1
-        for level in range(depth - 1,-1,-1):
-            bit = (group >> (depth - level - 1)) & 1
-            rank = index - (self.zeros[level] if bit else 0) + 1
-            index = self._select(level,bit,rank)
-        return index + 1
+        return self._global(hi-1,depth,group)
+
+    def slot_at(self, seq):
+        if not 1 <= seq <= self.count:
+            raise ValueError("unknown original state row")
+        index = seq - 1
+        value = 0
+        for level in range(self.height):
+            block, bit = divmod(index,self.step)
+            word, prev = self._block(level,block)
+            selected = (word >> bit) & 1
+            ones = prev + (word & ((1 << bit) - 1)).bit_count()
+            index = self.zeros[level]+ones if selected else index-ones
+            value = (value << 1) | selected
+        return value
+
+    def slots_at(self, seq):
+        if not 0 <= seq <= self.count:
+            raise ValueError("unknown original state row")
+        if not seq:
+            return 0
+        lo, hi, value = 0, seq, 0
+        for level in range(self.height):
+            a, b = self._ones(level,lo), self._ones(level,hi)
+            value <<= 1
+            if b > a:
+                lo, hi = self.zeros[level]+a, self.zeros[level]+b
+                value |= 1
+            else:
+                lo, hi = lo-a, hi-b
+        return value + 1
 
     def lookup(self, row):
         if not (1 <= row.seq <= self.count and 0 <= row.slot < row.slots <= self.slots):
             raise ValueError("row outside the wavelet history")
-        result = []
-        for z, bits in digit_layout(row.slots, self.profile):
-            base = (row.slot >> (z + bits)) << bits
-            own = digit(row.slot,z,bits)
-            values = [0] * (1 << bits)
-            if row.seq > 1:
-                for child in range(min(len(values), ((row.slots-1) >> z)+1-base)):
-                    if child != own:
-                        values[child] = self.previous(row.seq-1,z,base+child)
-            result.append(values)
+        layout = digit_layout(row.slots,self.profile)
+        result = [[0]*(1 << bits) for _,bits in layout]
+        current = (0,0,row.seq-1)
+        for j in range(len(layout)-1,-1,-1):
+            z,bits = layout[j]
+            if current is None or current[1] == current[2] or z >= self.height:
+                break
+            parts = [current]
+            for level in range(max(0,self.height-z-bits), self.height-z):
+                children = []
+                for prefix,lo,hi in parts:
+                    a,b = self._ones(level,lo),self._ones(level,hi)
+                    if lo-a < hi-b:
+                        children.append((2*prefix,lo-a,hi-b))
+                    if a < b:
+                        children.append((2*prefix+1,self.zeros[level]+a,self.zeros[level]+b))
+                parts = children
+            own = row.slot >> z
+            current = None
+            for prefix,lo,hi in parts:
+                if prefix == own:
+                    current = (prefix,lo,hi)
+                else:
+                    result[j][digit(prefix,0,bits)] = self._global(hi-1,self.height-z,prefix)
         return result
 
     def stats(self):
         return dict(file_bytes=self.source.size, codec="wavelet", binary_heights=self.height,
                     indexed_streams=len(self.samples), samples=sum(i.size for i in self.samples.values()),
                     prefix_entries=sum(len(i.prefixes) for i in self.samples.values()),
+                    preloaded_rank_counters=0 if self.rank_tables is None else 2*self.height*(self.blocks+1),
                     startup_reads=self.startup_reads, startup_bytes=self.startup_bytes,
                     query_reads=self.source.calls-self.startup_reads, query_bytes=self.source.bytes-self.startup_bytes,
                     block_cache=self._block.cache_info().currsize)

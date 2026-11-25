@@ -105,6 +105,8 @@ def exact(directory):
                 with FrozenNavigation.open(path, indexed=indexed, access=access) as frozen:
                     for row, truth in zip(bank, expected, strict=True):
                         assert nav.lookup(row) == frozen.lookup(row) == truth
+                        assert nav.slot_at(row.seq) == frozen.slot_at(row.seq) == row.slot
+                        assert nav.slots_at(row.seq) == frozen.slots_at(row.seq) == row.slots
                         work["old_tables"] += 1
                     for _ in range(75):
                         i = rng.randrange(len(bank))

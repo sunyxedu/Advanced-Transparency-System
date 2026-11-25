@@ -43,6 +43,40 @@ class Geometry:
 
 
 class Queries:
+    def _slot_at(self, seq, maximum):
+        if not 1 <= seq <= self.count:
+            raise ValueError("unknown original state row")
+        prefix = 0
+        if self.geometry.absolute:
+            for z, bits in reversed(digit_layout(self.slots, self.geometry.profile)):
+                if z >= self.height:
+                    continue
+                base = prefix << bits
+                valid = min(1 << bits, ((self.slots - 1) >> z) + 1 - base)
+                for child in range(valid - 1, -1, -1):
+                    post = self._posting(z, self.geometry.width, base + child)
+                    after = post.rank(seq)
+                    if after and (maximum or after != post.rank(seq - 1)):
+                        prefix = base + child
+                        break
+                else:
+                    raise ValueError("missing absolute source position")
+            return prefix
+        at = seq
+        for z in range(self.height - 1,-1,-1):
+            left = self._posting(z,z+1,2*prefix)
+            ones_left = left.rank(at)
+            right = at > ones_left if maximum else ones_left == left.rank(at-1)
+            at = at-ones_left if right else ones_left
+            prefix = 2*prefix + int(right)
+        return prefix
+
+    def slot_at(self, seq):
+        return self._slot_at(seq,False)
+
+    def slots_at(self, seq):
+        return 0 if seq == 0 else self._slot_at(seq,True) + 1
+
     def _lift(self, z, group, rank):
         while rank and z < self.height:
             upper = self.geometry.step[z]
