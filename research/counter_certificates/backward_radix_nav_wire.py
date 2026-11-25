@@ -15,6 +15,7 @@ from backward_radix_nav_posts import Block, Samples
 HEADER = Struct(">8sBBBQQB")
 MAGIC = b"BRNAV001"
 DIRECT_MAGIC = b"BRDIR001"
+BATCH_MAGIC = b"SpClk001"
 IDENTITY, PACKED, ELIAS_FANO = range(3)
 
 
@@ -129,10 +130,12 @@ def writer_lists(nav):
             yield from nav.lists[z, upper]
 
 
-def write(nav, path, *, format="auto"):
+def write(nav, path, *, format="auto", batch_clock=False):
     from backward_radix_nav_wavelet import eligible, estimate, write as write_wavelet
     if format not in ("auto", "postings", "wavelet"):
         raise ValueError("unknown navigation export format")
+    if batch_clock and (format != "postings" or nav.geometry.absolute):
+        raise ValueError("batch-prefix clocks require relative posting lists")
     path = Path(path)
     addr = bytes_for(nav.count)
     size = count = 0
@@ -159,7 +162,7 @@ def write(nav, path, *, format="auto"):
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as file:
         name = file.name
         try:
-            magic = DIRECT_MAGIC if nav.geometry.absolute else MAGIC
+            magic = BATCH_MAGIC if batch_clock else DIRECT_MAGIC if nav.geometry.absolute else MAGIC
             file.write(HEADER.pack(magic, nav.geometry.profile, nav.geometry.exponent,
                                    nav.geometry.width, nav.count, nav.slots, width))
             file.seek(HEADER.size + (count + 1) * width)
@@ -341,11 +344,12 @@ class FrozenNavigation(Queries):
             source.close()
             raise
 
-    def __init__(self, source, indexed, cache_lists):
+    def __init__(self, source, indexed, cache_lists, *, batch_clock=False):
         self.source = source
         magic, profile, exponent, w, self.count, self.slots, self.offset_width = HEADER.unpack(source.read(0, HEADER.size))
-        if (magic not in (MAGIC, DIRECT_MAGIC) or self.slots > self.count or not 1 <= self.offset_width <= 8 or
-                not 2 <= w <= 64 or self.count >= 1 << w):
+        valid_magic = (BATCH_MAGIC,) if batch_clock else (MAGIC, DIRECT_MAGIC)
+        if (magic not in valid_magic or (not batch_clock and self.slots > self.count) or not 1 <= self.offset_width <= 8 or
+                not 2 <= w <= 64 or self.count >= 1 << w or self.slots >= 1 << w):
             raise ValueError("invalid navigation header")
         self.geometry = Geometry(profile, exponent, w, magic == DIRECT_MAGIC)
         self.height = max(0, self.slots - 1).bit_length()
