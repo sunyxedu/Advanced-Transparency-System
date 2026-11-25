@@ -156,7 +156,9 @@ class RawPlan:
 
     def solve(self,budgets,*,method="auto"):
         from raw_rfc_laminar_flow import solve,singleton_suffixes
-        require(method in ("auto","flow","singleton"),"unknown raw optimization method")
+        require(method in ("auto","flow","sweep","singleton"),"unknown raw optimization method")
         if method=="singleton" or method=="auto" and all(len(d)==1 for d in self.suffix_dates):
             return singleton_suffixes(self,budgets)
-        return solve(self,budgets)
+        if method=="flow":return solve(self,budgets)
+        from raw_rfc_laminar_sweep import solve as sweep
+        return sweep(self,budgets)

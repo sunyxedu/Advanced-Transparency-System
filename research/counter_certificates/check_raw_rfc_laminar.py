@@ -57,7 +57,7 @@ def exhaustive(rows,dates,panels):
         best=min(m.bit_count() for m in available)
         dual=max((len(set().union(*(at[i] for i in range(len(dates)) if mask&(1<<i))))
                   -sum(caps[i] for i in range(len(dates)) if mask&(1<<i))) for mask in range(1<<len(dates)))
-        require(best==dual==len(solution.kept)==len(p.solve(caps).kept),"incorrect original primal or date certificate")
+        require(best==dual==len(solution.kept)==len(p.solve(caps).kept)==len(p.solve(caps,method="sweep").kept),"incorrect original primal or date certificate")
         require(len(set().union(*(at[i] for i in solution.certificate)))-sum(caps[i] for i in solution.certificate)==best,
                 "bad explicit certificate")
     return len(panels)
