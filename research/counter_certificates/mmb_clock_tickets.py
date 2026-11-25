@@ -136,7 +136,8 @@ class Coloring:
         self.colors={}
         self.maximum=0
         buckets=defaultdict(list)
-        for b in range(1,through+1):
+        self.planned_until=(1<<(through+1).bit_length())-2 if phases and through else through
+        for b in range(1,self.planned_until+1):
             phase=(b+1).bit_length()-1 if phases else 0
             for ticket in outward(b,local):
                 a,end,v=ticket

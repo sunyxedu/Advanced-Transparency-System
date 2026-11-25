@@ -1,7 +1,6 @@
 """Joint old-register and fresh chronological cuts for native forward and double-bag MMBs."""
 
 from hashlib import sha256
-from math import log2
 
 from double_mmb_proofs import keccak256
 from mmb_clock_tickets import birth,changes,dependencies,fixed,live,lowbit
@@ -173,7 +172,7 @@ def jump_plan(m,n):
     return old,new,roots,refine(m,n,wanted),len(found)
 
 
-def evaluate(profile,m,n,pin,old,roots,frontier,fresh):
+def evaluate(profile,m,n,pin,old,roots,frontier,fresh,*,observed=None):
     require(len(fresh)==len(frontier) and all(type(v) is bytes and len(v)==32 for v in fresh),
             'wrong fresh frontier length')
     cache=dict(old)
@@ -189,4 +188,5 @@ def evaluate(profile,m,n,pin,old,roots,frontier,fresh):
         return cache[v]
     values={v:visit(v) for v in roots}
     require(profile.root(values[(1,n+1,1)])==pin,'inconsistent proposed actual native root')
+    if observed is not None:observed.update(cache)
     return values
