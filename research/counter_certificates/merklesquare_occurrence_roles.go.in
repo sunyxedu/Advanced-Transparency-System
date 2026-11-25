@@ -1,0 +1,490 @@
+package main
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"math/bits"
+	"os"
+	"reflect"
+	"sort"
+	"time"
+
+	"github.com/ucbrise/MerkleSquare/core"
+)
+
+type original struct {
+	Key, Leaf []byte
+	RawPos    uint64
+}
+type cut struct {
+	RawEnd  int
+	N       uint32
+	RawRoot []byte
+}
+type question struct {
+	Epoch, Lo, Hi int
+	Key           []byte
+	Latest        bool
+}
+type claim struct {
+	Pos        uint32
+	Value, Sig []byte
+}
+type answer struct {
+	Kind        string
+	Start       uint32
+	Proof       []byte
+	Hits        []claim
+	Master      *claim `json:",omitempty"`
+	MasterProof []byte `json:",omitempty"`
+}
+type trial struct {
+	Q      question
+	A      answer
+	Head   core.Digest
+	Signed bool
+}
+type request struct {
+	Entries     []original
+	Cuts        []cut
+	Queries     []question
+	Signed      bool
+	OwnerBudget int
+	Check       []trial
+}
+type counts struct{ Calls, Input, Perms uint64 }
+
+func (c *counts) add(a, b counts) {
+	c.Calls += b.Calls - a.Calls
+	c.Input += b.Input - a.Input
+	c.Perms += b.Perms - a.Perms
+}
+
+type statistic struct {
+	Proofs, Empty, JSONBytes, CompactBytes, GenNS, VerifyNS int64
+	Fields                                                  fieldCost
+	Gen, Verify                                             counts
+}
+type results struct {
+	Rows, Keys, Owners, MonitoredRows                                int
+	Depth                                                            uint32
+	Heads                                                            []core.Digest
+	Roles                                                            map[string]*statistic
+	Inventory                                                        core.RoleInventory
+	Queries                                                          []answer
+	NativeAppend, OwnerPreparation                                   counts
+	AppendNS, SignNS, ApplicationVerifyNS                            int64
+	SignatureBytes, ValueBytes, PreparedKeyHashes, PreparedLeafWords int
+	CheckpointJSON, CheckpointFields                                 int
+	NewByEpoch, RegisteredByEpoch                                    []int
+}
+
+func pay(out *results, role string, makeProof func() any, check func(any) bool) ([]byte, any) {
+	s := out.Roles[role]
+	if s == nil {
+		s = &statistic{}
+		out.Roles[role] = s
+	}
+	before := snapshot()
+	t := time.Now()
+	p := makeProof()
+	s.GenNS += time.Since(t).Nanoseconds()
+	s.Gen.add(before, snapshot())
+	b, fields := encodeProof(p)
+	s.Proofs++
+	s.JSONBytes += int64(len(marshaled(p)))
+	s.CompactBytes += int64(len(b))
+	s.Fields.add(fields)
+	v := reflect.New(reflect.ValueOf(p).Elem().Type()).Interface()
+	decodeProof(b, v)
+	if !reflect.DeepEqual(p, v) {
+		panic("native proof did not round trip")
+	}
+	before = snapshot()
+	t = time.Now()
+	ok := check(v)
+	s.VerifyNS += time.Since(t).Nanoseconds()
+	s.Verify.add(before, snapshot())
+	if !ok {
+		panic("honest stock verification failed for " + role)
+	}
+	return b, p
+}
+
+func ownerKey(key []byte, pos uint32) ed25519.PrivateKey {
+	var n [4]byte
+	binary.BigEndian.PutUint32(n[:], pos)
+	h := sha256.New()
+	h.Write([]byte("local research MerkleSquare owner key v1"))
+	h.Write(key)
+	h.Write(n[:])
+	return ed25519.NewKeyFromSeed(h.Sum(nil))
+}
+func signedMessage(key, value []byte, pos uint32) []byte {
+	var b bytes.Buffer
+	b.WriteString("local research signed occurrence v1")
+	nat(&b, uint64(len(key)))
+	b.Write(key)
+	var n [4]byte
+	binary.BigEndian.PutUint32(n[:], pos)
+	b.Write(n[:])
+	b.Write(value)
+	return b.Bytes()
+}
+func originalAt(value []byte) uint64 {
+	if len(value) != 40 && len(value) != 72 {
+		panic("wrong local occurrence")
+	}
+	return binary.BigEndian.Uint64(value[:8])
+}
+
+func verifyQuestion(d *core.Digest, q question, a answer, signed bool) []uint32 {
+	if q.Lo < 0 || q.Lo > q.Hi {
+		panic("bad raw window")
+	}
+	if signed && len(a.Hits) > 0 {
+		first := a.Master
+		if first == nil || first.Pos >= d.Size || len(first.Value) != 72 {
+			panic("missing authenticated test master")
+		}
+		var p core.MKProof
+		decodeProof(a.MasterProof, &p)
+		if !core.VerifyMKProof(d, q.Key, first.Value, first.Sig, first.Pos, &p) {
+			panic("wrong first-value root")
+		}
+		if core.GetOldDepth(first.Pos, d.Size) == 0 && !bytes.Equal(core.ComputeContentHash(q.Key, first.Value, first.Sig, first.Pos), p.LeafHash.NodeContentHash) {
+			panic("wrong first singleton")
+		}
+		for _, v := range p.OtherHashes {
+			if v.Pos < first.Pos {
+				panic("earlier same-key value")
+			}
+		}
+		vk := ed25519.PublicKey(first.Value[40:])
+		if !ed25519.Verify(vk, signedMessage(q.Key, first.Value, first.Pos), first.Sig) {
+			panic("invalid initial signature")
+		}
+		for _, v := range a.Hits {
+			if len(v.Value) != 72 || !bytes.Equal(v.Value[40:], vk) || !ed25519.Verify(vk, signedMessage(q.Key, v.Value, v.Pos), v.Sig) {
+				panic("invalid locally signed value")
+			}
+		}
+	} else if a.Master != nil || len(a.MasterProof) != 0 {
+		panic("unrequested owner profile")
+	}
+	if a.Kind == "empty" {
+		if q.Lo != q.Hi || len(a.Hits) != 0 || len(a.Proof) != 0 {
+			panic("bad empty query")
+		}
+		return []uint32{}
+	}
+	if q.Lo == q.Hi {
+		panic("unnecessary old query evidence")
+	}
+	result := []uint32{}
+	if a.Kind == "latest" {
+		if !q.Latest || len(a.Hits) != 1 {
+			panic("wrong latest witness")
+		}
+		hit := a.Hits[0]
+		var p core.LatestPKProof
+		decodeProof(a.Proof, &p)
+		if hit.Pos >= d.Size || !core.VerifyPKProof(d, q.Key, hit.Value, hit.Sig, hit.Pos, &p) {
+			panic("invalid original latest")
+		}
+		for _, other := range p.OtherHashes {
+			if other.Pos > hit.Pos {
+				panic("later version inside latest peak")
+			}
+		}
+		raw := originalAt(hit.Value)
+		if raw >= uint64(q.Hi) {
+			panic("latest mode requires original terminal upper bound")
+		}
+		if raw >= uint64(q.Lo) {
+			result = append(result, hit.Pos)
+		}
+		return result
+	}
+	if a.Kind != "batch" || a.Start > d.Size {
+		panic("wrong native lookup")
+	}
+	ks := []core.KeyHash{}
+	previous := uint64(0)
+	for i, item := range a.Hits {
+		p := originalAt(item.Value)
+		if item.Pos < a.Start || item.Pos >= d.Size || i > 0 && (a.Hits[i-1].Pos >= item.Pos || p <= previous) {
+			panic("nonmonotone genuine occurrences")
+		}
+		ks = append(ks, core.KeyHash{Pos: item.Pos, Hash: core.ComputeContentHash(q.Key, item.Value, item.Sig, item.Pos)})
+		if uint64(q.Lo) <= p && p < uint64(q.Hi) {
+			result = append(result, item.Pos)
+		}
+		previous = p
+	}
+	if a.Start > 0 && (len(a.Hits) == 0 || a.Hits[0].Pos != a.Start || originalAt(a.Hits[0].Value) >= uint64(q.Lo)) {
+		panic("unbound first earlier guard")
+	}
+	var p core.BatchedLookupProof
+	decodeProof(a.Proof, &p)
+	for _, other := range p.OtherHashes {
+		if other.Pos >= a.Start && other.Pos < d.Size {
+			panic("hidden requested source entry")
+		}
+	}
+	ok, err := core.VerifyBatchedLookupProof(a.Start, q.Key, ks, d, &p)
+	if !ok || err != nil {
+		panic("invalid original range")
+	}
+	if q.Latest && len(result) > 1 {
+		return result[len(result)-1:]
+	}
+	return result
+}
+
+func run(in request) *results {
+	out := &results{Rows: len(in.Entries), Depth: uint32(bits.Len(uint(max(1, len(in.Entries))))), Roles: map[string]*statistic{}}
+	tree := core.NewMerkleSquare(out.Depth)
+	all := make([]claim, len(in.Entries))
+	by := map[string][]uint32{}
+	ownHashes := map[string][]core.KeyHash{}
+	watch := map[string]bool{}
+	order := []string{}
+	freq := map[string]int{}
+	for _, e := range in.Entries {
+		if freq[string(e.Key)] == 0 {
+			order = append(order, string(e.Key))
+		}
+		freq[string(e.Key)]++
+	}
+	out.Keys = len(order)
+	if in.OwnerBudget <= 0 || in.OwnerBudget >= len(order) {
+		for _, k := range order {
+			watch[k] = true
+		}
+	} else {
+		sort.Slice(order, func(i, j int) bool {
+			if freq[order[i]] != freq[order[j]] {
+				return freq[order[i]] > freq[order[j]]
+			}
+			return order[i] < order[j]
+		})
+		for i := 0; i < in.OwnerBudget; i++ {
+			watch[order[i*(len(order)-1)/max(1, in.OwnerBudget-1)]] = true
+		}
+	}
+	out.Owners = len(watch)
+	leafhash := make([][]byte, len(all))
+	state := make([][]byte, len(all))
+	height := make([]uint32, len(all))
+	tracked := []uint32{}
+	master := map[string]ed25519.PrivateKey{}
+	current := map[string]ed25519.PublicKey{}
+	var old uint32
+	previous := tree.GetDigest()
+	for _, c := range in.Cuts {
+		registered := []uint32{}
+		newly := []uint32{}
+		if c.N < old || c.N > uint32(len(all)) {
+			panic("bad actual release")
+		}
+		for p := old; p < c.N; p++ {
+			e := in.Entries[p]
+			k := string(e.Key)
+			if len(e.Leaf) != 32 || e.RawPos >= uint64(c.RawEnd) {
+				panic("unbound raw ordinal")
+			}
+			value := make([]byte, 40)
+			binary.BigEndian.PutUint64(value[:8], e.RawPos)
+			copy(value[8:], e.Leaf)
+			var sig []byte
+			if in.Signed {
+				tm := time.Now()
+				next := ownerKey(e.Key, 0)
+				pub := next.Public().(ed25519.PublicKey)
+				value = append(value, pub...)
+				prior := master[k]
+				if prior == nil {
+					prior = next
+				}
+				sig = ed25519.Sign(prior, signedMessage(e.Key, value, p))
+				out.SignNS += time.Since(tm).Nanoseconds()
+				tm = time.Now()
+				vk := current[k]
+				if vk == nil {
+					vk = pub
+				}
+				if !ed25519.Verify(vk, signedMessage(e.Key, value, p), sig) {
+					panic("local owner signature")
+				}
+				out.ApplicationVerifyNS += time.Since(tm).Nanoseconds()
+				master[k] = next
+				current[k] = pub
+			}
+			out.SignatureBytes += len(sig)
+			out.ValueBytes += len(value)
+			all[p] = claim{p, value, sig}
+			if len(by[k]) == 0 && watch[k] {
+				registered = append(registered, p)
+			}
+			by[k] = append(by[k], p)
+			before := snapshot()
+			tm := time.Now()
+			tree.Append(e.Key, value, sig)
+			out.AppendNS += time.Since(tm).Nanoseconds()
+			out.NativeAppend.add(before, snapshot())
+			if watch[k] {
+				before = snapshot()
+				ownHashes[k] = core.AddKeyHash(ownHashes[k], e.Key, value, sig, p)
+				leafhash[p] = core.ComputeLeafNodeHash(e.Key, value, sig, p)
+				out.OwnerPreparation.add(before, snapshot())
+				state[p] = leafhash[p]
+				tracked = append(tracked, p)
+				newly = append(newly, p)
+			}
+		}
+		if tree.Size != c.N {
+			panic("official append stopped")
+		}
+		d := tree.GetDigest()
+		out.Heads = append(out.Heads, *d)
+		out.CheckpointJSON += len(marshaled(d))
+		out.CheckpointFields += 4 + 32*len(d.Roots)
+		start := old
+		pay(out, "auditor adjacent extension", func() any { return tree.GenerateExtensionProof(start, d.Size) }, func(x any) bool { return core.VerifyExtensionProof(previous, d, x.(*core.MerkleExtensionProof)) })
+		for _, p := range registered {
+			key := in.Entries[p].Key
+			e := all[p]
+			pay(out, "owner first registration absence", func() any { return tree.ProveNonexistence(key, p, d.Size) }, func(x any) bool { return core.VerifyNonexistenceProof(key, p, d, x.(*core.NonExistenceProof)) })
+			pay(out, "reader first value", func() any { return tree.ProveFirst(key, e.Value, p, d.Size) }, func(x any) bool { return core.VerifyMKProof(d, key, e.Value, e.Sig, p, x.(*core.MKProof)) })
+		}
+		for _, p := range tracked {
+			key := in.Entries[p].Key
+			_, x := pay(out, "owner incremental each issuance", func() any { return tree.GenerateExistenceProof(key, p, height[p], d.Size) }, func(x any) bool {
+				ok, h, k := core.VerifyExistenceProof(d, state[p], key, p, height[p], x.(*core.MerkleExistenceProof), ownHashes[string(key)])
+				if ok {
+					state[p], height[p] = h, k
+				}
+				return ok
+			})
+			if len(x.(*core.MerkleExistenceProof).Siblings) == 0 {
+				out.Roles["owner incremental each issuance"].Empty++
+			}
+		}
+		for _, p := range newly {
+			key := in.Entries[p].Key
+			pay(out, "fresh inclusion at issuance", func() any { return tree.GenerateExistenceProof(key, p, 0, d.Size) }, func(x any) bool {
+				ok, _, _ := core.VerifyExistenceProof(d, leafhash[p], key, p, 0, x.(*core.MerkleExistenceProof), ownHashes[string(key)])
+				return ok
+			})
+		}
+		out.NewByEpoch = append(out.NewByEpoch, int(d.Size-old))
+		out.RegisteredByEpoch = append(out.RegisteredByEpoch, len(registered))
+		old = d.Size
+		previous = d
+	}
+	if int(old) != len(all) {
+		panic("source not fully published")
+	}
+	out.MonitoredRows = len(tracked)
+	out.PreparedLeafWords = len(tracked)
+	for _, v := range ownHashes {
+		out.PreparedKeyHashes += len(v)
+	}
+	final := tree.GetDigest()
+	for _, p := range tracked {
+		key := in.Entries[p].Key
+		pay(out, "owner once at terminal", func() any { return tree.GenerateExistenceProof(key, p, 0, final.Size) }, func(x any) bool {
+			ok, _, _ := core.VerifyExistenceProof(final, leafhash[p], key, p, 0, x.(*core.MerkleExistenceProof), ownHashes[string(key)])
+			return ok
+		})
+	}
+	out.Inventory = core.InspectRoles(tree)
+	for _, q := range in.Queries {
+		c := in.Cuts[q.Epoch]
+		d := tree.GetOldDigest(c.N)
+		if !reflect.DeepEqual(*d, out.Heads[q.Epoch]) {
+			panic("historical digest mismatch")
+		}
+		if q.Hi > c.RawEnd {
+			panic("wrong requested bound")
+		}
+		if q.Lo == q.Hi {
+			out.Queries = append(out.Queries, answer{Kind: "empty"})
+			continue
+		}
+		pos := by[string(q.Key)]
+		pos = pos[:sort.Search(len(pos), func(i int) bool { return pos[i] >= d.Size })]
+		a := answer{}
+		if q.Latest && len(pos) > 0 && q.Hi == c.RawEnd {
+			p := pos[len(pos)-1]
+			e := all[p]
+			a.Kind = "latest"
+			a.Hits = []claim{e}
+			a.Proof, _ = pay(out, "latest named value", func() any { return tree.ProveLatest(q.Key, e.Value, p, d.Size) }, func(x any) bool { return core.VerifyPKProof(d, q.Key, e.Value, e.Sig, p, x.(*core.LatestPKProof)) })
+		} else {
+			a.Kind = "batch"
+			start := sort.Search(len(pos), func(i int) bool { return originalAt(all[pos[i]].Value) >= uint64(q.Lo) })
+			if start > 0 {
+				start--
+				a.Start = pos[start]
+			}
+			selected := pos[start:]
+			for _, p := range selected {
+				a.Hits = append(a.Hits, all[p])
+			}
+			role := "complete named range"
+			if len(pos) == 0 {
+				role = "absent named range"
+			}
+			a.Proof, _ = pay(out, role, func() any {
+				v, e := tree.GenerateBatchedLookupProof(a.Start, d.Size, q.Key, selected)
+				if e != nil {
+					panic(e)
+				}
+				return v
+			}, func(x any) bool {
+				ks := []core.KeyHash{}
+				for _, item := range a.Hits {
+					ks = append(ks, core.KeyHash{Pos: item.Pos, Hash: core.ComputeContentHash(q.Key, item.Value, item.Sig, item.Pos)})
+				}
+				ok, err := core.VerifyBatchedLookupProof(a.Start, q.Key, ks, d, x.(*core.BatchedLookupProof))
+				return ok && err == nil
+			})
+		}
+		if in.Signed && len(a.Hits) > 0 {
+			first := all[pos[0]]
+			a.Master = &first
+			a.MasterProof, _ = pay(out, "reader master authentication", func() any { return tree.ProveFirst(q.Key, first.Value, first.Pos, d.Size) }, func(x any) bool {
+				return core.VerifyMKProof(d, q.Key, first.Value, first.Sig, first.Pos, x.(*core.MKProof))
+			})
+		}
+		verifyQuestion(d, q, a, in.Signed)
+		out.Queries = append(out.Queries, a)
+	}
+	return out
+}
+
+func main() {
+	var in request
+	if err := json.NewDecoder(os.Stdin).Decode(&in); err != nil {
+		panic(err)
+	}
+	if in.Check != nil {
+		got := [][]uint32{}
+		for _, v := range in.Check {
+			got = append(got, verifyQuestion(&v.Head, v.Q, v.A, v.Signed))
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(got); err != nil {
+			panic(err)
+		}
+		return
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(run(in)); err != nil {
+		panic(fmt.Sprint(err))
+	}
+}

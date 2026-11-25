@@ -1,0 +1,83 @@
+package core
+
+// Read-only visitor in the same Go package. Each allocated node is counted
+// once. Per-tree copies of one value reference are separate logical slots.
+type RoleInventory struct {
+	ChronoCompletedLeaves, ChronoCompletedBranches, ChronoPendingLeaves, ChronoPendingBranches uint64
+	CompletePrefixTrees, PendingPrefixTrees, CompletePrefixBranches, CompletePrefixLeaves      uint64
+	PendingPrefixBranches, PendingPrefixLeaves, CompleteValueSlots, PendingValueSlots          uint64
+	PartialPrefixBytes, LogicalHashBytes, ValueHashBytes                                       uint64
+	UpstreamSizeEstimate                                                                       int
+}
+
+func InspectRoles(m *MerkleSquare) RoleInventory {
+	var q RoleInventory
+	var prefix func(prefixNode, bool)
+	prefix = func(p prefixNode, complete bool) {
+		switch v := p.(type) {
+		case *internalNode:
+			if complete {
+				q.CompletePrefixBranches++
+			} else {
+				q.PendingPrefixBranches++
+			}
+			q.PartialPrefixBytes += uint64(len(v.partialPrefix))
+			q.LogicalHashBytes += uint64(len(v.hash))
+			if v.leftChild != nil {
+				prefix(v.leftChild, complete)
+			}
+			if v.rightChild != nil {
+				prefix(v.rightChild, complete)
+			}
+		case *leafNode:
+			if complete {
+				q.CompletePrefixLeaves++
+				q.CompleteValueSlots += uint64(len(v.values))
+			} else {
+				q.PendingPrefixLeaves++
+				q.PendingValueSlots += uint64(len(v.values))
+			}
+			q.PartialPrefixBytes += uint64(len(v.partialPrefix))
+			q.LogicalHashBytes += uint64(len(v.hash))
+			for _, x := range v.values {
+				q.ValueHashBytes += uint64(len(x.Hash))
+			}
+		}
+	}
+	var visit func(MerkleNode)
+	visit = func(p MerkleNode) {
+		switch v := p.(type) {
+		case *InternalNode:
+			if v.completed {
+				q.ChronoCompletedBranches++
+			} else {
+				q.ChronoPendingBranches++
+			}
+			q.LogicalHashBytes += uint64(len(v.hash))
+			if v.prefixTree != nil {
+				if v.prefixTree.isComplete {
+					q.CompletePrefixTrees++
+				} else {
+					q.PendingPrefixTrees++
+				}
+				prefix(v.prefixTree.root, v.prefixTree.isComplete)
+			}
+			if v.leftChild != nil {
+				visit(v.leftChild)
+			}
+			if v.rightChild != nil {
+				visit(v.rightChild)
+			}
+		case *LeafNode:
+			if v.completed {
+				q.ChronoCompletedLeaves++
+			} else {
+				q.ChronoPendingLeaves++
+			}
+			q.LogicalHashBytes += uint64(len(v.hash) + len(v.contentHash))
+		}
+	}
+	visit(m.root)
+	q.UpstreamSizeEstimate = m.GetMerkleSquareSize()
+	return q
+}

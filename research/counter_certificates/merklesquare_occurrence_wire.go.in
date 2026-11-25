@@ -1,0 +1,175 @@
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"reflect"
+)
+
+// The proof type and field order come from the pinned public Go structures.
+// A nil slice has code zero and a present slice of length n has code n+1.
+type fieldCost struct{ HashWords, PrefixBytes, IntegerBytes, OtherBytes int64 }
+
+func (x *fieldCost) add(y fieldCost) {
+	x.HashWords += y.HashWords
+	x.PrefixBytes += y.PrefixBytes
+	x.IntegerBytes += y.IntegerBytes
+	x.OtherBytes += y.OtherBytes
+}
+
+func prefixField(name string) bool {
+	return name == "PartialPrefix" || name == "LeafPartialPrefix" || name == "EndNodePartialPrefix" || name == "Prefix"
+}
+
+func digestField(name string) bool {
+	switch name {
+	case "Hash", "OtherChildHash", "NodeContentHash", "EndNodeHash", "ChildHashes", "PrefixHashes", "Roots":
+		return true
+	}
+	return false
+}
+
+func nat(w *bytes.Buffer, v uint64) {
+	var buf [10]byte
+	n := binary.PutUvarint(buf[:], v)
+	w.Write(buf[:n])
+}
+
+func put(w *bytes.Buffer, v reflect.Value, field string, cost *fieldCost) {
+	switch v.Kind() {
+	case reflect.Struct:
+		for i := 0; i < v.NumField(); i++ {
+			put(w, v.Field(i), v.Type().Field(i).Name, cost)
+		}
+	case reflect.Uint32:
+		nat(w, v.Uint())
+		cost.IntegerBytes += 4
+	case reflect.Slice:
+		if v.IsNil() {
+			nat(w, 0)
+			return
+		}
+		nat(w, uint64(v.Len())+1)
+		if v.Type().Elem().Kind() != reflect.Uint8 {
+			for i := 0; i < v.Len(); i++ {
+				put(w, v.Index(i), field, cost)
+			}
+			return
+		}
+		data := v.Bytes()
+		if prefixField(field) {
+			cost.PrefixBytes += int64(len(data))
+			buf := make([]byte, (len(data)+7)/8)
+			for i, b := range data {
+				if b > 1 {
+					panic("upstream prefix is not bits")
+				}
+				buf[i/8] |= b << uint(i%8)
+			}
+			w.Write(buf)
+		} else {
+			if digestField(field) && len(data) > 0 {
+				if len(data) != 32 {
+					panic("wrong upstream hash width")
+				}
+				cost.HashWords++
+			} else {
+				cost.OtherBytes += int64(len(data))
+			}
+			w.Write(data)
+		}
+	default:
+		panic(fmt.Sprintf("unrecognized native format %v", v.Type()))
+	}
+}
+
+func number(r *bytes.Reader) uint64 {
+	n, err := binary.ReadUvarint(r)
+	if err != nil {
+		panic(err)
+	}
+	return n
+}
+
+func get(r *bytes.Reader, v reflect.Value, field string) {
+	switch v.Kind() {
+	case reflect.Struct:
+		for i := 0; i < v.NumField(); i++ {
+			get(r, v.Field(i), v.Type().Field(i).Name)
+		}
+	case reflect.Uint32:
+		x := number(r)
+		if x > 1<<32-1 {
+			panic("integer overflow")
+		}
+		v.SetUint(x)
+	case reflect.Slice:
+		x := number(r)
+		if x == 0 {
+			v.SetZero()
+			return
+		}
+		n := int(x - 1)
+		if n < 0 || n > 1<<24 {
+			panic("invalid native field length")
+		}
+		v.Set(reflect.MakeSlice(v.Type(), n, n))
+		if v.Type().Elem().Kind() != reflect.Uint8 {
+			for i := 0; i < n; i++ {
+				get(r, v.Index(i), field)
+			}
+			return
+		}
+		b := v.Bytes()
+		if prefixField(field) {
+			if n > 256 {
+				panic("overlong key prefix")
+			}
+			for i := 0; i < n; i += 8 {
+				ch, e := r.ReadByte()
+				if e != nil {
+					panic(e)
+				}
+				count := min(8, n-i)
+				if ch>>uint(count) != 0 {
+					panic("prefix padding")
+				}
+				for j := 0; j < count; j++ {
+					b[i+j] = (ch >> uint(j)) & 1
+				}
+			}
+		} else if n > 0 {
+			got, e := r.Read(b)
+			if e != nil || got != n {
+				panic("truncated digest")
+			}
+		}
+	default:
+		panic("invalid decoded field type")
+	}
+}
+
+func encodeProof(p any) ([]byte, fieldCost) {
+	var buf bytes.Buffer
+	var c fieldCost
+	put(&buf, reflect.ValueOf(p).Elem(), "", &c)
+	return buf.Bytes(), c
+}
+
+func decodeProof(data []byte, p any) {
+	r := bytes.NewReader(data)
+	get(r, reflect.ValueOf(p).Elem(), "")
+	if r.Len() != 0 {
+		panic("unexpected proof trailer")
+	}
+}
+
+func marshaled(p any) []byte {
+	data, err := json.Marshal(p)
+	if err != nil {
+		panic(err)
+	}
+	return data
+}
