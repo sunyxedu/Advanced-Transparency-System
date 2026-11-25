@@ -90,7 +90,7 @@ def run(case):
                         new=transport(adapt(d,i,j,h,material(old),used)) if h else old
                         wires[mode]=min((old,new),key=len);prices[mode]=len(wires[mode])
                     chosen=min(prices,key=prices.get)
-                    declared=[*req,h] if h else req
+                    declared=[*req,h]
                     request_cost[h,i,j]=len(encode(declared))
                     got,_=fresh(cfg,declared,wires[chosen])
                     require(got[:4]==want,"raw-aware source edge failed under its actual cached-prefix state")
@@ -122,6 +122,7 @@ def run(case):
                 outputs[role+"_roundtrip"]=asdict(optimize(n,available,left,column,raw,lifts,request_cost=request_cost))
                 outputs[role+"_space_curve"]=[
                     dict(retained_raw_body_bytes=sum(map(len,d.rows[:d.dates[cap]])),
+                         retained_raw_file_bytes=len(encode(d.rows[:d.dates[cap]])),
                          bytes=optimize(n,available,left,column,raw,lifts,cache_cap=cap).cost)
                     for cap in range(n+1)]
             plans[name]=outputs

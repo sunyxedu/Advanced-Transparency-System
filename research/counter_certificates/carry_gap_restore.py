@@ -121,7 +121,7 @@ def retained_prefix(cfg,start):
     return cached
 
 
-def restore_columns(cfg,held,want,q,packet,*,approved_frames=None,resident=False):
+def restore_columns(cfg,held,want,q,packet,*,approved_frames=None,resident=False,delivered=None):
     tag,cert,profile,link,state,fields,bank,old_mode,old_proofs,bodies,raw_proof,previous = packet
     scope = roll.context(Trust(*cfg[0]))
     trust = Trust(*cfg[0])
@@ -219,14 +219,16 @@ def restore_columns(cfg,held,want,q,packet,*,approved_frames=None,resident=False
     if used:
         verify_raw_records(end,terminal_raw,tuple(used),tuple(bodies),tuple(raw_proof))
     else: require(not raw_proof,"unrequested raw path")
-    answers = [[len(ps),sha256(encode([[p,raw[p]] for p in ps])).digest()] for ps in positions]
+    values=[[[p,raw[p]] for p in ps] for ps in positions]
+    answers=[[len(row),sha256(encode(row)).digest()] for row in values]
+    if delivered is not None: delivered["answers"]=values
     if approved_frames is not None:
         approved_frames.extend(m for _,m,_ in frames)
     return [roll.state_digest(scope,current),current,[received[i] for i in range(start+1,finish+1)],answers,
             dict(**costs,signed=signed,source_receipts=1,external_links=1)]
 
 
-def raw_replay(cfg,held,want,questions,packet):
+def raw_replay(cfg,held,want,questions,packet,delivered=None):
     tag,cert,profile,link,dates,layout,tape = packet
     trust = Trust(*cfg[0])
     scope = roll.context(trust)
@@ -264,17 +266,21 @@ def raw_replay(cfg,held,want,questions,packet):
     require(old==held and (target is None or state[2]==target),"raw replay did not recover the old or final source")
     signed,_=signed_link(trust.origin,link,SimpleNamespace(size=end,raw=views[-1][1]),cfg[2])
     answers=[]
+    values=[]
     for question in questions:
         i,t,pin,k,lo,hi,last = parse_request(question)
         require(i<=finish and views[i-1][:2]==[t,pin],"wrong requested historical raw view")
         ps=[p for p in range(lo,hi) if k in labels[p]]
         if last: ps=ps[-1:]
-        answers.append([len(ps),sha256(encode([[p,rows[p]] for p in ps])).digest()])
+        hits=[[p,rows[p]] for p in ps]
+        values.append(hits)
+        answers.append([len(ps),sha256(encode(hits)).digest()])
+    if delivered is not None: delivered.update(answers=values,raw_prefix=rows)
     return [roll.state_digest(scope,state),state,views[start:],answers,
             dict(signed=signed,source_receipts=int(target is not None),external_links=1,mapped_raw_rows=end)]
 
 
-def flat_queries(cfg,questions,packet):
+def flat_queries(cfg,questions,packet,delivered=None):
     import flat_sorted_source as flat
     import snapshot_hash_archive
     tag,receipt,link,prior,by_cut = packet
@@ -290,24 +296,27 @@ def flat_queries(cfg,questions,packet):
         grouped[e].append((index,t,pin,k,lo,hi,last))
     require(len(grouped)==len(by_cut),"missing B+ opening")
     answers=[None]*len(questions)
+    values=[None]*len(questions)
     from ct_balance_log import route
     for (e,queries),(opening,proof) in zip(grouped.items(),by_cut,strict=True):
         cut=flat.read_cut(authority,*opening)
         require(all((cut.epoch,cut.size,cut.raw)==(e,v[1],v[2]) for v in queries),"different raw history")
         hits=snapshot_hash_archive.read(cut,[(route(v[3]),*v[4:]) for v in queries],proof)
         for v,items in zip(queries,hits,strict=True):
-            answers[v[0]]=[len(items),sha256(encode([list(x) for x in items])).digest()]
+            values[v[0]]=[list(x) for x in items]
+            answers[v[0]]=[len(items),sha256(encode(values[v[0]])).digest()]
+    if delivered is not None: delivered["answers"]=values
     return [answers,authority.native[2]]
 
 
-def original_native_views(cfg,request,packet):
+def original_native_views(cfg,request,packet,delivered=None):
     from monotone_graph import Reader
     from shared_manifest_source import TAG,Carry,_payload,_histories,check_frame_chain
     tag,cert,old_tape,*body=packet
     held,want,questions=request[:3]
     trust=Trust(*cfg[0])
     new=[]
-    restored=restore_columns(cfg,held,want,questions,[b"CGbulk01",cert,*body],approved_frames=new)
+    restored=restore_columns(cfg,held,want,questions,[b"CGbulk01",cert,*body],approved_frames=new,delivered=delivered)
     start=body[2]
     base,epoch,chain=start[:3]
     old=[]
@@ -328,7 +337,7 @@ def original_native_views(cfg,request,packet):
     return [restored,rows]
 
 
-def unchanged(cfg,held,want,queries,packet):
+def unchanged(cfg,held,want,queries,packet,delivered=None):
     _,state,old_entries,proofs,bodies,raw_side=packet
     trust=Trust(*cfg[0]);scope=roll.context(trust)
     a,b,end=want
@@ -352,24 +361,28 @@ def unchanged(cfg,held,want,queries,packet):
     if positions: verify_raw_records(end,certified[a][1],tuple(positions),tuple(bodies),tuple(raw_side))
     else: require(not raw_side,"unused raw inclusion")
     out=[]
+    values=[]
     for row in hits:
         require(all(TreeHash.leaf(returned[p])==h for p,h in row),"incorrect old original body")
-        out.append([len(row),sha256(encode([[p,returned[p]] for p,_ in row])).digest()])
+        values.append([[p,returned[p]] for p,_ in row])
+        out.append([len(row),sha256(encode(values[-1])).digest()])
+    if delivered is not None: delivered["answers"]=values
     return [held,state,[],out,dict(source_receipts=0,external_links=0)]
 
 
-def receive(cfg,request,packet):
+def receive(cfg,request,packet,*,delivered=None):
     require(len(request) in (3,4),"invalid contact request")
     held,want,queries = request[:3]
     if len(request)==4:
         require(len(cfg)>9 and request[3]==cfg[9],"wrong declared raw cache")
-    if packet[0]==b"CGstay01": return unchanged(cfg,held,want,queries,packet)
+    if packet[0]==b"CGstay01": return unchanged(cfg,held,want,queries,packet,delivered=delivered)
     if packet[0]==b"CGloc001":
         _,cert,tag,*fields=packet
-        return restore_columns(cfg,held,want,queries,[tag,cert,*fields],resident=True)
-    if packet[0]==b"CGquery1": return flat_queries(cfg,queries,packet)
-    if packet[0]==b"CGboth01": return original_native_views(cfg,request,packet)
-    return raw_replay(cfg,held,want,queries,packet) if packet[0] in (b"CGraw001",b"CGwarm01") else restore_columns(cfg,held,want,queries,packet)
+        return restore_columns(cfg,held,want,queries,[tag,cert,*fields],resident=True,delivered=delivered)
+    if packet[0]==b"CGquery1": return flat_queries(cfg,queries,packet,delivered=delivered)
+    if packet[0]==b"CGboth01": return original_native_views(cfg,request,packet,delivered=delivered)
+    return (raw_replay(cfg,held,want,queries,packet,delivered=delivered) if packet[0] in (b"CGraw001",b"CGwarm01")
+            else restore_columns(cfg,held,want,queries,packet,delivered=delivered))
 
 
 if __name__=="__main__":
@@ -389,4 +402,7 @@ if __name__=="__main__":
         from carry_splice_reader import unpack as carry_unpack
         packet=carry_unpack(wire)
     else: packet=unpack(wire)
-    sys.stdout.buffer.write(encode(receive(config,request,packet)))
+    reveal=len(sys.argv)==4 and sys.argv[3]=="--deliver"
+    delivered={} if reveal else None
+    checked=receive(config,request,packet,delivered=delivered)
+    sys.stdout.buffer.write(encode([checked,delivered] if reveal else checked))

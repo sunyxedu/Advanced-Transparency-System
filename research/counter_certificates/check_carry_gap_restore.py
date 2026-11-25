@@ -61,11 +61,12 @@ def transport(obj):
     return min(choices,key=len)
 
 
-def fresh(cfg,request,wire,deny=False):
+def fresh(cfg,request,wire,deny=False,*,deliver=False):
     with TemporaryDirectory() as temp:
         p=Path(temp);(p/"trust").write_bytes(encode(cfg));(p/"ask").write_bytes(encode(request))
         start=perf_counter()
-        run=subprocess.run([sys.executable,CODE,"trust","ask"],cwd=temp,input=wire,capture_output=True)
+        run=subprocess.run([sys.executable,CODE,"trust","ask",*(["--deliver"] if deliver else [])],
+                           cwd=temp,input=wire,capture_output=True)
         elapsed=perf_counter()-start
     if deny:
         require(run.returncode!=0,"accepted tampered recovery evidence")
