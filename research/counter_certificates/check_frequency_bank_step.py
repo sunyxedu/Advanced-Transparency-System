@@ -2,6 +2,7 @@
 
 import argparse
 from copy import deepcopy
+from dataclasses import replace
 import fcntl
 from hashlib import sha256
 import json
@@ -190,6 +191,9 @@ def historical(trace,e=3):
                 resolved_source_and_self_image=ID.read_text().strip(),signed_operator_size=ext,queries=len(qs),terminal=view.size,
                 historical_clock=h.hex(),old_issued_native_seals=[v.pin.seal('frequency').hex() for v in trace.views[:e]],
                 answer_sha256=sha256(encode(answers)).hexdigest(),cold=prices,negative=rejected)
+    try:step.pin_journal(root,replace(reference.original.trust,initial=bytes(32)))
+    except ValueError:report['wrong_registered_genesis_rejected']=True
+    else:raise ValueError('unregistered mapper genesis accepted')
     saved(AREA/'sabre16-56'/'historical.json',report)
     print('historical',len(qs),{k:v['bytes'] for k,v in prices.items()},flush=True)
 

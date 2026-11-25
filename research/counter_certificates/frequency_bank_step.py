@@ -16,6 +16,7 @@ from ct_cold_disclosure import TreeHash
 from ct_semantic_index import verified_journal
 from external_prefix_caps import decode,encode
 import frequency_bank_source as full
+from fork_checkpoint import EMPTY_CHAIN
 from incidence_directory import GENESIS,Pin,Publisher
 from incidence_query import read
 from monotone_graph import Reader
@@ -239,7 +240,8 @@ def pin_journal(journal,trust):
     require(r.take(8)==b'FQstep01' and r.take(128)==step+seed+trust.raw_image+trust.policy,
             'different recipient-pinned self image, seed image, original source or policy')
     e=r.number(4);view=View.read(r);hist=r.take(32);r.done()
-    require(0<e<trust.rules().stride and trust.parts[2]==2,'different source issuance contract')
+    require(trust.parts[2]==2 and trust.rules().initial_vm==EMPTY_CHAIN and 0<e<trust.rules().stride,
+            'different source issuance contract or genesis')
     return e,view,hist
 
 
