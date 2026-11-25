@@ -3,7 +3,7 @@
 from hashlib import sha256
 from itertools import combinations
 
-from incidence_merkle import BANK,POST,EMPTY,Node,append_post,array_patch,array_path,digest,interval_cut,join,nth,opaque,post_leaf,post_parts,post_split,read_path
+from incidence_merkle import BANK,POST,Node,append_post,array_patch,array_path,digest,interval_cut,join,nth,opaque,post_leaf,post_parts,post_split,read_path
 from packed_digit_runs import require
 from rank_page_cover import split_size
 
