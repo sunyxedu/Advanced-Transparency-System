@@ -269,7 +269,8 @@ def native_serve(store,requests,out):
             cost=stats(start,cp)
             counters={}
             if hasattr(db.index,"leaf_calls"):
-                counters=dict(native_added_branches=db.index.hash_calls,native_added_leaves=db.index.leaf_calls,
+                counters=dict(native_total_map_hashes=db.index.hash_calls,
+                              native_added_branches=db.index.hash_calls-db.index.leaf_calls,native_added_leaves=db.index.leaf_calls,
                               native_map_compression_blocks=db.index.sha_blocks)
             wire=encode(packet)
             (folder/str(i)).write_bytes(wire)

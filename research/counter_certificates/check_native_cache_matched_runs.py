@@ -52,10 +52,10 @@ def check(case,arm,core,rounds,discount=False):
                 if reference:require(reference==digest,"output changed when native cache choices changed")
                 else:reference=digest
                 counts={k:sum(p[k] for p in results) for k in ('cpu_s','wall_s','pages4096','native_added_branches',
-                                                                  'native_added_leaves','native_map_compression_blocks')}
+                                                                  'native_added_leaves','native_total_map_hashes','native_map_compression_blocks')}
                 runs[mode].append(counts)
     result={m:{k:median(s[k] for s in rs) for k in rs[0]} for m,rs in runs.items()}
-    save_report(folder/(arm+('-discount-paired.json' if discount else '-paired.json')),dict(case=case,price=amounts[0],by_mode_bytes=dict(zip(controls,amounts,strict=True)),core=core,rounds=rounds,
+    save_report(folder/(arm+('-discount-paired.json' if discount else '-paired.json')),dict(counter_format=2,case=case,price=amounts[0],by_mode_bytes=dict(zip(controls,amounts,strict=True)),core=core,rounds=rounds,
                 original_complete_windows=sum(map(lambda q:len(q[4]),plan)),identical_packet_sha=sha256(b''.join(reference)).hexdigest(),
                 medians=result,samples=runs))
     print(case,arm,amounts[0],[(m,round(r['cpu_s'],3),r['native_added_branches']+r['native_added_leaves'])

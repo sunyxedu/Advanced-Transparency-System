@@ -35,6 +35,8 @@ def data():
         rows=read(q/'issue.json')['questions'];active=[v for v in rows if v['kind']!='empty']
         newer=read(q/'audit.json');existing=read(TMP/'backward-radix-updates-2026-11-25'/case/'audit.json')['medians']
         cache=read(g/'repair8-paired.json')
+        discounted=read(g/'discount.json')
+        discounted['paired']=read(g/'repair8-discount-paired.json')
         marg=TMP/'native-cache-marginals-2026-11-25'/case
         cost=read(marg/'results.json');pop=read(marg/'population.json')
         native=read(TMP/'batch-spine-native-2026-11-25'/case/'matched.json')
@@ -46,7 +48,8 @@ def data():
                 sq[mode]=dict(terminal_mixed=a['trials'][-2]['complete'],
                               new_smaller=sum(y['complete_bytes']<x['complete'] for x,y in zip(a['trials'],rows) if y['kind']!='empty'),
                               original_occurrences=a['native']['Rows'],tracked_owners=a['native']['Owners'],
-                              first_or_followup_audits=a['native']['Roles']['auditor adjacent extension'])
+                              first_or_followup_audits=a['native']['Roles']['auditor adjacent extension'],
+                              distinct_old_pins=read(f.parent/'provenance.json')['pinned_distinct_epochs'] if (f.parent/'provenance.json').exists() else None)
         curve={}
         for opt in ('relation','repair8','repair32','repair128'):
             b=read(arc/(opt+'-build.json'));c=read(arc/(opt+'-cold.json'))
@@ -57,7 +60,7 @@ def data():
         all_data[case]=dict(epochs=newer['roots'],update_bytes=newer['update_bytes'],existing_updates=existing,
                      complete_windows=len(rows),nontrivial=len(active),terminal_mixed=rows[-2],
                      wins={m:sum(x['complete_bytes']<x['stock'][m] for x in active) for m in ('vi','rd','hyp','fq','avl')},
-                     physical=curve,selected_original=cache,official_square=sq,point_cpu=native['medians'],point_files=native['physical'],
+                     physical=curve,selected_original=cache,discounted_original=discounted,official_square=sq,point_cpu=native['medians'],point_files=native['physical'],
                      all_scores=cost['results'],widths=pop['results'],raw_duplicate_leaves=cost['duplicate_original_leaf_occurrences'],
                      publication=read(TMP/'batch-spine-sweep-2026-11-25'/case/'report.json')['medians'])
     return all_data
@@ -71,7 +74,7 @@ def figures(d):
     for i,(mode,label) in enumerate([('k1-unit-largest','Largest subtree'),('k1-unit-first','Initial gain'),('k1-unit','Recomputed gain')]):
         p=[d[c]['selected_original']['medians'][mode] for c in CASES]
         axs[0].bar(x+(i-1)*width,[r['cpu_s'] for r in p],width,color=colors[i],label=label)
-        axs[1].bar(x+(i-1)*width,[r['native_added_branches']+r['native_added_leaves'] for r in p],width,color=colors[i])
+        axs[1].bar(x+(i-1)*width,[r['native_total_map_hashes'] for r in p],width,color=colors[i])
     for ax in axs:
         ax.set_xticks(x,['Sabre\n8k','Argon\n24k','Go\n49k','Go\n262k'])
         ax.grid(axis='y',alpha=.19);ax.set_axisbelow(True)
