@@ -129,7 +129,10 @@ def writer_lists(nav):
             yield from nav.lists[z, upper]
 
 
-def write(nav, path):
+def write(nav, path, *, format="auto"):
+    from backward_radix_nav_wavelet import eligible, estimate, write as write_wavelet
+    if format not in ("auto", "postings", "wavelet"):
+        raise ValueError("unknown navigation export format")
     path = Path(path)
     addr = bytes_for(nav.count)
     size = count = 0
@@ -137,6 +140,19 @@ def write(nav, path):
         size += plan(post, addr).size
         count += 1
     width = bytes_for(size)
+    use_wavelet = format == "wavelet" or (
+        format == "auto" and not nav.geometry.absolute and eligible(nav) and
+        estimate(nav) < HEADER.size + (count + 1) * width + size)
+    if use_wavelet:
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+            name = temp.name
+        try:
+            report = write_wavelet(nav, name)
+            os.replace(name,path)
+            return report
+        finally:
+            if os.path.exists(name):
+                os.unlink(name)
     directory = bytearray(integer(0, width))
     modes = [0, 0, 0]
     payload = 0
@@ -163,7 +179,7 @@ def write(nav, path):
         finally:
             if os.path.exists(name):
                 os.unlink(name)
-    return dict(file_bytes=HEADER.size + len(directory) + payload, header_bytes=HEADER.size,
+    return dict(file_bytes=HEADER.size + len(directory) + payload, codec="absolute" if nav.geometry.absolute else "routed", header_bytes=HEADER.size,
                 offset_bytes=len(directory), payload_bytes=payload, lists=count,
                 identity_lists=modes[0], packed_lists=modes[1], ef_lists=modes[2])
 
@@ -175,7 +191,7 @@ class Source:
         self.file = open(path, "rb")
         self.size = os.fstat(self.file.fileno()).st_size
         self.map = None
-        if self.size < HEADER.size:
+        if not self.size:
             self.file.close()
             raise ValueError("truncated navigation header")
         if access == "mmap":
@@ -312,8 +328,11 @@ class DiskPosting:
 class FrozenNavigation(Queries):
     @classmethod
     def open(cls, path, *, indexed=True, access="mmap", cache_lists=256):
+        from backward_radix_nav_wavelet import MAGIC as WAVELET_MAGIC, WaveletNavigation
         source = Source(path, access)
         try:
+            if source.read(0,8) == WAVELET_MAGIC:
+                return WaveletNavigation(source,indexed,cache_lists)
             return cls(source, indexed, cache_lists)
         except BaseException:
             source.close()

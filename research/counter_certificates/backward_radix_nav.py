@@ -133,9 +133,9 @@ class Navigation(Queries):
             counts[group] += 1
         self.slots, self.count = next_slots, next_count
 
-    def write(self, path):
+    def write(self, path, *, format="auto"):
         from backward_radix_nav_wire import write
-        return write(self, path)
+        return write(self, path, format=format)
 
 
 def __getattr__(name):
