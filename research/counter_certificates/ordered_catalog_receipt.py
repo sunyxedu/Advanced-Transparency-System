@@ -126,6 +126,8 @@ def _disjoint(h,key,lo,hi):
 
 def query_packet(roots,key,lo,hi,*,latest=False):
     require(type(key) is bytes and 0 <= lo <= hi < 1 << 64, 'invalid source window')
+    if lo == hi:
+        return b''
     stops = set()
     for root in roots:
         found = False
@@ -143,6 +145,9 @@ def query_packet(roots,key,lo,hi,*,latest=False):
 
 def verify_query(pins,key,lo,hi,packet,*,latest=False):
     require(type(key) is bytes and 0 <= lo <= hi < 1 << 64, 'invalid requested source window')
+    if lo == hi:
+        require(not packet,'unexpected evidence for an empty time interval')
+        return []
     hits = []
     for _,row in _decode(pins,packet):
         for v in (reversed(row) if latest else row):
