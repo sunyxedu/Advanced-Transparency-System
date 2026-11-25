@@ -41,7 +41,13 @@ def run(wait):
         (out/"original-reverified.json").write_text(json.dumps(dict(
             image=ID.read_text().strip(),certificate_sha256=sha256((old/"receipt").read_bytes()).hexdigest(),
             journal_sha256=sha256(original).hexdigest(),marker=str(marker)),indent=2)+"\n")
-        subprocess.run([sys.executable,HERE/"check_ordered_catalog_cut_source.py","prove","sabre","464","--threads","10"],check=True)
+        prior_configuration = json.loads((old/"resource-configuration.json").read_bytes())
+        pool = prior_configuration["hard_cpu_ids"]
+        threads = prior_configuration["RAYON_NUM_THREADS"]
+        require(threads == 10 and len(set(pool)) == threads,"unexpected original 10-core proof control")
+        subprocess.run(["taskset","--cpu-list",",".join(map(str,pool)),sys.executable,
+                        HERE/"check_ordered_catalog_cut_source.py","prove","sabre","464","--threads",str(threads)],
+                       check=True)
         subprocess.run([sys.executable,HERE/"check_cut_catalog_crossover.py"],check=True)
 
 
