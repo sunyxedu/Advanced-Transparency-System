@@ -13,6 +13,7 @@ from detached_graph_read import Trust, signed_link
 from external_prefix_caps import decode, encode
 from fork_checkpoint import EMPTY_CHAIN, append
 from laminar_rank_log import Codec, Log, read
+from laminar_rank_marks import SCHEMES
 from laminar_rank_pages import Pages
 from packed_digit_runs import require
 from rfc_source_batch import fold, push_aligned
@@ -77,12 +78,12 @@ def restored_source(frames,found):
 
 def receive(cfg, question, packet):
     tag,scheme,receipt,signature,frames,evidence = packet
-    require(tag == b'LMRcold1' and scheme in ('direct','none','absolute','sample','mixed','pages'), 'bad marked source profile')
+    require(tag == b'LMRcold1' and scheme in ('direct','pages',*SCHEMES), 'bad marked source profile')
     epoch,n,raw,k,lo,hi,latest,strict,*requested = question
     require(type(epoch) is int and 1 <= epoch <= len(frames) and type(n) is int and
             0 <= lo <= hi <= n and type(latest) is bool and type(strict) is bool,'invalid historical request')
     if requested:
-        require(len(requested)==1 and len(requested[0])==3 and requested[0][0] in ('none','absolute','sample','mixed','pages') and
+        require(len(requested)==1 and len(requested[0])==3 and requested[0][0] in ('pages',*SCHEMES) and
                 (scheme=='direct' or scheme==requested[0][0]),'wrong held auxiliary index profile')
     if scheme == 'direct':
         bodies = evidence[0]

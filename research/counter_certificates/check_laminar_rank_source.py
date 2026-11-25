@@ -81,7 +81,7 @@ def test_case(case, out):
             'raw_bytes':sum(map(len,bodies)),'source_verify_wall_s':authority_time,'sources':[], 'schemes':{},'cold':{}}
     for t,cert in zip(dates,certs,strict=True):
         report['sources'].append(dict(n=t,receipt_bytes=len(cert),receipt_sha256=sha256(cert).hexdigest()))
-    for scheme in ('none','sample','mixed','pages','absolute'):
+    for scheme in ('none','sample','mixed','pages','mixed2','mixed3','mixed4','absolute'):
         start=process_time();owner,pins=source.build(cuts,scheme);build_cpu=process_time()-start
         profile=dict(postings=len(owner.rows),keys=len(names),source_build_cpu_s=build_cpu,
                      source_profile_digest=source.source_digest(Trust(*cfg[0]),pins,scheme).hex(),

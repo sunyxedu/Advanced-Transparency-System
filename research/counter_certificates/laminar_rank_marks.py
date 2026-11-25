@@ -3,7 +3,11 @@
 from dataclasses import dataclass
 from math import isqrt
 
+from laminar_rank_budget import best_widths
 from packed_digit_runs import require
+
+
+SCHEMES = ('none','absolute','sample','mixed','mixed2','mixed3','mixed4')
 
 
 class Bits:
@@ -57,7 +61,7 @@ class Mark:
 class Codec:
     """Word-limited local ranks. Each authenticated mark is absolute or one residue."""
     def __init__(self, scheme, height=256, word=64):
-        require(scheme in ('none', 'absolute', 'sample', 'mixed') and 1 <= height <= 512 and 1 <= word <= 128,
+        require(scheme in SCHEMES and 1 <= height <= 512 and 1 <= word <= 128,
                 'invalid rank profile')
         self.scheme, self.height, self.word = scheme, height, word
         self.cap = min(word, (max(2, height, word)-1).bit_length())
@@ -67,6 +71,8 @@ class Codec:
             width = min(word-offset, max(2, isqrt(1 << offset)))
             self.widths.append((offset, width))
             offset += width
+        if scheme.startswith('mixed') and scheme!='mixed':
+            self.widths,_=best_widths(word,min(word,int(scheme[-1])))
 
     def put(self, bits, rank):
         if self.scheme == 'absolute':
@@ -78,7 +84,7 @@ class Codec:
             else:
                 bits.put(0, self.cap)
                 bits.put(rank, self.word)
-        elif self.scheme == 'mixed':
+        elif self.scheme.startswith('mixed'):
             for offset, width in self.widths:
                 digit = (rank >> offset) & ((1 << width)-1)
                 bits.put(digit, width)

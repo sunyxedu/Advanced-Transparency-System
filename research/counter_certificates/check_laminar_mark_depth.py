@@ -3,6 +3,7 @@
 from itertools import combinations, product
 
 from laminar_rank_marks import BitReader, Bits, Codec
+from laminar_rank_budget import best_widths
 
 
 def lowest_depth(tokens):
@@ -49,7 +50,7 @@ def checked():
             assert lowest_depth(seq)==brute(seq)
             tested+=1
     actual={}
-    for scheme in ('absolute','sample','mixed'):
+    for scheme in ('absolute','sample','mixed','mixed2','mixed3','mixed4'):
         codec=Codec(scheme)
         tokens=[]
         for j in range(1,32769):
@@ -58,7 +59,17 @@ def checked():
         depth=lowest_depth(tokens)
         assert all(d==len(codec.witness(i)) for i,d in enumerate(depth))
         actual[scheme]={'events':len(tokens),'worst':max(depth),'first_worst':depth.index(max(depth))}
-    return dict(all_short_mark_sequences=tested,minimum_disclosure=actual)
+    budgets=0
+    for word in range(1,11):
+        for lim in range(1,word+1):
+            for counts in ((),(1,1),(min(3,(1<<word)-1),),(1,(1<<word)-1)):
+                widths,price=best_widths(word,lim,counts=counts)
+                def cost(offsets):
+                    bands=(*offsets,word)
+                    return sum((b-a)*sum(m>>a for m in counts) for a,b in zip(bands,bands[1:]))
+                assert price==cost([a for a,_ in widths])==min(cost((0,*c)) for c in combinations(range(1,word),lim-1))
+                budgets+=1
+    return dict(all_short_mark_sequences=tested,exhaustive_width_budgets=budgets,minimum_disclosure=actual)
 
 
 if __name__=='__main__':
