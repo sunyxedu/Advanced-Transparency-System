@@ -27,6 +27,20 @@ def order(entry, key):
     return key(row), source, ordinal, row
 
 
+class _SourceOrder:
+    """Random-access key view; bisect does not need a copied array of row keys."""
+
+    def __init__(self, source, rows, key):
+        self.source, self.rows, self.key = source, rows, key
+
+    def __len__(self):
+        return len(self.rows)
+
+    def __getitem__(self, i):
+        row = self.rows[i]
+        return self.key(row), self.source, i, row
+
+
 class Sequence:
     """Server-side literal array and its original RFC split geometry."""
 
@@ -77,17 +91,16 @@ class Merge:
         self.children, self.key = tuple(children), key
         # This construction is also the complete materialization comparator.
         # The public checker takes only independently licensed sorted child pins.
-        self.keys = []
-        for source, child in enumerate(children):
-            entries = [(source,i,v) for i,v in enumerate(child.rows)]
-            keys = [order(e,key) for e in entries]
-            require(all(a < b for a,b in zip(keys,keys[1:])), 'unsorted child catalogue')
-            self.keys.append(keys)
+        self.keys = [_SourceOrder(s,c.rows,key) for s,c in enumerate(self.children)]
+        for keys in self.keys:
+            require(all(keys[i-1]<keys[i] for i in range(1,len(keys))), 'unsorted child catalogue')
         self.length = sum(child.cut.n for child in self.children)
 
     def materialize(self):
-        indexed = ([(s,i,v) for i,v in enumerate(child.rows)] for s,child in enumerate(self.children))
-        ordered = merge(*indexed,key=lambda e:order(e,self.key))
+        def entries(source,rows):
+            for i,row in enumerate(rows):
+                yield source,i,row
+        ordered = merge(*(entries(s,c.rows) for s,c in enumerate(self.children)),key=lambda e:order(e,self.key))
         return Sequence(token(*entry) for entry in ordered)
 
     def coranks(self, at):
@@ -96,6 +109,19 @@ class Merge:
             return [len(keys) for keys in self.keys]
         if not at:
             return [0] * len(self.children)
+        if len(self.keys) == 2:
+            a,b = self.keys
+            lo,hi = max(0,at-len(b)), min(at,len(a))
+            while lo<=hi:
+                i = (lo+hi)//2
+                j = at-i
+                if i and j<len(b) and a[i-1]>b[j]:
+                    hi=i-1
+                elif j and i<len(a) and b[j-1]>a[i]:
+                    lo=i+1
+                else:
+                    return [i,j]
+            raise ValueError('inconsistent original sorted inputs')
         lo, hi = [0] * len(self.children), [len(keys) for keys in self.keys]
         while True:
             mids = sorted((keys[(a+b)//2], b-a) for keys,a,b in zip(self.keys,lo,hi,strict=True) if a<b)

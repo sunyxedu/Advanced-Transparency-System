@@ -22,6 +22,14 @@ def main():
     certificate=make(old.cut,ps,1,counted=True)
     require(open_old(old.pin[1],0,16,certificate).known_count==4,'wrong registered source count')
     options=((),(b'a',),(b'b',),(b'a',b'a'),(b'a',b'b'),(b'b',b'b'))
+    two=0
+    for parts in product(options,repeat=2):
+        engine=Merge(Sequence(p) for p in parts)
+        rows=engine.materialize().rows
+        for end in range(len(rows)+1):
+            owners=[split_token(v)[0] for v in rows[:end]]
+            require(engine.coranks(end)==[owners.count(0),owners.count(1)],'binary stable corank failed')
+            two+=1
     views=cuts=correct=wrong=honest_refutations=wrong_partition=0
     for raw in product(options,repeat=3):
         arrays=[Sequence(x) for x in raw]
@@ -83,7 +91,8 @@ def main():
                 else:
                     require(proof[1]==2 and not proof[2],'invalid identifier needed source guards')
                 wrong+=1
-    print(json.dumps(dict(views=views,cuts=cuts,correct_boundaries=correct,wrong_partitions_rejected=wrong_partition,
+    print(json.dumps(dict(views=views,cuts=cuts,two_input_binary_partitions=two,
+                          correct_boundaries=correct,wrong_partitions_rejected=wrong_partition,
                           identical_genuine_membership_accepted_counts=[3,4],certified_native_count=4,
                           correct_rows_unrefutable=honest_refutations,malformed_rows_refuted=wrong)))
 
