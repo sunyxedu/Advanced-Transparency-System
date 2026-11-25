@@ -2,7 +2,7 @@
 
 from itertools import combinations
 from random import Random
-from carry_gap_contact import earliest_left,measured,separable
+from carry_gap_contact import earliest_left,measured,separable,fewest_contacts
 
 
 def brute(table,dates,deadlines,avail,span):
@@ -45,6 +45,10 @@ def checks():
             expected=brute(table,dates,deadlines,allowed,span)
             assert (a.cost if a else None)==(b.cost if b else None)==expected
             assert a==b
+            greedy=fewest_contacts(dates,deadlines,allowed)
+            ones={(i,j):{"live":1} for j in range(1,n+1) for i in range(j)}
+            required=brute(ones,dates,deadlines,allowed,None)
+            assert (len(greedy) if greedy is not None else None)==required
             runs+=1
     print("exhaustive contact comparisons",runs)
 

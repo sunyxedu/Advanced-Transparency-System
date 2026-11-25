@@ -42,6 +42,27 @@ def _finish(prev,costs):
     return Plan(costs[-1],tuple(reversed(used)),tuple(reversed(modes)))
 
 
+def fewest_contacts(dates,deadlines,available):
+    """Only newly arrived demands and the next known available slot are inspected at each contact."""
+    last=len(dates)-1
+    if last==0: return ()
+    slots=sorted(set(available))
+    if not slots or slots[-1]!=last: return None
+    seen=0; pending=None; result=[]
+    for k,j in enumerate(slots):
+        require(seen<j<=last,"invalid contact slot")
+        for i in range(seen,j):
+            d=deadlines[i]
+            require(d>=dates[i+1],"deadline before availability")
+            pending=d if pending is None else min(pending,d)
+        seen=j
+        if pending<dates[j]: return None
+        if k+1==len(slots) or pending<dates[slots[k+1]]:
+            result.append(j)
+            pending=None
+    return tuple(result)
+
+
 def measured(table,left,available):
     """Arbitrary real whole-packet prices on pairs plus arbitrary time-dependent modes."""
     n=len(left)-1
