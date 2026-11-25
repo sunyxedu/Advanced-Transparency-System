@@ -31,7 +31,7 @@ MAGIC = b'IncArch1'
 
 
 class Builder:
-    def __init__(self,names,policy=None):
+    def __init__(self,names,policy=None,row_heads=False):
         self.key = {key_id(k):i for i,k in enumerate(names)}
         self.births = Writer([leaf(k,0,BORN_VALUE) for k in names])
         self.ids = defaultdict(dict)
@@ -39,6 +39,8 @@ class Builder:
         self.words = defaultdict(bytearray)
         self.policy = policy
         self.singletons = {}
+        self.row_heads = row_heads
+        self.retained_posts = {}
 
     def remember(self,kind,h,fields,keep):
         ix = len(self.ids[kind])
@@ -58,18 +60,22 @@ class Builder:
         a,b = self.posting(node.left),self.posting(node.right)
         return 2*self.remember('post',h,[('pa',a),('pb',b)],True)
 
+    def row(self,r,h):
+        if h not in self.ids['row']:
+            fields = [('rk',self.key[r.key]),('rg',r.touches),('rn',r.count)]
+            if self.policy is None:
+                fields.append(('rp',self.posting(r.post)))
+            i = self.remember('row',h,fields,False)
+            if self.row_heads and r.count > 1 and (r.count & (r.count-1) or r.count < self.policy.threshold(r.count)):
+                self.retained_posts[i] = r.post.digest
+        return self.ids['row'][h]
+
     def array(self,node):
         if node is None:
             return 0
         h = node.digest
         if node.value is not None:
-            if h not in self.ids['row']:
-                r = node.value
-                fields = [('rk',self.key[r.key]),('rg',r.touches),('rn',r.count)]
-                if self.policy is None:
-                    fields.append(('rp',self.posting(r.post)))
-                self.remember('row',h,fields,False)
-            return 2*self.ids['row'][h]+1
+            return 2*self.row(node.value,h)+1
         if h in self.ids['bank']:
             return 2*self.ids['bank'][h]
         a,b = self.array(node.left),self.array(node.right)
@@ -81,18 +87,24 @@ class Builder:
         if link.digest not in self.ids['top']:
             below = self.top(link.below)
             idx = self.array(link.bank.root)
-            if self.policy and link.bank.count == 1 and link.bank.root.value.count > 2:
+            if self.policy and not self.row_heads and link.bank.count == 1 and link.bank.root.value.count > 2:
                 self.singletons[idx//2] = link.bank.root.digest
             self.remember('top',link.digest,[('tb',below),('tn',link.bank.count),('ta',idx)],True)
         return 1+self.ids['top'][link.digest]
 
+    def birth_handle(self,s):
+        return self.births.intern(s.birth_tree) if s.birth_tree is not None else 0
+
+    def birth_sections(self):
+        return {'birth_'+k:v for k,v in self.births.node_sections().items()}
+
     def sections(self,owner,snaps,names,raw):
         for s in snaps:
             self.cols['root_top'].append(self.top(s.top))
-            self.cols['root_birth'].append(self.births.intern(s.birth_tree) if s.birth_tree is not None else 0)
+            self.cols['root_birth'].append(self.birth_handle(s))
             for col,v in zip(('through','occ','inc','keys'),s.pin.fields()[:4],strict=True):
                 self.cols[col].append(v)
-        moves = [owner.moves[key_id(k)] for k in names]
+        moves = [owner.moves.get(key_id(k),()) for k in names]
         posts = [owner.positions[key_id(k)] for k in names]
         self.cols['mloc'] = list(accumulate(map(len,moves),initial=0))
         self.cols['ploc'] = list(accumulate(map(len,posts),initial=0))
@@ -102,7 +114,7 @@ class Builder:
                 self.cols['mj'].append(j)
                 self.cols['mi'].append(i)
             self.cols['pos'].extend(p)
-        sections = {'birth_'+k:v for k,v in self.births.node_sections().items()}
+        sections = self.birth_sections()
         for k in ('pa','pb','rk','rg','rn','rp','ba','bb','tb','tn','ta','root_top','root_birth','through','occ','inc',
                   'keys','mloc','ploc','me','mj','mi','pos'):
             sections[k] = _packed(self.cols[k])
@@ -120,6 +132,13 @@ class Builder:
                 mask[i] = 1
             sections['singleton'] = _rank(mask)
             sections['singleton_hash'] = b''.join(self.singletons[i] for i in seq),[]
+            if self.row_heads:
+                flags = bytearray(len(self.ids['row']))
+                seq = sorted(self.retained_posts)
+                for i in seq:
+                    flags[i] = 1
+                sections['row_head'] = _rank(flags)
+                sections['row_head_hash'] = b''.join(self.retained_posts[i] for i in seq),[]
         return sections
 
 
@@ -155,6 +174,10 @@ class DiskNode:
         require(self.kind == 'bank','wrong kind of leaf data')
         key,n = self.col('rk'),self.col('rn')
         root = Posting(self.db,key,0,n) if self.db.policy else DiskNode(self.db,'post',self.col('rp'))
+        if self.db.policy and 'row_head' in self.db.table.tables:
+            found,r = present(self.db.table,'row_head',self.i)
+            if found:
+                root.digest = self.db.table.digest('row_head_hash',r-1)
         return Row(key_id(self.db.name(key)),self.col('rg'),n,root)
 
     @cached_property
@@ -225,11 +248,11 @@ class DiskTop:
 
 
 class Reader:
-    def __init__(self,case,file,identity):
+    def __init__(self,case,file,identity,magic=MAGIC):
         self.stack = ExitStack()
         try:
             common = PRIOR/case
-            self.table = _Sections(file,(MAGIC,),mapped=True)
+            self.table = _Sections(file,(magic,),mapped=True)
             self.stack.callback(self.table.close)
             self.common = self.table
             if 'names' not in self.table.tables:
@@ -258,9 +281,14 @@ class Reader:
         i = e-1
         vals = [t.number(k,i) for k in ('through','occ','inc','keys')]
         a,b = t.number('root_top',i),t.number('root_birth',i)
-        top,born = DiskTop(self,a) if a else None,DiskBirth(self,b) if vals[-1] else None
-        pin = Pin(*vals,birth_digest(born),top.digest if top else STACK_EMPTY)
+        top = DiskTop(self,a) if a else None
+        born,root = self.birth_state(vals[-1],b)
+        pin = Pin(*vals,root,top.digest if top else STACK_EMPTY)
         return Snapshot(pin,born,top,e)
+
+    def birth_state(self,count,b):
+        tree = DiskBirth(self,b) if count else None
+        return tree,birth_digest(tree)
 
     def request(self,key):
         i = bisect_left(range(self.d),key,key=self.name)
@@ -288,11 +316,15 @@ class DiskQuery:
         return (self.db.table.number('mj',a+idx),self.db.table.number('mi',a+idx)) if idx >= 0 else None
 
 
-def price(case,owner,snaps,queries,path,posting_cache=None):
+def price(case,owner,snaps,queries,path,posting_cache=None,*,row_heads=False):
+    return verified_file(case,owner,snaps,queries,path,posting_cache,row_heads,Builder,Reader,MAGIC,owner.mode,serve,read)
+
+
+def verified_file(case,owner,snaps,queries,path,posting_cache,row_heads,builder,reader,magic,mode,send,receive):
     names,_ = archive_input(PRIOR/case)
     names = sorted(names)
-    identity = sha256(encode([b'IncArch1',case,owner.mode,[s.pin.fields() for s in snaps]])).digest()
-    bank = Builder(names,Policy(posting_cache) if posting_cache is not None else None)
+    identity = sha256(encode([magic,case,mode,[s.pin.fields() for s in snaps]])).digest()
+    bank = builder(names,Policy(posting_cache) if posting_cache is not None else None,row_heads)
     raw = SourceValues(PRIOR/case,existing=True)
     try:
         sections = bank.sections(owner,snaps,names,raw)
@@ -301,11 +333,11 @@ def price(case,owner,snaps,queries,path,posting_cache=None):
     with NamedTemporaryFile(dir=path.parent,prefix='.'+path.name,delete=False) as f:
         pending = Path(f.name)
     try:
-        config = [identity,owner.mode,len(names),len(snaps)]
+        config = [identity,mode,len(names),len(snaps)]
         if posting_cache is not None:
             config.append(posting_cache)
-        sizes = _write(pending,MAGIC,config,sections)
-        db = Reader(case,pending,identity)
+        sizes = _write(pending,magic,config,sections)
+        db = reader(case,pending,identity,magic)
         try:
             for i,snap in enumerate(snaps,1):
                 require(db.snapshot(i).pin == snap.pin,'archive changed an authentic old pin')
@@ -315,11 +347,12 @@ def price(case,owner,snaps,queries,path,posting_cache=None):
                 db.post_leaves = db.post_joins = db.post_cache_hits = 0
                 start = process_time_ns()
                 q = db.request(k)
-                wire,positions = serve(q,db.snapshot(e+1),t,k,lo,hi,latest=last)
+                wire,positions = send(q,db.snapshot(e+1),t,k,lo,hi,latest=last)
                 issuer_cpu += process_time_ns()-start
-                original,_ = serve(owner,snaps[e],t,k,lo,hi,latest=last)
-                require(positions == hits and wire == original and
-                        read(snaps[e].pin,owner.mode,t,k,lo,hi,wire,bodies,latest=last) == list(zip(hits,bodies)),
+                original,_ = send(owner,snaps[e],t,k,lo,hi,latest=last)
+                variants = [wire] if type(wire) is bytes else [v for _,v in wire]
+                require(positions == hits and wire == original and all(
+                        receive(snaps[e].pin,mode,t,k,lo,hi,v,bodies,latest=last) == list(zip(hits,bodies)) for v in variants),
                         'reopened archive differs from the original native proof or payloads')
                 work.append([db.post_leaves,db.post_joins,db.post_cache_hits,len(hits)])
         finally:
@@ -329,6 +362,7 @@ def price(case,owner,snaps,queries,path,posting_cache=None):
     finally:
         pending.unlink(missing_ok=True)
     return dict(file_bytes=path.stat().st_size,sections=sizes,unique_terms={k:len(v) for k,v in bank.ids.items()},
-                birth_internal=len(bank.births.a),locator_entries=sum(map(len,owner.moves.values())),
+                birth_internal=len(bank.births.a) if bank.births is not None else len(bank.ids['master']),
+                locator_entries=sum(map(len,owner.moves.values())),
                 verified_old_roots=len(snaps),reopened_original_queries=len(queries),identity=identity.hex(),
-                posting_cache=posting_cache,posting_reads=work,old_query_generation_cpu_s=issuer_cpu*1e-9)
+                posting_cache=posting_cache,row_heads=row_heads,posting_reads=work,old_query_generation_cpu_s=issuer_cpu*1e-9)
