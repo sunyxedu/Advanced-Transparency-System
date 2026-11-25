@@ -25,7 +25,7 @@ JARS = [('clojure','1.11.1','2381b6e9423ab465151455944903d13a56243d6006b9194afc1
         ('core.specs.alpha','0.2.62','06eea8c070bbe45c158567e443439681bc8c46e9123414f81bfa32ba42d6cbc8')]
 
 
-def clojure_oracle(leaves, case):
+def stock_installation():
     checkout = OUT/'upstream-mmb'
     if not checkout.exists():
         subprocess.run(['git','clone','--quiet','https://github.com/w3f/merkle-mountain-belt-clj.git',
@@ -46,6 +46,11 @@ def clojure_oracle(leaves, case):
             require(sha256(data).hexdigest()==checksum,'unapproved dependency')
             path.write_bytes(data)
         require(sha256(path.read_bytes()).hexdigest()==checksum,'changed JVM dependency')
+    return checkout, library
+
+
+def clojure_oracle(leaves, case):
+    checkout, library = stock_installation()
     source, output = OUT/(case+'-f-mmb.leaves'), OUT/(case+'-f-mmb.roots')
     source.write_bytes(b''.join(leaves))
     subprocess.run(['java','-Xmx650m','-cp',str(library/'*')+':'+str(checkout/'src'),
