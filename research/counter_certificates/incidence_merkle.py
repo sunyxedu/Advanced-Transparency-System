@@ -62,6 +62,24 @@ def patch_marks(positions,h):
     return levels
 
 
+def ordered_slots(items,n):
+    """Enumerate selected slots in order in the time of their shared binary frontier."""
+    if len(items) <= 1:
+        return list(items)
+    h = height(n)
+    layers = patch_marks(items,h)
+    todo,out = [(h,0)],[]
+    while todo:
+        lev,i = todo.pop()
+        if i not in layers[lev]:
+            continue
+        if lev == 0:
+            out.append(i)
+        else:
+            todo.extend(((lev-1,2*i+1),(lev-1,2*i)))
+    return out
+
+
 def array_patch(old_n,new_n,before,after,*,root=None,proof=None):
     """Open and replace the same marked leaf set on one common enclosing dyadic grid."""
     require(type(old_n) is int and type(new_n) is int and 0 <= old_n < 1 << 64 and
