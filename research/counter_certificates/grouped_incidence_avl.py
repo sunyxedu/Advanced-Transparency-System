@@ -5,10 +5,10 @@ from collections import Counter
 from dataclasses import dataclass
 from hashlib import sha256
 
-from ct_semantic_index import key_bytes,varint
+from ct_semantic_index import key_bytes
 from external_prefix_caps import encode,decode
 from incidence_directory import classify,key_id
-from incidence_merkle import EMPTY,digest,fold_post,is_hash,opaque,old_widths,post_parts,posting_transition,word
+from incidence_merkle import EMPTY,digest,is_hash,opaque,post_parts,posting_transition,word
 from packed_digit_runs import require
 
 
@@ -24,6 +24,13 @@ class Pin:
     occurrences:int
     height:int
     root:bytes
+
+    def __post_init__(self):
+        require(all(type(v) is int and 0<=v<1<<64 for v in
+                    (self.through,self.keys,self.touches,self.occurrences)) and
+                self.keys<=self.touches<=self.occurrences and type(self.height) is int and 0<=self.height<128
+                and bool(self.keys)==bool(self.height)==bool(self.through)==bool(self.occurrences)
+                and is_hash(self.root) and (self.root!=EMPTY)==bool(self.keys),"bad native AVL pin")
 
     def fields(self):
         return [self.through,self.keys,self.touches,self.occurrences,self.height,self.root]
@@ -60,7 +67,7 @@ class Action:
         self.keys=[k for k,_,_ in self.groups]
         self.which={k:i for i,k in enumerate(self.keys)}
         self.stage=stage;self.provided=provided
-        self.opened=set();self.old_posts={};self.rows={};self.words=[]
+        self.opened=set();self.old_posts={};self.rows={}
         self.work=Counter()
 
     def open(self,v):
@@ -124,7 +131,13 @@ class Action:
     def cluster(self,items,lo,hi):
         if hi-lo==1: return items[lo]
         mid=(lo+hi)//2
-        return self.fork(self.cluster(items,lo,mid),items[mid].name,self.cluster(items,mid,hi))
+        left_key,right_key=items[mid-1].name,items[mid].name
+        common=0
+        while common<len(left_key) and left_key[common]==right_key[common]: common+=1
+        # B+ separator truncation. Every actual left key is strictly below this
+        # prefix and every actual right key is at least this prefix.
+        fence=right_key[:common+1]
+        return self.fork(self.cluster(items,lo,mid),fence,self.cluster(items,mid,hi))
 
     def update(self,v,lo,hi):
         if lo==hi: return v
