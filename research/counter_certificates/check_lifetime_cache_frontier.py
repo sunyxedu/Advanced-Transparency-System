@@ -3,7 +3,7 @@
 from itertools import combinations, combinations_with_replacement, product
 from random import Random
 
-from lifetime_cache_frontier import cache_certificate, hit_count, minimum_cache, missing_counts, snapshot_calendar
+from lifetime_cache_frontier import cache_certificate, hit_count, minimum_cache, missing_counts, snapshot_cache, snapshot_calendar
 
 
 def subsets(n):
@@ -23,6 +23,15 @@ def check_cache(periods, budgets):
     witness = set().union(*(rows[t] for t in dates))
     assert len(witness) == hit_count(periods, dates)
     assert len(brute) == len(actual) == lower == len(witness) - sum(budgets[t] for t in dates)
+    cost, selected = snapshot_cache(periods, budgets)
+    candidates = []
+    for dates in subsets(epochs):
+        union = set().union(*(rows[t] for t in dates))
+        if all(len(r - union) <= b for r, b in zip(rows, budgets, strict=True)):
+            candidates.append(len(union))
+    bank = set().union(*(rows[t] for t in selected))
+    assert all(len(r - bank) <= b for r, b in zip(rows, budgets, strict=True))
+    assert len(actual) <= cost == len(bank) == min(candidates)
     return 1
 
 

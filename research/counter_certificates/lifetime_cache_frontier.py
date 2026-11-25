@@ -97,19 +97,20 @@ class _Scores:
             node //= 2
             self.best[node] = min(self.best[2 * node], self.best[2 * node + 1])
 
-    def add_prefix(self, end, delta):
+    def add(self, start, stop, delta):
         def visit(node, lo, hi):
-            if hi <= end:
+            if start <= lo and hi <= stop:
                 self._shift(node, delta)
                 return
             self._push(node)
             mid = (lo + hi) // 2
-            visit(2 * node, lo, mid)
-            if end > mid:
+            if start < mid:
+                visit(2 * node, lo, mid)
+            if mid < stop:
                 visit(2 * node + 1, mid, hi)
             self.best[node] = min(self.best[2 * node], self.best[2 * node + 1])
 
-        if end and delta:
+        if start < stop and delta:
             visit(1, 0, self.width)
 
     def minimum(self, start, stop):
@@ -127,7 +128,7 @@ class _Scores:
         return visit(1, 0, self.width)
 
 
-def _calendar(weights, fees, windows):
+def _calendar(weights, fees, windows, bounds=None):
     epochs = len(fees)
     _intervals(epochs, weights)
     _intervals(epochs, windows)
@@ -144,8 +145,10 @@ def _calendar(weights, fees, windows):
     previous = [0] * (epochs + 2)
     for date in range(1, epochs + 2):
         for end, change in events[date].items():
-            scores.add_prefix(end, change)
+            scores.add(0, end, change)
         lower = max(lower, required[date])
+        if bounds is not None:
+            lower = max(lower, bounds[date])
         price, previous[date] = scores.minimum(lower, date)
         if date <= epochs:
             scores.put(date, price + fees[date - 1])
@@ -176,6 +179,37 @@ def snapshot_calendar(periods, fees, windows, weights=None):
         for interval, weight in zip(periods, weights, strict=True):
             combined[interval] += weight
     return _calendar(combined, fees, windows)
+
+
+def snapshot_cache(periods, budgets):
+    """Exact best union of entire old snapshots under the same per-date fresh hash limits."""
+    _prices(budgets)
+    epochs = len(budgets)
+    _intervals(epochs, periods)
+    if not epochs:
+        return 0, []
+    grouped = Counter(periods)
+    born = [[] for _ in range(epochs + 1)]
+    ended = [[] for _ in range(epochs + 2)]
+    for (first, last), n in grouped.items():
+        born[first + 1].append((last, n))
+        ended[last + 2].append((first, last, n))
+    slack = _Scores(epochs)
+    for t, budget in enumerate(budgets):
+        slack.put(t, budget)
+    lower = 0
+    bounds = [0] * (epochs + 2)
+    for right in range(1, epochs + 2):
+        for first, last, n in ended[right]:
+            if first + 1 > lower:
+                slack.add(first, last + 1, -n)
+        while slack.minimum(0, epochs)[0] < 0:
+            lower += 1
+            for last, n in born[lower]:
+                if last + 2 <= right:
+                    slack.add(lower - 1, last + 1, n)
+        bounds[right] = lower
+    return _calendar(grouped, [0] * epochs, (), bounds)
 
 
 def hit_count(periods, dates):
