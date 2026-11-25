@@ -14,6 +14,7 @@ from ct_cold_disclosure import TreeHash
 from ct_semantic_index import verified_journal
 from external_prefix_caps import decode,encode
 from fraud_catalogue_claim import PAIR,Scope,judge,message,native_preimage,opening,sha
+from fraud_monitor_scan import first_difference,full_cut
 from ordered_catalog_receipt import digest,query_packet,verify_query
 from ordered_catalog_splice import Head,Node,balanced,leaf,parent
 from packed_digit_runs import require
@@ -167,25 +168,62 @@ def run():
     rejected(lambda: judge(pub,scope,original_msg,original_sig,encode(['saturated-pair',[opening(correct,route),pair_source]])))
     rejected(lambda: judge(pub,scope,pair_claim,pair_sig,encode(['saturated-pair',[pair_opening,pair_source[:1]]])))
     rejected(lambda: judge(pub,scope,pair_claim,pair_sig,encode(['saturated-pair',[pair_opening,pair_source[::-1]]])))
+    # The challenger receives an entire available proposal without a fault locator.
+    # The alternate bracket is semantically valid even though its digest differs.
+    true_tape=full_cut(source[1])
+    valid=first_difference(pub,scope,altmsg,altsig,true_tape,full_cut([alternate]))
+    assert valid=={'status':'valid','compared':len(rows)}
+    last=rows[-1]
+    k,p=last.head.lo
+    blind=balanced([*rows[:-1],leaf(k,p,sha(b'full-scan test'+last.head.body))])
+    blind_msg=message(scope,digest(blind));blind_sig=key.sign(secret,blind_msg)
+    false_tape=full_cut([blind])
+    found=first_difference(pub,scope,blind_msg,blind_sig,true_tape,false_tape)
+    assert found=={'status':'source-row','coordinate':(k,p),'compared':len(rows)}
+    discovery=facts(blind,next(v for v in rows if v.head.lo==found['coordinate']),False)
+    publish('unhinted-last-row',digest(blind),found['status'],discovery)
+    transport=first_difference(pub,scope,blind_msg,blind_sig,true_tape,full_cut([alternate]))
+    assert transport=={'status':'candidate-unavailable','compared':0}
+    unavailable=first_difference(pub,scope,blind_msg,blind_sig,true_tape,b'')
+    assert unavailable==transport
     config=OUT/'sabre464.trust';config.write_bytes(encode(rule))
     packet=OUT/'sabre464.cbor';packet.write_bytes(encode([receipt,carry,data.signed,cases]))
-    def fresh():
-        return json.loads(subprocess.check_output([sys.executable,__file__,'read',config,packet]))
-    transcript=fresh()
+    def fresh(path):
+        return json.loads(subprocess.check_output([sys.executable,__file__,'read',config,path]))
+    transcript=fresh(packet)
     assert transcript['verdicts']==[v[4] for v in cases]
+    single={}
+    for label,msg,sig,proof,verdict in cases:
+        minimal=encode([b'FCone001',receipt,None,data.signed,msg,sig,proof])
+        explicit=encode([b'FCone001',receipt,carry,data.signed,msg,sig,proof])
+        single[label]=[len(minimal),len(explicit)]
+        if label=='mixed-epochs-withheld-candidate-leaves':
+            path=OUT/'sabre464.single';path.write_bytes(minimal)
+            assert fresh(path)['verdicts']==[verdict]
     result=dict(case='sabre464',public_signed_original_size=signed_size,previous_raw=scope.old_raw,new_raw=scope.new_raw,
                 previous_occurrences=sum(v.head.n for v in source[0]),new_occurrences=len(rows),
                 source_receipt_bytes=len(receipt),explicit_prior_CARRY_bytes=len(carry),external_signed_link_bytes=len(encode(data.signed)),
                 source_program=rule[1].hex(),cases=[dict(name=name,verdict=result,witness_bytes=len(proof),
-                    signed_claim_bytes=len(msg)+len(sig),warm_full_bytes=len(encode([msg,sig,proof]))) for name,msg,sig,proof,result in cases],
+                    signed_claim_bytes=len(msg)+len(sig),warm_full_bytes=len(encode([msg,sig,proof])),
+                    cold_bytes=single[name][0],cold_explicit_prior_bytes=single[name][1]) for name,msg,sig,proof,result in cases],
                 saturated_positions=[a.head.lo[1],b.head.lo[1]],saturated_candidate_leaf_openings=0,
+                full_discovery=dict(authorized_native_tape=len(true_tape),candidate_native_tape=len(false_tape),
+                    comparisons=found['compared'],recovered_raw_coordinate=p,
+                    original_raw_bytes=sum(map(len,data.raw)),returned_source_fact_bytes=len(discovery[3]),
+                    distinct_source_peaks=len(scope.new_peaks)),
                 cold_report=transcript,negative_checks=8)
     (OUT/'summary.json').write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps(result))
 
 
 def read(rulefile,path):
-    rule=decode(Path(rulefile).read_bytes());receipt,carry,signed,cases=decode(Path(path).read_bytes())
+    rule=decode(Path(rulefile).read_bytes())
+    wire=decode(Path(path).read_bytes())
+    if len(wire)==7 and wire[0]==b'FCone001':
+        _,receipt,carry,signed,msg,sig,evidence=wire
+        cases=[(None,msg,sig,evidence,None)]
+    else:
+        receipt,carry,signed,cases=wire
     scope,external=authorize(rule,receipt,carry,signed)
     results=[judge(rule[-1],scope,m,sig,proof) for _,m,sig,proof,_ in cases]
     return dict(verdicts=results,scope=scope.token().hex(),original_signed_tree_size=external)
