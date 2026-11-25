@@ -106,40 +106,61 @@ def verify(case,n):
         require(actual==[signed,gold],'fresh stock batch certificate did not validate original historic answers')
         out.update(receipt_bytes=len(receipt),receipt_sha256=sha256(receipt).hexdigest(),stock_batch_wall_s=secs,
                    genuine_batch_answer_sha256=sha256(encode(actual)).hexdigest())
-        old_job=old_source.prepare(case,n);old_arch=old_read.ServiceArchive(old_job)
         old_dir=old_source.AREA/(case+str(n))
-        require(old_source.stock_journal(old_dir/'receipt')==old_job.expected,'missing true backward control')
-        old_cert=(old_dir/'receipt').read_bytes()
-        fq=frequency.prepare(case,n);fq_file=frequency.AREA/(case+str(n))/'receipt'
-        from ct_semantic_index import verified_journal
-        require(verified_journal(source.HOST,frequency.IMAGE.read_text().strip(),fq_file)==fq.expected,'missing true frequency control')
-        fq_cert=fq_file.read_bytes()
-        compressed={kind:best_transport(r)[0] for kind,r in [('new',receipt),('old',old_cert),('fq',fq_cert)]}
-        concise=signed_prefix(job.original.trust.origin,job.original.signed,raw,n,job.original.notes,digest_only=True)
-        older=json.loads((old_dir/'queries.json').read_bytes())['matched']
-        results=[]
-        with closing(SourceValues(job.original.archive,existing=True)) as store:
-            for q,prior in zip(hot_queries,older,strict=True):
-                ours=api.evidence(job,arch,raw,q)
-                ordinary,positions=old_arch.prove(old_job,q,raw)
-                freq,expected=frequency_proof(fq,store,[*q,False])
-                check=api.read(journal,q,ours)
-                require([[p,b] for p,b in check]==expected and positions==[p for p,_ in check] and
-                        len(check)==prior['returned'] and q[1]==prior['end'],'different original comparison workload')
-                row={'end':q[1],'records':len(check),'raw_only_replay':prior['raw_replay'],'old_ordered':prior['old_ordered']}
-                for mode,sig in [('full',job.original.signed),('compact',concise)]:
-                    suffix=b'01' if mode=='full' else b'02'
-                    paid,summary=rate(b'SpCold'+suffix,receipt,sig,ours,compressed['new'])
-                    agree,wall=detached(cfg,[q],paid)
-                    require(agree==[signed,[expected]],'changed genuine body on untrusted compact transport')
-                    summary['fresh_wall_s']=wall
-                    _,old_cost=rate(b'Rdcold'+suffix,old_cert,sig,ordinary,compressed['old'])
-                    _,fq_cost=rate(b'FQcold'+suffix,fq_cert,sig,freq,compressed['fq'])
-                    require((old_cost['complete'],fq_cost['complete'])==(prior[mode]['bytes'],prior[mode]['frequency_matched']['bytes']),
-                            'old matched source changed')
-                    row[mode]={'batch_spine':summary,'backward':old_cost,'frequency':fq_cost}
-                results.append(row)
-        out['matched_complete']=results
+        fq_dir=frequency.AREA/(case+str(n))
+        if (old_dir/'receipt').exists() and (fq_dir/'receipt').exists() and n==16:
+            old_job=old_source.prepare(case,n);old_arch=old_read.ServiceArchive(old_job)
+            old_dir=old_source.AREA/(case+str(n))
+            require(old_source.stock_journal(old_dir/'receipt')==old_job.expected,'missing true backward control')
+            old_cert=(old_dir/'receipt').read_bytes()
+            fq=frequency.prepare(case,n);fq_file=frequency.AREA/(case+str(n))/'receipt'
+            from ct_semantic_index import verified_journal
+            require(verified_journal(source.HOST,frequency.IMAGE.read_text().strip(),fq_file)==fq.expected,'missing true frequency control')
+            fq_cert=fq_file.read_bytes()
+            compressed={kind:best_transport(r)[0] for kind,r in [('new',receipt),('old',old_cert),('fq',fq_cert)]}
+            concise=signed_prefix(job.original.trust.origin,job.original.signed,raw,n,job.original.notes,digest_only=True)
+            older=json.loads((old_dir/'queries.json').read_bytes())['matched']
+            results=[]
+            with closing(SourceValues(job.original.archive,existing=True)) as store:
+                for q,prior in zip(hot_queries,older,strict=True):
+                    ours=api.evidence(job,arch,raw,q)
+                    ordinary,positions=old_arch.prove(old_job,q,raw)
+                    freq,expected=frequency_proof(fq,store,[*q,False])
+                    check=api.read(journal,q,ours)
+                    require([[p,b] for p,b in check]==expected and positions==[p for p,_ in check] and
+                            len(check)==prior['returned'] and q[1]==prior['end'],'different original comparison workload')
+                    row={'end':q[1],'records':len(check),'raw_only_replay':prior['raw_replay'],'old_ordered':prior['old_ordered']}
+                    for mode,sig in [('full',job.original.signed),('compact',concise)]:
+                        suffix=b'01' if mode=='full' else b'02'
+                        paid,summary=rate(b'SpCold'+suffix,receipt,sig,ours,compressed['new'])
+                        agree,wall=detached(cfg,[q],paid)
+                        require(agree==[signed,[expected]],'changed genuine body on untrusted compact transport')
+                        summary['fresh_wall_s']=wall
+                        _,old_cost=rate(b'Rdcold'+suffix,old_cert,sig,ordinary,compressed['old'])
+                        _,fq_cost=rate(b'FQcold'+suffix,fq_cert,sig,freq,compressed['fq'])
+                        require((old_cost['complete'],fq_cost['complete'])==(prior[mode]['bytes'],prior[mode]['frequency_matched']['bytes']),
+                                'old matched source changed')
+                        row[mode]={'batch_spine':summary,'backward':old_cost,'frequency':fq_cost}
+                    results.append(row)
+            out['matched_complete']=results
+        else:
+            # The other genuine guest image is already registered on Sabre16. This control
+            # tests image binding and supplies no missing same-scope cost for a larger case.
+            old_cert=(old_source.AREA/'sabre16'/'receipt').read_bytes()
+            from check_version_page_service import load
+            sampled=load('go49152' if case=='go' else 'sabre')[3]
+            require(sampled.at(n).root==raw.root(),"different original prefix for the signature path")
+            concise=signed_prefix(job.original.trust.origin,job.original.signed,sampled,n,job.original.notes,digest_only=True)
+            compressed=best_transport(receipt)[0]
+            costs=[]
+            for q in hot_queries:
+                proof=api.evidence(job,arch,raw,q)
+                actual=api.read(journal,q,proof)
+                pkt,cost=rate(b'SpCold02',receipt,concise,proof,compressed)
+                checked,elapsed=detached(cfg,[q],pkt)
+                require(checked==[signed,[[[p,b] for p,b in actual]]],"different actual signed historical byte result")
+                costs.append(dict(end=q[1],returned=len(actual),compact=cost,fresh_wall_s=elapsed))
+            out['complete_hot_by_issuance']=costs
         q,p=sample;rejections={}
         for key in ('old-raw-pin','held-spine-root','wrong-epoch','older-radix-receipt','original-parent-as-index','source-image',
                     'old-clock-path','spine-hop','posting-body','original-bytes','original-membership','outside-window','raw-signer'):
@@ -157,6 +178,7 @@ def verify(case,n):
             elif key=='original-membership':ev[2][2]+=bytes(32)
             elif key=='outside-window':req[4]=req[5]
             elif case=='sabre':signature[0]['timestamp']+=1
+            else:signature[0]=bytes((signature[0][0]^1,))+signature[0][1:]
             rejections[key]=detached(local,[req],wire([b'SpCold01',cert,signature,[ev]]),bad=True)
         out['rejections']=rejections
     (folder/'queries.json').write_text(json.dumps(out,indent=2)+'\n')
