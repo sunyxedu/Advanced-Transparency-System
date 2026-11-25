@@ -27,8 +27,9 @@ class State:
 
 
 class Archive:
-    def __init__(self,profile=1,*,capture=False):
-        self.writer=Writer(profile)
+    def __init__(self,profile=1,*,capture=False,writer=None):
+        self.writer=Writer(profile) if writer is None else writer
+        require(self.writer.profile==profile and self.writer.last is None,"radix writer already used or wrong profile")
         self.bank=[]
         self.bodies=[]
         self.tables=[] if capture else None
