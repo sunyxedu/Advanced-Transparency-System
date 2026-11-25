@@ -4,13 +4,14 @@ from hashlib import sha256
 from pathlib import Path
 from struct import pack
 from types import SimpleNamespace
+from tempfile import NamedTemporaryFile
 
 from backward_radix_frame import assignments
 from batch_spine_hashes import BRANCH,LEAF
 import batch_spine_source as seed
 from batch_spine_service import Archive
 from batch_spine_transition import make,verify
-from build_batch_spine_step import ID
+from build_batch_spine_step import AREA,ID
 from ct_cold_disclosure import TreeHash
 from ct_semantic_index import verified_journal
 from frequency_bank_step import peaks
@@ -31,7 +32,20 @@ def original(case,trace,e):
     if case=='sabre' and e<=4:
         p=Path('tmp/recursive-source-2026-11-20')/('source-'+case)/str(e)/'source.receipt'
         if p.is_file():return p
-    return Path('tmp/large-original-source-2026-11-22')/case/str(trace.dates[-1])/'published'/str(e)/'source.receipt'
+    published=Path('tmp/large-original-source-2026-11-22')/case/str(trace.dates[-1])/'published'/str(e)/'source.receipt'
+    if published.is_file():return published
+    from carry_splice_reader import unpack
+    frame=Path('tmp/rolling-carry-catalog-2026-11-25')/(case+str(trace.dates[-1]))/f'{e}.delta'
+    tag,_,cert,end,*_=unpack(frame.read_bytes())
+    require(tag==b'CATdelta1' and end==trace.cuts[e].end,"different captured original release")
+    dest=AREA/'original'/sha256(cert).hexdigest()
+    dest.parent.mkdir(exist_ok=True,parents=True)
+    if not dest.exists():
+        with NamedTemporaryFile(dir=dest.parent,delete=False) as f:
+            f.write(cert);temp=Path(f.name)
+        temp.replace(dest)
+    require(dest.read_bytes()==cert,"different retained original proof")
+    return dest
 
 
 def emit_origin(trace,start,stop,parent,names_index,raw):

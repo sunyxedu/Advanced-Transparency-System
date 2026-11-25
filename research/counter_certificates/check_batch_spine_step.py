@@ -116,7 +116,13 @@ def read(case,start,stop,previous):
     require(actual==j.expected,"wrong resolved source role")
     jobview=SimpleNamespace(cuts=j.trace.cuts[:j.stop+1],history=j.history,records=j.trace.records)
     trust,host,notes,_=trust_config(case);cfg=[trust,host,notes,j.step.hex(),j.full.hex()]
-    sig=j.trace.original.signed
+    from check_version_page_service import load
+    from rfc_catalog_query import consistency_path
+    source_raw=load('sabre' if case=='sabre' else 'go49152')[3]
+    sig=list(j.trace.original.signed)
+    require(source_raw.at(sig[1]).root==sig[2] and source_raw.at(stop).root==j.raw.root(),
+            "different original raw source for a certified step")
+    sig[3]=list(consistency_path(source_raw.at(sig[1]),stop))
     signed=seed.bind(j.target,j.trace.original.trust,sig,notes)
     qs=[];data=[];gold=[]
     for c in jobview.cuts:
@@ -149,8 +155,6 @@ def read(case,start,stop,previous):
     altered=deepcopy(data[0]);altered[0][4]=bytes(32)
     fresh(cfg,qs[:1],wire([b'SpStal01',cert,sig,[altered]]),False)
     fresh(cfg,qs[:1],wire([b'SpStal01',j.prior.read_bytes(),sig,data[:1]]),False)
-    from check_version_page_service import load
-    source_raw=load('sabre' if case=='sabre' else 'go49152')[3]
     compact=signed_prefix(j.trace.original.trust.origin,sig,source_raw,stop,notes,digest_only=True)
     core=best_transport(cert)[0]
     small=[]
