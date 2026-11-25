@@ -50,6 +50,12 @@ def audit():
         signature=list(fixture.original.signed);signature[3]=list(consistency_path(sample.at(signature[1]),end))
         signed=bind(scope,fixture.original.trust,signature,fixture.original.notes)
         bank[end]=scope,path.stat().st_size,signed
+    compared=False
+    final=area/'sabre256-464'/'receipt'
+    if final.exists() and 464 in bank:
+        previous=norm(verified_journal(source.HOST,step.hex(),final),step,seed)
+        require(previous==bank[464][0],"cumulative genesis and fully recursive receipts have different native history")
+        compared=True
     out=[];bad=0
     for old,(before,_,_) in bank.items():
         a=parse_journal(before)[3]
@@ -73,7 +79,7 @@ def audit():
             path=tuple(inclusion_path(raw.at(end),p))
             verify_inclusion(end,p,TreeHash.leaf(fixture.records[p]),c.raw,path)
             owner.append([end,p,len(path)])
-    save_report(area/'public-audit.json',dict(enrolled=list(bank),audits=out,changed_audit_paths_rejected=bad,
+    save_report(area/'public-audit.json',dict(enrolled=list(bank),audits=out,full_genesis_and_recursive_four_step_464_equal=compared,changed_audit_paths_rejected=bad,
                 native_owner_inclusion=owner))
     print(len(bank),len(out),bad,"complete historical issuance and original-prefix checks",flush=True)
 
