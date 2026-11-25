@@ -165,6 +165,48 @@ class TwoPrefixIndex(PrefixIndex):
         return idx<self.proper,idx
 
 
+def write_levels(plan,kept,path):
+    require(all(i==x for i,x in enumerate(plan.canon)),"level arithmetic requires unique original native coordinates")
+    ids=[];levels=[0]
+    for h in range(plan.n.bit_length()):
+        w=1<<h;omitted=False
+        for end in range(w,plan.n+1,w):
+            v=perfect_address(end,h)
+            if v in plan.pin_ids:continue
+            if v in kept:
+                require(not omitted,"nonprefix retained native level")
+                ids.append(v)
+            else:omitted=True
+        levels.append(len(ids))
+    offsets=[0]
+    for t,n in enumerate(plan.dates):
+        a=plan.perfect_count+plan.spine_starts[t]
+        b=a+max(0,n.bit_count()-2)
+        latter=sum(i in kept for i in range(a,b))
+        ids.extend(range(b-latter,b));offsets.append(offsets[-1]+latter)
+    require(set(ids)==set(kept),"unsupported original nonperfect selection")
+    sec={"levels":_packed(levels),"words":(b"".join(plan.values[i] for i in ids),[])}
+    if offsets[-1]:sec["retained_suffix_starts"]=_packed(offsets)
+    cfg=[identity(plan.dates,plan.roots),plan.n,plan.perfect_count,len(plan.canon),"height_prefixes","empty"]
+    sizes=_write(Path(path),MAGIC,cfg,sec)
+    return dict(file_bytes=sum(sizes.values()),selected_words=len(ids),sections=sizes,index="height_prefixes",
+                retained_per_height=[b-a for a,b in zip(levels,levels[1:])])
+
+
+class LevelIndex(PrefixIndex):
+    def __init__(self,table,perfect,dates,spine):
+        super().__init__(table,0,perfect,dates,spine)
+        self.offset=[table.number("levels",i) for i in range(table.tables["levels"][2])]
+        self.first=self.offset[-1]
+
+    def at_term(self,i,epoch,start,size):
+        if i>=self.perfect:return super().at(i,epoch)
+        h=size.bit_length()-1;ordinal=start>>h
+        rank=ordinal-int(bool((self.heights>>h)&1) and ordinal>0)
+        a,b=self.offset[h:h+2]
+        return rank<b-a,a+rank
+
+
 class Index:
     def __init__(self,table,key,mode):
         self.table,self.key,self.mode=table,key,mode
@@ -191,7 +233,8 @@ class Store:
             ident,self.n,self.perfect,self.total,keep,alias,*extra=self.table.config
             self.dates=tuple(dates);self.pins=tuple(pins)
             require(ident==identity(dates,pins) and len(dates)==len(pins),"different paid original calendar")
-            self.prefix=keep in ("native_prefix","two_prefixes")
+            self.prefix=keep in ("native_prefix","two_prefixes","height_prefixes")
+            self.level=keep=="height_prefixes"
             self.two=keep=="two_prefixes"
             self.alias=Index(self.table,"alias",alias)
             if self.prefix:
@@ -200,8 +243,9 @@ class Store:
                     self.spine.append(self.spine[-1]+n.bit_count()-1)
                     key=self.perfect+self.spine[-1]-1 if n&(n-1) else 2*n-2
                     self.held[key]=r
-                self.keep=(TwoPrefixIndex(self.table,*extra,self.perfect,dates,self.spine) if self.two else
-                           PrefixIndex(self.table,extra[0],self.perfect,dates,self.spine))
+                if self.level:self.keep=LevelIndex(self.table,self.perfect,dates,self.spine)
+                elif self.two:self.keep=TwoPrefixIndex(self.table,*extra,self.perfect,dates,self.spine)
+                else:self.keep=PrefixIndex(self.table,extra[0],self.perfect,dates,self.spine)
             else:
                 require(list(dates)==[self.table.number("dates",i) for i in range(len(dates))],
                         "different original raw offsets")
@@ -238,7 +282,7 @@ class Store:
         if key in self.held:
             h=self.held[key];self.work["pin_reads"]+=1
         else:
-            if self.two:retained,ix=self.keep.at_term(key,cut.epoch,start,size)
+            if self.two or self.level:retained,ix=self.keep.at_term(key,cut.epoch,start,size)
             elif self.prefix:retained,ix=self.keep.at(key,cut.epoch)
             else:retained,ix=self.keep.at(key)
             if retained:
