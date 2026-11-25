@@ -67,17 +67,17 @@ def consistency_path(cut, first):
     return tuple(reversed(siblings))
 
 
-def verify_consistency(first, second, old, new, path):
+def verify_consistency(first, second, old, new, path, *, tree=TreeHash):
     require(type(first) is int and type(second) is int and 0 <= first <= second < 2**64,
             'consistency sizes')
     require(digest32(old) and digest32(new) and type(path) is tuple
             and len(path) <= (second-1).bit_length()+1 and all(map(digest32, path)),
             'consistency encoding')
     if first == second:
-        require(not path and old == new and (first or old == TreeHash.empty), 'equal-size root')
+        require(not path and old == new and (first or old == tree.empty), 'equal-size root')
         return
     if not first:
-        require(not path and old == TreeHash.empty, 'empty prefix')
+        require(not path and old == tree.empty, 'empty prefix')
         return
     require(path, 'missing consistency path')
     nodes = iter(path)
@@ -89,13 +89,13 @@ def verify_consistency(first, second, old, new, path):
     for node in nodes:
         require(s, 'extra consistency node')
         if f & 1 or f == s:
-            left = TreeHash.join(node, left)
-            right = TreeHash.join(node, right)
+            left = tree.join(node, left)
+            right = tree.join(node, right)
             while f and f & 1 == 0:
                 f >>= 1
                 s >>= 1
         else:
-            right = TreeHash.join(right, node)
+            right = tree.join(right, node)
         f >>= 1
         s >>= 1
     require(s == 0 and left == old and right == new, 'RFC consistency root mismatch')
