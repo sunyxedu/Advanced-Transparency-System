@@ -48,6 +48,28 @@ def requested(names, queries, dates):
     return out
 
 
+def raw_tiles(start,end,mapped,hashes,data):
+    require(type(data) is bytes and len(data)%32 == 0,'truncated original tile opening')
+    used = joins = 0
+    roots = []
+    for width in raw.aligned_widths(start,end):
+        right = start+width
+        if bisect_left(mapped,right)-bisect_left(mapped,start) == width:
+            layer = [hashes[p] for p in range(start,right)]
+            while len(layer) > 1:
+                layer = [TreeHash.join(layer[i],layer[i+1]) for i in range(0,len(layer),2)]
+            value = layer[0]
+            joins += width-1
+        else:
+            value = data[used:used+32]
+            require(len(value) == 32,'missing original covered-tile hash')
+            used += 32
+        roots.append((width,value))
+        start = right
+    require(used == len(data),'extra original tile')
+    return roots,joins
+
+
 def source(trust, receipt, host, note, packet, queries):
     original = authenticate(trust,receipt,host)
     signed,frames,columns,hash_data,records = packet
@@ -80,26 +102,13 @@ def source(trust, receipt, host, note, packet, queries):
     tiles,raw_roots,stack = [],[],[]
     offset = opaque_words = tile_joins = 0
     for end,data in frames:
-        source_words = iter(data[i:i+32] for i in range(0,len(data),32))
-        require(len(data)%32 == 0,'truncated original tile opening')
-        roots = []
-        for width in raw.aligned_widths(offset,end):
-            right = offset+width
-            if bisect_left(mapped,right)-bisect_left(mapped,offset) == width:
-                layer = [hashes[p] for p in range(offset,right)]
-                while len(layer) > 1:
-                    layer = [TreeHash.join(layer[i],layer[i+1]) for i in range(0,len(layer),2)]
-                value = layer[0]
-                tile_joins += width-1
-            else:
-                value = next(source_words,None)
-                require(value is not None,'missing original covered-tile hash')
-                opaque_words += 1
-            roots.append(value)
+        roots,joins = raw_tiles(offset,end,mapped,hashes,data)
+        for width,value in roots:
             raw.push_aligned(stack,width,value)
-            offset = right
-        require(next(source_words,None) is None,'extra original tile')
-        tiles.append(tuple(roots))
+        offset = end
+        tile_joins += joins
+        opaque_words += len(data)//32
+        tiles.append(tuple(v for _,v in roots))
         raw_roots.append(raw.fold(tuple(d for _,d in stack)))
     groups = [[] for _ in dates]
     incidences = count = 0
