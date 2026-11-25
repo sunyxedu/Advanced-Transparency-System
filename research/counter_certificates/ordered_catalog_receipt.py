@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 
+from cbor2 import CBORDecodeError
 from ct_semantic_index import varint
 from external_prefix_caps import decode, encode
 from ordered_catalog_splice import Head, Node, assemble, parent
@@ -51,7 +52,12 @@ def _encode(trees, stops):
 def _decode(roots, packet):
     from compact_manifest_projection import natural
     from monotone_graph import Reader
-    tag,keys,bits,flags,words = decode(packet)
+    try:
+        envelope = decode(packet)
+    except CBORDecodeError as exc:
+        raise ValueError('malformed ordered catalogue proof') from exc
+    require(type(envelope) is list and len(envelope) == 5, 'invalid catalogue envelope')
+    tag,keys,bits,flags,words = envelope
     require(tag == b'CATcut01' and type(keys) is list and all(type(k) is bytes for k in keys)
             and all(a < b for a,b in zip(keys,keys[1:])) and type(bits) is int and bits >= 0
             and type(flags) is bytes and len(flags) == (bits+7)//8 and (not bits%8 or not flags[-1] >> (bits%8))
