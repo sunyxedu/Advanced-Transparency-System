@@ -94,3 +94,73 @@ class Ordinary:
             self.chain.append(self.join(self.chain[-1],peak))
             self.work += 1
         return self.chain[-1]
+
+
+class TightPublisher:
+    """The same F-MMB root with at most three non-leaf hashes per genuine append."""
+    def __init__(self, *, default=DEFAULT, join=merkle_join, mountain_at=None):
+        require(len(default) == 32, 'invalid unary-node default')
+        self.default, self.join, self.mountain_at = default, join, mountain_at
+        self.source_reads = 0
+        self.raw, self.prefix = PrefixMarks(), PrefixMarks()
+        self.n = self.work = 0
+        self.head = default
+        self.bags = self.mountains = 0
+
+    def _prior(self, end, width):
+        if end == width:
+            return self.default
+        if end & (end-1):
+            return self.prefix[end,width]
+        # No merge occurred at (end-1), so this prefix of the old peak list
+        # is the bag first created when its last width-sized mountain appeared.
+        half = width//2
+        return self.prefix[end-half,half]
+
+    def _mountain_word(self, start, width):
+        if self.mountain_at is not None and width > 1:
+            require(start+width <= self.n, 'source word uses an unreceived row')
+            self.source_reads += 1
+            return self.mountain_at(start,width)
+        return self.raw[start,width]
+
+    def _bag(self, target, width):
+        if not target & (target-1):
+            require(width == 1 and target == self.n+1, 'wrong dependency at a no-merge issuance')
+            return self.join(self.head, self.raw[target-2,1])
+        if width == (target & -target):
+            return self.join(self._prior(target-width,2*width), self._mountain_word(target-3*width,2*width))
+        return self.join(self.prefix[target,2*width], self._mountain_word(target-2*width,width))
+
+    def append(self, leaf):
+        require(type(leaf) is bytes and len(leaf) == 32 and self.n+1 < 1 << 64, 'invalid native leaf')
+        self.raw[self.n,1] = leaf
+        self.n += 1
+        low = self.n & -self.n
+        new_bags = 2*low-1
+        if low != 1 and not (self.n+low) & (self.n+low-1):
+            new_bags ^= low
+        new_mountains = low-1 if self.mountain_at is None else 0
+        require(not (self.bags & new_bags or self.mountains & new_mountains), 'missed a service window')
+        self.bags |= new_bags
+        self.mountains |= new_mountains
+        for _ in range(3 if self.mountain_at is None else 2):
+            ready = self.bags | self.mountains
+            if not ready:
+                break
+            smallest = ready & -ready
+            target = (self.n//smallest+1)*smallest
+            same_deadline = ready & (2*(target & -target)-1)
+            width = 1 << (same_deadline.bit_length()-1)
+            if self.mountains & width:
+                start = target-3*width
+                self.raw[start,2*width] = self.join(self.raw[start,width], self.raw[start+width,width])
+                self.mountains ^= width
+            else:
+                self.prefix[target,width] = self._bag(target,width)
+                self.bags ^= width
+            self.work += 1
+        target = self.n+1
+        require(not (self.bags | self.mountains) & (2*(target & -target)-1), 'missed the ordinary native root')
+        self.head = self.prefix[target,1]
+        return self.head
