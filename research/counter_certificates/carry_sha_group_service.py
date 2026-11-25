@@ -162,11 +162,43 @@ def decode_part(payload,keys,base,end,groups,known,table,allowed):
     return cuts.open_tape(base,end,groups,block,cv,bytes(suffix),keys,guard)
 
 
+def partial_group(ref,jobs,k,base,end,known,*,node=None,evidence=None):
+    make=evidence is None
+    code=[] if make else iter(evidence)
+    def visit(r,actual,asks):
+        answers={q:value for q in asks if (value:=deterministic(r,*q)) is not None}
+        uncertain=[q for q in asks if q not in answers]
+        if not uncertain:return answers
+        if make:
+            a,b=actual.children
+            left,right=a.ref,b.ref
+            code.append([known.encode(k,left,base),known.encode(k,right,base)])
+        else:
+            item=next(code,None)
+            require(type(item)is list and len(item)==2,"missing genuine NP children")
+            left,right=(known.decode(k,fields,base,end) for fields in item)
+            require(join(left,right)==r,"wrong native NP branching")
+            a=b=None
+        lq=[];rq=[]
+        for q in uncertain:
+            lo,hi,last=q
+            if not last or right.first>=hi:lq.append(q)
+            if not last or right.first<hi:rq.append(q)
+        first=visit(left,a,lq);second=visit(right,b,rq)
+        for q in uncertain: answers[q]=first.get(q,[])+second.get(q,[])
+        return answers
+    out=visit(ref,node,list(dict.fromkeys(jobs)))
+    require(make or next(code,None) is None,"unused native group frontier")
+    return out,code if make else None
+
+
 def supplemental(ref,qs,k,base,end,known,packet):
     need=[q for q in qs if deterministic(ref,*q) is None]
     if not need:
         require(packet is None,"unneeded group opening");return {}
     require(ref is not None and type(packet)is list,"could not establish complete group positions")
+    if len(packet)==2 and packet[0]==b"NPcut001":
+        return partial_group(ref,need,k,base,end,known,evidence=packet[1])[0]
     # Full chronological control authenticated under the original NP tree, with only
     # unknown raw leaf hashes transmitted. A genuine intervening point cannot disappear.
     mode,count,ptape,words=packet

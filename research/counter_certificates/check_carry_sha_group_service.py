@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 from carry_sha_group_cut import Tape
-from carry_sha_group_service import Known,deterministic,raw_tiles,receive
+from carry_sha_group_service import Known,deterministic,raw_tiles,partial_group
 from check_carry_gap_restore import Case
 from check_carry_splice_source import compress
 from check_ordered_catalog_crossover import panels,raw_packet
@@ -134,7 +134,14 @@ class Data:
                 else:
                     m,enc=positions(ps,ref.first,ref.last+1)
                     remaining=b"".join(d.units[p] for p in ps if p not in raw)
-                    supp.append([m,len(ps),enc,remaining])
+                    from nested_postings import Group,Node
+                    group=Group()
+                    for p in ps:group.append(Node.single(p,d.units[p]))
+                    tree=group.root()
+                    require(tree.ref==ref,"unrelated original group subtree")
+                    _,branches=partial_group(ref,jobs[k],route(k),base,end,known,node=tree)
+                    whole=[m,len(ps),enc,remaining]
+                    supp.append(min((whole,[b"NPcut001",branches]),key=lambda v:len(compress(v)[0])))
             choices=[tape.choice(keys,suffix=False),tape.choice(keys,suffix=True)]
             if choices[0]==choices[1]:choices=choices[:1]
             frames.append((keys,choices,supp))
