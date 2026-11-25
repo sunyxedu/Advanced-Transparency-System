@@ -1,0 +1,258 @@
+"""Catch up an enrolled directory clock from one held digest and one authorized endpoint."""
+
+from bisect import bisect_left
+from collections import defaultdict
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+
+import catchup_carry_cut as cuts
+from check_ct_certified_service import policy as mapper
+from checkpoint_manifest import from_leaves
+from ct_cold_disclosure import TreeHash
+from ct_semantic_index import key_bytes
+from detached_graph_read import Trust, signed_link
+from external_prefix_caps import encode
+from fork_checkpoint import append
+from issued_catalog_splice import publish
+from ordered_catalog_cold_crossover import unpack
+from ordered_catalog_receipt import verify_query
+from ordered_catalog_splice import leaf
+from packed_digit_runs import require
+from rfc_source_batch import aligned_widths, fold, push_aligned
+import rolling_carry_catalog as roll
+from shared_manifest_source import authenticate
+from shared_window_genesis import records
+from vindex_cold_public import decode_increasing,encode_increasing
+from vindex_history import verify_raw_records
+
+
+def authorization(cfg,trust,cert,profile,link,endpoint):
+    if profile is None:
+        require(cert is None, "extra unused certificate")
+        return None,None
+    with TemporaryDirectory() as tmp:
+        seal = Path(tmp)/"receipt"
+        seal.write_bytes(cert)
+        if profile == b"CARRY":
+            auth = authenticate(trust,seal,cfg[1])
+            require((auth.epochs,auth.size) == tuple(endpoint),"wrong CARRY checkpoint")
+            return auth.target,None
+        tag,prior,opened = profile
+        require(tag == b"FLAT","unauthorized source projection")
+        import flat_sorted_source as flat
+        proof = flat.cold("ordinary",trust,cfg[5],seal,cfg[6],prior,link,cfg[1],cfg[2])
+        cut = flat.read_cut(proof,*opened)
+        require((cut.epoch,cut.size)==tuple(endpoint),"wrong authenticated B+ history cut")
+        return cut.chain,(cut.raw,proof.native[2])
+
+
+def state_step(scope,state,t,manifest,tiles,occ,new_heads):
+    base,e,chain,old_raw,n,old_heads,hist = state
+    require(base < t == base+manifest.count and manifest.base == base,"discontinuous source frame")
+    raw = roll.checked_peaks(base,old_raw)
+    for w,h in tiles:
+        push_aligned(raw,w,h)
+    raw_hashes = [h for _,h in raw]
+    pin = fold(tuple(raw_hashes))
+    record = [t,pin,n+occ,new_heads]
+    history = roll.checked_peaks(e,hist)
+    push_aligned(history,1,TreeHash.leaf(roll.framed_entry(scope,*record)))
+    return [t,e+1,append(chain,manifest.statement()),raw_hashes,n+occ,new_heads,[h for _,h in history]],record
+
+
+def parse_request(q):
+    e,t,pin,key,lo,hi,last = q
+    require(type(e) is int and e>0 and type(t) is int and 0<=lo<=hi<=t
+            and type(pin) is bytes and len(pin)==32 and key_bytes(key) and type(last) is bool,
+            "bad caller's historical request")
+    return e,t,pin,key,lo,hi,last
+
+
+def split_queries(questions,base,names):
+    """Only request an old latest witness when the recovered suffix supplies no later hit."""
+    specs,per_query = {},[]
+    for q in questions:
+        _,_,_,key,lo,hi,last = parse_request(q)
+        ps = names.get(key,())
+        new = ps[bisect_left(ps,max(lo,base)):bisect_left(ps,hi)]
+        if last: new = new[-1:]
+        old = None
+        if lo < min(base,hi) and not (last and new):
+            old = (key,lo,min(base,hi),last)
+            specs.setdefault(old,len(specs))
+        per_query.append((old,new))
+    return list(specs),per_query
+
+
+def open_old(heads,specs,mode,evidence):
+    if mode == b"each":
+        require(len(specs)==len(evidence),"wrong number of prior query witnesses")
+        return {spec:verify_query(heads,*spec[:3],proof,latest=spec[3])
+                for spec,proof in zip(specs,evidence,strict=True)}
+    require(mode == b"bands", "unknown prior range policy")
+    spans = {}
+    for key,lo,hi,_ in specs:
+        a,b = spans.get(key,(lo,hi))
+        spans[key] = (min(a,lo), max(b,hi))
+    require(len(evidence)==len(spans),"missing old key band")
+    available = {}
+    for (key,(a,b)),proof in zip(spans.items(),evidence,strict=True):
+        hits = verify_query(heads,key,a,b,proof)
+        available[key] = ([p for p,_ in hits],hits)
+    out = {}
+    for spec in specs:
+        k,a,b,last = spec
+        positions,hits = available[k]
+        ok = hits[bisect_left(positions,a):bisect_left(positions,b)]
+        out[spec] = ok[-1:] if last else ok
+    return out
+
+
+def restore_columns(cfg,held,want,q,packet):
+    tag,cert,profile,link,state,fields,bank,old_mode,old_proofs,bodies,raw_proof,previous = packet
+    scope = roll.context(Trust(*cfg[0]))
+    trust = Trust(*cfg[0])
+    require(tag in (b"CGbulk01",b"CGeach01") and roll.state_digest(scope,state)==held,
+            "wrong retained state or restoration contract")
+    base,e,_,old_raw,old_n,old_heads,old_history = state
+    roll.checked_peaks(base,old_raw)
+    roll.checked_peaks(old_n,old_heads)
+    roll.checked_peaks(e,old_history)
+    start,finish,end = want
+    require(e==start and 0 < len(fields)==finish-e and fields[-1][0]==end,"different requested contact")
+    target,flat = authorization(cfg,trust,cert,profile,link,(finish,end))
+    require(target is not None,"enrolled catch-up requires source authorization")
+    dates,frame_material,by_key = [],[],defaultdict(list)
+    lo = base
+    for t,cols,words,opaque in fields:
+        require(type(t) is int and lo<t<=lo+(1<<20) and type(words) is bytes,"invalid new frame extent")
+        mapped = set()
+        prior = b""
+        for k,s in cols:
+            ps = decode_increasing(s)
+            require(key_bytes(k) and prior<k and ps and lo<=ps[0]<=ps[-1]<t,"bad proposed literal positions")
+            prior = k
+            by_key[k].extend(ps)
+            mapped.update(ps)
+        frame_material.append((lo,t,cols,words,opaque,sorted(mapped)))
+        dates.append(t)
+        lo = t
+    specs,plan = split_queries(q,base,by_key)
+    witnessed = open_old(old_heads,specs,old_mode,old_proofs)
+    positions = [[p for p,_ in witnessed.get(s,())]+list(fresh) for s,fresh in plan]
+    used = sorted({p for ps in positions for p in ps})
+    require(type(bodies) is list and len(used)==len(bodies) and all(type(v) is bytes for v in bodies),
+            "wrong original returned raw bodies")
+    raw = dict(zip(used,bodies,strict=True))
+    hashes = {p:TreeHash.leaf(v) for p,v in raw.items()}
+    for s,_ in plan:
+        require(all(hashes[p]==h for p,h in witnessed.get(s,())),"wrong historical raw bytes")
+    fresh,frames = [],[]
+    for lo,t,cols,words,opaque,mapped in frame_material:
+        missing = [p for p in mapped if p not in hashes]
+        require(len(words) == 32*len(missing),"wrong uncovered source leaf hash count")
+        supplied = {p:words[32*i:32*i+32] for i,p in enumerate(missing)}
+        digest_bytes = b"".join(hashes[p] if p in hashes else supplied[p] for p in mapped)
+        m,added,tiles,_ = roll.group_delta(trust.policy,lo,t,cols,digest_bytes,opaque)
+        fresh.append(added)
+        frames.append((t,m,tiles))
+    if tag == b"CGbulk01":
+        all_heads,costs = cuts.verify(old_n,old_heads,fresh,bank)
+    else:
+        require(len(bank)==len(fresh),"missing separated transition proofs")
+        from issued_catalog_splice import verify
+        n,h,all_heads = old_n,old_heads,[]
+        total = 0
+        for new,cut in zip(fresh,bank,strict=True):
+            h,j = verify(n,h,new,cut)
+            total += j
+            all_heads.append(h)
+            n += len(new)
+        costs = dict(connectors=total)
+    current = state
+    received = {}
+    for i,((t,m,tiles),new,h) in enumerate(zip(frames,fresh,all_heads,strict=True),e+1):
+        current,entry = state_step(scope,current,t,m,tiles,len(new),h)
+        received[i] = entry
+    require(current[2]==target,"new source statements do not extend the registered old chain")
+    terminal_raw = received[finish][1]
+    if flat is None:
+        signed,_ = signed_link(trust.origin,link,SimpleNamespace(size=end,raw=terminal_raw),cfg[2])
+    else:
+        require(flat[0]==terminal_raw,"different licensed B+ raw cutoff")
+        signed = flat[1]
+    if e:
+        received[e] = [base,fold(tuple(old_raw)),old_n,old_heads]
+    requested_old = sorted({question[0] for question in q if question[0]<e})
+    require(len(previous)==len(requested_old),"missing or extra historical context")
+    for i,(entry,path) in zip(requested_old,previous,strict=True):
+        received[i] = roll.old_entry(trust,held,state,i-1,entry,path)
+    for question in q:
+        i,t,pin,*_ = question
+        require(i in received and list(received[i][:2])==[t,pin],"wrong held original historical pin")
+    if used:
+        verify_raw_records(end,terminal_raw,tuple(used),tuple(bodies),tuple(raw_proof))
+    else: require(not raw_proof,"unrequested raw path")
+    answers = [[len(ps),sha256(encode([[p,raw[p]] for p in ps])).digest()] for ps in positions]
+    return [roll.state_digest(scope,current),current,[received[i] for i in range(e+1,finish+1)],answers,
+            dict(**costs,signed=signed,source_receipts=1,external_links=1)]
+
+
+def raw_replay(cfg,held,want,questions,packet):
+    tag,cert,profile,link,dates,layout,tape = packet
+    trust = Trust(*cfg[0])
+    scope = roll.context(trust)
+    start,finish,end = want
+    require(tag==b"CGraw001" and type(dates) is list and len(dates)==finish and dates[-1]==end
+            and 0<=start<finish and all(a<b<=a+(1<<20) for a,b in zip([0,*dates[:-1]],dates)),
+            "wrong raw recovery calendar")
+    rows = records(tape,layout,end)
+    target,flat = authorization(cfg,trust,cert,profile,link,(finish,end))
+    require(flat is None,"raw replay expects the original CARRY registration or public calendar")
+    if target is None:
+        require(list(cfg[7][:finish])==dates,"raw-only mode requires its approved public calendar")
+    require(sha256(Path(cfg[3]).read_bytes()).digest()==trust.policy,"different installed original mapper")
+    state,peaks = roll.genesis(),[]
+    old = roll.state_digest(scope,state) if start==0 else None
+    views,labels = [],[]
+    with mapper(Path(cfg[4]),Path(cfg[3]),trust.policy) as engine:
+        for i,t in enumerate(dates,1):
+            base = state[0]
+            fields = rows[base:t]
+            classified = engine(fields)
+            require(len(fields)==len(classified),"incomplete raw mapper")
+            labels.extend(classified)
+            leaves = [TreeHash.leaf(v) for v in fields]
+            m,_ = from_leaves(trust.policy,base,leaves,classified)
+            new = [leaf(k,p,leaves[p-base]) for p,ks in enumerate(classified,base) for k in sorted(set(ks))]
+            peaks,_,_ = publish(peaks,new)
+            tiles = list(zip(aligned_widths(base,t),m.roots,strict=True))
+            state,entry=state_step(scope,state,t,m,tiles,len(new),[v.head.digest for v in peaks])
+            if i==start: old=roll.state_digest(scope,state)
+            views.append(entry)
+    require(old==held and (target is None or state[2]==target),"raw replay did not recover the old or final source")
+    signed,_=signed_link(trust.origin,link,SimpleNamespace(size=end,raw=views[-1][1]),cfg[2])
+    answers=[]
+    for question in questions:
+        i,t,pin,k,lo,hi,last = parse_request(question)
+        require(i<=finish and views[i-1][:2]==[t,pin],"wrong requested historical raw view")
+        ps=[p for p in range(lo,hi) if k in labels[p]]
+        if last: ps=ps[-1:]
+        answers.append([len(ps),sha256(encode([[p,rows[p]] for p in ps])).digest()])
+    return [roll.state_digest(scope,state),state,views[start:],answers,
+            dict(signed=signed,source_receipts=int(target is not None),external_links=1,mapped_raw_rows=end)]
+
+
+def receive(cfg,request,packet):
+    held,want,queries = request
+    return raw_replay(cfg,held,want,queries,packet) if packet[0]==b"CGraw001" else restore_columns(cfg,held,want,queries,packet)
+
+
+if __name__=="__main__":
+    import sys
+    from external_prefix_caps import decode
+    config = decode(Path(sys.argv[1]).read_bytes())
+    request = decode(Path(sys.argv[2]).read_bytes())
+    sys.stdout.buffer.write(encode(receive(config,request,unpack(sys.stdin.buffer.read()))))
