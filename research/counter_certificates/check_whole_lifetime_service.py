@@ -4,6 +4,7 @@ import argparse
 from bisect import bisect_left
 from contextlib import contextmanager
 from hashlib import sha256
+from io import BytesIO
 import json
 import os
 from statistics import median
@@ -18,6 +19,7 @@ import ct_cold_disclosure
 from ct_cold_disclosure import TreeHash
 import external_prefix_caps as cbor
 from packed_digit_runs import require
+from native_reorder_tape import natural, take
 from raw_rfc_lifetimes import RawPlan
 from raw_rfc_lifetime_store import AllPerfect, Store, write
 from rfc_catalog_query import consistency_path, inclusion_path, verify_consistency, verify_inclusion
@@ -29,12 +31,15 @@ from vindex_joint_lifetime import JointReader
 
 
 @contextmanager
-def hash_meter():
+def hash_meter(emitted=None):
     stats=[0,0]
     def counted(message):
         stats[0]+=1
         stats[1]+=(len(message)+9+63)//64
-        return sha256(message)
+        result=sha256(message)
+        if emitted is not None:
+            emitted.append(result.digest())
+        return result
     ct_cold_disclosure.sha256=counted
     vindex_external_audit.sha256=counted
     try:
@@ -58,6 +63,23 @@ def issue(db,raw,epoch,key,lo,hi,latest,independent,prior):
         positions=list(page.hits)
     material=[(p,raw.raw.row(p),inclusion_path(cut,p)) for p in sorted({*positions,independent})]
     return value,path,page,material,consistency_path(cut,prior)
+
+
+def required_words(value, path, page, payloads, consistency):
+    words=set(consistency)
+    for _,_,opening in payloads:words.update(opening)
+    if page is not None:words.update(page.hidden)
+    encoded=BytesIO(path)
+    if value is None and path:
+        take(encoded,natural(encoded))
+        require(natural(encoded)==32,"malformed native absence guard")
+        words.add(take(encoded,32))
+    elif value is not None:
+        words.add(value)
+    while encoded.tell()<len(path):
+        natural(encoded)
+        words.add(take(encoded,32))
+    return words
 
 
 def questions(dates,posts):
@@ -152,6 +174,13 @@ def run(case,core,priced=False,check_restores=False,extra=None):
                     require(body==rows[p],"wrong original payload bytes")
                     verify_inclusion(t,p,TreeHash.leaf(body),raw_pins[e-1],opening)
                 verify_consistency(prior,t,original.at(prior).root,raw_pins[e-1],consistency)
+                if mode=="onehash":
+                    paid=[]
+                    with hash_meter(paid):
+                        repeated=issue(db,raw,*req)
+                    needed=required_words(value,path,page,payloads,consistency)
+                    require(repeated==(value,path,page,payloads,consistency) and len(paid)==len(set(paid))==hashes[0]
+                            and set(paid)<=needed,"one-hop plan calculated a word outside the true response")
                 page_fields=None if page is None else [page.before,page.hits,page.after,page.hidden,page.ops]
                 wire=cbor.encode([value,path,page_fields,payloads,consistency])
                 proof_hash.update(len(wire).to_bytes(8,"big")+wire)
