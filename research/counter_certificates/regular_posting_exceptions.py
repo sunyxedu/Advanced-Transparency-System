@@ -1,11 +1,12 @@
 """Augment the original regular-grain posting file with individually addressed native exceptions."""
 
+from bisect import bisect_right
 from functools import lru_cache
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from backward_radix_store import _rank
+from backward_radix_store import _Numbers, _rank
 from ct_cold_disclosure import TreeHash
 from packed_digit_runs import require
 from selected_posting_store import HEADER, address, origin
@@ -104,6 +105,31 @@ class Store:
         require(1 <= slot <= self.common.names, 'unknown native posting slot')
         return (self.common.meta.number('position_starts', slot), self.common.meta.number('position_starts', slot + 1),
                 self.common.meta.number('perfect_starts', slot))
+
+    def exception_slots(self):
+        """Recover nonempty owning slots from the stored word IDs and existing cumulative lengths."""
+        starts = _Numbers(self.common.meta, 'position_starts')
+        total = self.total
+        # For a perfect subtree ending at e, h <= popcount(e-1), so floor(ID/2)
+        # is a position in its own slot. A ragged ID instead embeds its end mod total.
+        return frozenset(bisect_right(starts, key // 2 if key < 2 * total else key % total) - 1
+                         for key in self.words)
+
+    def enable_slot_routing(self, slots=None):
+        """Opt in to stock recursion outside these slots, preserving one shared per-request LRU."""
+        actual = self.exception_slots()
+        active = actual if slots is None else frozenset(slots)
+        require(actual <= active and all(type(s) is int and 1 <= s <= self.common.names for s in active),
+                'routed slots must cover every stored exception and name valid posting slots')
+        original = self.common._post_root
+        augmented = self.root
+
+        def lookup(slot, start, width):
+            return (augmented if slot in active else original)(slot, start, width)
+
+        self.common.post_root.cache_clear()
+        self.common.post_root = lru_cache(maxsize=256)(lookup)
+        return active
 
     def close(self):
         self.bounds.cache_clear()

@@ -26,7 +26,7 @@ def check():
     rng = Random(72718)
     rows = [bytes([i % 7]) for i in range(150)]
     evens = tuple(range(0, len(rows), 2))
-    posts = ((), tuple(range(len(rows))), evens, evens)
+    posts = ((), tuple(range(len(rows))), (), evens, evens)
     cases = checked = 0
     for grain in (1, 8, 64, 256):
         with TemporaryDirectory() as tmp:
@@ -42,11 +42,14 @@ def check():
                 asks = []
                 for slot in range(1, len(posts)):
                     positions = posts[slot]
+                    if not positions:
+                        continue
                     for n in (1, 5, 13, 32, 69, len(positions)):
                         stack = [(0, n)]
                         while stack:
                             start, w = stack.pop()
-                            if (w & (w - 1) or w < grain) and (rng.randrange(4) == 0 or start == 0):
+                            if (slot != len(posts) - 1 and (w & (w - 1) or w < grain)
+                                    and (rng.randrange(4) == 0 or start == 0)):
                                 labels.add((slot, start, w))
                             if w > 1:
                                 k = split_size(w)
@@ -73,20 +76,43 @@ def check():
                         control.post_root = lru_cache(maxsize=256)(same_kernel.root)
                         assert same_kernel.file is None and not same_kernel.words
                         assert set(restored.files) == set(stock.files) | {FILENAME}
+                        routed = stack.enter_context(Common(dest, mapped=mapped))
+                        selected = routed.post_backend.exception_slots()
+                        assert selected == {slot for slot, _, _ in labels} == {1, 3}
+                        assert routed.post_backend.enable_slot_routing() == selected
+                        matching = stack.enter_context(Common(root, mapped=mapped))
+                        empty_kernel = Store.baseline(matching)
+                        stack.callback(empty_kernel.close)
+                        assert not empty_kernel.exception_slots()
+                        assert empty_kernel.enable_slot_routing(slots=selected) == selected
+                        for invalid_slots in ((), {0, *selected}, {1, 3, 7}):
+                            with TestCase().assertRaises(ValueError):
+                                routed.post_backend.enable_slot_routing(slots=invalid_slots)
                         for slot, n, cutoff, low, high, latest in asks:
-                            for reader in (control, stock, restored):
+                            for reader in (control, stock, restored, routed, matching):
                                 reader.begin_query()
                             before, original_calls = count_calls(lambda: stock.post_root(slot, 0, n))
                             assert count_calls(lambda: control.post_root(slot, 0, n)) == (before, original_calls)
                             result, actual_calls = count_calls(lambda: restored.post_root(slot, 0, n))
                             assert result == before and actual_calls <= original_calls
+                            assert count_calls(lambda: matching.post_root(slot, 0, n)) == (before, original_calls)
+                            assert count_calls(lambda: routed.post_root(slot, 0, n)) == (before, actual_calls)
                             if (slot, 0, n) in labels:
                                 assert actual_calls == 0
                             page = restored.page(slot, n, low, high, latest)
                             assert page == control.page(slot, n, low, high, latest) == stock.page(slot, n, low, high, latest)
+                            assert page == routed.page(slot, n, low, high, latest) == matching.page(slot, n, low, high, latest)
                             hits = [v for v in posts[slot][:n] if low <= v < high]
                             assert tuple(verify_positions(before, 0, cutoff, low, high, latest, page)) == tuple(hits[-1:] if latest else hits)
                             checked += 1
+                        with patch.object(routed, '_post_root', wraps=routed._post_root) as regular_call, \
+                                patch.object(routed.post_backend, 'root', wraps=routed.post_backend.root) as extra_call:
+                            routed.post_backend.enable_slot_routing()
+                            routed.post_root(4, 0, 13)
+                            routed.post_root(3, 0, 13)
+                            routed.post_root(3, 0, 13)
+                            regular_call.assert_called_once_with(4, 0, 13)
+                            extra_call.assert_called_once_with(3, 0, 13)
 
                 leaf = next(iter(labels))
                 snapshot = (dest / FILENAME).read_bytes()
