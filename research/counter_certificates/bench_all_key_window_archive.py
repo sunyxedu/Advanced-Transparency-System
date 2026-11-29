@@ -13,7 +13,7 @@ from random import Random
 from time import process_time
 
 from all_key_posting_windows import all_posting
-from all_key_raw_windows import compile_rates
+from window_profile_sweep import compile_rates
 from bench_backward_radix_store import Native
 from bench_combined_native_archive import OUT as ARCHIVES, link
 from bench_complete_window_placement import AREA as TRACE
