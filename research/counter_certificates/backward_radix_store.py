@@ -449,8 +449,10 @@ class Common:
             self.files = {}
             self.raw_backend=None
             alternate=(folder/"raw-calendar").is_file()
+            selected_postings=(folder/"post-select").is_file()
             for name in self.filenames[1:]:
                 if alternate and name=="raw-perfect":continue
+                if selected_postings and name=="post-perfect":continue
                 f = Source(folder/name,mapped=mapped,meter=meter)
                 self.stack.callback(f.close)
                 self.files[name] = f
@@ -479,7 +481,14 @@ class Common:
                         "incorrect shared raw perfect directory")
                 lookup=self._raw_root
             self.raw_root = lru_cache(maxsize=256)(lookup)
-            self.post_root = lru_cache(maxsize=256)(self._post_root)
+            posting_lookup = self._post_root
+            if selected_postings:
+                from selected_posting_store import Store as PostingStore
+                self.post_backend = PostingStore(folder, self, mapped=mapped, meter=meter)
+                self.stack.callback(self.post_backend.close)
+                self.files["post-select"] = self.post_backend.file
+                posting_lookup = self.post_backend.root
+            self.post_root = lru_cache(maxsize=256)(posting_lookup)
         except BaseException:
             self.stack.close()
             raise
