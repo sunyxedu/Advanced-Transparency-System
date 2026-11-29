@@ -27,6 +27,31 @@ LABELS=('Sabre 8,192','Argon 24,576','Go 49,152','Go 262,144')
 def read(path):return json.loads(path.read_bytes())
 
 
+def matched_grain(folder):
+    fixed = folder/'matched-fixed'
+    plan = read(fixed/'plan.json')
+    bound = read(fixed/'transported-bounds.json')
+    refitted = fixed/'refitted-bounds.json'
+    if refitted.is_file():
+        bound['refitted'] = read(refitted)
+    physical = read(fixed/'verified.json')
+    selectable = read(folder/'bytes/plan.json')
+    panels = []
+    for suffix in ('', '-panel2'):
+        trial = read(folder/('paired-matched-grain'+suffix+'.json'))
+        prior = read(folder/('paired-byte-current'+suffix+'.json'))
+        if (trial['proof_sha256'] != prior['proof_sha256'] or trial['inventory'] != prior['inventory']
+                or trial['physical_bytes']['matched fixed grain'] != plan['physical_bytes']
+                or trial['physical_bytes']['full byte ceiling'] != selectable['physical_bytes']):
+            raise ValueError('matched physical size or native service evidence differs')
+        panels.append(trial)
+    certified = bound.get('refitted', bound)['fixed_lower']
+    if (Fraction(certified['native_words']['exact']) > Fraction(plan['upper'])
+            or not max(plan['physical_bytes'],selectable['physical_bytes']) <= plan['ceiling'] == bound['budget']['ceiling']):
+        raise ValueError('inconsistent fixed-grain placement or lower bound')
+    return dict(plan=plan, physical=physical, bounds=bound, panels=panels)
+
+
 def data():
     all_data={}
     for case in CASES:
@@ -125,6 +150,7 @@ def data():
                             replayed_bound=full_dual,
                             service=read(selectable/'paired-guarded.json'),byte_service=read(selectable/'paired-byte-current.json'),
                             second_panel=read(selectable/'paired-byte-current-panel2.json'),
+                            matched_grain=matched_grain(selectable),
                             posting_compiler=read(selectable/'post-compiler.json'),grid=read(selectable/'post-compiler-grid.json')),
             compiler=dict(arbitrary=read(compiler/(name+'-arbitrary.json')),monotone=read(compiler/(name+'-monotone-three.json'))),
             literal=dict(fixed=fixed_literals,selectable=selected_literals),
@@ -181,9 +207,9 @@ def figures(d):
     for j,(method,label) in enumerate((('range tree','Range tree'),('endpoint sweeps','Endpoint sweeps'))):
         values=[d[c]['compiler']['arbitrary']['median_cpu_s'][method] for c in CASES]
         axes[0].bar(x+(j-.5)*.35,values,.34,label=label,color=colors[j])
-    for j,(method,label) in enumerate((('full-budget greedy','Fixed-grain greedy'),
-                                        ('full byte ceiling','Byte-capped historical archive'))):
-        values=[d[c]['selectable']['second_panel']['median_cpu_s'][method]['total'] for c in CASES]
+    for j,(method,label) in enumerate((('matched fixed grain','Fitted fixed posting grain'),
+                                        ('full byte ceiling','Selectable posting hashes'))):
+        values=[d[c]['selectable']['matched_grain']['panels'][1]['median_cpu_s'][method]['total'] for c in CASES]
         axes[1].bar(x+(j-.5)*.35,values,.34,label=label,color=colors[j])
     for ax in axes:
         ax.set_xticks(x,keys);ax.set_axisbelow(True);ax.grid(axis='y',alpha=.22)
