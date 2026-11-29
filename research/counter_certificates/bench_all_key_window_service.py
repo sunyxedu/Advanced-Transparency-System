@@ -64,7 +64,7 @@ def source_answers(panel, dates, roots, posts, rows):
 
 
 def run(case, core, rounds, postings=False, byte_ceiling=False, second_panel=False,
-        matched_grain=False):
+        matched_grain=False, tuned_grain=False):
     require(rounds > 0, "specify a positive number of trials")
     os.sched_setaffinity(0, {core})
     _, dates, rows, raw, posts, signed_size, pin = load(case)
@@ -108,6 +108,15 @@ def run(case, core, rounds, postings=False, byte_ceiling=False, second_panel=Fal
             "full byte ceiling": selected/"bytes"/"cut-all-addresses",
         }
         report = selected/"paired-matched-grain.json"
+    if tuned_grain:
+        from bench_selectable_posting_archive import OUT
+        selected = OUT/name
+        tuned = json.loads((selected/"matched-fixed/tuned-grains/all-refined-best.json").read_bytes())
+        folders = {
+            "tuned regular grain": Path(tuned["archive"]),
+            "full byte ceiling": selected/"bytes"/"cut-all-addresses",
+        }
+        report = selected/"paired-all-refined-grains.json"
     if second_panel:
         report=report.with_stem(report.stem+"-panel2")
     gold = replay(reference, panel, dates, pin, rows, raw, plan, mplan, ids, posts, capture=True)
@@ -163,7 +172,9 @@ if __name__ == "__main__":
     modes.add_argument("--byte-ceiling", action="store_true")
     modes.add_argument("--matched-grain", action="store_true",
                        help="compare the fixed-grain and selectable archives at the same byte ceiling")
+    modes.add_argument("--tuned-grain", action="store_true",
+                       help="compare the best fitted regular grain to selectable addresses")
     parser.add_argument("--second-panel", action="store_true")
     args = parser.parse_args()
     run(args.case, args.core, args.rounds, args.postings, args.byte_ceiling, args.second_panel,
-        matched_grain=args.matched_grain)
+        matched_grain=args.matched_grain, tuned_grain=args.tuned_grain)
