@@ -482,11 +482,18 @@ class Common:
                 lookup=self._raw_root
             self.raw_root = lru_cache(maxsize=256)(lookup)
             posting_lookup = self._post_root
-            if selected_postings:
-                from selected_posting_store import Store as PostingStore
+            posting_extras = (folder/"post-extra").is_file()
+            require(not (selected_postings and posting_extras), "conflicting native posting formats")
+            if selected_postings or posting_extras:
+                if posting_extras:
+                    from regular_posting_exceptions import Store as PostingStore
+                    name = "post-extra"
+                else:
+                    from selected_posting_store import Store as PostingStore
+                    name = "post-select"
                 self.post_backend = PostingStore(folder, self, mapped=mapped, meter=meter)
                 self.stack.callback(self.post_backend.close)
-                self.files["post-select"] = self.post_backend.file
+                self.files[name] = self.post_backend.file
                 posting_lookup = self.post_backend.root
             self.post_root = lru_cache(maxsize=256)(posting_lookup)
         except BaseException:
