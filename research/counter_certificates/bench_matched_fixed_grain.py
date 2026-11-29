@@ -92,7 +92,8 @@ def fixed_problem(case):
             'the comparison changed the full-budget causal original placement')
     guard = {u for u in causal if plan.span_size(u) >= 4 * (plan._first[u] + plan.span_size(u) + 1).bit_length()}
     require(len(guard) == reference['guaranteed_raw_words'], 'different positional time floor')
-    return SimpleNamespace(graph=graph, fixed=fixed, paid=paid, scale=scale, plan=plan, mplan=mplan, ids=ids,
+    return SimpleNamespace(graph=graph, fixed=fixed, key_factor=key_factor, fixed_outer=stats['fixed_outer'],
+                           paid=paid, scale=scale, plan=plan, mplan=mplan, ids=ids,
                            source=source, destination=destination, ceiling=reference['disk_budget']['ceiling'],
                            dates=dates, rows=rows, raw=raw, posts=posts, pins=pins, greedy=greedy, families=families,
                            initial=initial, guard=guard, folder=folder, reference=reference, name=name, case=case,
