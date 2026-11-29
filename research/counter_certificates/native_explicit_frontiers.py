@@ -4,6 +4,21 @@ from packed_digit_runs import require
 from raw_rfc_lifetimes import perfect_address
 
 
+class RfcCalendar:
+    """Address the original tree at each issued size using only the size sequence."""
+
+    def __init__(self, dates):
+        self.dates = tuple(dates)
+        self.spine_starts = [0]
+        previous = 0
+        for size in self.dates:
+            require(type(size) is int and previous < size < (1 << 63), "invalid original issue calendar")
+            self.spine_starts.append(self.spine_starts[-1] + size.bit_count() - 1)
+            previous = size
+        self.n = previous
+        self.perfect_count = 2 * self.n - self.n.bit_count()
+
+
 def compile_explicit_frontiers(plan, batches, consistency=(), *, points=()):
     """Return direct logical raw operand rates and compact-batch statistics.
 
@@ -21,7 +36,7 @@ def compile_explicit_frontiers(plan, batches, consistency=(), *, points=()):
     """
     dates = plan.dates
     perfect = plan.perfect_count
-    direct = [0] * len(plan.values)
+    direct = [0] * (perfect + plan.spine_starts[-1])
     crossing = [0] * perfect
     peak_mass = [0] * perfect
     # A q-peak issue has q-1 ragged addresses in RawPlan, hence q slots here.

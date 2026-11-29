@@ -21,7 +21,7 @@ from ct_cold_disclosure import TreeHash
 from external_prefix_caps import encode
 from joint_native_history_exchange import read_raw
 from native_consistency_cache import coded
-from native_explicit_frontiers import compile_explicit_frontiers
+from native_explicit_frontiers import RfcCalendar, compile_explicit_frontiers
 from raw_rfc_lifetimes import RawPlan
 from rfc_catalog_query import consistency_path, inclusion_path, verify_consistency, verify_inclusion
 
@@ -115,7 +115,7 @@ def run(case):
             points.append((e, arg, 1))
         else:
             old.append((arg, e, 1))
-    direct, meta = compile_explicit_frontiers(plan, batches, old, points=points)
+    direct, meta = compile_explicit_frontiers(RfcCalendar(dates), batches, old, points=points)
     assert sum(meta['returned']) == logical_returns and repeated > 0
     expected_wire = None
     results = {}

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from ct_cold_disclosure import TreeHash
 from laminar_rank_log import frontier
-from native_explicit_frontiers import compile_explicit_frontiers
+from native_explicit_frontiers import RfcCalendar, compile_explicit_frontiers
 from raw_rfc_lifetimes import RawPlan
 from rfc_catalog_query import consistency_path, inclusion_path, verify_consistency, verify_inclusion
 
@@ -72,11 +72,19 @@ def compare(plan, batches, consistency=(), points=()):
     expected = stock(plan, batches, consistency, points)
     # Compact positions and the two job streams may be single-pass iterators.
     jobs = ((held, iter(positions), weight) for held, positions, weight in batches)
-    actual = compile_explicit_frontiers(plan, jobs, iter(consistency), points=iter(points))
+    calendar = RfcCalendar(iter(plan.dates))
+    assert calendar.spine_starts == plan.spine_starts and calendar.perfect_count == plan.perfect_count
+    actual = compile_explicit_frontiers(calendar, jobs, iter(consistency), points=iter(points))
     assert actual == expected, (plan.dates, batches, consistency, points, actual, expected)
 
 
 def check():
+    for dates in [(0,), (2, 2), (3, 1), (True,), (1 << 63,)]:
+        try:
+            RfcCalendar(dates)
+        except ValueError:
+            continue
+        raise AssertionError(dates)
     compare(RawPlan([], []), [(None, (), Fraction(1, 2))], [(0, None, 7)])
     plans = [RawPlan([i.to_bytes(2, 'big') for i in range(12)], range(1, 13)),
              RawPlan([b'repeated'] * 12, [1, 3, 4, 7, 9, 10, 12])]
