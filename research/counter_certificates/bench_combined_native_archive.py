@@ -39,7 +39,7 @@ def link(src,dest):
         new.replace(dest)
 
 
-def prepare(case,certificates=False):
+def prepare(case,certificates=False,exchanges=False,batch=False,global_pair=False):
     name=FULL[case];original=BASE/name;keys=MAP/name;out=OUT/name
     base=original/'native-controls/cut-none';out.mkdir(exist_ok=True,parents=True)
     reference=decode((original/'reference').read_bytes())
@@ -60,11 +60,27 @@ def prepare(case,certificates=False):
         if (RAW/case/'all-words-guard-0'/'direct.json').is_file():
             exact_sources['exact-all']=RAW/case/'all-words-guard-0'
         modes.update({tag:('discount',tag) for tag in exact_sources})
+    if exchanges:
+        for tag,key in (('raw-exchanged','discount'),('both-exchanged','discount-swap')):
+            exact_sources[tag]=RAW/case/'unrestricted-bounds'/'exchanged'
+            modes[tag]=(key,tag)
+        modes['full-exchanged-causal']=('full-swap','causal')
+    if batch:
+        exact_sources['batch-exchanged']=RAW/case/'unrestricted-bounds'/'exchanged'
+        modes['batch-exchanged']=('batch-discount','batch-exchanged')
+        modes['batch-full-causal']=('batch-full','causal')
+    if global_pair:
+        global_dir=Path('tmp/joint-unrestricted-native-history-2026-11-25')/name
+        exact_sources['joint-exchanged']=global_dir
+        modes['joint-exchanged']=('global-swap','joint-exchanged')
     for tag,(key,raw) in modes.items():
         d=out/('cut-'+tag);d.mkdir(exist_ok=True)
         for f in base.iterdir():
             if f.name!='raw-perfect':link(f,d/f.name)
         if key is None:link(joint/raw/'cache',d/'cache')
+        elif key=='global-swap':link(global_dir/'cache',d/'cache')
+        elif key in ('discount-swap','full-swap'):link(keys/('exchanged-'+key.split('-')[0])/'cache',d/'cache')
+        elif key in ('batch-discount','batch-full'):link(keys/('batched-exchange-'+key.split('-')[1])/'cache',d/'cache')
         else:link(keys/('cut-'+selected[key]+'-repair8')/'cache',d/'cache')
         (d/'raw-calendar').write_bytes(encode([dates,rawroots]))
         if tag in exact_sources:
@@ -152,14 +168,23 @@ def authority(folder,pins,dates,rawroots,registered):
         return signed
 
 
-def measure(case,core,rounds,raw_queries,joint=False,certificates=False):
+def measure(case,core,rounds,raw_queries,joint=False,certificates=False,exchanges=False,batch=False,global_pair=False):
     os.sched_setaffinity(0,{core})
-    folder,original,reference,pins,dates,rawroots,modes=prepare(case,certificates)
+    folder,original,reference,pins,dates,rawroots,modes=prepare(case,certificates,exchanges,batch,global_pair)
     if joint:require('joint-mean' in modes and 'joint-guard' in modes,"joint native word plans are not ready")
     else:modes={k:v for k,v in modes.items() if not k.startswith('joint-')}
     if certificates:
         controls={'first-causal','greedy-causal','discount-causal','discount-mean','joint-mean'}
         modes={k:v for k,v in modes.items() if k.startswith('exact-') or k in controls}
+    if exchanges:
+        names={'first-causal','greedy-causal','joint-mean','discount-mean','raw-exchanged',
+               'both-exchanged','full-exchanged-causal'}
+        modes={k:v for k,v in modes.items() if k in names}
+    if batch:
+        names={'first-causal','greedy-causal','joint-mean','discount-mean','batch-exchanged','batch-full-causal','joint-exchanged'}
+        modes={k:v for k,v in modes.items() if k in names}
+    if global_pair:
+        require(joint and batch and 'joint-exchanged' in modes, "joint empirical run requires the full matched controls")
     plan,_,gold,*_=reference
     tasks=[['named',q,g] for q,g in zip(plan,gold,strict=True)]
     rng=Random(601330)
@@ -194,7 +219,9 @@ def measure(case,core,rounds,raw_queries,joint=False,certificates=False):
     for m,vs in all_rows.items():med[m]['total']=median(x['total_cpu'] for x in vs)
     scopes=[SimpleNamespace(end=0,raw=TreeHash.empty),*[SimpleNamespace(end=n,raw=r) for n,r in zip(dates,rawroots,strict=True)]]
     upstream=signed_original(folder/'cut-discount-mean',pins,scopes)
-    report='certified.json' if certificates else ('all-plans.json' if joint else 'full.json')
+    report='exchanged.json' if exchanges else ('certified.json' if certificates else ('all-plans.json' if joint else 'full.json'))
+    if batch:report='batch-exchanged.json'
+    if global_pair:report='all-native-joint.json'
     save_report(folder/report,dict(case=case,original_external_size=signed,upstream_signed_service=upstream,
                 epochs=len(dates),physical_bytes=tariffs,rounds=rounds,core=core,named_batches=len(plan),
                 named_windows=sum(len(q[4]) for q in plan),raw_questions=raw_queries,
@@ -209,5 +236,8 @@ if __name__=='__main__':
     else:
         p=argparse.ArgumentParser();p.add_argument('case');p.add_argument('--core',type=int,required=True)
         p.add_argument('--rounds',type=int,default=5);p.add_argument('--joint',action='store_true');p.add_argument('--raw-queries',type=int,default=1000)
-        p.add_argument('--certificates',action='store_true')
-        a=p.parse_args();measure(a.case,a.core,a.rounds,a.raw_queries,a.joint,a.certificates)
+        layout=p.add_mutually_exclusive_group()
+        layout.add_argument('--certificates',action='store_true');layout.add_argument('--exchanges',action='store_true')
+        layout.add_argument('--batched',action='store_true')
+        p.add_argument('--global-pair',action='store_true')
+        a=p.parse_args();measure(a.case,a.core,a.rounds,a.raw_queries,a.joint,a.certificates,a.exchanges,a.batched,a.global_pair)
