@@ -1,6 +1,6 @@
 """Check reconstruction of hidden native labels from coded advice and first operand/output appointments."""
 
-from collections import deque
+from collections import Counter, deque
 from hashlib import sha256
 from math import comb
 from random import Random
@@ -47,7 +47,9 @@ class Graph:
             return None
         return b"\1"+words[a]+words[b]
 
-    def frontier(self,places):
+    def frontier(self,places,held=None):
+        held=self.n if held is None else held
+        require(1<=held<=self.n and all(0<=p<held for p in places),"point outside held RFC prefix")
         boundary=[]
         def walk(v,active):
             if not active:
@@ -57,7 +59,7 @@ class Graph:
                 split=self.spans[r][0]
                 walk(l,[x for x in active if x<split])
                 walk(r,[x for x in active if x>=split])
-        walk(self.prefix[-1],places)
+        walk(self.prefix[held-1],places)
         return boundary
 
     def background(self,message):
@@ -136,7 +138,7 @@ def check(n,width,batch,seed,*,twin=False):
         return g.background(message) if v is None else g.labels[v]
     def original_output(v,x):
         require(x==g.labels[v],"source did not return a true committed target")
-        events.append(("output",v,None))
+        events.append(("output",v,v))
     wire=f.serve(public,original,original_output)
     require(all(values==[g.labels[i] for i in cut] for values,(_,_,cut) in zip(wire,f.groups,strict=True)),
             "original frontier fields differ")
@@ -161,17 +163,32 @@ def check(n,width,batch,seed,*,twin=False):
             layer.extend(g.children[v])
     require(len(hidden)>=len(f.targets)-len(actual_calls)//(width-1) and not (set(hidden)&g.free),
             "full-block query accounting failed")
-    # Encoder supplies an appointment per omitted value, not the oracle replies it did not transmit.
+    appointments=first_appointments(g,hidden,events)
+    reconstructed_wire,known,calls=replay_appointments(g,appointments,lambda oracle,output:f.serve(public,oracle,output))
+    require(reconstructed_wire==wire and known==g.labels and calls==len(actual_calls),
+            "the decoder failed to reconstruct every hidden independent value")
+    slots=Counter((kind,event) for kind,event,_ in appointments.values())
+    return dict(groups=len(f.groups),queries=calls,hidden=len(hidden),output_hints=sum(k=="output" for k,_,_ in appointments.values()),
+                double_appointments=sum(count>1 for count in slots.values()))
+
+
+def first_appointments(g,hidden,events):
+    """Mark the first genuine child operand or designated proof output for each omitted label."""
     appointments={}
     for kind,event,v in events:
         if kind=="query" and v is not None:
             for side,c in enumerate(g.children[v]):
                 if c in hidden and c not in appointments:
                     appointments[c]=(kind,event,side)
-        elif kind=="output" and event in hidden and event not in appointments:
-            appointments[event]=(kind,event,0)
-    require(set(appointments)==set(hidden),"an unqueried label has no true operand or designated output")
-    known=[None if i in hidden else h for i,h in enumerate(g.labels)]
+        elif kind=="output" and v in hidden and v not in appointments:
+            appointments[v]=(kind,event,0)
+    require(set(appointments)==set(hidden),"an omitted label has no true operand or designated output")
+    return appointments
+
+
+def replay_appointments(g,appointments,run):
+    """Simulate the provider from the label complement and the supplied operand/output appointments."""
+    known=[None if i in appointments else h for i,h in enumerate(g.labels)]
     at={}
     for v,(kind,event,side) in appointments.items():
         at.setdefault((kind,event),[]).append((v,side))
@@ -194,17 +211,15 @@ def check(n,width,batch,seed,*,twin=False):
         if slots:rebuild()
         v=matches.get(message)
         if v is None:return g.background(message)
-        require(known[v] is not None,"queried response itself was omitted")
+        require(known[v] is not None,"a programmed response was queried before its omitted label was recovered")
         return known[v]
-    def recovered_output(v,value):
-        if ("output",v) in at:
-            known[v]=value
+    def recovered_output(event,value):
+        slots=at.get(("output",event),())
+        if slots:
+            for v,_ in slots:
+                known[v]=value
             rebuild()
-    reconstructed_wire=f.serve(public,reconstructed,recovered_output)
-    require(reconstructed_wire==wire and known==g.labels and calls==len(actual_calls),
-            "the decoder failed to reconstruct every hidden independent value")
-    return dict(groups=len(f.groups),queries=calls,hidden=len(hidden),output_hints=sum(k=="output" for k,_,_ in appointments.values()),
-                double_appointments=sum(len(a)>1 for a in at.values()))
+    return run(reconstructed,recovered_output),known,calls
 
 
 def finite_bits(n,targets,budget,width,word_bits,*,loss_bits=1):
