@@ -131,6 +131,10 @@ if __name__ == "__main__":
     parser.add_argument("--source", choices=("sabre", "argon", "go49152", "go"))
     args = parser.parse_args()
     if args.source:
-        print(issued_boundaries(args.source))
+        from pathlib import Path
+        from check_matched_vindex_pages import save_report
+        result = issued_boundaries(args.source)
+        save_report(Path("tmp/splitmt-native-history-2026-11-29") / (args.source + "-boundary.json"), result)
+        print(result)
     else:
         print(all_sizes(args.sizes), "genuine boundary pairs and", uniform_frontiers(), "compact subsets")

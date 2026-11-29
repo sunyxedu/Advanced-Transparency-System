@@ -8,6 +8,7 @@ from random import Random
 from tempfile import TemporaryDirectory
 
 from backward_radix_store import Common, write_source_files
+from check_matched_vindex_pages import save_report
 from external_prefix_caps import encode
 from native_literal_distribution import LiteralBitProduct
 from native_literal_distribution_check import literals
@@ -181,6 +182,11 @@ def signed(case):
         selected = stored(dest, RAW / case, raw, native, ids, post, at)
         totals.append((len(selected), physical_oracle(graph, metrics, scale, replay(dest, *args, capture=False),
                                                       selected, captured)))
+    save_report(Path('tmp/all-key-sweep-audit-2026-11-29') / (case + '-literal-selectable.json'), dict(
+        case=case, signed_size=signed_size, requests=len(tasks), never=covered[0], future=covered[1],
+        positive=covered[2], full_packet_bytes=captured['inventory']['output_bytes'], proof_sha256=captured['output'],
+        placements={key:dict(stored_words=words, producer_hashes=work)
+                    for key,(words,work) in zip(('fixed', 'bytes', 'reduced', 'guarded'), totals, strict=True)}))
     print(case, 'signed source size', signed_size, 'original requests', len(tasks), 'absent/future/present', covered,
           'stored words / verified producer SHA', totals, 'packet bytes', captured['inventory']['output_bytes'],
           'packet fingerprint', captured['output'], flush=True)

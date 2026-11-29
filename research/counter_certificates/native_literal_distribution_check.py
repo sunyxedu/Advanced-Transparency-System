@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 from check_all_key_raw_windows import enumerate_posting
+from check_matched_vindex_pages import save_report
 from laminar_rank_log import frontier
 from native_consistency_cache import coded
 from native_literal_distribution import LiteralBitProduct, compile_literal_service
@@ -265,6 +266,12 @@ def signed(case):
     finally:
         source.close()
     assert all_rates["map_proof_bytes"] * scale == path_bytes and all_rates["positive_mass"] * scale == correct
+    save_report(Path("tmp/all-key-sweep-audit-2026-11-29") / (case + "-literal-wire.json"), dict(
+        case=case, signed_size=signed_size, dates=[dates[e] for e in sorted({p[0] for p in profiles})],
+        requests=len(tasks), positive=positive, future=future, never=never, producer_hashes=total,
+        negative_posting_hashes=int(got["negative_terminal_hashes"] * scale),
+        map_proof_bytes=actual_map_bytes, raw_sibling_bytes=actual_raw_sibling_bytes,
+        all_date_map_proofs=len(dates) * scale, all_date_map_bytes=path_bytes, proof_sha256=cut["output"]))
     print(case, "signed head size", signed_size, "actual date sizes", [dates[e] for e in sorted({x[0] for x in profiles})],
           "verified", len(tasks), "queries;", positive, "positive,", future, "future,", never, "unregistered;",
           str(got["negative_terminal_hashes"] * scale), "negative-root hashes;",
