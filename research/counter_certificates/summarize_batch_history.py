@@ -30,13 +30,14 @@ def read(path):return json.loads(path.read_bytes())
 def matched_grain(folder):
     fixed = folder/'matched-fixed'
     plan = read(fixed/'plan.json')
+    tuned = read(fixed/'tuned-grains/all-refined-best.json')
     bound = read(fixed/'transported-bounds.json')
     refitted = fixed/'refitted-bounds.json'
     if refitted.is_file():
         bound['refitted'] = read(refitted)
     physical = read(fixed/'verified.json')
     selectable = read(folder/'bytes/plan.json')
-    panels = []
+    panels, tuned_panels = [], []
     for suffix in ('', '-panel2'):
         trial = read(folder/('paired-matched-grain'+suffix+'.json'))
         prior = read(folder/('paired-byte-current'+suffix+'.json'))
@@ -45,11 +46,18 @@ def matched_grain(folder):
                 or trial['physical_bytes']['full byte ceiling'] != selectable['physical_bytes']):
             raise ValueError('matched physical size or native service evidence differs')
         panels.append(trial)
+        finalist = read(folder/('paired-all-refined-grains'+suffix+'.json'))
+        if (finalist['proof_sha256'] != trial['proof_sha256'] or finalist['inventory'] != trial['inventory']
+                or finalist['physical_bytes']['tuned regular grain'] != tuned['physical_bytes']
+                or finalist['physical_bytes']['full byte ceiling'] != selectable['physical_bytes']):
+            raise ValueError('tuned physical size or original service evidence differs')
+        tuned_panels.append(finalist)
     certified = bound.get('refitted', bound)['fixed_lower']
     if (Fraction(certified['native_words']['exact']) > Fraction(plan['upper'])
             or not max(plan['physical_bytes'],selectable['physical_bytes']) <= plan['ceiling'] == bound['budget']['ceiling']):
         raise ValueError('inconsistent fixed-grain placement or lower bound')
-    return dict(plan=plan, physical=physical, bounds=bound, panels=panels)
+    return dict(plan=plan, physical=physical, bounds=bound, panels=panels,
+                tuned=tuned, tuned_panels=tuned_panels)
 
 
 def data():
@@ -207,9 +215,9 @@ def figures(d):
     for j,(method,label) in enumerate((('range tree','Range tree'),('endpoint sweeps','Endpoint sweeps'))):
         values=[d[c]['compiler']['arbitrary']['median_cpu_s'][method] for c in CASES]
         axes[0].bar(x+(j-.5)*.35,values,.34,label=label,color=colors[j])
-    for j,(method,label) in enumerate((('matched fixed grain','Fitted fixed posting grain'),
+    for j,(method,label) in enumerate((('tuned regular grain','Tuned regular posting grain'),
                                         ('full byte ceiling','Selectable posting hashes'))):
-        values=[d[c]['selectable']['matched_grain']['panels'][1]['median_cpu_s'][method]['total'] for c in CASES]
+        values=[d[c]['selectable']['matched_grain']['tuned_panels'][1]['median_cpu_s'][method]['total'] for c in CASES]
         axes[1].bar(x+(j-.5)*.35,values,.34,label=label,color=colors[j])
     for ax in axes:
         ax.set_xticks(x,keys);ax.set_axisbelow(True);ax.grid(axis='y',alpha=.22)
