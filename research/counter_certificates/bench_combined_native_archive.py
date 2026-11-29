@@ -133,9 +133,16 @@ def checks(items,db,dates,rawroots,pins):
 
 def cold(folder,input_file):
     tasks,pins,dates,rawroots=decode(input_file.read_bytes())
+    before=process_time()
     with Native(folder) as db:
         require(db.common.authority()[-1]==dates,"calendar differs from source package")
-        return checks(tasks,db,dates,rawroots,pins)
+        startup=process_time()-before
+        input_reads,input_bytes=db.common.meta.calls,db.common.meta.bytes
+        result=checks(tasks,db,dates,rawroots,pins)
+        peak = next(line for line in Path("/proc/self/status").read_text().splitlines() if line.startswith("VmHWM:"))
+        result.update(startup_cpu_s=startup,peak_rss_kib=int(peak.split()[1]),
+                      data_index_reads=db.common.meta.calls-input_reads,data_index_bytes=db.common.meta.bytes-input_bytes)
+        return result
 
 
 def authority(folder,pins,dates,rawroots,registered):

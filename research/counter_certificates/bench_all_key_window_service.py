@@ -29,11 +29,11 @@ from raw_rfc_lifetimes import RawPlan
 from vindex_dated_plan import NativePlan
 
 
-def sampled_panel(dates, posts, families):
+def sampled_panel(dates, posts, families, seeds):
     # Freeze sample sizes and seeds independently of any measured placement.
-    rng = Random(854267)
-    regular = law_sample(dates, posts, families, 416503)
-    mixed = questions(dates, posts, 542993)
+    rng = Random(seeds["panel"])
+    regular = law_sample(dates, posts, families, seeds["population"])
+    mixed = questions(dates, posts, seeds["stress"])
     strata = [("population", task) for task in rng.sample(regular, min(768, len(regular)))]
     if posts:
         # The stress generator appends one full history for a frequent name.
@@ -63,7 +63,7 @@ def source_answers(panel, dates, roots, posts, rows):
     return encoded
 
 
-def run(case, core, rounds):
+def run(case, core, rounds, postings=False, byte_ceiling=False, second_panel=False):
     require(rounds > 0, "specify a positive number of trials")
     os.sched_setaffinity(0, {core})
     _, dates, rows, raw, posts, signed_size, pin = load(case)
@@ -72,18 +72,40 @@ def run(case, core, rounds):
     mplan = NativePlan(LARGE if case == "go" else OLD / NAMES[case] / "dated")
     edges, roots, _, ids = native_graph(mplan)
     families = profiles(dates, posts, Jobs(edges, roots, scale_points=True), roots)
-    panel, strata = sampled_panel(dates, posts, families)
+    seeds=(dict(population=279613,stress=901771,panel=325073,order=462221) if second_panel else
+           dict(population=416503,stress=542993,panel=854267,order=181031))
+    panel, strata = sampled_panel(dates, posts, families, seeds)
     name = FULL[case]
     source = ARCHIVES/name
     location = AREA/name
     folders = {"full-budget greedy":source/"cut-greedy-causal", "separate-law joint":source/"cut-joint-exchanged",
                "finite-trace":TRACE/name/"cut-learned", "all registered names":location/"cut-all-keys"}
     reference = folders["separate-law joint"]
+    report = location/"paired-service.json"
+    if postings:
+        from bench_selectable_posting_archive import OUT
+        selected = OUT/name
+        folders = {"full-budget greedy":folders["full-budget greedy"], "all registered names":folders["all registered names"],
+                   "greedy using selected-file reader":selected/"cut-original-greedy",
+                   "population using selected-file reader":selected/"cut-original-population",
+                   "selectable reduced":selected/"reduced"/"cut-all-addresses",
+                   "selectable large":selected/"large"/"cut-all-addresses",
+                   "selectable guarded":selected/"guarded"/"cut-all-addresses"}
+        report=selected/"paired-guarded.json"
+    if byte_ceiling:
+        from bench_selectable_posting_archive import OUT
+        selected=OUT/name
+        folders={"full-budget greedy":source/"cut-greedy-causal", "population fixed grain":location/"cut-all-keys",
+                 "greedy using selected-file reader":selected/"cut-original-greedy",
+                 "full byte ceiling":selected/"bytes"/"cut-all-addresses"}
+        report=selected/"paired-byte-current.json"
+    if second_panel:
+        report=report.with_stem(report.stem+"-panel2")
     gold = replay(reference, panel, dates, pin, rows, raw, plan, mplan, ids, posts, capture=True)
     tasks = source_answers(panel, dates, plan.roots, posts, rows)
     trials = {k: [] for k in folders}
     orders = []
-    rng = Random(181031)
+    rng = Random(seeds["order"])
     def fresh(tmp, *args):
         proc = subprocess.run([sys.executable, NATIVE_BENCH, *args], cwd=tmp, capture_output=True)
         require(proc.returncode == 0, proc.stderr.decode()[-1200:])
@@ -113,10 +135,12 @@ def run(case, core, rounds):
                for k, vs in trials.items()}
     for k, vs in trials.items():
         medians[k]["total"] = median(t["total_cpu"] for t in vs)
-    save_report(location/"paired-service.json", dict(case=case, source_signed_size=signed_size, core=core, rounds=rounds,
+        medians[k]["startup"] = median(t["startup_cpu_s"] for t in vs)
+        medians[k]["peak_rss_kib"] = median(t["peak_rss_kib"] for t in vs)
+    save_report(report, dict(case=case, source_signed_size=signed_size, core=core, rounds=rounds,
         strata=strata, requests=len(panel), inventory=gold["inventory"], proof_sha256=gold["output"],
         physical_bytes=sizes, median_cpu_s=medians, order=orders, trials=trials,
-        sampling_seeds=dict(population=416503, stress=542993, panel=854267, order=181031)))
+        sampling_seeds=seeds))
     print(case, len(panel), [(k, sizes[k], round(medians[k]["total"], 4)) for k in folders], flush=True)
 
 
@@ -125,5 +149,9 @@ if __name__ == "__main__":
     parser.add_argument("case", choices=FULL)
     parser.add_argument("--core", type=int, required=True)
     parser.add_argument("--rounds", type=int, default=5)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--postings", action="store_true")
+    modes.add_argument("--byte-ceiling", action="store_true")
+    parser.add_argument("--second-panel", action="store_true")
     args = parser.parse_args()
-    run(args.case, args.core, args.rounds)
+    run(args.case, args.core, args.rounds, args.postings, args.byte_ceiling, args.second_panel)
