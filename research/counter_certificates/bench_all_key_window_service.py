@@ -64,7 +64,8 @@ def source_answers(panel, dates, roots, posts, rows):
 
 
 def run(case, core, rounds, postings=False, byte_ceiling=False, second_panel=False,
-        matched_grain=False, tuned_grain=False):
+        matched_grain=False, tuned_grain=False, regular_exceptions=False, routed_exceptions=False,
+        reduced_exceptions=False):
     require(rounds > 0, "specify a positive number of trials")
     os.sched_setaffinity(0, {core})
     _, dates, rows, raw, posts, signed_size, pin = load(case)
@@ -117,6 +118,25 @@ def run(case, core, rounds, postings=False, byte_ceiling=False, second_panel=Fal
             "full byte ceiling": selected/"bytes"/"cut-all-addresses",
         }
         report = selected/"paired-all-refined-grains.json"
+    if regular_exceptions or routed_exceptions or reduced_exceptions:
+        from bench_selectable_posting_archive import OUT
+        selected = OUT/name
+        tuned = json.loads((selected/"matched-fixed/tuned-grains/all-refined-best.json").read_bytes())
+        optional = selected/"regular-exceptions"
+        report_file = optional/"verified-best.json"
+        if reduced_exceptions:
+            selection = "half-gain.json" if reduced_exceptions == "half-gain" else "verified.json"
+            report_file = optional/"space-tradeoff"/selection
+        hybrid = json.loads(report_file.read_bytes())
+        folders = {
+            "stock regular grain": Path(tuned["archive"]),
+            "regular with empty exception kernel": Path(tuned["archive"]),
+            "regular with exceptions": Path(hybrid["archive"]),
+        }
+        report = selected/("paired-routed-exceptions.json" if routed_exceptions else "paired-regular-exceptions.json")
+        if reduced_exceptions:
+            routed_exceptions = True
+            report = selected/("paired-half-gain.json" if reduced_exceptions == "half-gain" else "paired-space-tradeoff.json")
     if second_panel:
         report=report.with_stem(report.stem+"-panel2")
     gold = replay(reference, panel, dates, pin, rows, raw, plan, mplan, ids, posts, capture=True)
@@ -132,6 +152,12 @@ def run(case, core, rounds, postings=False, byte_ceiling=False, second_panel=Fal
     with TemporaryDirectory() as tmp:
         query = Path(tmp)/"requests"
         query.write_bytes(encode([tasks, pin, dates, plan.roots]))
+        routing = Path(tmp)/"active-slots"
+        if routed_exceptions:
+            from bench_backward_radix_store import Native
+            with Native(folders["regular with exceptions"]) as db:
+                backend = getattr(db.common,"post_backend",None)
+                routing.write_bytes(encode(sorted(backend.exception_slots()) if backend else []))
         source_name = "go" if case.startswith("go") else case
         _, trust, _, wasm, driver, notes = config("go" if source_name == "go" else "sabre")
         registry = Path(tmp)/"registered"
@@ -143,7 +169,14 @@ def run(case, core, rounds, postings=False, byte_ceiling=False, second_panel=Fal
             rng.shuffle(order)
             orders.append(order)
             for label in order:
-                row = fresh(tmp, "cold", folders[label].resolve(), query)
+                kernel, options = "cold", []
+                if label == "regular with empty exception kernel":
+                    kernel = "cold-regular-kernel"
+                    if routed_exceptions:
+                        kernel, options = "cold-routed-regular", [routing]
+                elif routed_exceptions and label == "regular with exceptions":
+                    kernel = "cold-routed-exceptions"
+                row = fresh(tmp, kernel, folders[label].resolve(), query, *options)
                 require(row["evidence_sha256"] == gold["output"] and row["proof_bytes"] == gold["inventory"]["output_bytes"],
                         "the timed original producer emitted different proof or record bytes")
                 trials[label].append(row)
@@ -174,7 +207,15 @@ if __name__ == "__main__":
                        help="compare the fixed-grain and selectable archives at the same byte ceiling")
     modes.add_argument("--tuned-grain", action="store_true",
                        help="compare the best fitted regular grain to selectable addresses")
+    modes.add_argument("--regular-exceptions", action="store_true",
+                       help="compare exceptions to a tuned regular archive through stock and identical readers")
+    modes.add_argument("--routed-exceptions", action="store_true",
+                       help="use the stock reader for names with no exceptional posting subtree")
+    modes.add_argument("--reduced-exceptions", nargs="?", const="smallest", choices=("smallest","half-gain"),
+                       help="time a space-reduced archive through the same two regular controls")
     parser.add_argument("--second-panel", action="store_true")
     args = parser.parse_args()
     run(args.case, args.core, args.rounds, args.postings, args.byte_ceiling, args.second_panel,
-        matched_grain=args.matched_grain, tuned_grain=args.tuned_grain)
+        matched_grain=args.matched_grain, tuned_grain=args.tuned_grain,
+        regular_exceptions=args.regular_exceptions, routed_exceptions=args.routed_exceptions,
+        reduced_exceptions=args.reduced_exceptions)

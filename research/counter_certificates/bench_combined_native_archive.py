@@ -131,10 +131,23 @@ def checks(items,db,dates,rawroots,pins):
                 proof_bytes=bytes_out,evidence_sha256=identity.hexdigest())
 
 
-def cold(folder,input_file):
+def cold(folder,input_file,*,regular_kernel=False,routing_slots=None,route_exceptions=False):
     tasks,pins,dates,rawroots=decode(input_file.read_bytes())
     before=process_time()
     with Native(folder) as db:
+        if regular_kernel:
+            from functools import lru_cache
+            from regular_posting_exceptions import FILENAME, Store
+            require(not (folder/FILENAME).exists() and (folder/'post-perfect').is_file(),
+                    'empty-exception benchmark requires an unmodified regular archive')
+            backend = Store.baseline(db.common)
+            db.stack.callback(backend.close)
+            if routing_slots is None:
+                db.common.post_root = lru_cache(maxsize=256)(backend.root)
+            else:
+                backend.enable_slot_routing(slots=decode(routing_slots.read_bytes()))
+        elif route_exceptions and hasattr(db.common,'post_backend'):
+            db.common.post_backend.enable_slot_routing()
         require(db.common.authority()[-1]==dates,"calendar differs from source package")
         startup=process_time()-before
         input_reads,input_bytes=db.common.meta.calls,db.common.meta.bytes
@@ -237,7 +250,12 @@ def measure(case,core,rounds,raw_queries,joint=False,certificates=False,exchange
 
 
 if __name__=='__main__':
-    if sys.argv[1]=='cold':print(json.dumps(cold(Path(sys.argv[2]),Path(sys.argv[3]))))
+    if sys.argv[1] in ('cold','cold-regular-kernel','cold-routed-regular','cold-routed-exceptions'):
+        mode = sys.argv[1]
+        print(json.dumps(cold(Path(sys.argv[2]),Path(sys.argv[3]),
+            regular_kernel=mode in ('cold-regular-kernel','cold-routed-regular'),
+            routing_slots=Path(sys.argv[4]) if mode=='cold-routed-regular' else None,
+            route_exceptions=mode=='cold-routed-exceptions')))
     elif sys.argv[1]=='authority':
         _,pins,dates,raw=decode(Path(sys.argv[3]).read_bytes());print(authority(Path(sys.argv[2]),pins,dates,raw,decode(Path(sys.argv[4]).read_bytes())))
     else:
