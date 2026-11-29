@@ -63,7 +63,8 @@ def source_answers(panel, dates, roots, posts, rows):
     return encoded
 
 
-def run(case, core, rounds, postings=False, byte_ceiling=False, second_panel=False):
+def run(case, core, rounds, postings=False, byte_ceiling=False, second_panel=False,
+        matched_grain=False):
     require(rounds > 0, "specify a positive number of trials")
     os.sched_setaffinity(0, {core})
     _, dates, rows, raw, posts, signed_size, pin = load(case)
@@ -99,6 +100,14 @@ def run(case, core, rounds, postings=False, byte_ceiling=False, second_panel=Fal
                  "greedy using selected-file reader":selected/"cut-original-greedy",
                  "full byte ceiling":selected/"bytes"/"cut-all-addresses"}
         report=selected/"paired-byte-current.json"
+    if matched_grain:
+        from bench_selectable_posting_archive import OUT
+        selected = OUT/name
+        folders = {
+            "matched fixed grain": selected/"matched-fixed"/"cut-fixed-grain",
+            "full byte ceiling": selected/"bytes"/"cut-all-addresses",
+        }
+        report = selected/"paired-matched-grain.json"
     if second_panel:
         report=report.with_stem(report.stem+"-panel2")
     gold = replay(reference, panel, dates, pin, rows, raw, plan, mplan, ids, posts, capture=True)
@@ -152,6 +161,9 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--postings", action="store_true")
     modes.add_argument("--byte-ceiling", action="store_true")
+    modes.add_argument("--matched-grain", action="store_true",
+                       help="compare the fixed-grain and selectable archives at the same byte ceiling")
     parser.add_argument("--second-panel", action="store_true")
     args = parser.parse_args()
-    run(args.case, args.core, args.rounds, args.postings, args.byte_ceiling, args.second_panel)
+    run(args.case, args.core, args.rounds, args.postings, args.byte_ceiling, args.second_panel,
+        matched_grain=args.matched_grain)
