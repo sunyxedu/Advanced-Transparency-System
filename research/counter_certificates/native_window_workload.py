@@ -3,6 +3,7 @@
 from bisect import bisect_left
 from collections import Counter
 from contextlib import ExitStack
+from functools import lru_cache
 from hashlib import sha256
 from random import Random
 from types import SimpleNamespace
@@ -47,9 +48,10 @@ def posting_weights(plan, ids, grain):
     return [1 + (gates(plan.counts[i - plan.branch_rows]) if i >= plan.branch_rows else 0) for i in ids]
 
 
-def replay(folder, tasks, dates, old_maps, rows, raw, plan, mplan, ids, posts, *, capture):
+def replay(folder, tasks, dates, old_maps, rows, raw, plan, mplan, ids, posts, *, capture, posting_plan=None):
     raw_base = [0] * len(plan.values)
     map_base = [0] * len(ids)
+    post_base = [] if posting_plan is None else [0] * len(posting_plan.children)
     back = {v: u for u, v in enumerate(ids)}
     numbers = Counter()
     answer = sha256()
@@ -84,6 +86,18 @@ def replay(folder, tasks, dates, old_maps, rows, raw, plan, mplan, ids, posts, *
             lookup_raw.cache_clear = lambda: None
             stack.enter_context(patch.object(db.common, "raw_root", lookup_raw))
             stack.enter_context(patch.object(db.index, "_hash", lookup_map))
+            if posting_plan is not None:
+                original_post = db.common.post_root
+                @lru_cache(maxsize=256)
+                def lookup_post(slot, first, width):
+                    nonlocal calls
+                    v = posting_plan.node(slot-1, first, width)
+                    post_base[v] += 1
+                    before = calls
+                    value = original_post(slot, first, width)
+                    calls = before
+                    return value
+                stack.enter_context(patch.object(db.common, "post_root", lookup_post))
         stack.enter_context(patch.object(TreeHash, "leaf", staticmethod(leaf)))
         stack.enter_context(patch.object(TreeHash, "join", staticmethod(join)))
         for task in tasks:
@@ -135,5 +149,5 @@ def replay(folder, tasks, dates, old_maps, rows, raw, plan, mplan, ids, posts, *
             numbers[kind] += 1
             numbers["output_bytes"] += len(wire)
             answer.update(sha256(wire).digest())
-    return dict(fixed=fixed, actual=fresh, raw_base=raw_base, map_base=map_base,
+    return dict(fixed=fixed, actual=fresh, raw_base=raw_base, map_base=map_base, post_base=post_base,
                 inventory=dict(numbers), output=answer.hexdigest(), grain=post_grain)
