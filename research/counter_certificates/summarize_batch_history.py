@@ -1,6 +1,7 @@
 """Export the matched source, archive and original-proof score evidence and comparison figures."""
 
 from pathlib import Path
+from fractions import Fraction
 import json
 import sys
 
@@ -51,6 +52,27 @@ def data():
                  unrestricted=read(optional) if optional.exists() else None,
                  causal=read(original/'causal-competition'/'result.json'),
                  same_price=read(original/'mixed-calls'/'result.json'))
+        all_bounds=original/'unrestricted-bounds'
+        feasible=read(all_bounds/'exchanged'/'result.json')
+        dual=max((row for row in (read(f) for f in all_bounds.glob('price-split-*.json')) if row.get('witness')),
+                 key=lambda row:Fraction(row['lower']))
+        upper=Fraction(int(feasible['native_cost']),int(feasible['scale']))
+        lower=Fraction(dual['lower'])/int(feasible['scale'])
+        if lower>upper:raise ValueError(f"global raw storage certificates disagree on {case}")
+        raw['unrestricted_bounds']=dict(quota=feasible['budget'],expected=float(upper),lower=float(lower),
+            relative_gap=float(upper/lower-1),exact=lower==upper,witness=dual['witness'],witness_bytes=dual['witness_bytes'],
+            swaps=len(feasible['swaps']),fringe_words=feasible['layout']['fringe_words'],whole_file=feasible['layout'])
+        raw['shared_floor']=read(original/'shared-floor'/'certificate.json')
+        map_local={}
+        for policy in ('discount','full'):
+            locality=g/('batched-exchange-'+policy)
+            record=read(locality/'result.json')
+            map_local[policy]=dict(quota=record['quota'],previous=record['previous_expected'],expected=record['expected'],
+                exchanges=len(record['swaps']),passes=len(record['passes']),selection_cpu=record['cpu_s'])
+            checks=[(q.name,read(q)) for q in locality.glob('primary-*.json')]
+            if checks:
+                path,report=max(checks,key=lambda v:Fraction(v[1]['lower']))
+                map_local[policy].update(certified_lower=report['lower_expected'],witness=path.replace('.json','.gz'))
         sq={}
         for mode in ('signed','bare'):
             f=TMP/'batch-spine-merklesquare-2026-11-25'/case/mode/'report.json'
@@ -75,7 +97,40 @@ def data():
                      all_scores=cost['results'],widths=pop['results'],raw_duplicate_leaves=cost['duplicate_original_leaf_occurrences'],
                      publication=read(TMP/'batch-spine-sweep-2026-11-25'/case/'report.json')['medians'],
                      raw_quota=raw,complete_archive=read(integrated/'all-plans.json'),
-                     certified_archive=read(integrated/'certified.json') if (integrated/'certified.json').exists() else None)
+                     certified_archive=read(integrated/'certified.json') if (integrated/'certified.json').exists() else None,
+                     map_exchange=map_local,exchanged_service=read(integrated/'batch-exchanged.json'))
+        coupled=TMP/'joint-unrestricted-native-history-2026-11-25'/name
+        windows=TMP/'all-registered-key-windows-2026-11-25'/name
+        selectable=TMP/'selectable-native-postings-2026-11-29'/name
+        compiler=TMP/'issued-window-compiler-2026-11-29'
+        split=TMP/'splitmt-native-history-2026-11-29'/name
+        fixed_dual=read(windows/'replayed.json')
+        full_dual=read(selectable/'reduced/replayed.json')
+        if Fraction(fixed_dual['lower'])>Fraction(fixed_dual['upper']) or Fraction(full_dual['lower'])>Fraction(full_dual['upper']):
+            raise ValueError('inconsistent restored original-storage optimum interval')
+        literal=TMP/'all-key-sweep-audit-2026-11-29'
+        fixed_literals=read(literal/(case+'-literal-wire.json'))
+        selected_literals=read(literal/(case+'-literal-selectable.json'))
+        if (fixed_literals['proof_sha256'] != selected_literals['proof_sha256']
+                or fixed_literals['producer_hashes'] != selected_literals['placements']['fixed']['producer_hashes']):
+            raise ValueError(f'original literal packet or primitive hash count differs on {case}')
+        all_data[case].update(coupled_roles=read(coupled/'bound.json'),
+            population=dict(plan=read(windows/'plan.json'),bound=read(windows/'bound.json'),
+                            replayed_bound=fixed_dual,
+                            physical=read(windows/'verified-windows.json'),whole_dates=read(windows/'enumeration.json'),
+                            posting_check=read(windows/'posting-check.json'), service=read(windows/'paired-service.json')),
+            selectable=dict(budgets={mode:dict(plan=read(selectable/mode/'plan.json'),
+                                               physical=read(selectable/mode/'verified.json'))
+                                     for mode in ('reduced','large','guarded','bytes')},bound=read(selectable/'reduced/bound.json'),
+                            replayed_bound=full_dual,
+                            service=read(selectable/'paired-guarded.json'),byte_service=read(selectable/'paired-byte-current.json'),
+                            second_panel=read(selectable/'paired-byte-current-panel2.json'),
+                            posting_compiler=read(selectable/'post-compiler.json'),grid=read(selectable/'post-compiler-grid.json')),
+            compiler=dict(arbitrary=read(compiler/(name+'-arbitrary.json')),monotone=read(compiler/(name+'-monotone-three.json'))),
+            literal=dict(fixed=fixed_literals,selectable=selected_literals),
+            boundaries=read(split.parent/(case+'-boundary.json')),
+            explicit_windows=read(TMP/'explicit-native-frontiers-2026-11-29'/(case+'-signed.json')),
+            splitmt=read(split/'comparison-bytes.json'))
     return all_data
 
 
@@ -122,6 +177,21 @@ def figures(d):
     axes[1].set_ylabel('CPU seconds for complete mixed workload')
     fig.subplots_adjust(top=.76,left=.08,right=.98,bottom=.15,wspace=.29)
     fig.savefig(OUT/'native-historical-quota.pdf');fig.savefig(OUT/'native-historical-quota.png',dpi=160);plt.close(fig)
+    fig,axes=plt.subplots(1,2,figsize=(9.1,3.15))
+    for j,(method,label) in enumerate((('range tree','Range tree'),('endpoint sweeps','Endpoint sweeps'))):
+        values=[d[c]['compiler']['arbitrary']['median_cpu_s'][method] for c in CASES]
+        axes[0].bar(x+(j-.5)*.35,values,.34,label=label,color=colors[j])
+    for j,(method,label) in enumerate((('full-budget greedy','Fixed-grain greedy'),
+                                        ('full byte ceiling','Byte-capped historical archive'))):
+        values=[d[c]['selectable']['second_panel']['median_cpu_s'][method]['total'] for c in CASES]
+        axes[1].bar(x+(j-.5)*.35,values,.34,label=label,color=colors[j])
+    for ax in axes:
+        ax.set_xticks(x,keys);ax.set_axisbelow(True);ax.grid(axis='y',alpha=.22)
+        ax.legend(loc='upper center',bbox_to_anchor=(.5,1.35),frameon=False,fontsize=8)
+    axes[0].set_ylabel('CPU seconds to compile arbitrary windows')
+    axes[1].set_ylabel('CPU seconds to generate the same proofs')
+    fig.subplots_adjust(top=.72,left=.08,right=.98,bottom=.15,wspace=.28)
+    fig.savefig(OUT/'whole-window-service.pdf');fig.savefig(OUT/'whole-window-service.png',dpi=165);plt.close(fig)
 
 
 if __name__=='__main__':
