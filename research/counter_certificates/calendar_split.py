@@ -65,6 +65,27 @@ def stored_prefixes(ends, investment):
     return limits
 
 
+def fit_shared_prefixes(ends, maximum, budget, allocate):
+    def layout(virtual):
+        investment = allocate(virtual)
+        limits = stored_prefixes(ends, investment)
+        return investment, limits, sum(end >> h for h,end in enumerate(limits))
+    # Virtual date-group investments may cover the same native digest.
+    slots = min(budget, 2*maximum)
+    low, high = slots//4, 4*slots+1
+    while low+1 < high:
+        middle = (low+high)//2
+        if layout(middle)[2] <= slots:
+            low = middle
+        else:
+            high = middle
+    investment, limits, count = layout(low)
+    kept = frozenset((start, 1 << h) for h,end in enumerate(limits)
+                     for start in range(0, end-(1 << h)+1, 1 << h))
+    require(len(kept) == count <= budget, 'incorrect native calendar storage')
+    return tuple(investment), kept
+
+
 @dataclass(frozen=True)
 class CalendarSplit:
     maximum: int
@@ -78,23 +99,6 @@ class CalendarSplit:
         require(type(budget) is int and budget >= 0, 'invalid native storage budget')
         weights, ends = date_groups(dates, masses)
         ordered = sorted(((lower_root_power(w),i) for i,w in enumerate(weights) if w), reverse=True)
-        def layout(virtual):
-            investment = invest(ordered, len(ends), virtual)
-            limits = stored_prefixes(ends, investment)
-            return investment, limits, sum(end >> h for h,end in enumerate(limits))
-        # Pools for different date groups may contain the same digest. Expand
-        # monotonically past the guaranteed allocation while the real union fits.
-        slots = min(budget, 2*dates[-1])
-        low, high = slots//4, 4*slots+1
-        while low+1 < high:
-            middle = (low+high)//2
-            if layout(middle)[2] <= slots:
-                low = middle
-            else:
-                high = middle
-        investment, limits, count = layout(low)
-        kept = {(start, 1 << h) for h,end in enumerate(limits)
-                for start in range(0, end-(1 << h)+1, 1 << h)}
-        require(len(kept) == count, 'incorrect number of shared original words')
-        require(len(kept) <= budget, 'over-budget native calendar split')
-        return cls(dates[-1], budget, tuple(weights), tuple(investment), frozenset(kept))
+        investment, kept = fit_shared_prefixes(ends, dates[-1], budget,
+                                               lambda b: invest(ordered, len(ends), b))
+        return cls(dates[-1], budget, tuple(weights), investment, kept)
