@@ -22,6 +22,7 @@ from external_prefix_caps import encode
 from joint_native_history_exchange import read_raw
 from native_consistency_cache import coded
 from native_explicit_frontiers import RfcCalendar, compile_explicit_frontiers
+from native_sparse_frontiers import compile_sparse_frontiers
 from raw_rfc_lifetimes import RawPlan
 from rfc_catalog_query import consistency_path, inclusion_path, verify_consistency, verify_inclusion
 
@@ -115,7 +116,12 @@ def run(case):
             points.append((e, arg, 1))
         else:
             old.append((arg, e, 1))
-    direct, meta = compile_explicit_frontiers(RfcCalendar(dates), batches, old, points=points)
+    calendar = RfcCalendar(dates)
+    direct, meta = compile_explicit_frontiers(calendar, batches, old, points=points)
+    sparse, sparse_stats = compile_sparse_frontiers(calendar, batches, old, points=points)
+    assert sparse == {i:rate for i, rate in enumerate(direct) if rate}
+    assert sparse_stats['returned'] == {i:rate for i, rate in enumerate(meta['returned']) if rate}
+    assert all(meta[k] == sparse_stats[k] for k in meta if k != 'returned')
     assert sum(meta['returned']) == logical_returns and repeated > 0
     expected_wire = None
     results = {}
