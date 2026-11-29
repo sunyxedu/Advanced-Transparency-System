@@ -60,6 +60,64 @@ def matched_grain(folder):
                 tuned=tuned, tuned_panels=tuned_panels)
 
 
+def exception_panels(folder, prefix, winner, regular):
+    panels = []
+    stock = 'stock regular grain'
+    matched = 'regular with empty exception kernel'
+    augmented = 'regular with exceptions'
+    expected_sizes = {
+        stock: regular['physical_bytes'],
+        matched: regular['physical_bytes'],
+        augmented: winner['physical_bytes'],
+    }
+    for suffix in ('', '-panel2'):
+        trial = read(folder / f'{prefix}{suffix}.json')
+        reference = read(folder / f'paired-all-refined-grains{suffix}.json')
+        if (trial['proof_sha256'] != reference['proof_sha256']
+                or trial['inventory'] != reference['inventory']
+                or trial['physical_bytes'] != expected_sizes):
+            raise ValueError('different service bytes or native packet for regular/sparse control')
+        candidate = trial['trials'][augmented]
+        trial['faster_paired_rounds'] = {
+            name: sum(
+                run['total_cpu'] < control['total_cpu']
+                for run, control in zip(candidate, trial['trials'][name], strict=True)
+            )
+            for name in (stock, matched)
+        }
+        panels.append(trial)
+    return panels
+
+
+def sparse_exceptions(folder):
+    area = folder / 'regular-exceptions'
+    winner = read(area / 'verified-best.json')
+    regular = read(folder / 'matched-fixed/tuned-grains/all-refined-best.json')
+    lean = read(area / 'space-tradeoff/verified.json')
+    half = read(area / 'space-tradeoff/half-gain.json')
+    regular_work = Fraction(regular['upper'])
+    if (Fraction(winner['baseline_upper']) != regular_work or winner['physical_bytes'] > regular['ceiling']
+            or Fraction(winner['upper']) >= regular_work):
+        raise ValueError('regular and augmented layouts differ from the fitted comparison')
+    for smaller in (lean, half):
+        if smaller['physical_bytes'] >= regular['physical_bytes'] or Fraction(smaller['upper']) >= regular_work:
+            raise ValueError('historical archive must reduce both physical bytes and expected SHA work')
+    for placement in (winner, lean, half):
+        for label, check in placement['verified'].items():
+            original = regular['verified'][label]
+            if check['proof_sha256'] != original['proof_sha256'] or check['baseline_hashes'] != original['hashes']:
+                raise ValueError('different original workload for regular and sparse postings')
+    return dict(
+        placement=winner,
+        panels=exception_panels(folder, 'paired-regular-exceptions', winner, regular),
+        routed_panels=exception_panels(folder, 'paired-routed-exceptions', winner, regular),
+        smaller=lean,
+        half_gain=half,
+        smaller_panels=exception_panels(folder, 'paired-space-tradeoff', lean, regular),
+        half_gain_panels=exception_panels(folder, 'paired-half-gain', half, regular),
+    )
+
+
 def data():
     all_data={}
     for case in CASES:
@@ -159,6 +217,7 @@ def data():
                             service=read(selectable/'paired-guarded.json'),byte_service=read(selectable/'paired-byte-current.json'),
                             second_panel=read(selectable/'paired-byte-current-panel2.json'),
                             matched_grain=matched_grain(selectable),
+                            regular_exceptions=sparse_exceptions(selectable),
                             posting_compiler=read(selectable/'post-compiler.json'),grid=read(selectable/'post-compiler-grid.json')),
             compiler=dict(arbitrary=read(compiler/(name+'-arbitrary.json')),monotone=read(compiler/(name+'-monotone-three.json'))),
             literal=dict(fixed=fixed_literals,selectable=selected_literals),
