@@ -68,6 +68,7 @@ pub struct TemporalWork {
     pub source_leaf_hash_bytes: u128,
 }
 impl TemporalWork {
+    pub fn hashes(self) -> usize { self.authenticated_hashes.hashes+self.events+self.source_parent_hashes+self.source_fold_hashes }
     fn include(&mut self, w: SharedSeedWork) {
         self.coefficient_requests += w.coefficient_requests as u128;
         self.coefficient_draws += w.coefficient_draws as u128;
@@ -240,6 +241,7 @@ impl TemporalArchive {
     pub fn is_empty(&self) -> bool { self.len() == 0 }
     pub fn failed(&self) -> bool { self.failed }
     pub fn work(&self) -> TemporalWork { self.work }
+    pub fn directory_work(&self) -> crate::DirectoryWork { self.directory.traversal_work() }
     pub fn checkpoint(&self, count: usize) -> Result<Checkpoint,TemporalError> {
         if count == 0 { return Ok(Checkpoint { count,root:Sha256::digest([]).into() }); }
         self.roots.get(count-1).copied().map(|root| Checkpoint { count,root }).ok_or(TemporalError::Range)

@@ -7,7 +7,7 @@ const MAGIC: &[u8; 8] = b"ATSRAW01";
 pub enum WireError { Truncated, Tag, Length, Integer, Depth, Trailing, Allocation }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RawWireMessage { History(RawHistoryProof), Latest(RawLatestProof), Extension(RawExtensionProof), Certificate(RawReplayCertificate),
-    PerfectTranscript(Vec<RawPerfectEventTranscript>), SetChainTranscript(Vec<SetChainScheduledAppend>), CappedTranscript(Vec<CappedScheduledAppend>) }
+    PerfectTranscript(Vec<RawPerfectEventTranscript>), SetChainTranscript(Vec<SetChainScheduledAppend>), CappedTranscript(Vec<CappedScheduledAppend>), TemporalTranscript(Vec<RawTemporalEventTranscript>) }
 
 struct Reader<'a> { remaining: &'a [u8] }
 impl<'a> Reader<'a> {
@@ -101,6 +101,9 @@ macro_rules! choices {
         }
     } };
 }
+
+#[path = "raw_wire_temporal.rs"]
+mod temporal_encoding;
 
 #[path = "raw_wire_fields.rs"]
 mod encoding;

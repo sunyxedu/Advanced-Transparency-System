@@ -103,11 +103,12 @@ pub struct Stream {
     chain:Hash,
     log:Log,
     catalogue:Option<super::catalogue::Catalogue>,
+    snapshot:Option<super::snapshot::Snapshot>,
 }
 
 impl Stream {
     pub fn new()->Self {
-        Self{policy:None,size:0,epochs:0,chain:hash(b"CPCHAIN0"),log:Log::new(),catalogue:None}
+        Self{policy:None,size:0,epochs:0,chain:hash(b"CPCHAIN0"),log:Log::new(),catalogue:None,snapshot:None}
     }
 
     pub fn advance(&mut self,mut frame:&[u8]) {
@@ -126,12 +127,16 @@ impl Stream {
         let public=source_statement(policy,base,n,&forest,&rows);
         let stride=u32::from_be_bytes(read(&mut frame));
         self.chain=carry::add(self.chain,public.as_slice().try_into().unwrap(),hash);
-        if mode==11 {
-            assert!(self.log.mode.is_none() && stride==0 && frame.is_empty());
+        if mode==12 {
+            assert!(self.log.mode.is_none() && self.catalogue.is_none());
+            self.snapshot.get_or_insert_with(super::snapshot::Snapshot::new)
+                .advance(&mut frame,base,n,&forest,&rows,stride);
+        } else if mode==11 {
+            assert!(self.snapshot.is_none() && self.log.mode.is_none() && stride==0 && frame.is_empty());
             self.catalogue.get_or_insert_with(super::catalogue::Catalogue::new)
                 .append(self.epochs.checked_add(1).unwrap(),base,n,&forest,&rows,self.chain);
         } else {
-            assert!(self.catalogue.is_none());
+            assert!(self.catalogue.is_none() && self.snapshot.is_none());
             self.log.apply(mode,base,n,&forest,&rows,&mut frame,(stride!=0).then_some(stride));
         }
         self.size=base.checked_add(n).unwrap();
@@ -142,9 +147,11 @@ impl Stream {
         let policy=self.policy.unwrap();
         let mut out=b"CPVIEW01".to_vec();
         out.extend_from_slice(&carry::journal(policy,self.size,self.epochs,self.chain));
-        let inner=match &self.catalogue {
-            Some(c)=>c.journal(policy,self.size,self.epochs),
-            None=>self.log.journal(policy,self.size,self.epochs),
+        let inner=match (&self.catalogue,&self.snapshot) {
+            (Some(c),None)=>c.journal(policy,self.size,self.epochs),
+            (None,Some(s))=>s.journal(policy,self.size,self.epochs),
+            (None,None)=>self.log.journal(policy,self.size,self.epochs),
+            _=>unreachable!(),
         };
         out.extend_from_slice(&inner);
         out

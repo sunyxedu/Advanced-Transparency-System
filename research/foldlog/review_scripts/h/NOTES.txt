@@ -1,0 +1,104 @@
+REVIEW H working notes (scratch; checkpoint of ideas)
+====================================================
+[read] SPEC_8 fully; ledger.rs fully.
+
+Structure of reader (code): walk -> exp(k)/bis(lo,hi)/leaf(b); probe(b) opens seal cands (pos asc) with ep<=upto until first valid.
+ents filtered ep<=upto; leaf(b) opens ents with max(start,since)<=ep<=end, newest first.
+visible seal(b-1) pushed after ordinary entries of b (newest-first output) => ascending: seal(b-1), then ords of b.
+
+TODO list
+- [ ] read SPEC_2, SPEC_3 (3.9, Lemma 2, Lemma 3, Prop A, Prop B, event C)
+- [ ] dict.rs verify_flush / verify_cells / flush (kept), table.rs Entry/fingerprint, merge.rs
+- [ ] python verifiers
+- [ ] enumeration model of 8.2 definition (L1 a-d, W, ordering, L2, corollaries)
+- [ ] hash domain bytes
+- [ ] entropy remark
+
+Candidate findings (to verify)
+- F? code: cut <= size+n (new size) vs text "cut 不超过日志大小" (ok if new size meant)
+- F? positions/epochs < p unchecked (physical)
+- F? "leaf undefined" semantics: withheld vs unopenable; L2 with partial leaf
+
+--- checkpoint 2 (after reading code + first experiments)
+CONFIRMED (real code, `foldlog reviewh`):
+ F1  8.5(5) "(所有者读得到这些伪造的条目)" FALSE: forged seals of doubling nodes published in decreasing block order,
+     one per epoch -> canonical block = cap, no forged entry visible (H1). same-epoch forging -> visible.
+ F2  "读者和所有者都能察觉" / 8.5(9) "后者任何读者都会发现" imprecise: unopenable pos under tau_beta stamped 2; at digest 3
+     (after a newer valid entry) newest-value proof accepted, full history / since=2 / upto=2 no proof; since=3 accepted (H2).
+ F3  'LP' param hash input is a label-hash input ('L'||'P'...) : params_hash == label_hash('P'||words) (H4). harmless? text says
+     first bytes differ from 0-4,6,0x45,'f' only (true), but omits ledger 'L','V' and that lh,vh DO sit in hash positions (0x20, 'B').
+ F4  "恰好在 [start,end] 这段时间里是搜索的答案": answer at end of epoch t iff start<=t<end (half-open); closed interval is a
+     definition choice (same-epoch entries). enumeration: 'ans_closed_differs' > 0.
+VERIFIED so far: Lemma A vs Auditor::step (all branches), Lemma B vs verify_cells/block_cands, phi fields, ext canonical check,
+ mmin=0, ext hash absorbed before gamma/theta, bucket chain binding, MMR binding across digests.
+ enumeration cap=1 N=7 E=4 core: 1,966,080 instances, 0 failures.
+TEXT/CODE diffs: cut <= size+n (new size); leaf(0) entered even if end<since (no effect); params hash list in text omits j0, limbs;
+ python reader digest has no pend_count; beta=cap costs m+2 probes not 2ceil(log2(beta+1)).
+OPEN: experiment paragraph omits cross-type consistency (newest vs history); definition of V for partial leaf not stated.
+
+--- checkpoint 3
+mutants.py: checker catches unsorted epochs (Lemma A order needed), seal_always, walk_left_first, walk_strict (needs cap>=4, 4 seals).
+diff test (reviewh diff + diff_check.py): 20 worlds agree; TODO run 5000 worlds after enumeration.
+More findings:
+ F5 understated limitation: pending-bucket flooding costs 2^logb hashes per label (cheaper than address 2^29 / full tag 2^TB);
+    hash-chain bucket => reader must download whole bucket (24 B per triple) per probe. KT (VRF tags) not affected.
+ F6 experiment paragraph: needs lemma "non-stuck traversal answer = V with undefined leaves as non-members" + definition of leaf
+    in the experiment (positions opened in either output proof; consistent by C'(a)); cross-type (newest vs history) not in (i)-(iii).
+ F7 peaks not hashed until merged => "leaf(k) fixed at publication" not covered by C'(b) as listed; not needed for (i)-(iii).
+ 2-epoch variant of F1: seals of g_1..g_m in epoch u, seal of g_0 in epoch u+1 => none visible.
+ e_t / unsorted example: seal cands for block 0 at pos p1<p2 with epochs 2,1 -> e_1(0)=1, e_2(0)=2 => W fails; shows parenthetical is needed.
+
+--- checkpoint 4 (report outline)
+ENUM batch 1 (run_enum.sh -> enum_results.txt): all 0 failures:
+ core exhaustive: cap1 N7 E4 1,966,080; cap2 N6 E3 1,306,368; cap2 N5 E4 435,456; cap4 N5 E3 2,100,000; cap4 N4 E4 350,000; cap8 N4 E3 1,574,640
+ full exhaustive: cap1 N5 E3 2,100,000; cap2 N4 E3 983,040; cap4 N3 E3 219,520
+ random: cap4 N10 E5 core 200k; cap8 N12 E6 core 200k; cap16 N14 E6 core 100k; cap4 N9 E5 full 200k; cap8 N10 E5 full 200k
+ENUM batch 2 (run_enum2.sh -> enum2_results.txt): running (structured random + U2/U3 + diff 4000x2)
+REAL CODE: reviewh cap / unopenable (H2, H2b, H3) / domain.
+ERRORS:
+ A (error) 8.5(5) parenthetical; H1.
+ B (error) 8.3 "读者和所有者都能察觉", 8.5(9) "后者任何读者都会发现"; H2/H3: readers accept forged F while no history proof can exist.
+ C (gap) 8.5(3) "协议本身不妨碍": target-t transition consumes all levels <= t (dict.rs try_append_core, verify_flush loop), transcript absorbs their roots.
+ D (gap) non-interactive paragraph: leaf def in experiment, non-stuck lemma, cross-type consistency missing, (ii) needs L1, hash list.
+ E (imprecision) "恰好在 [start,end]": half-open.
+ F (imprecision) Lemma A: injectivity + canonical enforced at flush; cut <= size+n.
+ G (imprecision) probes for beta=cap: m+2; "只有一条路径" only newest.
+ H (understated) bucket flooding 2^logb.
+ I (imprecision) entropy: fine; "new uniform" condition.
+ J (imprecision) hash domains: 'LP' in 'L' domain; lh, vh occupy hash positions in 0x20/'B' inputs (3.9 says they don't).
+
+--- checkpoint 5 (after long re-derivation; conclusions)
+PROOFS: Lemma A, B, W, ordering, L1 (a)-(d), L2, corollaries re-derived by hand: all statements TRUE as far as I can tell.
+ - leaf consistency across digests needs only collision-freeness C'(a) (old peaks are always LEFT children in extend()).
+ - (iii) follows from Lemma A alone (T_t' restricted to epoch<=t == T_t), simpler than "W + L2".
+ - (d) of L1: order follows from decreasing-block visit order alone; ordering lemma only needed for epoch monotonicity.
+ - V depends only on leaf() at positions the reader opens => partial leaf OK for accepted proofs. Needs to be SAID (gap).
+NEW FINDINGS since checkpoint 4:
+ K (error-ish/omission) H6 `reviewh indexrow`: one wrong row in a committed index table at victim's address; flush accepted by
+   auditor (q=20, |D|=16384); afterwards NO proof for ANY query of the label, incl. upto=1,2 (earlier states). So
+   "此前各期的状态仍然可以对新摘要证明" holds only for unopenable LOG positions (enumerated check U + H2/H2b), not for
+   every way to make a label unreadable. Section 8 never mentions index-row unavailability.
+ L (error) H3: unopenable pos + forged F in same epoch under tau_0: newest-value readers ACCEPT F; history/monitor (since<=2)
+   NO PROOF forever. Owner can still get F via newest-value query with upto=2 (replay of readers' query). So
+   "读者和所有者都能察觉" false; corollary (3) monitoring can be blocked selectively.
+ M general form of F1: forge seals of S+(B) in decreasing block order, one epoch each => canonical block B>=2, zero visible.
+   B=1 impossible (seal(0) visible). Server can then place owner's writes in block B => owner's sequence looks normal.
+ N 8.5(3) "协议本身不妨碍" concurrency: verify_flush takes ALL levels <= target as inputs; transcript absorbs their roots =>
+   big merge proof cannot be prepared while lower levels change. Needs new transition type (range of levels).
+ O probes for beta=cap: log2(cap)+2 (cap=4: 4 probes; formula gives 6).
+ P experiment (i) should say same query type; missing (iv) newest vs history; three meanings of epsilon in 8.3.
+ Q tag collisions within a label (tau_b = sigma_s): position listed under two tags; role makes it valid for <=1. TODO: multi-listing
+   enumeration + abstract enumeration over all e-assignments.
+
+--- checkpoint 6 (final evidence list)
+enum2: all 0 failures (structured random cap 4/8/16/64, full exhaustive with U2/U3); diff 4000+4000 worlds (573,328 queries) 0 disagreements,
+       127,440 earlier-digest answers equal to final-digest answers at same upto.
+enum3: abstract ALL e-assignments cap1/2/4 E6, cap8 E4 (390,625), cap8 E5 (1,679,616), cap16 E1 (65,536); random cap16/64: 0 failures.
+       multi-listing (tag collisions) cap 2/4/8/16 random: running/0 failures so far.
+reviewh cap: probes at beta=cap: 4 (cap 4), 7 (cap 32) = log2(cap)+2; text formula gives 6, 12.
+reviewh cap: 2-epoch variant and H1b (2 forged seals -> canonical block 2, nothing visible) confirmed.
+Source changes in private copy: src/review_h.rs (new), src/main.rs (3 edits: mod, builtin list, dispatch), src/dict.rs (hook in
+ try_append_core, inert unless review_h::CORRUPT_ADDR set). Originals: review_h/main.rs.orig, review_h/dict.rs.orig.
+
+--- checkpoint 7: all batches done, 0 failures (final_results.txt, enum2_results.txt, enum3_results.txt, diff_rerun.txt).
+python reader on fresh export: 582/582 agree. Lemma A state invariant after 39,860 epochs (honest index; completeness side only).

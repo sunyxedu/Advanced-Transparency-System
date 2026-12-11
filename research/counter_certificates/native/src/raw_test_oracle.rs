@@ -81,6 +81,7 @@ pub fn checkpoint_digest(cp: RawLogCheckpoint) -> Hash {
     bytes.extend(cp.context.source_format); bytes.extend(cp.context.mapper_id);
     match cp.context.profile {
         RawIndexProfile::Persistent => bytes.push(1),
+        RawIndexProfile::Temporal { arity_log, failure_bits } => { bytes.extend([5, arity_log]); bytes.extend(failure_bits.to_be_bytes()); }
         RawIndexProfile::Perfect { max_keys, failure_bits } => { bytes.extend([2, max_keys]); bytes.extend(failure_bits.to_be_bytes()); }
         RawIndexProfile::SetChain { failure_bits } => { bytes.push(3); bytes.extend(failure_bits.to_be_bytes()); }
         RawIndexProfile::CappedChain { failure_bits } => { bytes.push(4); bytes.extend(failure_bits.to_be_bytes()); }
@@ -110,6 +111,7 @@ impl IndexOracle {
     pub fn new(ctx: RawLogContext, fixtures: &[Fixture], zero: bool) -> Self {
         let events: Vec<Event> = fixtures.iter().enumerate().flat_map(|(i, f)| events(ctx, i, f)).collect();
         match ctx.profile {
+            RawIndexProfile::Temporal { .. } => panic!("Temporal has a separate own-Event replay oracle"),
             RawIndexProfile::CappedChain { .. } => {
                 assert!(!zero, "no bucket-seed mode in the Capped oracle");
                 let count = events.len(); let mut f = crate::capped_chain::oracle::Fixture::for_log(binding(ctx), events);

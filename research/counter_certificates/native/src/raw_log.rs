@@ -22,17 +22,20 @@ pub enum RawIndexProfile {
     Perfect { max_keys: u8, failure_bits: u16 },
     SetChain { failure_bits: u16 },
     CappedChain { failure_bits: u16 },
+    Temporal { arity_log: u8, failure_bits: u16 },
 }
 impl RawIndexProfile {
     pub(crate) fn valid(self) -> bool { match self {
         Self::Compact { density, max_keys, base_height } => [3, 4, 8, 16].contains(&density) && (2..=4).contains(&max_keys) && base_height < usize::BITS,
         Self::Persistent => true,
+        Self::Temporal { arity_log, failure_bits } => (1..=8).contains(&arity_log) && failure_bits != 0,
         Self::Perfect { max_keys, failure_bits } => (2..=4).contains(&max_keys) && failure_bits != 0,
         Self::SetChain { failure_bits } | Self::CappedChain { failure_bits } => failure_bits != 0,
     } }
     fn encode(self, bytes: &mut Vec<u8>) { match self {
         Self::Compact { density, max_keys, base_height } => { bytes.extend([0, density, max_keys]); bytes.extend(base_height.to_be_bytes()); },
         Self::Persistent => bytes.push(1),
+        Self::Temporal { arity_log, failure_bits } => { bytes.extend([5, arity_log]); bytes.extend(failure_bits.to_be_bytes()); }
         Self::Perfect { max_keys, failure_bits } => { bytes.extend([2, max_keys]); bytes.extend(failure_bits.to_be_bytes()); }
         Self::SetChain { failure_bits } => { bytes.push(3); bytes.extend(failure_bits.to_be_bytes()); }
         Self::CappedChain { failure_bits } => { bytes.push(4); bytes.extend(failure_bits.to_be_bytes()); }
@@ -92,6 +95,7 @@ pub struct RawAppendWork {
     pub set_chain_event_checks: usize, pub set_chain_directory_branches: usize, pub set_chain_key_comparisons: usize,
     pub set_chain_differing_bytes: usize, pub set_chain_source_reads: usize,
     pub capped: RawCappedWork,
+    pub temporal: crate::TemporalWork, pub temporal_directory: crate::DirectoryWork,
     pub persistent_branch_reads: usize, pub persistent_copied_branches: usize,
     pub persistent_key_bytes: usize, pub persistent_source_event_reads: usize, pub persistent_chronology_parents: usize,
     pub seed_transcript_height_visits: usize, pub seed_transcript_reads: usize,
@@ -99,7 +103,7 @@ pub struct RawAppendWork {
     pub source_descriptor_bytes_bound: usize, pub retained_record_bytes: usize, pub storage: SegmentWork,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RawIndexQueryWork { Compact(CompactQueryWork), Persistent(MapQueryWork), Perfect(PerfectQueryWork), SetChain(SetChainQueryWork), CappedChain(CappedArchiveQueryWork) }
+pub enum RawIndexQueryWork { Compact(CompactQueryWork), Persistent(MapQueryWork), Perfect(PerfectQueryWork), SetChain(SetChainQueryWork), CappedChain(CappedArchiveQueryWork), Temporal(crate::TemporalQueryWork) }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RawQueryWork { pub index: RawIndexQueryWork, pub extraction_nodes: usize,
     pub metadata_lookups: usize, pub returned_bytes: usize }
@@ -109,11 +113,12 @@ pub struct RawTranscriptWork { pub height_visits: usize, pub seed_reads: usize, 
     pub metadata_reads: usize, pub geometry_intervals: usize, pub allocations: usize, pub capacity_bytes: usize,
     pub hashed_bytes: u128, pub sha256_compressions: u128 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RawIndexMemory { Compact(ScheduledCompactMemory), Persistent(BaselineMemory), Perfect(ScheduledPerfectMemory), SetChain(ScheduledSetChainMemory), CappedChain(ScheduledCappedMemory) }
+pub enum RawIndexMemory { Compact(ScheduledCompactMemory), Persistent(BaselineMemory), Perfect(ScheduledPerfectMemory), SetChain(ScheduledSetChainMemory), CappedChain(ScheduledCappedMemory), Temporal(crate::TemporalMemory) }
 impl RawIndexMemory { pub fn heap_bytes(self) -> usize { match self {
     Self::Compact(value) => value.heap_bytes(), Self::Persistent(value) => value.heap_bytes(), Self::Perfect(value) => value.heap_bytes(),
     Self::SetChain(value) => value.heap_bytes(),
     Self::CappedChain(value) => value.heap_bytes(),
+    Self::Temporal(value) => value.heap_bytes(),
 } } }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RawLogMemory { pub index: RawIndexMemory, pub source_tree: usize, pub boundaries: usize,
@@ -121,15 +126,15 @@ pub struct RawLogMemory { pub index: RawIndexMemory, pub source_tree: usize, pub
 impl RawLogMemory { pub fn heap_bytes(self) -> usize { self.index.heap_bytes() + self.source_tree + self.boundaries + self.event_metadata + self.record_descriptors + self.record_payloads } }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum RawIndexHistoryProof { Compact(CompactHistoryProof), Persistent(BaselineHistoryProof), Perfect(PerfectHistoryProof), SetChain(RawSetChainHistoryProof), CappedChain(RawCappedHistoryProof) }
+pub enum RawIndexHistoryProof { Compact(CompactHistoryProof), Persistent(BaselineHistoryProof), Perfect(PerfectHistoryProof), SetChain(RawSetChainHistoryProof), CappedChain(RawCappedHistoryProof), Temporal(crate::TemporalHistoryProof) }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RawSetChainHistoryProof { pub gap: SetGapProof, pub values: Vec<Occurrence> }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RawCappedHistoryProof { pub query: CappedQueryProof, pub values: Vec<Occurrence> }
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum RawIndexLatestProof { Compact(CompactSummaryProof), Persistent(BaselineLatestProof), Perfect(PerfectSummaryProof), SetChain(SetGapProof), CappedChain(CappedQueryProof) }
+pub enum RawIndexLatestProof { Compact(CompactSummaryProof), Persistent(BaselineLatestProof), Perfect(PerfectSummaryProof), SetChain(SetGapProof), CappedChain(CappedQueryProof), Temporal(crate::TemporalLatestProof) }
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum RawIndexExtensionProof { Compact(SharedExtensionProof), Persistent(BaselineExtensionProof), Perfect(SharedExtensionProof), SetChain(SetOriginalExtensionProof), CappedChain(CappedExtensionProof) }
+pub enum RawIndexExtensionProof { Compact(SharedExtensionProof), Persistent(BaselineExtensionProof), Perfect(SharedExtensionProof), SetChain(SetOriginalExtensionProof), CappedChain(CappedExtensionProof), Temporal(Vec<Hash>) }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RawHistoryProof { pub index: RawIndexHistoryProof, pub records: Vec<RawRecordResult> }
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -227,7 +232,9 @@ impl<M: ProjectionMapper> RawLogArchive<M> {
         match &self.index { Index::CappedChain(index) => Some((index.work(), index.control_work())), _ => None }
     }
     pub fn checkpoint(&self, count: usize) -> Result<RawLogCheckpoint, ProjectionError> {
-        if self.failed { return Err(ProjectionError::Failed); }
+        // Temporal publication is immutable: a failed partial raw record cannot
+        // invalidate any already published raw boundary. Appends stay poisoned.
+        if self.failed && !matches!(self.context.profile, RawIndexProfile::Temporal { .. }) { return Err(ProjectionError::Failed); }
         if count == 0 { return Ok(self.empty); }
         let boundary = self.boundaries.get(count - 1).ok_or(ProjectionError::UnknownCheckpoint)?;
         Ok(RawLogCheckpoint { context: self.context, source_count: count, source_root: boundary.source_root, index: boundary.index })
@@ -238,7 +245,7 @@ impl<M: ProjectionMapper> RawLogArchive<M> {
     }
     pub fn append(&mut self, input: &[u8], mut sample: impl FnMut(Interval) -> BucketSeed) -> Result<RawAppendWork, ProjectionError> {
         if self.failed { return Err(ProjectionError::Failed); }
-        if matches!(self.context.profile, RawIndexProfile::Perfect { .. } | RawIndexProfile::SetChain { .. } | RawIndexProfile::CappedChain { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
+        if matches!(self.context.profile, RawIndexProfile::Perfect { .. } | RawIndexProfile::SetChain { .. } | RawIndexProfile::CappedChain { .. } | RawIndexProfile::Temporal { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
         self.append_with(input, |index, event, work| index.append(event, &mut sample, work))
     }
     pub fn append_perfect(&mut self, input: &[u8], mut sample: impl FnMut(Interval, usize) -> Option<Hash>) -> Result<RawAppendWork, ProjectionError> {
@@ -309,7 +316,7 @@ impl<M: ProjectionMapper> RawLogArchive<M> {
         Ok(RawExtensionProof { source: self.source.prove_consistency(old, new)?.hashes, index: self.index.extension(a.index.count, b.index.count)? })
     }
     pub fn transcript(&self, count: usize) -> Result<(Vec<RawEventTranscript>, RawTranscriptWork), ProjectionError> {
-        if matches!(self.context.profile, RawIndexProfile::Perfect { .. } | RawIndexProfile::SetChain { .. } | RawIndexProfile::CappedChain { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
+        if matches!(self.context.profile, RawIndexProfile::Perfect { .. } | RawIndexProfile::SetChain { .. } | RawIndexProfile::CappedChain { .. } | RawIndexProfile::Temporal { .. }) { return Err(ProjectionError::IndexProfileMismatch); }
         let current = self.checkpoint(count)?; if count == 0 { return Ok((Vec::new(), RawTranscriptWork::default())); }
         let prior = self.checkpoint(count - 1)?; let mut entries = Vec::new(); let mut work = RawTranscriptWork::default();
         for tick in prior.index.count + 1..=current.index.count {
@@ -391,6 +398,10 @@ pub fn verify_raw_extension(context: RawLogContext, old: RawLogCheckpoint, new: 
         && verify_source_consistency(&old.source(), &new.source(), &proof.source)
         && index::verify_extension(context, context.projection_binding(), old.index, new.index, &proof.index)
 }
+
+#[path = "raw_temporal.rs"]
+mod temporal;
+pub use temporal::{RawTemporalEventTranscript, RawTemporalAudit, RawTemporalAuditMemory, RawTemporalAuditWork};
 
 #[path = "raw_audit.rs"]
 mod audit;

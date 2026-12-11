@@ -92,6 +92,10 @@ def _previous(body, number, latest):
 
 
 def query(a,index,size,name,lo,hi,latest,*,basic=False):
+    return _query(a,index,size,name,lo,hi,latest,bound.query,basic=basic)
+
+
+def _query(a,index,size,name,lo,hi,latest,unit_query,*,basic=False):
     key=route(name)
     low=0 if latest else lo
     if not latest and key in a.first:
@@ -101,7 +105,7 @@ def query(a,index,size,name,lo,hi,latest,*,basic=False):
             low=min(low,first[j])
     def payload(k,pos):
         return a.group_nodes[k,pos].ref.encode()
-    virtual=bound.query(a,index,size,name,low,hi,latest,payload=payload)
+    virtual=unit_query(a,index,size,name,low,hi,latest,payload=payload)
     body=caps.decode(virtual)
     if body[1]%4==bound.ABSENT:
         return virtual
@@ -144,7 +148,7 @@ def query(a,index,size,name,lo,hi,latest,*,basic=False):
     return min(variants,key=len)
 
 
-def _singletons(source,latest_roots,view,request,outer):
+def _singletons(source,latest_roots,view,request,outer,unit_read):
     index,size,raw,key,lo,hi,latest,expected=request
     require(len(outer)>=9 and 12<=outer[1]<24 and outer[1]%4!=bound.ABSENT and
             type(outer[7]) is list and (not latest or len(outer[7])<=1),'invalid original singleton group answer')
@@ -163,7 +167,7 @@ def _singletons(source,latest_roots,view,request,outer):
         ref=hist.Ref(prior[0],prior[0],1,prior[1])
         prior[1]=TreeHash.leaf(ref.encode())
     outer[7]=values
-    found=bound.read_units(source,latest_roots,view,[index,size,raw,key,0 if latest else lo,hi,latest,expected],caps.encode(outer))
+    found=unit_read(source,latest_roots,view,[index,size,raw,key,0 if latest else lo,hi,latest,expected],caps.encode(outer))
     require(found==tuple((p,v) for p,v in values),'different singleton group chronology')
     return tuple((pos,data) for pos,data in output)
 
@@ -171,15 +175,19 @@ def _singletons(source,latest_roots,view,request,outer):
 def read(source,latest_roots,view,request,packet):
     require(not isinstance(source,rows.VerifiedSource) or isinstance(source,rows.VerifiedGroupSource),
             'use a source certified for original posting groups')
+    return _read(source,latest_roots,view,request,packet,bound.read_units)
+
+
+def _read(source,latest_roots,view,request,packet,unit_read):
     index,size,raw,key,lo,hi,latest,expected=request
     require(uint(lo) and uint(hi) and lo<=hi<=size and type(latest) is bool,'invalid original group window')
     data=caps.decode(packet)
     require(type(data) is list and data,'incorrect grouped query')
     if len(data)>=2 and type(data[1]) is int and data[1]>=12:
-        return _singletons(source,latest_roots,view,request,data)
+        return _singletons(source,latest_roots,view,request,data,unit_read)
     if data[0] not in (b'BGquery1',b'BGquery2'):
         require(len(data)>=2 and type(data[1]) is int and data[1]%4==bound.ABSENT,'expected a birth exclusion')
-        return bound.read_units(source,latest_roots,view,request,packet)
+        return unit_read(source,latest_roots,view,request,packet)
     require(len(data)==(4 if data[0]==b'BGquery1' else 6) and type(data[1]) is list and len(data[1])>=9 and data[1][7] is None
             and type(data[1][1]) is int and data[1][1]%4!=bound.ABSENT and type(data[2]) is list
             and (not latest or len(data[2])<=1),'incorrect grouped original boundary')
@@ -219,6 +227,6 @@ def read(source,latest_roots,view,request,packet):
     low=0 if latest else min(lo,refs[0].first) if refs else lo
     values=[[ref.first,ref.encode()] for ref in refs]
     outer[7]=values
-    checked=bound.read_units(source,latest_roots,view,[index,size,raw,key,low,hi,latest,expected],caps.encode(outer))
+    checked=unit_read(source,latest_roots,view,[index,size,raw,key,low,hi,latest,expected],caps.encode(outer))
     require(checked==tuple((pos,v) for pos,v in values),'different original group sequence')
     return tuple(answer)

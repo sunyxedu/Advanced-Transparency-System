@@ -14,16 +14,12 @@ fn join(left:Node,right:Node)->Node {
     Node{count:left.count.checked_add(right.count).unwrap(),digest:hash(&data)}
 }
 
-pub struct Catalogue {
-    raw:Vec<(u64,Hash,Hash)>,
-    blocks:Vec<(Node,Node)>,
-    empty:Hash,
-}
+pub(super) struct RawPeaks {raw:Vec<(u64,Hash,Hash)>,empty:Hash}
 
-impl Catalogue {
-    pub fn new()->Self {Self{raw:vec![],blocks:vec![],empty:hash(b"CVPEAKS0")}}
-
-    pub fn append(&mut self,epoch:u32,base:u64,count:u64,forest:&[Hash],rows:&[Row],chain:Hash) {
+impl RawPeaks {
+    pub(super) fn new()->Self {Self{raw:vec![],empty:hash(b"CVPEAKS0")}}
+    pub(super) fn root(&self)->Hash {self.raw.last().map_or(self.empty,|v|v.2)}
+    pub(super) fn append(&mut self,base:u64,count:u64,forest:&[Hash]) {
         let widths=source_widths(base,count);
         assert_eq!(widths.len(),forest.len());
         for (mut w,&h) in widths.into_iter().zip(forest) {
@@ -40,21 +36,33 @@ impl Catalogue {
             data[48..].copy_from_slice(&h);
             self.raw.push((w,h,hash(&data)));
         }
+    }
+}
+
+pub(super) fn map_leaf(k:Hash,r:super::History,scratch:&mut Vec<u8>)->Hash {
+    scratch.clear();
+    scratch.extend_from_slice(b"CVHEAD01");
+    r.compact(scratch);
+    let mut leaf=[0;73];
+    leaf[1..9].copy_from_slice(b"CVKEY001");
+    leaf[9..41].copy_from_slice(&k);
+    leaf[41..].copy_from_slice(&hash(scratch));
+    hash(&leaf)
+}
+
+pub struct Catalogue {raw:RawPeaks,blocks:Vec<(Node,Node)>}
+
+impl Catalogue {
+    pub fn new()->Self {Self{raw:RawPeaks::new(),blocks:vec![]}}
+
+    pub fn append(&mut self,epoch:u32,base:u64,count:u64,forest:&[Hash],rows:&[Row],chain:Hash) {
+        self.raw.append(base,count,forest);
         let mut sorted:Vec<_>=rows.iter().collect();
         sorted.sort_unstable_by_key(|r|r.0);
         assert!(sorted.windows(2).all(|w|w[0].0<w[1].0));
         let mut tree=Frontier::default();
         let mut val=Vec::with_capacity(65);
-        let mut leaf=[0;73];
-        leaf[1..9].copy_from_slice(b"CVKEY001");
-        for (k,r) in sorted {
-            val.clear();
-            val.extend_from_slice(b"CVHEAD01");
-            r.compact(&mut val);
-            leaf[9..41].copy_from_slice(k);
-            leaf[41..].copy_from_slice(&hash(&val));
-            tree.append(hash(&leaf));
-        }
+        for &(k,r) in sorted {tree.append(map_leaf(k,r,&mut val));}
         let mut data=[0;97];
         data[1..9].copy_from_slice(b"CVBLOCK1");
         data[9..13].copy_from_slice(&epoch.to_be_bytes());
@@ -80,7 +88,7 @@ impl Catalogue {
         out.extend_from_slice(&policy);
         out.push(11);
         out.extend_from_slice(&size.to_be_bytes());
-        out.extend_from_slice(&self.raw.last().map_or(self.empty,|v|v.2));
+        out.extend_from_slice(&self.raw.root());
         out.extend_from_slice(&self.blocks.last().unwrap().1.digest);
         out.extend_from_slice(&epoch.to_be_bytes());
         out

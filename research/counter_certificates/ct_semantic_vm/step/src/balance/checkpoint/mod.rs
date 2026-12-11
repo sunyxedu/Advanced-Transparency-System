@@ -14,6 +14,7 @@ mod repeat_tape;
 mod refine;
 pub mod view;
 pub mod catalogue;
+mod snapshot;
 include!("../../../../checkpoint_modes.rs");
 pub use core::{History,statement as source_statement,widths as source_widths};
 

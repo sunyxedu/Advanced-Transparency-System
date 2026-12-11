@@ -1,0 +1,53 @@
+REVIEW H working notes (scratch; not a deliverable)
+
+Baseline (ran): default tests OK; auditexport 974/974 agree; spanexport 463/463 + 92/92; ledgerauditexport 54 msgs + 948 tampered agree.
+
+Candidates from reading (status: TODO / CONFIRMED / DEAD)
+C1 [TODO] verify_lookup.py gate uses params_ok(par) WITHOUT q; Rust verify_lookup -> well_formed -> p.ok() includes q in 1..=65536. q=0 / q>65536: Python accepts, Rust rejects. (G2)
+C2 [TODO] verify_ledger.py reader digest key set has no pend_count; verify_ledger_audit.py digest has pend_count -> auditor digest rejected by reader (format mismatch). Rust reader ignores pend_count (free field).
+C3 [TODO] verify_audit.verify_case: case["t"], case["kind"] used outside try -> uncaught KeyError; verify_span/verify_full_audit: Ctx(par, limbs) outside try, limbs unvalidated -> TypeError.
+C4 [TODO] logb up to 31 passes params_ok: Rust Pending::new(logb) allocates 2^logb buckets (Auditor::new) ; Python pending_root does 2^logb hashes per digest() call -> hang.
+C5 [TODO] Rust ext_sum: batch_inv maps 0 -> 0 (theta == fingerprint) ; Python need(d != 0) rejects. Unreachable (2^-190) but a divergence.
+C6 [TODO] epoch field of Digest not bound by chain transcript: verify_full_audit(d) accepts same audit for d with any epoch. Spans bind epochs but not groots/lpins/fin.
+C7 [TODO] transcripts bind no Params / limbs (cross-parameter); ledger ph not absorbed either. argued/low.
+C8 [TODO] old digest chain fields (fin, lower groots/lpins) free under suffix audit; all chain fields free under full audit (authors know the lpins case).
+C9 [TODO] ef_decode allocs Vec::with_capacity(n) with n <= 8*len: bounded 64x. fine.
+C10 [TODO] digest epoch 0 accepted by well_formed (span from epoch 0).
+
+Plan
+- quick experiments C1..C4
+- review_h.rs: differential generators (ledger auditor msgs incl. accepted-tamper continuation; EF fuzz + canonicity; dict transitions/flush/spans/full audits mutations; lookups) -> JSON -> python
+- honest-run liveness fuzz (lag 0..3, colliding labels, zero-update epochs, edge params)
+- overflow-checked build + fuzz
+- python type fuzz for verify_ledger_audit.py
+- read spec 3.7-3.9, 8.2, SPEC_2 and compare
+
+--- progress (after first experiments)
+C1 CONFIRMED: reviewh gate out_h/gate.json ; python3 review_scripts_h/gate_lookup.py out_h/gate.json  (q=0, 65537: python accept, rust reject)
+C2 CONFIRMED: py_misc.py (auditor digest has pend_count, reader's obj() key set refuses it)
+C3 CONFIRMED: py_misc.py (KeyError 't'/'kind', AttributeError, TypeError limbs)
+C4 CONFIRMED: reviewh logb 31 under ulimit -v 8000000 -> abort 64 GiB; logb 24: 23.5 s, 2.5 GB; python logb=20: 2.9 s per message
+C8 CONFIRMED via authors' own tool: reviewf structfuzz 30000 out_h/rf_sf.json 30 77 3 ; python3 verify_audit.py out_h/rf_sf.json -> "ACCEPTED DAMAGE flush ... old digest: fin ... 1 other (must be 0)" (old.fin not read under suffix audit)
+EF: reviewh ef 300000: 0 non-canonical accepted, python ef_diff 25050 agree
+laudit seeds 100..160 (61 files): 4123 msgs, 46021 alt/tampered (8989 accepted): 0 disagreements, 0 exceptions, 0 state changes
+cutspace 6 trials: 95 subset flushes all accepted w/ distinct digests; 6144 (cut,kept) pairs: exactly honest one accepted
+ltypefuzz la_1 1410 mutations: all rejected, no exceptions
+TODO: honest edge params (g=1, a up to 7, b 256, stuck tags to cap), dfuzz (digests/spans/full audits vs python), epochfree, chk build fuzz, spec reading, lookup python diff with mutated digests, ledger reader?
+IDEA: stuck tags DoS: > b*g labels with same full address -> permanently pending; fills cap 64<<logb -> auditor rejects all (G5 under adversarial labels) - check spec whether labels are VRF outputs
+
+--- state after second round (context checkpoint)
+DONE/CONFIRMED findings:
+ F-gate   C1 verify_lookup.py no q gate (gate.json + gate_lookup.py)
+ F-logb   C4 logb<=31 passes gate: Rust Auditor::new abort (reviewh logb 31 under ulimit), 24 -> 23.5 s/2.5 GB; python 2^logb hashes per step, MemoryError escapes step w/ state advanced (py_logb_mem.py 26 under ulimit -v 3000000)
+ F-pyexc  C3 verify_case KeyError/AttributeError, verify_span/full_audit TypeError on limbs (py_misc.py)
+ F-unread reviewh unbound out_h/unbound.json ; python3 verify_audit.py out_h/unbound.json -> "9 other (must be 0)", exit 1.  old.fin/low layers (suffix), all old chain (full), epoch in full audit, span chain fields, flush epochs pair
+ F-pend   reader ignores pend_count (reviewh peaks: 69/69 accepted), python reader digest key set has no pend_count vs python auditor digest (py_misc C2)
+ F-full   Dict::append "dictionary full" at 25-80% nominal for g=1,b=2 ; 21 colliding labels (reviewh dictfull)
+ argued:  ext_sum theta==fingerprint (rust 0 / python reject); 'LP' params hash == label_hash("P"||..)
+CLEAN results (sizes): ef 300k+400k(chk) ; ef python 25050 ; laudit 61+48 files: 7301 msgs, 86898 alt/tampered, 0 dis ; chk laudit 12 seeds ; cutspace 5+8+10+10+10 trials ~63k pairs ; dfuzz 12 sets 284074 rust / 18760 python 0 dis ; chk dfuzz 4x~24k ; honest 48+72 ledger runs, 36+36 dict runs ; blockcap 16 runs ; peaks 1167 ; ltypefuzz 1410+4082+3717 ; span_typefuzz 3952+2474 ; auditexport 5 other param sets all agree ; rf sweep/lsweep/structfuzz/spans regressions clean
+TODO: edge sets g=32/g=16/a=7,g=5 (fix collide loops) ; peaks: index.epoch ; LP one-liner ; final report
+
+--- final state
+All experiments done; totals: ledger differential 115 files / 7642 msgs / 90388 alt+tampered / 17143 accepted by both / 0 disagreements.
+Extra findings since last checkpoint: efalloc (64x reservation, abort under ulimit), mergeapi (checked build panic, internal API), index.epoch ignored by reader, LP/L prefix.
+Kept: out_h/gate.json, out_h/unbound.json, out_h/rf_sf.json, out_h/la_1.json and all text logs (out_h/*/gen_*.txt, py_*.txt).

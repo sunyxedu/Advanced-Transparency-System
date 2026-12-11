@@ -36,6 +36,19 @@ def query(a,index,size,name,lo,hi,latest,*,nearest=False,payload=None):
     positions,ordinals=a.positions[key],a.ordinals[key]
     visible=len(positions) if index==a.states[-1].index else bisect_left(positions,cut.size)
     right=visible if hi==cut.size else bisect_left(positions,hi,0,visible)
+    i,row,mode,metadata,hint,values=boundary(a,key,lo,hi,latest,visible,right,payload)
+    variants=[]
+    for choice,j,store in choices(False):
+        value,path=store.open(i)
+        following=row.following if row.following<=a.states[j].cut.events else 0
+        require(replace(row,following=following).tag(p)==value,'different stored occurrence')
+        variants.append(packet(choice,j,[bridge,choice+mode,i,row.rank,following,metadata,hint,values,path]))
+    return min(variants,key=len)
+
+
+
+def boundary(a,key,lo,hi,latest,visible,right,payload):
+    positions,ordinals=a.positions[key],a.ordinals[key]
     left=(right-1 if right and positions[right-1]>=lo else right) if latest else bisect_left(positions,lo,0,right)
     values=[[pos,a.raw[pos] if payload is None else payload(key,pos)] for pos in positions[left:right]]
     i=ordinals[right] if right<visible else ordinals[right-1]
@@ -56,13 +69,7 @@ def query(a,index,size,name,lo,hi,latest,*,nearest=False,payload=None):
     else:
         prev=a.rows[ordinals[left-1]]
         hint=[prev.pos,prev.leaf,prev.prior if left>1 else None]
-    variants=[]
-    for choice,j,store in choices(False):
-        value,path=store.open(i)
-        following=row.following if row.following<=a.states[j].cut.events else 0
-        require(replace(row,following=following).tag(p)==value,'different stored occurrence')
-        variants.append(packet(choice,j,[bridge,choice+mode,i,row.rank,following,metadata,hint,values,path]))
-    return min(variants,key=len)
+    return i,row,mode,metadata,hint,values
 
 
 def historical(source,latest_roots,view,i,body,path):
@@ -112,6 +119,12 @@ def read_units(source,latest_roots,view,request,packet):
         born=registry.first(p.scope,births,key,v[2])
         require(born is None or born>=hi,'key was already present in the requested raw range')
         return ()
+    row, answer = recover_boundary(p,view,key,lo,hi,latest,v,mode,limit)
+    forest.Suite(p.scope).open(rows,limit,v[2],row.tag(p),v[8])
+    return answer
+
+
+def recover_boundary(p,view,key,lo,hi,latest,v,mode,limit,*,fenced=False):
     require(len(v)==9 and mode in (SUCCESSOR,TERMINAL_RANGE,TERMINAL_LAST),'unknown occurrence boundary')
     _,_,i,rank,following,meta,hint,values,path=v
     require(uint(i) and i<view.cut.rows and uint(rank) and 0<rank<=i+1 and uint(following)
@@ -123,7 +136,7 @@ def read_units(source,latest_roots,view,request,packet):
         pos,leaf=meta
         _,prior,answer=extend(p,key,rank-1-len(values),hint,values,lo,hi,latest)
     else:
-        require(not following or following>view.cut.events,'original terminal has a successor')
+        require(fenced or not following or following>view.cut.events,'original terminal has a successor')
         if mode==TERMINAL_RANGE:
             require(not latest and meta is None and 0<len(values)<=rank,'incomplete terminal range')
             start,prior,answer=extend(p,key,rank-len(values),hint,values[:-1],lo,hi,False)
@@ -147,5 +160,4 @@ def read_units(source,latest_roots,view,request,packet):
                 pos,leaf=meta
                 answer=[]
     row=Entry(key,rank,pos,leaf,prior,following)
-    forest.Suite(p.scope).open(rows,limit,i,row.tag(p),path)
-    return tuple(answer)
+    return row,tuple(answer)

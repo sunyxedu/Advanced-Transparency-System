@@ -1,0 +1,23 @@
+eps=1/2
+h=14 merkle2=120 best=49 ratio=0.408 per_h=3.50 states=35773
+h=16 merkle2=153 best=61 ratio=0.399 per_h=3.81 states=74445
+h=18 merkle2=190 best=73 ratio=0.384 per_h=4.06 states=142654
+h=20 merkle2=231 best=87 ratio=0.377 per_h=4.35 states=254314
+h=22 merkle2=276 best=101 ratio=0.366 per_h=4.59 states=428332
+h=24 merkle2=325 best=118 ratio=0.363 per_h=4.92 states=687685
+h=26 merkle2=378 best=136 ratio=0.360 per_h=5.23 states=1063399
+h=28 merkle2=435 best=154 ratio=0.354 per_h=5.50 states=1589241
+h=30 merkle2=496 best=174 ratio=0.351 per_h=5.80 states=2307760
+eps=1/4
+h=14 merkle2=120 best=65 ratio=0.542 per_h=4.64 states=35959
+h=16 merkle2=153 best=72 ratio=0.471 per_h=4.50 states=74679
+h=18 merkle2=190 best=88 ratio=0.463 per_h=4.89 states=151825
+h=20 merkle2=231 best=104 ratio=0.450 per_h=5.20 states=268383
+h=22 merkle2=276 best=121 ratio=0.438 per_h=5.50 states=475320
+h=24 merkle2=325 best=140 ratio=0.431 per_h=5.83 states=754923
+h=26 merkle2=378 best=160 ratio=0.423 per_h=6.15 states=1214104
+h=28 merkle2=435 best=183 ratio=0.421 per_h=6.54 states=1792932
+h=30 merkle2=496 best=204 ratio=0.411 per_h=6.80 states=2691907
+eps=1/1
+
+[exited with code 144]

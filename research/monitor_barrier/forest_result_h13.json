@@ -1,0 +1,46 @@
+{
+ "h": 13,
+ "n": 8192,
+ "all": {
+  "lookup_max_bytes": 4536,
+  "lookup_mean_bytes": 1996,
+  "monitor_max_bytes": 7288,
+  "monitor_mean_bytes": 5172,
+  "index_nodes": 204801,
+  "attack": {
+   "level": 12,
+   "lookup_accepts_omission": true,
+   "victim_owner_detects": true,
+   "bystander_detects": false,
+   "tampered_proof_rejected": true
+  }
+ },
+ "left": {
+  "lookup_max_bytes": 4536,
+  "lookup_mean_bytes": 1996,
+  "monitor_max_bytes": 7288,
+  "monitor_mean_bytes": 2895,
+  "index_nodes": 110592,
+  "attack": {
+   "level": 12,
+   "lookup_accepts_omission": true,
+   "victim_owner_detects": true,
+   "bystander_detects": false,
+   "tampered_proof_rejected": true
+  }
+ },
+ "quad": {
+  "lookup_max_bytes": 6152,
+  "lookup_mean_bytes": 2730,
+  "monitor_max_bytes": 3408,
+  "monitor_mean_bytes": 1937,
+  "index_nodes": 75776,
+  "attack": {
+   "level": 12,
+   "lookup_accepts_omission": true,
+   "victim_owner_detects": true,
+   "bystander_detects": false,
+   "tampered_proof_rejected": true
+  }
+ }
+}

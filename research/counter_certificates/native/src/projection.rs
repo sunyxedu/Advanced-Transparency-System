@@ -66,7 +66,9 @@ pub enum ProjectionError {
     Perfect(crate::PerfectArchiveError), PerfectAudit(crate::PerfectAuditError),
     SetChain(crate::SetChainArchiveError),
     CappedChain(crate::CappedArchiveError),
+    Temporal(crate::TemporalError),
 }
+impl From<crate::TemporalError> for ProjectionError { fn from(error: crate::TemporalError) -> Self { Self::Temporal(error) } }
 impl From<crate::CappedArchiveError> for ProjectionError { fn from(error: crate::CappedArchiveError) -> Self { Self::CappedChain(error) } }
 impl From<crate::SetChainArchiveError> for ProjectionError { fn from(error: crate::SetChainArchiveError) -> Self { Self::SetChain(error) } }
 impl From<crate::PerfectArchiveError> for ProjectionError { fn from(error: crate::PerfectArchiveError) -> Self { Self::Perfect(error) } }
